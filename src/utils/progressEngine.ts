@@ -4,7 +4,10 @@
  */
 
 import { PrayerLog, QuranSession, QuranKhatma, VoluntaryPrayerLog } from '../types';
-import { formatDateKey, subtractDays } from './prayerDayBoundary';
+import { addDays, formatDateKey, getDateFromPrayerDay, subtractDays } from './prayerDayBoundary';
+import { getFastingDayClassification, type FastingDayClassification } from './hijri';
+import { getSevenStationsProgress } from './adhkarCalc';
+import { calculateStreaks } from '../components/prayer/heatmap/heatmapUtils';
 
 export interface ProgressTierInfo {
   tierLevel: number;
@@ -382,5 +385,340 @@ export function calculateUnifiedProgress(options: CalculateUnifiedProgressOption
     daily: computePeriodProgress(1, options),
     weekly: computePeriodProgress(7, options),
     monthly: computePeriodProgress(30, options),
+  };
+}
+
+// ============================================================================
+// Indexed Single-Day & Weekly Habit Progress Engine (Saturday -> Friday)
+// ============================================================================
+
+export type WeeklyHabitId = 'salah' | 'sunnah' | 'adhkar' | 'fasting' | 'quran';
+
+export type FastingCircleState = 'fasted' | 'waiting' | 'missed_opportunity' | 'calm_dot';
+
+export interface SalahDayHabit {
+  performedCount: number;
+  excusedCount: number;
+  missedCount: number;
+  effectiveTarget: number;
+  isExcusedDay: boolean;
+  isComplete: boolean;
+  percentage: number;
+}
+
+export interface SunnahDayHabit {
+  rakahs: number;
+  target: number;
+  percentage: number;
+}
+
+export interface AdhkarDayHabit {
+  completedStations: number;
+  target: number;
+  isComplete: boolean;
+  percentage: number;
+}
+
+export interface FastingDayHabit {
+  fasted: boolean;
+  classification: FastingDayClassification;
+  state: FastingCircleState;
+  percentage: number;
+}
+
+export interface QuranDayHabit {
+  pages: number;
+  target: number;
+  percentage: number;
+}
+
+export interface DayHabitSnapshot {
+  dateKey: string;
+  isToday: boolean;
+  isFuture: boolean;
+  isPast: boolean;
+  salah: SalahDayHabit;
+  sunnah: SunnahDayHabit;
+  adhkar: AdhkarDayHabit;
+  fasting: FastingDayHabit;
+  quran: QuranDayHabit;
+}
+
+export interface WeeklyDayHeader {
+  dateKey: string;
+  shortLabel: string;
+  fullLabel: string;
+  isToday: boolean;
+  isFuture: boolean;
+  isPast: boolean;
+}
+
+export interface WeeklyProgressBoard {
+  weekStartKey: string;
+  weekEndKey: string;
+  todayKey: string;
+  prayerStreak: number;
+  days: Array<WeeklyDayHeader & { habits: DayHabitSnapshot }>;
+}
+
+export interface CalculateWeeklyHabitOptions {
+  prayerLogs: Record<string, Record<string, PrayerLog>>;
+  fastingLogs: Record<string, { date?: string; fasted?: boolean; fastType?: string }>;
+  dhikrLogs: Record<string, Record<string, number>>;
+  quranSessions?: QuranSession[];
+  voluntaryPrayerLogs?: VoluntaryPrayerLog[];
+  hijriOffset?: number;
+  referenceDate?: Date;
+}
+
+interface ProgressDataIndex {
+  voluntaryByDay: Map<string, VoluntaryPrayerLog[]>;
+  quranPagesByDay: Map<string, number>;
+}
+
+const SATURDAY_START_SHORT_LABELS = ['س', 'ح', 'ن', 'ث', 'ر', 'خ', 'ج'] as const;
+const SATURDAY_START_FULL_LABELS = [
+  'السبت',
+  'الأحد',
+  'الإثنين',
+  'الثلاثاء',
+  'الأربعاء',
+  'الخميس',
+  'الجمعة',
+] as const;
+
+const SUNNAH_DAILY_TARGET = 12;
+const ADHKAR_STATIONS_TARGET = 7;
+const QURAN_DAILY_TARGET = 4;
+
+function extractSessionPages(sess: QuranSession): number {
+  const raw =
+    (sess as { pagesRead?: unknown }).pagesRead !== undefined
+      ? (sess as { pagesRead?: unknown }).pagesRead
+      : sess.unitType === 'pages'
+      ? sess.unitValue
+      : sess.unitType === 'juz'
+      ? sess.unitValue * 20
+      : sess.unitValue;
+
+  return typeof raw === 'number' && Number.isFinite(raw) ? raw : 0;
+}
+
+function buildProgressDataIndex(
+  voluntaryPrayerLogs: VoluntaryPrayerLog[] = [],
+  quranSessions: QuranSession[] = [],
+  allowedDateKeys?: Set<string>
+): ProgressDataIndex {
+  const voluntaryByDay = new Map<string, VoluntaryPrayerLog[]>();
+  const safeVoluntary = Array.isArray(voluntaryPrayerLogs) ? voluntaryPrayerLogs : [];
+
+  for (const vLog of safeVoluntary) {
+    if (!vLog || typeof vLog.appPrayerDay !== 'string') continue;
+    if (allowedDateKeys && !allowedDateKeys.has(vLog.appPrayerDay)) continue;
+    const list = voluntaryByDay.get(vLog.appPrayerDay);
+    if (list) {
+      list.push(vLog);
+    } else {
+      voluntaryByDay.set(vLog.appPrayerDay, [vLog]);
+    }
+  }
+
+  const quranPagesByDay = new Map<string, number>();
+  const safeSessions = Array.isArray(quranSessions) ? quranSessions : [];
+
+  for (const sess of safeSessions) {
+    if (!sess || typeof sess.date !== 'string') continue;
+    if (allowedDateKeys && !allowedDateKeys.has(sess.date)) continue;
+    const prev = quranPagesByDay.get(sess.date) ?? 0;
+    quranPagesByDay.set(sess.date, prev + extractSessionPages(sess));
+  }
+
+  return { voluntaryByDay, quranPagesByDay };
+}
+
+function computeSingleDaySnapshot(
+  dateKey: string,
+  todayKey: string,
+  options: CalculateWeeklyHabitOptions,
+  index: ProgressDataIndex
+): DayHabitSnapshot {
+  const isToday = dateKey === todayKey;
+  const isFuture = dateKey > todayKey;
+  const isPast = dateKey < todayKey;
+
+  const dayPrayerLog = options.prayerLogs?.[dateKey] || {};
+
+  // 1. Salah (A/B/done count, C/D missed, E excused -> effectiveTarget = 5 - excusedCount)
+  let performedCount = 0;
+  let excusedCount = 0;
+  let missedCount = 0;
+
+  for (const pk of PRAYER_KEYS) {
+    const status = dayPrayerLog[pk]?.status;
+    if (status === 'A' || status === 'done' || status === 'B') {
+      performedCount++;
+    } else if (status === 'E') {
+      excusedCount++;
+    } else if (status === 'C' || status === 'D') {
+      missedCount++;
+    }
+  }
+
+  const effectiveTarget = Math.max(0, 5 - excusedCount);
+  const isExcusedDay = excusedCount === 5;
+  const isSalahComplete = effectiveTarget > 0 && performedCount >= effectiveTarget;
+  const salahPercentage = isExcusedDay
+    ? 100
+    : effectiveTarget > 0
+    ? Math.min(100, Math.round((performedCount / effectiveTarget) * 100))
+    : 0;
+
+  // 2. Sunnah (indexed voluntary logs + Rawatib/extra in prayerLogs without double counting)
+  let rakahs = 0;
+  const countedVoluntaryTypes = new Set<string>();
+  const dayVoluntary = index.voluntaryByDay.get(dateKey) ?? [];
+
+  for (const vLog of dayVoluntary) {
+    if (!vLog || typeof vLog.type !== 'string') continue;
+    const normType = normalizeVoluntaryType(vLog.type);
+    if (!normType) continue;
+    const r = vLog.rakaat === undefined ? 2 : safeRakahs(vLog.rakaat);
+    if (r > 0) {
+      rakahs += r;
+      countedVoluntaryTypes.add(normType);
+    }
+  }
+
+  for (const [k, v] of Object.entries(dayPrayerLog)) {
+    if (PRAYER_KEYS.includes(k)) {
+      rakahs += safeRakahs(v?.sunnahBefore) + safeRakahs(v?.sunnahAfter);
+    } else if (v?.status === 'A' || v?.status === 'done' || (v?.status as string) === 'prayed') {
+      const normType = normalizeVoluntaryType(k);
+      if (normType && !countedVoluntaryTypes.has(normType)) {
+        const r = v?.extraRakahs === undefined ? 2 : safeRakahs(v?.extraRakahs);
+        if (r > 0) {
+          rakahs += r;
+          countedVoluntaryTypes.add(normType);
+        }
+      }
+    }
+  }
+
+  const sunnahPercentage = Math.min(100, Math.round((rakahs / SUNNAH_DAILY_TARGET) * 100));
+
+  // 3. Adhkar (reusing getSevenStationsProgress: 0..7 stations, check at 7)
+  const rawDayDhikr = options.dhikrLogs?.[dateKey];
+  const safeDayDhikr = rawDayDhikr && typeof rawDayDhikr === 'object' ? rawDayDhikr : {};
+  const stationsSummary = getSevenStationsProgress(safeDayDhikr);
+  const completedStations = stationsSummary.completedStationsCount;
+  const adhkarPercentage = Math.min(100, Math.round((completedStations / ADHKAR_STATIONS_TARGET) * 100));
+
+  // 4. Fasting (Hijri/weekday classification + past missed vs waiting vs calm dot)
+  const dateObj = getDateFromPrayerDay(dateKey);
+  const classification = getFastingDayClassification(dateObj, options.hijriOffset ?? 0);
+  const fasted = Boolean(options.fastingLogs?.[dateKey]?.fasted);
+  let fastingState: FastingCircleState;
+  if (fasted) {
+    fastingState = 'fasted';
+  } else if (classification === 'ramadan' || classification === 'recommended') {
+    fastingState = isPast ? 'missed_opportunity' : 'waiting';
+  } else {
+    fastingState = 'calm_dot';
+  }
+
+  // 5. Quran (daily pages target = 4, uncapped pages value)
+  const rawPages = index.quranPagesByDay.get(dateKey) ?? 0;
+  const pages = Math.max(0, rawPages);
+  const quranPercentage = Math.min(100, Math.round((pages / QURAN_DAILY_TARGET) * 100));
+
+  return {
+    dateKey,
+    isToday,
+    isFuture,
+    isPast,
+    salah: {
+      performedCount,
+      excusedCount,
+      missedCount,
+      effectiveTarget,
+      isExcusedDay,
+      isComplete: isSalahComplete,
+      percentage: salahPercentage,
+    },
+    sunnah: {
+      rakahs,
+      target: SUNNAH_DAILY_TARGET,
+      percentage: sunnahPercentage,
+    },
+    adhkar: {
+      completedStations,
+      target: ADHKAR_STATIONS_TARGET,
+      isComplete: completedStations === ADHKAR_STATIONS_TARGET,
+      percentage: adhkarPercentage,
+    },
+    fasting: {
+      fasted,
+      classification,
+      state: fastingState,
+      percentage: fasted ? 100 : 0,
+    },
+    quran: {
+      pages,
+      target: QURAN_DAILY_TARGET,
+      percentage: quranPercentage,
+    },
+  };
+}
+
+export function calculateDayProgress(
+  dateKey: string,
+  options: CalculateWeeklyHabitOptions
+): DayHabitSnapshot {
+  const referenceDate = options.referenceDate ?? new Date();
+  const todayKey = formatDateKey(referenceDate);
+  const allowed = new Set([dateKey]);
+  const index = buildProgressDataIndex(options.voluntaryPrayerLogs, options.quranSessions, allowed);
+  return computeSingleDaySnapshot(dateKey, todayKey, options, index);
+}
+
+export function calculateWeeklyHabitProgress(
+  options: CalculateWeeklyHabitOptions
+): WeeklyProgressBoard {
+  const referenceDate = options.referenceDate ?? new Date();
+  const todayKey = formatDateKey(referenceDate);
+  const todayNoon = getDateFromPrayerDay(todayKey);
+
+  // Week starts on Saturday (day 6 -> offset 0, Sun 0 -> 1, ..., Fri 5 -> 6)
+  const daysSinceSaturday = (todayNoon.getDay() + 1) % 7;
+  const weekStart = subtractDays(todayNoon, daysSinceSaturday);
+
+  const weekKeys: string[] = [];
+  for (let i = 0; i < 7; i++) {
+    weekKeys.push(formatDateKey(addDays(weekStart, i)));
+  }
+
+  const allowed = new Set(weekKeys);
+  const index = buildProgressDataIndex(options.voluntaryPrayerLogs, options.quranSessions, allowed);
+  const prayerStreak = calculateStreaks(options.prayerLogs || {}, referenceDate).current;
+
+  const days = weekKeys.map((dk, i) => {
+    const habits = computeSingleDaySnapshot(dk, todayKey, options, index);
+    return {
+      dateKey: dk,
+      shortLabel: SATURDAY_START_SHORT_LABELS[i],
+      fullLabel: SATURDAY_START_FULL_LABELS[i],
+      isToday: habits.isToday,
+      isFuture: habits.isFuture,
+      isPast: habits.isPast,
+      habits,
+    };
+  });
+
+  return {
+    weekStartKey: weekKeys[0],
+    weekEndKey: weekKeys[6],
+    todayKey,
+    prayerStreak,
+    days,
   };
 }

@@ -1,7 +1,12 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateUnifiedProgress } from './progressEngine';
+import {
+  calculateUnifiedProgress,
+  calculateDayProgress,
+  calculateWeeklyHabitProgress,
+} from './progressEngine';
 import { formatDateKey } from './prayerDayBoundary';
+import { getHijriDate } from './hijri';
 import type { PrayerLog, VoluntaryPrayerLog } from '../types';
 
 describe('progressEngine — Sunnah & Rawatib calculation', () => {
@@ -213,5 +218,307 @@ describe('progressEngine — Sunnah & Rawatib calculation', () => {
 
     assert.equal(byId.quran.percentage, 100);
     assert.equal(byId.quran.detailText, '4 صفحة مقروءة');
+  });
+});
+
+describe('progressEngine — Indexed Day & Weekly Habit Progress (Saturday -> Friday)', () => {
+  test('1. Builds Saturday->Friday week boundaries with accurate past/today/future flags', () => {
+    // 2026-12-06 is Sunday -> week is 2026-12-05 (Sat) to 2026-12-11 (Fri)
+    const sundayRef = new Date(2026, 11, 6, 9, 0, 0);
+    const board = calculateWeeklyHabitProgress({
+      prayerLogs: {},
+      fastingLogs: {},
+      dhikrLogs: {},
+      referenceDate: sundayRef,
+    });
+
+    assert.equal(board.weekStartKey, '2026-12-05');
+    assert.equal(board.weekEndKey, '2026-12-11');
+    assert.equal(board.todayKey, '2026-12-06');
+    assert.equal(board.days.length, 7);
+    assert.deepEqual(
+      board.days.map((d) => d.shortLabel),
+      ['س', 'ح', 'ن', 'ث', 'ر', 'خ', 'ج']
+    );
+    assert.equal(board.days[0].isPast, true);
+    assert.equal(board.days[1].isToday, true);
+    assert.equal(board.days[2].isFuture, true);
+    assert.equal(board.days[6].isFuture, true);
+
+    // Saturday reference: Saturday itself is today, no past days in week
+    const satBoard = calculateWeeklyHabitProgress({
+      prayerLogs: {},
+      fastingLogs: {},
+      dhikrLogs: {},
+      referenceDate: new Date(2026, 11, 5, 8, 0, 0),
+    });
+    assert.equal(satBoard.weekStartKey, '2026-12-05');
+    assert.equal(satBoard.days[0].isToday, true);
+    assert.equal(satBoard.days[1].isFuture, true);
+
+    // Friday reference: all 6 preceding days are past, Friday is today
+    const friBoard = calculateWeeklyHabitProgress({
+      prayerLogs: {},
+      fastingLogs: {},
+      dhikrLogs: {},
+      referenceDate: new Date(2026, 11, 11, 18, 0, 0),
+    });
+    assert.equal(friBoard.weekStartKey, '2026-12-05');
+    assert.equal(friBoard.days[6].isToday, true);
+    assert.equal(friBoard.days[5].isPast, true);
+  });
+
+  test('2. Salah handles A/B (counted), C/D (not counted), and E (excused effectiveTarget = 5 - excusedCount)', () => {
+    const ref = new Date(2026, 11, 10, 14, 0, 0); // Thursday
+
+    // Normal 3/5 (A, B, done counted; C, D missed)
+    const normalDay = calculateDayProgress('2026-12-06', {
+      prayerLogs: {
+        '2026-12-06': {
+          Fajr: { status: 'A' },
+          Dhuhr: { status: 'B' },
+          Asr: { status: 'done' },
+          Maghrib: { status: 'C' },
+          Isha: { status: 'D' },
+        },
+      },
+      fastingLogs: {},
+      dhikrLogs: {},
+      referenceDate: ref,
+    });
+    assert.equal(normalDay.salah.performedCount, 3);
+    assert.equal(normalDay.salah.missedCount, 2);
+    assert.equal(normalDay.salah.excusedCount, 0);
+    assert.equal(normalDay.salah.effectiveTarget, 5);
+    assert.equal(normalDay.salah.isComplete, false);
+    assert.equal(normalDay.salah.isExcusedDay, false);
+    assert.equal(normalDay.salah.percentage, 60);
+
+    // Full excused day (5x E)
+    const fullExcuse = calculateDayProgress('2026-12-07', {
+      prayerLogs: {
+        '2026-12-07': {
+          Fajr: { status: 'E' },
+          Dhuhr: { status: 'E' },
+          Asr: { status: 'E' },
+          Maghrib: { status: 'E' },
+          Isha: { status: 'E' },
+        },
+      },
+      fastingLogs: {},
+      dhikrLogs: {},
+      referenceDate: ref,
+    });
+    assert.equal(fullExcuse.salah.performedCount, 0);
+    assert.equal(fullExcuse.salah.excusedCount, 5);
+    assert.equal(fullExcuse.salah.effectiveTarget, 0);
+    assert.equal(fullExcuse.salah.isExcusedDay, true);
+    assert.equal(fullExcuse.salah.isComplete, false);
+
+    // Partial excuse complete (2x A + 3x E => effectiveTarget = 2, complete!)
+    const partialComplete = calculateDayProgress('2026-12-08', {
+      prayerLogs: {
+        '2026-12-08': {
+          Fajr: { status: 'A' },
+          Dhuhr: { status: 'A' },
+          Asr: { status: 'E' },
+          Maghrib: { status: 'E' },
+          Isha: { status: 'E' },
+        },
+      },
+      fastingLogs: {},
+      dhikrLogs: {},
+      referenceDate: ref,
+    });
+    assert.equal(partialComplete.salah.performedCount, 2);
+    assert.equal(partialComplete.salah.excusedCount, 3);
+    assert.equal(partialComplete.salah.effectiveTarget, 2);
+    assert.equal(partialComplete.salah.isExcusedDay, false);
+    assert.equal(partialComplete.salah.isComplete, true);
+    assert.equal(partialComplete.salah.percentage, 100);
+
+    // Partial excuse incomplete (1x A + 2x E + 2x not_yet => 1/3 = 33%)
+    const partialIncomplete = calculateDayProgress('2026-12-09', {
+      prayerLogs: {
+        '2026-12-09': {
+          Fajr: { status: 'A' },
+          Dhuhr: { status: 'E' },
+          Asr: { status: 'E' },
+          Maghrib: { status: 'not_yet' },
+        },
+      },
+      fastingLogs: {},
+      dhikrLogs: {},
+      referenceDate: ref,
+    });
+    assert.equal(partialIncomplete.salah.effectiveTarget, 3);
+    assert.equal(partialIncomplete.salah.isComplete, false);
+    assert.equal(partialIncomplete.salah.percentage, 33);
+  });
+
+  test('3. Sunnah caps percentage at 100% while preserving uncapped rakahs (>12)', () => {
+    const day = calculateDayProgress('2026-12-06', {
+      prayerLogs: {
+        '2026-12-06': {
+          Fajr: { status: 'A', sunnahBefore: 2 },
+          Dhuhr: { status: 'A', sunnahBefore: 4, sunnahAfter: 2 },
+          Maghrib: { status: 'A', sunnahAfter: 2 },
+          Isha: { status: 'A', sunnahAfter: 2 },
+          Duha: { status: 'A', extraRakahs: 4 },
+        },
+      },
+      voluntaryPrayerLogs: [
+        { id: 'v1', appPrayerDay: '2026-12-06', type: 'duha', rakaat: 4 },
+        { id: 'v2', appPrayerDay: '2026-12-06', type: 'witr', rakaat: 3 },
+      ],
+      fastingLogs: {},
+      dhikrLogs: {},
+      referenceDate: new Date(2026, 11, 6, 12, 0, 0),
+    });
+
+    // 12 Rawatib + 4 Duha (deduped) + 3 Witr = 19 rakahs
+    assert.equal(day.sunnah.rakahs, 19);
+    assert.equal(day.sunnah.target, 12);
+    assert.equal(day.sunnah.percentage, 100);
+  });
+
+  test('4. Adhkar counts completed stations (0..7) via getSevenStationsProgress and ignores sleep/wake', () => {
+    const partial = calculateDayProgress('2026-12-06', {
+      prayerLogs: {},
+      fastingLogs: {},
+      dhikrLogs: {
+        '2026-12-06': {
+          morning: 22, // 1 station done
+          after_prayer_fajr: 13, // 2nd station done
+          sleep: 9, // out of scope
+          wake: 4, // out of scope
+          e_ayat_kursi: 1, // partial evening (not complete)
+        },
+      },
+      referenceDate: new Date(2026, 11, 6, 12, 0, 0),
+    });
+    assert.equal(partial.adhkar.completedStations, 2);
+    assert.equal(partial.adhkar.target, 7);
+    assert.equal(partial.adhkar.isComplete, false);
+    assert.equal(partial.adhkar.percentage, 29);
+
+    const allSeven = calculateDayProgress('2026-12-06', {
+      prayerLogs: {},
+      fastingLogs: {},
+      dhikrLogs: {
+        '2026-12-06': {
+          morning: 22,
+          evening: 22,
+          after_prayer_fajr: 13,
+          after_prayer_dhuhr: 10,
+          after_prayer_asr: 10,
+          after_prayer_maghrib: 12,
+          after_prayer_isha: 10,
+        },
+      },
+      referenceDate: new Date(2026, 11, 6, 12, 0, 0),
+    });
+    assert.equal(allSeven.adhkar.completedStations, 7);
+    assert.equal(allSeven.adhkar.isComplete, true);
+    assert.equal(allSeven.adhkar.percentage, 100);
+  });
+
+  test('5. Fasting distinguishes fasted, past missed_opportunity, waiting (today/future), and calm_dot', () => {
+    // 2026-12-06 is Sunday; week is 2026-12-05 (Sat) -> 2026-12-11 (Fri)
+    // 2026-12-07 is Monday (recommended), 2026-12-10 is Thursday (recommended)
+    const wedRef = new Date(2026, 11, 9, 12, 0, 0); // Wednesday
+    const board = calculateWeeklyHabitProgress({
+      prayerLogs: {},
+      fastingLogs: {
+        '2026-12-06': { date: '2026-12-06', fasted: true, fastType: 'Sunnah' },
+      },
+      dhikrLogs: {},
+      referenceDate: wedRef,
+    });
+
+    const sat = board.days[0]; // 2026-12-05 past
+    const sun = board.days[1]; // 2026-12-06 past fasted
+    const mon = board.days[2]; // 2026-12-07 past Monday unfasted
+    const thu = board.days[5]; // 2026-12-10 future Thursday unfasted
+
+    assert.equal(sun.habits.fasting.state, 'fasted');
+    assert.equal(mon.habits.fasting.classification, 'recommended');
+    assert.equal(mon.habits.fasting.state, 'missed_opportunity');
+    assert.equal(thu.habits.fasting.classification, 'recommended');
+    assert.equal(thu.habits.fasting.state, 'waiting');
+
+    // Saturday calm_dot if neither White Day nor Ramadan
+    const satHijri = getHijriDate(new Date(2026, 11, 5, 12, 0, 0), 0);
+    if (satHijri.month !== 9 && ![13, 14, 15].includes(satHijri.day)) {
+      assert.equal(sat.habits.fasting.state, 'calm_dot');
+    }
+  });
+
+  test('6. Quran aggregates pages/juz + negative corrections (clamped >=0) and keeps pages uncapped', () => {
+    const day = calculateDayProgress('2026-12-06', {
+      prayerLogs: {},
+      fastingLogs: {},
+      dhikrLogs: {},
+      quranSessions: [
+        { id: 'q1', date: '2026-12-06', sessionType: 'read', unitType: 'pages', unitValue: 6 },
+        { id: 'q2', date: '2026-12-06', sessionType: 'read', unitType: 'pages', unitValue: -2, isCorrection: true },
+        { id: 'q3', date: '2026-12-06', sessionType: 'review', unitType: 'juz', unitValue: 1 },
+        // Different day should be ignored
+        { id: 'q4', date: '2026-12-05', sessionType: 'read', unitType: 'pages', unitValue: 10 },
+      ],
+      referenceDate: new Date(2026, 11, 6, 12, 0, 0),
+    });
+
+    // 6 - 2 + 20 = 24 pages
+    assert.equal(day.quran.pages, 24);
+    assert.equal(day.quran.target, 4);
+    assert.equal(day.quran.percentage, 100);
+
+    // Large negative correction clamps to 0
+    const clamped = calculateDayProgress('2026-12-07', {
+      prayerLogs: {},
+      fastingLogs: {},
+      dhikrLogs: {},
+      quranSessions: [
+        { id: 'q5', date: '2026-12-07', sessionType: 'read', unitType: 'pages', unitValue: -5, isCorrection: true },
+      ],
+      referenceDate: new Date(2026, 11, 7, 12, 0, 0),
+    });
+    assert.equal(clamped.quran.pages, 0);
+    assert.equal(clamped.quran.percentage, 0);
+  });
+
+  test('7. Empty past week with zero data produces clean zeroes and includes preserved morning prayerStreak', () => {
+    const refMorning = new Date(2026, 11, 6, 7, 0, 0); // Sunday morning
+    const fullDay = {
+      Fajr: { status: 'A' as const },
+      Dhuhr: { status: 'A' as const },
+      Asr: { status: 'A' as const },
+      Maghrib: { status: 'A' as const },
+      Isha: { status: 'A' as const },
+    };
+
+    const board = calculateWeeklyHabitProgress({
+      prayerLogs: {
+        '2026-12-04': fullDay,
+        '2026-12-05': fullDay,
+      },
+      fastingLogs: {},
+      dhikrLogs: {},
+      quranSessions: [],
+      voluntaryPrayerLogs: [],
+      referenceDate: refMorning,
+    });
+
+    // Streak preserved in the morning before Sunday prayers
+    assert.equal(board.prayerStreak, 2);
+
+    // Sunday (today, empty) has 0 across all worships without NaN
+    const todayHabits = board.days[1].habits;
+    assert.equal(todayHabits.salah.performedCount, 0);
+    assert.equal(todayHabits.sunnah.rakahs, 0);
+    assert.equal(todayHabits.adhkar.completedStations, 0);
+    assert.equal(todayHabits.fasting.fasted, false);
+    assert.equal(todayHabits.quran.pages, 0);
   });
 });

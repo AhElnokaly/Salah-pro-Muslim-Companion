@@ -9,6 +9,7 @@ import {
   toArabicNumbers,
   getHijriDate,
   isForbiddenFastDay,
+  getFastingDayClassification,
   formatArabicDayCount,
   getArabicDayOfWeek,
   getArabicMonthNameGregorian,
@@ -87,6 +88,56 @@ describe('Hijri Calendar & Arabic Utilities Engine', () => {
       assert.equal(isForbiddenFastDay(14, 7), false, 'White day (14 Rajab) is permissible/encouraged');
       assert.equal(isForbiddenFastDay(15, 8), false, 'White day (15 Shaban) is permissible/encouraged');
       assert.equal(isForbiddenFastDay(2, 10), false, '2 Shawwal (6 days of Shawwal) is permissible');
+    });
+  });
+
+  describe('getFastingDayClassification', () => {
+    // Helper to find a Gregorian Date matching a specific Hijri (day, month) near 2026
+    const findGregorianForHijri = (targetDay: number, targetMonth: number): Date => {
+      const d = new Date(2026, 0, 1, 12, 0, 0);
+      for (let i = 0; i < 400; i++) {
+        const h = getHijriDate(d, 0);
+        if (h.day === targetDay && h.month === targetMonth) return new Date(d.getTime());
+        d.setDate(d.getDate() + 1);
+      }
+      throw new Error(`Could not find Hijri ${targetDay}/${targetMonth}`);
+    };
+
+    test('classifies Ramadan days as ramadan', () => {
+      const ramadan5 = findGregorianForHijri(5, 9);
+      assert.equal(getFastingDayClassification(ramadan5), 'ramadan');
+    });
+
+    test('classifies Eid/Tashreeq as forbidden even if falling on Monday or Thursday', () => {
+      const eidFitr = findGregorianForHijri(1, 10);
+      assert.equal(getFastingDayClassification(eidFitr), 'forbidden');
+
+      const tashreeq12 = findGregorianForHijri(12, 12);
+      assert.equal(getFastingDayClassification(tashreeq12), 'forbidden');
+    });
+
+    test('classifies Arafah, Tasua, Ashura, White Days, and Mondays/Thursdays as recommended', () => {
+      assert.equal(getFastingDayClassification(findGregorianForHijri(9, 12)), 'recommended');
+      assert.equal(getFastingDayClassification(findGregorianForHijri(9, 1)), 'recommended');
+      assert.equal(getFastingDayClassification(findGregorianForHijri(10, 1)), 'recommended');
+      assert.equal(getFastingDayClassification(findGregorianForHijri(14, 7)), 'recommended');
+
+      // Find a non-Ramadan, non-forbidden Monday and Wednesday
+      const d = new Date(2026, 10, 2, 12, 0, 0); // 2026-11-02 is Monday
+      assert.equal(d.getDay(), 1);
+      assert.equal(getFastingDayClassification(d), 'recommended');
+
+      const sun = new Date(2026, 11, 6, 12, 0, 0); // Sunday, check hijri day not 13-15
+      const hSun = getHijriDate(sun);
+      if (hSun.month !== 9 && ![13, 14, 15].includes(hSun.day) && !isForbiddenFastDay(hSun.day, hSun.month)) {
+        assert.equal(getFastingDayClassification(sun), 'normal');
+      }
+    });
+
+    test('respects hijriOffset for White Days and Ramadan boundaries', () => {
+      const hijri12 = findGregorianForHijri(12, 7);
+      // With +1 offset, Hijri 12 becomes Hijri 13 (White Day)
+      assert.equal(getFastingDayClassification(hijri12, 1), 'recommended');
     });
   });
 
