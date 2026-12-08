@@ -40,7 +40,7 @@ import { BackdropType } from './MosqueBackdrop';
 import FridayMode from './FridayMode';
 import FeatureDiscoveryWidget from './FeatureDiscoveryWidget';
 import { PinnedFavoriteWidget } from './PinnedFavoriteWidget';
-import UnifiedProgressCard from './UnifiedProgressCard';
+import WeeklyProgressCard from './WeeklyProgressCard';
 import { SmartActionStrip } from './dashboard/SmartActionStrip';
 import { subtractDays, formatDateKey } from '../utils/prayerDayBoundary';
 import { useKhushuMode } from '../hooks/useKhushuMode';
@@ -272,6 +272,8 @@ export default function Dashboard({
     setPendingQadaPrayers,
     fastingLogs,
     setFastingLogs,
+    ramadanQada,
+    setRamadanQada,
     selectedPrayerToLog,
     setSelectedPrayerToLog,
     setAppModal,
@@ -398,18 +400,19 @@ export default function Dashboard({
         hideStandaloneActionBanners={true}
       />
 
-      {/* Unified Progress & Worship Portal Card (5 Daily/Weekly/Monthly Buttons - Always Visible) */}
-      <UnifiedProgressCard
+      {/* Weekly Habit Progress Card */}
+      <WeeklyProgressCard
         prayerLogs={prayerLogs}
         fastingLogs={fastingLogs}
         dhikrLogs={dhikrLogs}
         quranSessions={quranSessions}
-        khatmat={khatmat}
         voluntaryPrayerLogs={voluntaryPrayerLogs}
-        isWomenExcuse={settings?.isWomenExcuse}
-        onNavigateTab={(tab) => setActiveTab && setActiveTab(tab as DashboardTab)}
+        hijriOffset={settings?.hijriOffset}
         appStyle={currentStyle}
         settings={settings}
+        prayerTimes={times}
+        referenceDate={now}
+        onNavigateTab={(tab) => setActiveTab && setActiveTab(tab as DashboardTab)}
       />
 
       {/* Summary strips (Quran, Khushu, Streaks) */}

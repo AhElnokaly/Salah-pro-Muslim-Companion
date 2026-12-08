@@ -4,10 +4,11 @@ import {
   calculateUnifiedProgress,
   calculateDayProgress,
   calculateWeeklyHabitProgress,
+  calculateMonthlyHabitProgress,
 } from './progressEngine';
 import { formatDateKey } from './prayerDayBoundary';
 import { getHijriDate } from './hijri';
-import type { PrayerLog, VoluntaryPrayerLog } from '../types';
+import type { PrayerLog, QuranSession, VoluntaryPrayerLog } from '../types';
 
 describe('progressEngine — Sunnah & Rawatib calculation', () => {
   const todayKey = formatDateKey(new Date());
@@ -522,3 +523,377 @@ describe('progressEngine — Indexed Day & Weekly Habit Progress (Saturday -> Fr
     assert.equal(todayHabits.quran.pages, 0);
   });
 });
+
+describe('progressEngine — Monthly Habit Progress (Calendar-Month Agnostic)', () => {
+  test('1. Supports 28, 29, 30, and 31 day past months cleanly', () => {
+    const ref = new Date(2027, 0, 15, 12, 0, 0); // 2027-01-15
+
+    const feb28 = calculateMonthlyHabitProgress({
+      monthStart: new Date(2026, 1, 1),
+      monthEnd: new Date(2026, 1, 28),
+      prayerLogs: {},
+      fastingLogs: {},
+      dhikrLogs: {},
+      referenceDate: ref,
+    });
+    assert.equal(feb28.totalDays, 28);
+    assert.equal(feb28.countedDays, 28);
+    assert.equal(feb28.habits.salah.target, 140);
+    assert.equal(feb28.habits.sunnah.target, 336);
+    assert.equal(feb28.habits.adhkar.target, 196);
+    assert.equal(feb28.habits.quran.target, 112);
+
+    const feb29Leap = calculateMonthlyHabitProgress({
+      monthStart: new Date(2024, 1, 1),
+      monthEnd: new Date(2024, 1, 29),
+      prayerLogs: {},
+      fastingLogs: {},
+      dhikrLogs: {},
+      referenceDate: ref,
+    });
+    assert.equal(feb29Leap.totalDays, 29);
+    assert.equal(feb29Leap.countedDays, 29);
+
+    const nov30 = calculateMonthlyHabitProgress({
+      monthStart: new Date(2026, 10, 1),
+      monthEnd: new Date(2026, 10, 30),
+      prayerLogs: {},
+      fastingLogs: {},
+      dhikrLogs: {},
+      referenceDate: ref,
+    });
+    assert.equal(nov30.totalDays, 30);
+    assert.equal(nov30.countedDays, 30);
+
+    const dec31 = calculateMonthlyHabitProgress({
+      monthStart: new Date(2026, 11, 1),
+      monthEnd: new Date(2026, 11, 31),
+      prayerLogs: {},
+      fastingLogs: {},
+      dhikrLogs: {},
+      referenceDate: ref,
+    });
+    assert.equal(dec31.totalDays, 31);
+    assert.equal(dec31.countedDays, 31);
+  });
+
+  test('2. Full past month aggregates salah, sunnah, adhkar (7 stations), fasting (classification), and quran', () => {
+    const prayerLogs: Record<string, Record<string, PrayerLog>> = {};
+    const dhikrLogs: Record<string, Record<string, number>> = {};
+    const fastingLogs: Record<string, { date: string; fasted: boolean; fastType: string }> = {};
+    const quranSessions: QuranSession[] = [];
+
+    // 2026-11 has 30 days. Fill first 15 days completely for salah & adhkar & quran, plus Mondays fasted
+    let expectedFastingTarget = 0;
+    let fastedCount = 0;
+    for (let d = 1; d <= 30; d++) {
+      const dk = `2026-11-${String(d).padStart(2, '0')}`;
+      const daySnap = calculateDayProgress(dk, {
+        prayerLogs: {},
+        fastingLogs: {},
+        dhikrLogs: {},
+        referenceDate: new Date(2026, 11, 5, 12, 0, 0),
+      });
+      if (
+        daySnap.fasting.classification === 'ramadan' ||
+        daySnap.fasting.classification === 'recommended'
+      ) {
+        expectedFastingTarget++;
+        if (d <= 15) {
+          fastingLogs[dk] = { date: dk, fasted: true, fastType: 'Sunnah' };
+          fastedCount++;
+        }
+      }
+
+      if (d <= 15) {
+        prayerLogs[dk] = {
+          Fajr: { status: 'A', sunnahBefore: 2 },
+          Dhuhr: { status: 'B', sunnahBefore: 4 },
+          Asr: { status: 'A' },
+          Maghrib: { status: 'A' },
+          Isha: { status: 'C' }, // 4 performed out of 5
+        };
+        dhikrLogs[dk] = {
+          morning: 22,
+          evening: 22,
+          after_prayer_fajr: 13,
+        }; // 3 stations/day
+        quranSessions.push({
+          id: `q-${d}`,
+          date: dk,
+          sessionType: 'read' as const,
+          unitType: 'pages' as const,
+          unitValue: 2,
+        });
+      }
+    }
+
+    const res = calculateMonthlyHabitProgress({
+      monthStart: new Date(2026, 10, 1),
+      monthEnd: new Date(2026, 10, 30),
+      prayerLogs,
+      fastingLogs,
+      dhikrLogs,
+      quranSessions,
+      referenceDate: new Date(2026, 11, 5, 12, 0, 0),
+    });
+
+    assert.equal(res.countedDays, 30);
+    // 15 * 4 = 60 / 150 = 40%
+    assert.equal(res.habits.salah.achieved, 60);
+    assert.equal(res.habits.salah.target, 150);
+    assert.equal(res.habits.salah.percentage, 40);
+    assert.equal(res.habits.salah.countedDays, 30);
+
+    // 15 * 6 = 90 / 360 = 25%
+    assert.equal(res.habits.sunnah.achieved, 90);
+    assert.equal(res.habits.sunnah.target, 360);
+    assert.equal(res.habits.sunnah.percentage, 25);
+
+    // 15 * 3 = 45 / 210 = 21%
+    assert.equal(res.habits.adhkar.achieved, 45);
+    assert.equal(res.habits.adhkar.target, 210);
+    assert.equal(res.habits.adhkar.percentage, 21);
+
+    // Fasting target comes from actual Hijri/Mon/Thu classifications, not 2/7
+    assert.equal(res.habits.fasting.achieved, fastedCount);
+    assert.equal(res.habits.fasting.target, expectedFastingTarget);
+    assert.equal(
+      res.habits.fasting.percentage,
+      Math.min(100, Math.round((fastedCount / expectedFastingTarget) * 100))
+    );
+
+    // 15 * 2 = 30 / 120 = 25%
+    assert.equal(res.habits.quran.achieved, 30);
+    assert.equal(res.habits.quran.target, 120);
+    assert.equal(res.habits.quran.percentage, 25);
+  });
+
+  test('3. Mid-month includes today and excludes future days from denominator and numerator', () => {
+    const refMidMonth = new Date(2026, 11, 15, 18, 0, 0); // 2026-12-15
+    const prayerLogs: Record<string, Record<string, PrayerLog>> = {
+      '2026-12-01': { Fajr: { status: 'A' }, Dhuhr: { status: 'A' } },
+      '2026-12-15': { Fajr: { status: 'A' }, Dhuhr: { status: 'A' }, Asr: { status: 'A' } }, // today included
+      '2026-12-20': { Fajr: { status: 'A' }, Dhuhr: { status: 'A' } }, // future ignored
+    };
+    const quranSessions = [
+      { id: 'q1', date: '2026-12-15', sessionType: 'read' as const, unitType: 'pages' as const, unitValue: 4 },
+      { id: 'q2', date: '2026-12-22', sessionType: 'read' as const, unitType: 'pages' as const, unitValue: 20 }, // future ignored
+    ];
+
+    const res = calculateMonthlyHabitProgress({
+      monthStart: new Date(2026, 11, 1),
+      monthEnd: new Date(2026, 11, 31),
+      prayerLogs,
+      fastingLogs: {},
+      dhikrLogs: {},
+      quranSessions,
+      referenceDate: refMidMonth,
+    });
+
+    assert.equal(res.totalDays, 31);
+    assert.equal(res.countedDays, 15);
+    assert.equal(res.habits.salah.achieved, 5); // 2 + 3, ignores Dec 20
+    assert.equal(res.habits.salah.target, 75); // 15 * 5
+    assert.equal(res.habits.salah.countedDays, 15);
+
+    assert.equal(res.habits.quran.achieved, 4); // ignores Dec 22
+    assert.equal(res.habits.quran.target, 60); // 15 * 4
+    assert.equal(res.habits.sunnah.target, 180); // 15 * 12
+    assert.equal(res.habits.adhkar.target, 105); // 15 * 7
+  });
+
+  test('4. Future month returns clean zeroes and zero countedDays across all 5 habits', () => {
+    const res = calculateMonthlyHabitProgress({
+      monthStart: new Date(2027, 0, 1),
+      monthEnd: new Date(2027, 0, 31),
+      prayerLogs: {
+        '2027-01-05': { Fajr: { status: 'A' } },
+      },
+      fastingLogs: {
+        '2027-01-04': { date: '2027-01-04', fasted: true, fastType: 'Sunnah' },
+      },
+      dhikrLogs: {
+        '2027-01-05': { morning: 22 },
+      },
+      quranSessions: [
+        { id: 'qf', date: '2027-01-05', sessionType: 'read', unitType: 'pages', unitValue: 8 },
+      ],
+      referenceDate: new Date(2026, 11, 15, 12, 0, 0),
+    });
+
+    assert.equal(res.totalDays, 31);
+    assert.equal(res.countedDays, 0);
+    for (const metric of Object.values(res.habits)) {
+      assert.equal(metric.achieved, 0);
+      assert.equal(metric.target, 0);
+      assert.equal(metric.percentage, 0);
+      assert.equal(metric.countedDays, 0);
+      assert.ok(!Number.isNaN(metric.percentage));
+    }
+  });
+
+  test('5. Excused days (E) reduce salah target by 5 - excusedCount and ignore isWomenExcuse', () => {
+    // Small 4-day window / month check: Dec 1..4 2026
+    const res = calculateMonthlyHabitProgress({
+      monthStart: new Date(2026, 11, 1),
+      monthEnd: new Date(2026, 11, 4),
+      prayerLogs: {
+        // Day 1: full excuse (5x E -> effectiveTarget = 0)
+        '2026-12-01': {
+          Fajr: { status: 'E' },
+          Dhuhr: { status: 'E' },
+          Asr: { status: 'E' },
+          Maghrib: { status: 'E' },
+          Isha: { status: 'E' },
+        },
+        // Day 2: partial excuse (2x A + 3x E -> effectiveTarget = 2, performed = 2)
+        '2026-12-02': {
+          Fajr: { status: 'A' },
+          Dhuhr: { status: 'A' },
+          Asr: { status: 'E' },
+          Maghrib: { status: 'E' },
+          Isha: { status: 'E' },
+        },
+        // Day 3: normal (3x A, 2x C -> effectiveTarget = 5, performed = 3)
+        '2026-12-03': {
+          Fajr: { status: 'A' },
+          Dhuhr: { status: 'A' },
+          Asr: { status: 'A' },
+          Maghrib: { status: 'C' },
+          Isha: { status: 'C' },
+        },
+        // Day 4: empty (effectiveTarget = 5, performed = 0; even if isWomenExcuse were passed)
+      },
+      fastingLogs: {},
+      dhikrLogs: {},
+      referenceDate: new Date(2026, 11, 4, 20, 0, 0),
+      ...( { isWomenExcuse: true } as any ),
+    });
+
+    // effectiveTarget = 0 + 2 + 5 + 5 = 12; performed = 0 + 2 + 3 + 0 = 5 -> 5/12 = 42%
+    assert.equal(res.habits.salah.achieved, 5);
+    assert.equal(res.habits.salah.target, 12);
+    assert.equal(res.habits.salah.percentage, 42);
+
+    // All counted days fully excused -> target = 0, percentage = 100 (no NaN)
+    const allExcused = calculateMonthlyHabitProgress({
+      monthStart: new Date(2026, 11, 1),
+      monthEnd: new Date(2026, 11, 2),
+      prayerLogs: {
+        '2026-12-01': {
+          Fajr: { status: 'E' }, Dhuhr: { status: 'E' }, Asr: { status: 'E' }, Maghrib: { status: 'E' }, Isha: { status: 'E' },
+        },
+        '2026-12-02': {
+          Fajr: { status: 'E' }, Dhuhr: { status: 'E' }, Asr: { status: 'E' }, Maghrib: { status: 'E' }, Isha: { status: 'E' },
+        },
+      },
+      fastingLogs: {},
+      dhikrLogs: {},
+      referenceDate: new Date(2026, 11, 2, 20, 0, 0),
+    });
+    assert.equal(allExcused.habits.salah.achieved, 0);
+    assert.equal(allExcused.habits.salah.target, 0);
+    assert.equal(allExcused.habits.salah.percentage, 100);
+  });
+
+  test('6. Sunnah > 12 rakahs preserves uncapped achieved total while capping percentage at 100%', () => {
+    const res = calculateMonthlyHabitProgress({
+      monthStart: new Date(2026, 11, 1),
+      monthEnd: new Date(2026, 11, 2),
+      prayerLogs: {
+        '2026-12-01': {
+          Fajr: { status: 'A', sunnahBefore: 2 },
+          Dhuhr: { status: 'A', sunnahBefore: 4, sunnahAfter: 2 },
+          Maghrib: { status: 'A', sunnahAfter: 2 },
+          Isha: { status: 'A', sunnahAfter: 2 },
+        }, // 12
+        '2026-12-02': {
+          Fajr: { status: 'A', sunnahBefore: 2 },
+          Dhuhr: { status: 'A', sunnahBefore: 4, sunnahAfter: 2 },
+          Maghrib: { status: 'A', sunnahAfter: 2 },
+          Isha: { status: 'A', sunnahAfter: 2 },
+          Duha: { status: 'A', extraRakahs: 8 },
+        }, // 12 + 8 = 20
+      },
+      voluntaryPrayerLogs: [
+        { id: 'v1', appPrayerDay: '2026-12-02', type: 'duha', rakaat: 8 }, // deduped
+        { id: 'v2', appPrayerDay: '2026-12-02', type: 'qiyam', rakaat: 6 }, // +6
+      ],
+      fastingLogs: {},
+      dhikrLogs: {},
+      referenceDate: new Date(2026, 11, 2, 22, 0, 0),
+    });
+
+    // 12 + 26 = 38 rakahs vs target 24
+    assert.equal(res.habits.sunnah.achieved, 38);
+    assert.equal(res.habits.sunnah.target, 24);
+    assert.equal(res.habits.sunnah.percentage, 100);
+  });
+
+  test('7. Quran negative corrections subtract same-day pages and clamp per day at >= 0 without hurting other days', () => {
+    const res = calculateMonthlyHabitProgress({
+      monthStart: new Date(2026, 11, 1),
+      monthEnd: new Date(2026, 11, 3),
+      prayerLogs: {},
+      fastingLogs: {},
+      dhikrLogs: {},
+      quranSessions: [
+        // Day 1: 6 - 2 = 4 pages
+        { id: 'q1', date: '2026-12-01', sessionType: 'read', unitType: 'pages', unitValue: 6 },
+        { id: 'q2', date: '2026-12-01', sessionType: 'read', unitType: 'pages', unitValue: -2, isCorrection: true },
+        // Day 2: -10 correction alone -> clamped to 0 (does NOT reduce Day 1 or Day 3)
+        { id: 'q3', date: '2026-12-02', sessionType: 'read', unitType: 'pages', unitValue: -10, isCorrection: true },
+        // Day 3: 1 juz = 20 pages
+        { id: 'q4', date: '2026-12-03', sessionType: 'review', unitType: 'juz', unitValue: 1 },
+      ],
+      referenceDate: new Date(2026, 11, 3, 22, 0, 0),
+    });
+
+    // 4 + 0 + 20 = 24 pages vs target 12 -> achieved 24, percentage capped at 100
+    assert.equal(res.habits.quran.achieved, 24);
+    assert.equal(res.habits.quran.target, 12);
+    assert.equal(res.habits.quran.percentage, 100);
+  });
+
+  test('8. Completely empty month produces clean zeroes with no NaN (including single non-recommended day)', () => {
+    // 2026-12-05 is Saturday (not Mon/Thu; ensure fastingTarget = 0 yields 0% not NaN if not White day/Ramadan)
+    const emptySingleDay = calculateMonthlyHabitProgress({
+      monthStart: new Date(2026, 11, 5),
+      monthEnd: new Date(2026, 11, 5),
+      prayerLogs: {},
+      fastingLogs: {},
+      dhikrLogs: {},
+      quranSessions: [],
+      voluntaryPrayerLogs: [],
+      referenceDate: new Date(2026, 11, 5, 12, 0, 0),
+    });
+
+    assert.equal(emptySingleDay.countedDays, 1);
+    for (const metric of Object.values(emptySingleDay.habits)) {
+      assert.equal(metric.achieved, 0);
+      assert.equal(metric.percentage, 0);
+      assert.ok(!Number.isNaN(metric.percentage));
+      assert.ok(!Number.isNaN(metric.target));
+    }
+
+    const emptyMonth = calculateMonthlyHabitProgress({
+      monthStart: new Date(2026, 10, 1),
+      monthEnd: new Date(2026, 10, 30),
+      prayerLogs: {},
+      fastingLogs: {},
+      dhikrLogs: {},
+      quranSessions: [],
+      voluntaryPrayerLogs: [],
+      referenceDate: new Date(2026, 11, 5, 12, 0, 0),
+    });
+
+    assert.equal(emptyMonth.countedDays, 30);
+    for (const metric of Object.values(emptyMonth.habits)) {
+      assert.equal(metric.achieved, 0);
+      assert.equal(metric.percentage, 0);
+      assert.ok(!Number.isNaN(metric.percentage));
+    }
+  });
+});
+

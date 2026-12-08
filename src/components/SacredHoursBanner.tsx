@@ -3,7 +3,17 @@ import { Sparkles, Moon, Sun, AlertTriangle, Clock, ArrowLeft, HeartHandshake } 
 import { PrayerTimes } from '../types';
 import { toArabicNumbers } from '../utils/hijri';
 import { parseTimeToMinutes } from '../utils/prayerCalc';
+import { getProhibitedPrayerWindows, type ProhibitedWindowId } from '../utils/prohibitedPrayerWindows';
 import bannerBackdrop from '../assets/images/mosque_banner.jpg';
+
+const PROHIBITED_BANNER_DECORATIONS: Record<
+  ProhibitedWindowId,
+  { emoji: string; icon: string }
+> = {
+  sunrise: { emoji: '☀️', icon: '⛔' },
+  zenith: { emoji: '☀️', icon: '⛔' },
+  post_asr: { emoji: '🌤️', icon: '📜' },
+};
 
 interface SacredHoursBannerProps {
   prayerTimes?: PrayerTimes;
@@ -77,17 +87,8 @@ export default function SacredHoursBanner({
 
     const isInThirdNight = currentMs >= thirdNightStartMs && currentMs < nightEnd;
 
-    // 2. Check Forbidden Nafl Times (أوقات النهي الشرعي عن النافلة)
-    // a) Sunrise + 15 mins
-    const sunriseEndMs = sunriseDate.getTime() + 15 * 60 * 1000;
-    const isSunriseForbidden = currentMs >= sunriseDate.getTime() && currentMs < sunriseEndMs;
-
-    // b) Zenith (10 mins before Dhuhr)
-    const dhuhrZenithStartMs = dhuhrDate.getTime() - 10 * 60 * 1000;
-    const isZenithForbidden = currentMs >= dhuhrZenithStartMs && currentMs < dhuhrDate.getTime();
-
-    // c) After Asr till Maghrib
-    const isPostAsrForbidden = currentMs >= asrDate.getTime() + 20 * 60 * 1000 && currentMs < maghribDate.getTime();
+    // 2. Check Forbidden Nafl Times via shared pure utility (أوقات النهي الشرعي عن النافلة)
+    const { activeWindow: activeProhibited } = getProhibitedPrayerWindows(prayerTimes, now);
 
     // 3. Friday Hour of Acceptance (ساعة الاستجابة يوم الجمعة)
     const isFridayAsrWindow = day === 5 && currentMs >= asrDate.getTime() && currentMs < maghribDate.getTime();
@@ -123,38 +124,17 @@ export default function SacredHoursBanner({
         theme: 'amber',
         icon: '🕌'
       });
-    } else if (isSunriseForbidden) {
+    } else if (activeProhibited) {
+      const decor = PROHIBITED_BANNER_DECORATIONS[activeProhibited.id];
       setActiveHourType('forbidden');
       setHourDetails({
-        title: 'وقت النهي عن النافلة (عند الشروق) ☀️',
-        subtitle: 'يُكره ابتداء صلاة النافلة عند شروق الشمس حتى ترتفع قيد رمح (حوالي ١٥ دقيقة بعد الشروق).',
-        badgeText: 'وقت نهي شرعي',
-        actionText: 'اقرأ أذكار الصباح بدلاً منها',
-        actionTab: 'adhkar',
+        title: `${activeProhibited.title} ${decor.emoji}`,
+        subtitle: activeProhibited.subtitle,
+        badgeText: activeProhibited.badgeText,
+        actionText: activeProhibited.actionText,
+        actionTab: activeProhibited.actionTab,
         theme: 'rose',
-        icon: '⛔'
-      });
-    } else if (isZenithForbidden) {
-      setActiveHourType('forbidden');
-      setHourDetails({
-        title: 'وقت النهي عند استواء الشمس ☀️',
-        subtitle: 'قبل أذان الظهر بـ ١٠ دقائق تقريباً حتى تزول الشمس، يُكره فيها صلاة النافلة.',
-        badgeText: 'وقت نهي شرعي',
-        actionText: 'استغل الوقت بالاستغفار',
-        actionTab: 'adhkar',
-        theme: 'rose',
-        icon: '⛔'
-      });
-    } else if (isPostAsrForbidden) {
-      setActiveHourType('forbidden');
-      setHourDetails({
-        title: 'وقت الكراهة والنهي بعد العصر 🌤️',
-        subtitle: 'لا صلاة نافلة مطلقة بعد صلاة العصر حتى تغرب الشمس، ويُستحب شغل الوقت بالأذكار والدعاء.',
-        badgeText: 'وقت نهي عن النافلة',
-        actionText: 'اذهب لأذكار المساء',
-        actionTab: 'adhkar',
-        theme: 'rose',
-        icon: '📜'
+        icon: decor.icon
       });
     } else if (isAthanIqamaWindow) {
       setActiveHourType('athan_iqama');

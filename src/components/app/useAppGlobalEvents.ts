@@ -11,6 +11,7 @@ import {
 import { safeSetItem } from '../../utils/storage';
 import { getLocalDateStr } from '../../hooks/usePrayerScheduler';
 import { cleanupNativeServiceWorkerAndCaches } from '../../utils/pushNotificationService';
+import { addQuranPages } from '../../domain/worshipLogging';
 
 interface UseAppGlobalEventsProps {
   setActiveTab: (tab: TabId) => void;
@@ -113,49 +114,47 @@ export function useAppGlobalEvents({
 
     const handleQuickLogQuran = () => {
       const today = getLocalDateStr(new Date());
-      const newSession: QuranSession = {
-        id: `qs_${Date.now()}`,
-        date: today,
-        sessionType: 'read',
-        unitType: 'pages',
-        unitValue: 1
-      };
-      const updated = [newSession, ...quranSessions];
-      setQuranSessions(updated);
-      safeSetItem('mc_quran_sessions', JSON.stringify(updated));
+      const res = addQuranPages(
+        { quranSessions },
+        today,
+        {
+          pages: 1,
+          todayStr: today,
+        }
+      );
+      if (res.ok) {
+        setQuranSessions(res.state.quranSessions);
+        safeSetItem('mc_quran_sessions', JSON.stringify(res.state.quranSessions));
+      }
     };
 
     const handleSmartReadingCompleted = (e: Event) => {
       const customEv = e as CustomEvent<{ pagesRead?: number }>;
       const pagesRead = customEv?.detail?.pagesRead || 2;
       const today = getLocalDateStr(new Date());
-      const newSession: QuranSession = {
-        id: `qs_smart_${Date.now()}`,
-        date: today,
-        sessionType: 'read',
-        unitType: 'pages',
-        unitValue: pagesRead
-      };
-      const updated = [newSession, ...quranSessions];
-      setQuranSessions(updated);
-      safeSetItem('mc_quran_sessions', JSON.stringify(updated));
+      const targetKhatma =
+        khatmat && khatmat.length > 0
+          ? khatmat.find((k) => k.status === 'active') || khatmat[0]
+          : undefined;
 
-      if (khatmat && setKhatmat && khatmat.length > 0) {
-        const activeKhatma = khatmat.find((k) => k.status === 'active') || khatmat[0];
-        if (activeKhatma) {
-          const updatedKhatmat = khatmat.map((k) => {
-            if (k.id === activeKhatma.id) {
-              const newCurrent = Math.min(604, k.currentPage + pagesRead);
-              return {
-                ...k,
-                currentPage: newCurrent,
-                status: newCurrent >= 604 ? ('completed' as const) : k.status,
-              };
-            }
-            return k;
-          });
-          setKhatmat(updatedKhatmat);
-          safeSetItem('mc_quran_khatmat', JSON.stringify(updatedKhatmat));
+      const res = addQuranPages(
+        { quranSessions, khatmat },
+        today,
+        {
+          pages: pagesRead,
+          khatmaId: targetKhatma?.id,
+          syncActiveKhatma: Boolean(targetKhatma),
+          todayStr: today,
+        }
+      );
+
+      if (res.ok) {
+        setQuranSessions(res.state.quranSessions);
+        safeSetItem('mc_quran_sessions', JSON.stringify(res.state.quranSessions));
+
+        if (res.state.khatmat && setKhatmat && targetKhatma) {
+          setKhatmat(res.state.khatmat);
+          safeSetItem('mc_quran_khatmat', JSON.stringify(res.state.khatmat));
         }
       }
     };

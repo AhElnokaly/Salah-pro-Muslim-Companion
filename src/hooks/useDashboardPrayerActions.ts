@@ -4,10 +4,12 @@ import {
   PrayerName, 
   PrayerStatus, 
   PendingQadaPrayer, 
-  AppSettings 
+  AppSettings,
+  FastingLog,
+  RamadanQadaTracker
 } from '../types';
-import { getHijriDate } from '../utils/hijri';
 import { safeUUID } from '../utils/uuid';
+import { setFasting } from '../domain/worshipLogging';
 
 interface UseDashboardPrayerActionsProps {
   todayStr: string;
@@ -27,6 +29,8 @@ interface UseDashboardPrayerActionsProps {
   setPendingQadaPrayers: React.Dispatch<React.SetStateAction<PendingQadaPrayer[]>>;
   fastingLogs: Record<string, { date: string; fasted: boolean; fastType: string }>;
   setFastingLogs: React.Dispatch<React.SetStateAction<Record<string, { date: string; fasted: boolean; fastType: string }>>>;
+  ramadanQada?: RamadanQadaTracker;
+  setRamadanQada?: React.Dispatch<React.SetStateAction<RamadanQadaTracker>>;
   selectedPrayerToLog: PrayerName | null;
   setSelectedPrayerToLog: (p: PrayerName | null) => void;
   setAppModal: (modal: { message: string; variant?: 'info' | 'warning' | 'danger' | 'success' } | null) => void;
@@ -34,7 +38,7 @@ interface UseDashboardPrayerActionsProps {
 
 export function useDashboardPrayerActions({
   todayStr,
-  now,
+  now: _now,
   hijri,
   settings,
   todayLogs,
@@ -44,6 +48,8 @@ export function useDashboardPrayerActions({
   setPendingQadaPrayers,
   fastingLogs,
   setFastingLogs,
+  ramadanQada,
+  setRamadanQada,
   selectedPrayerToLog,
   setSelectedPrayerToLog,
   setAppModal,
@@ -133,33 +139,36 @@ export function useDashboardPrayerActions({
 
   // Fasting quick tracker
   const todayFast = fastingLogs[todayStr] || { date: todayStr, fasted: false, fastType: 'Sunnah' };
+  const currentQada: RamadanQadaTracker = ramadanQada ?? {
+    daysOwed: 0,
+    daysCompleted: 0,
+    trackMode: 'fasting',
+    fidyaTarget: 0,
+    fidyaCompleted: 0,
+  };
   const toggleFasting = () => {
-    // Check if today is a forbidden fasting day
-    const hToday = getHijriDate(now, settings.hijriOffset);
-    const isEidFitr = hToday.month === 10 && hToday.day === 1;
-    const isEidAdhaOrTashreeq = hToday.month === 12 && (hToday.day === 10 || hToday.day === 11 || hToday.day === 12 || hToday.day === 13);
-    
-    if ((isEidFitr || isEidAdhaOrTashreeq) && !todayFast.fasted) {
-      let reasonStr = '';
-      if (isEidFitr) {
-        reasonStr = 'أول أيام عيد الفطر المبارك (١ شوال)';
-      } else if (hToday.day === 10) {
-        reasonStr = 'أول أيام عيد الأضحى المبارك (١٠ ذو الحجة)';
-      } else {
-        const dayArabic = hToday.day === 11 ? 'الحادي عشر' : hToday.day === 12 ? 'الثاني عشر' : 'الثالث عشر';
-        reasonStr = `أيام التشريق المباركة (يوم ${dayArabic} ذو الحجة)`;
+    const res = setFasting(
+      {
+        fastingLogs: fastingLogs as Record<string, FastingLog>,
+        ramadanQada: currentQada,
+      },
+      todayStr,
+      {
+        toggle: true,
+        hijriOffset: settings.hijriOffset,
+        todayStr,
       }
-      setAppModal({ message: `تنبيه شرعي: لا يجوز صيام اليوم لأنه يصادف ${reasonStr}. الصيام في العيد وأيام التشريق محرّم شرعاً.`, variant: 'warning' });
+    );
+
+    if (!res.ok) {
+      setAppModal({ message: res.message, variant: 'warning' });
       return;
     }
 
-    setFastingLogs(prev => ({
-      ...prev,
-      [todayStr]: {
-        ...todayFast,
-        fasted: !todayFast.fasted
-      }
-    }));
+    setFastingLogs(res.state.fastingLogs);
+    if (setRamadanQada && res.state.ramadanQada !== currentQada) {
+      setRamadanQada(res.state.ramadanQada);
+    }
   };
 
   return {

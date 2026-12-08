@@ -722,3 +722,169 @@ export function calculateWeeklyHabitProgress(
     days,
   };
 }
+
+// ============================================================================
+// Indexed Monthly Habit Progress Engine (Calendar-Month Agnostic: Hijri/Gregorian)
+// ============================================================================
+
+export interface CalculateMonthlyHabitOptions extends CalculateWeeklyHabitOptions {
+  monthStart: Date;
+  monthEnd: Date;
+  referenceDate?: Date;
+}
+
+export interface MonthlyHabitMetric {
+  achieved: number;
+  target: number;
+  percentage: number;
+  countedDays: number;
+}
+
+export interface MonthlyProgressBoard {
+  monthStartKey: string;
+  monthEndKey: string;
+  todayKey: string;
+  totalDays: number;
+  countedDays: number;
+  habits: Record<WeeklyHabitId, MonthlyHabitMetric>;
+}
+
+export function calculateMonthlyHabitProgress(
+  options: CalculateMonthlyHabitOptions
+): MonthlyProgressBoard {
+  const referenceDate = options.referenceDate ?? new Date();
+  const todayKey = formatDateKey(referenceDate);
+  const monthStartKey = formatDateKey(options.monthStart);
+  const monthEndKey = formatDateKey(options.monthEnd);
+
+  const allMonthKeys: string[] = [];
+  if (monthStartKey <= monthEndKey) {
+    let cursor = getDateFromPrayerDay(monthStartKey);
+    for (let guard = 0; guard < 62; guard++) {
+      const dk = formatDateKey(cursor);
+      allMonthKeys.push(dk);
+      if (dk >= monthEndKey) break;
+      cursor = addDays(cursor, 1);
+    }
+  }
+
+  // Future days within the month are excluded from both achieved and target denominator; today is included.
+  const countedKeys = allMonthKeys.filter((dk) => dk <= todayKey);
+  const countedDays = countedKeys.length;
+
+  const allowed = new Set(countedKeys);
+  const index = buildProgressDataIndex(
+    options.voluntaryPrayerLogs,
+    options.quranSessions,
+    allowed
+  );
+
+  let salahAchieved = 0;
+  let salahTarget = 0;
+  let sunnahAchieved = 0;
+  let sunnahTarget = 0;
+  let adhkarAchieved = 0;
+  let adhkarTarget = 0;
+  let fastingAchieved = 0;
+  let fastingTarget = 0;
+  let quranAchieved = 0;
+  let quranTarget = 0;
+
+  for (const dk of countedKeys) {
+    const day = computeSingleDaySnapshot(dk, todayKey, options, index);
+
+    salahAchieved += day.salah.performedCount;
+    salahTarget += day.salah.effectiveTarget;
+
+    sunnahAchieved += day.sunnah.rakahs;
+    sunnahTarget += day.sunnah.target;
+
+    adhkarAchieved += day.adhkar.completedStations;
+    adhkarTarget += day.adhkar.target;
+
+    if (day.fasting.fasted) {
+      fastingAchieved++;
+    }
+    if (
+      day.fasting.classification === 'ramadan' ||
+      day.fasting.classification === 'recommended'
+    ) {
+      fastingTarget++;
+    }
+
+    quranAchieved += day.quran.pages;
+    quranTarget += day.quran.target;
+  }
+
+  const salahPercentage =
+    countedDays === 0
+      ? 0
+      : salahTarget === 0
+      ? 100
+      : Math.min(100, Math.round((salahAchieved / salahTarget) * 100));
+
+  const sunnahPercentage =
+    sunnahTarget > 0
+      ? Math.min(100, Math.round((sunnahAchieved / sunnahTarget) * 100))
+      : 0;
+
+  const adhkarPercentage =
+    adhkarTarget > 0
+      ? Math.min(100, Math.round((adhkarAchieved / adhkarTarget) * 100))
+      : 0;
+
+  const fastingPercentage =
+    countedDays === 0
+      ? 0
+      : fastingTarget === 0
+      ? fastingAchieved > 0
+        ? 100
+        : 0
+      : Math.min(100, Math.round((fastingAchieved / fastingTarget) * 100));
+
+  const quranPercentage =
+    quranTarget > 0
+      ? Math.min(100, Math.round((quranAchieved / quranTarget) * 100))
+      : 0;
+
+  return {
+    monthStartKey,
+    monthEndKey,
+    todayKey,
+    totalDays: allMonthKeys.length,
+    countedDays,
+    habits: {
+      salah: {
+        achieved: salahAchieved,
+        target: salahTarget,
+        percentage: salahPercentage,
+        countedDays,
+      },
+      sunnah: {
+        achieved: sunnahAchieved,
+        target: sunnahTarget,
+        percentage: sunnahPercentage,
+        countedDays,
+      },
+      adhkar: {
+        achieved: adhkarAchieved,
+        target: adhkarTarget,
+        percentage: adhkarPercentage,
+        countedDays,
+      },
+      fasting: {
+        achieved: fastingAchieved,
+        target: fastingTarget,
+        percentage: fastingPercentage,
+        countedDays,
+      },
+      quran: {
+        achieved: quranAchieved,
+        target: quranTarget,
+        percentage: quranPercentage,
+        countedDays,
+      },
+    },
+  };
+}
+

@@ -6,9 +6,10 @@
 import React, { useState, useEffect } from 'react';
 import AppModal, { AppModalVariant } from './shared/AppModal';
 import { AppSettings, RamadanQadaTracker, FastingLog } from '../types';
-import { getHijriDate, isForbiddenFastDay, toArabicNumbers } from '../utils/hijri';
+import { getHijriDate, toArabicNumbers } from '../utils/hijri';
 import { calculatePrayerTimes, parseTimeToMinutes, getTimezoneOffsetForLocation } from '../utils/prayerCalc';
 import { formatDateKey } from '../utils/prayerDayBoundary';
+import { setFasting } from '../domain/worshipLogging';
 import FastingHeroBanner from './fasting/FastingHeroBanner';
 import FastingMoonSynergy from './fasting/FastingMoonSynergy';
 import FastingTodayCountdown from './fasting/FastingTodayCountdown';
@@ -136,53 +137,23 @@ export default function FastingTracker({
 
   // Handle Fasting Action Today
   const handleToggleFastToday = (type: 'Ramadan' | 'Sunnah' | 'Qada' | 'Kaffarah' | 'Nazar') => {
-    const isCurrentlyFasting = fastingLogs[todayStr]?.fasted || false;
-    
-    // Check if today is a forbidden fasting day
-    const isForbidden = isForbiddenFastDay(hijriToday.day, hijriToday.month);
-    if (isForbidden && !isCurrentlyFasting) {
-      let reasonStr = '';
-      if (hijriToday.month === 10 && hijriToday.day === 1) {
-        reasonStr = 'أول أيام عيد الفطر المبارك (١ شوال)';
-      } else if (hijriToday.month === 12 && hijriToday.day === 10) {
-        reasonStr = 'أول أيام عيد الأضحى المبارك (١٠ ذو الحجة)';
-      } else {
-        const dayArabic = hijriToday.day === 11 ? 'الحادي عشر' : hijriToday.day === 12 ? 'الثاني عشر' : 'الثالث عشر';
-        reasonStr = `أيام التشريق المباركة (يوم ${dayArabic} ذو الحجة)`;
+    const res = setFasting(
+      { fastingLogs, ramadanQada },
+      todayStr,
+      {
+        toggle: true,
+        fastType: type,
+        hijriOffset: settings.hijriOffset,
+        todayStr,
       }
-      setAppModal({ message: `تنبيه شرعي: لا يجوز صيام هذا اليوم لأنه يصادف ${reasonStr}. الصيام في العيد وأيام التشريق محرّم شرعاً.`, variant: 'warning' });
+    );
+    if (!res.ok) {
+      setAppModal({ message: res.message, variant: 'warning' });
       return;
     }
 
-    // Create copy
-    const updated = { ...fastingLogs };
-    
-    if (isCurrentlyFasting) {
-      delete updated[todayStr];
-      // If it was a qada fast, decrease ramadan qada completed
-      if (fastingLogs[todayStr]?.fastType === 'Qada') {
-        setRamadanQada(prev => ({
-          ...prev,
-          daysCompleted: Math.max(0, prev.daysCompleted - 1)
-        }));
-      }
-    } else {
-      updated[todayStr] = {
-        date: todayStr,
-        hijriDate: hijriToday.fullString,
-        fastType: type,
-        fasted: true,
-        isQada: type === 'Qada'
-      };
-      
-      if (type === 'Qada') {
-        setRamadanQada(prev => ({
-          ...prev,
-          daysCompleted: prev.daysCompleted + 1
-        }));
-      }
-    }
-    setFastingLogs(updated);
+    setFastingLogs(res.state.fastingLogs);
+    setRamadanQada(res.state.ramadanQada);
   };
 
   // Add custom past fast record
@@ -190,60 +161,44 @@ export default function FastingTracker({
     e.preventDefault();
     if (!customDate) return;
 
-    const hDate = getHijriDate(new Date(customDate), settings.hijriOffset);
-    const isForbidden = isForbiddenFastDay(hDate.day, hDate.month);
-    if (isForbidden) {
-      let reasonStr = '';
-      if (hDate.month === 10 && hDate.day === 1) {
-        reasonStr = 'أول أيام عيد الفطر المبارك (١ شوال)';
-      } else if (hDate.month === 12 && hDate.day === 10) {
-        reasonStr = 'أول أيام عيد الأضحى المبارك (١٠ ذو الحجة)';
-      } else {
-        const dayArabic = hDate.day === 11 ? 'الحادي عشر' : hDate.day === 12 ? 'الثاني عشر' : 'الثالث عشر';
-        reasonStr = `أيام التشريق المباركة (يوم ${dayArabic} ذو الحجة)`;
+    const res = setFasting(
+      { fastingLogs, ramadanQada },
+      customDate,
+      {
+        fasted: true,
+        fastType,
+        reason: note || undefined,
+        hijriOffset: settings.hijriOffset,
+        todayStr,
       }
-      setAppModal({ message: `تنبيه شرعي: لا يجوز تسجيل صيام في هذا التاريخ لأنه يصادف ${reasonStr}. الصيام في العيد وأيام التشريق محرّم شرعاً.`, variant: 'warning' });
+    );
+    if (!res.ok) {
+      setAppModal({ message: res.message, variant: 'warning' });
       return;
     }
 
-    setFastingLogs(prev => ({
-      ...prev,
-      [customDate]: {
-        date: customDate,
-        hijriDate: hDate.fullString,
-        fastType,
-        fasted: true,
-        isQada: fastType === 'Qada',
-        reason: note || undefined
-      }
-    }));
-
-    if (fastType === 'Qada') {
-      setRamadanQada(prev => ({
-        ...prev,
-        daysCompleted: prev.daysCompleted + 1
-      }));
-    }
-
+    setFastingLogs(res.state.fastingLogs);
+    setRamadanQada(res.state.ramadanQada);
     setNote('');
     setAppModal({ message: 'تم تسجيل يوم الصيام بنجاح! تقبل الله طاعاتكم.', variant: 'success' });
   };
 
   // Delete a fast log
   const handleDeleteLog = (dateStr: string) => {
-    const log = fastingLogs[dateStr];
-    if (!log) return;
+    if (!fastingLogs[dateStr]) return;
 
-    if (log.fastType === 'Qada') {
-      setRamadanQada(prev => ({
-        ...prev,
-        daysCompleted: Math.max(0, prev.daysCompleted - 1)
-      }));
-    }
+    const res = setFasting(
+      { fastingLogs, ramadanQada },
+      dateStr,
+      {
+        fasted: false,
+        todayStr,
+      }
+    );
+    if (!res.ok) return;
 
-    const updated = { ...fastingLogs };
-    delete updated[dateStr];
-    setFastingLogs(updated);
+    setFastingLogs(res.state.fastingLogs);
+    setRamadanQada(res.state.ramadanQada);
   };
 
   // Generate Recommended upcoming fasts

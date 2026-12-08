@@ -9,6 +9,7 @@ import { getMoonPhaseInfo } from '../../utils/moonPhases';
 import { toArabicNumbers } from '../../utils/hijri';
 import { getIslamicEventLabel, getPrayerProgressPercentage } from '../../utils/dashboardSky';
 import { getArabicPrayerName } from '../../utils/prayerCalc';
+import { scheduleSalahSubtabEvent } from '../weeklyProgressNavigation';
 
 export interface UseDashboardBlockSharedPropsParams {
   hijri: any;
@@ -56,9 +57,7 @@ export function useDashboardBlockSharedProps(params: UseDashboardBlockSharedProp
     onNavigateTab: (tab: string, subTab?: string) => {
       if (tab && setActiveTab) setActiveTab(tab as DashboardTab);
       if (subTab) {
-        setTimeout(() => {
-          window.dispatchEvent(new CustomEvent('navigate-salah-subtab', { detail: subTab }));
-        }, 50);
+        scheduleSalahSubtabEvent(subTab);
       }
     },
     getMoonPhaseInfo,
