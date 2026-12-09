@@ -59,6 +59,35 @@ export function runQuickLogQuran(
   return { activeKhatma, res };
 }
 
+export function runSmartReadingCompleted(
+  quranSessions: QuranSession[],
+  khatmat: QuranKhatma[] | undefined,
+  today: string,
+  pagesRead = 2,
+  options?: { sessionId?: string; nowIso?: string }
+) {
+  const activeKhatma =
+    khatmat && khatmat.length > 0
+      ? khatmat.find((k) => k.status === 'active')
+      : undefined;
+
+  const res = addQuranPages(
+    activeKhatma ? { quranSessions, khatmat } : { quranSessions },
+    today,
+    {
+      pages: pagesRead,
+      ...(activeKhatma
+        ? { khatmaId: activeKhatma.id, syncActiveKhatma: true }
+        : {}),
+      todayStr: today,
+      ...(options?.sessionId ? { sessionId: options.sessionId } : {}),
+      ...(options?.nowIso ? { nowIso: options.nowIso } : {}),
+    }
+  );
+
+  return { activeKhatma, res };
+}
+
 export function useAppGlobalEvents({
   setActiveTab,
   setActiveSettingsSubTab,
@@ -158,27 +187,18 @@ export function useAppGlobalEvents({
       const customEv = e as CustomEvent<{ pagesRead?: number }>;
       const pagesRead = customEv?.detail?.pagesRead || 2;
       const today = getLocalDateStr(new Date());
-      const targetKhatma =
-        khatmat && khatmat.length > 0
-          ? khatmat.find((k) => k.status === 'active') || khatmat[0]
-          : undefined;
-
-      const res = addQuranPages(
-        { quranSessions, khatmat },
+      const { activeKhatma, res } = runSmartReadingCompleted(
+        quranSessions,
+        khatmat,
         today,
-        {
-          pages: pagesRead,
-          khatmaId: targetKhatma?.id,
-          syncActiveKhatma: Boolean(targetKhatma),
-          todayStr: today,
-        }
+        pagesRead
       );
 
       if (res.ok) {
         setQuranSessions(res.state.quranSessions);
         safeSetItem('mc_quran_sessions', JSON.stringify(res.state.quranSessions));
 
-        if (res.state.khatmat && setKhatmat && targetKhatma) {
+        if (activeKhatma && res.state.khatmat && setKhatmat) {
           setKhatmat(res.state.khatmat);
           safeSetItem('mc_quran_khatmat', JSON.stringify(res.state.khatmat));
         }

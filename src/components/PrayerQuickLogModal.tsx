@@ -1,12 +1,11 @@
 import React from 'react';
 import { PrayerName, PrayerLog, AppSettings, PendingQadaPrayer, PrayerStatus } from '../types';
 import { getArabicPrayerName } from '../utils/prayerCalc';
-import { safeUUID } from '../utils/uuid';
 import { PrayerObligatorySelector } from './prayer/quickLog/PrayerObligatorySelector';
 import { PrayerSunnahRow } from './prayer/quickLog/PrayerSunnahRow';
 import { PrayerNightPrayersSection } from './prayer/quickLog/PrayerNightPrayersSection';
 import { PrayerContextualGateways } from './prayer/quickLog/PrayerContextualGateways';
-import { setSunnahRakahs } from '../domain/worshipLogging';
+import { logPrayerStatus, setSunnahRakahs } from '../domain/worshipLogging';
 
 type DashboardTab = 'home' | 'salah' | 'quran' | 'adhkar' | 'qibla' | 'fasting' | 'settings' | 'calendar' | 'widgets' | 'alarms' | 'khushu' | 'moon';
 
@@ -68,33 +67,35 @@ export const PrayerQuickLogModal: React.FC<PrayerQuickLogModalProps> = ({
   const isLoggedDone = status === 'A' || status === 'B';
 
   const handleSelectStatus = (newStatus: PrayerStatus) => {
-    const existingLog = todayLogs[selectedPrayerToLog] || { status: 'not_yet', sunnahBefore: 0, sunnahAfter: 0 };
-    setPrayerLogs(prev => ({
-      ...prev,
-      [todayStr]: {
-        ...todayLogs,
-        [selectedPrayerToLog]: { ...existingLog, status: newStatus }
-      }
-    }));
+    const action = {
+      prayer: selectedPrayerToLog,
+      status: newStatus,
+      gender: settings.gender,
+      hijriOffset: settings.hijriOffset,
+      hijriDateString: hijriFullString,
+      todayStr,
+    };
 
-    if (newStatus === 'D') {
-      const alreadyPending = pendingQadaPrayers.some(
-        q => q.date === todayStr && q.prayerName === selectedPrayerToLog
+    const check = logPrayerStatus(
+      { prayerLogs: { [todayStr]: todayLogs }, pendingQadaPrayers },
+      todayStr,
+      action
+    );
+    if (!check.ok) return;
+
+    setPrayerLogs(prev => {
+      const res = logPrayerStatus({ prayerLogs: prev, pendingQadaPrayers }, todayStr, action);
+      return res.ok ? res.state.prayerLogs : prev;
+    });
+
+    setPendingQadaPrayers(prevQada => {
+      const res = logPrayerStatus(
+        { prayerLogs: { [todayStr]: todayLogs }, pendingQadaPrayers: prevQada },
+        todayStr,
+        action
       );
-      if (!alreadyPending) {
-        const newQada: PendingQadaPrayer = {
-          id: safeUUID(),
-          date: todayStr,
-          hijriDate: hijriFullString,
-          prayerName: selectedPrayerToLog
-        };
-        setPendingQadaPrayers(prev => [...prev, newQada]);
-      }
-    } else {
-      setPendingQadaPrayers(prev => prev.filter(
-        q => !(q.date === todayStr && q.prayerName === selectedPrayerToLog)
-      ));
-    }
+      return res.ok ? res.state.pendingQadaPrayers : prevQada;
+    });
   };
 
   const handleToggleCompleteSunnah = (type: 'before' | 'after', targetAmount: number) => {

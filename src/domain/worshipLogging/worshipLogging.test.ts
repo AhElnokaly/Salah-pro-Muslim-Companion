@@ -302,6 +302,147 @@ describe('worshipLogging — logPrayerStatus', () => {
     assert.equal(invalidRes.ok, false);
     if (!invalidRes.ok) assert.equal(invalidRes.reason, 'invalid_date');
   });
+
+  test('allows today and past dates, and E never creates qada (and clears existing qada when switching from D to E)', () => {
+    const todayRes = logPrayerStatus(
+      { prayerLogs: {}, pendingQadaPrayers: [] },
+      TODAY,
+      { prayer: 'Asr', status: 'D', todayStr: TODAY, qadaId: 'q-today-asr' }
+    );
+    assert.equal(todayRes.ok, true);
+    assert.equal(todayRes.state.prayerLogs[TODAY].Asr.status, 'D');
+    assert.equal(todayRes.state.pendingQadaPrayers.length, 1);
+
+    const pastRes = logPrayerStatus(todayRes.state, YESTERDAY, {
+      prayer: 'Fajr',
+      status: 'A',
+      todayStr: TODAY,
+    });
+    assert.equal(pastRes.ok, true);
+    assert.equal(pastRes.state.prayerLogs[YESTERDAY].Fajr.status, 'A');
+
+    // E on fresh prayer does not create qada
+    const femaleFreshE = logPrayerStatus(pastRes.state, TODAY, {
+      prayer: 'Maghrib',
+      status: 'E',
+      gender: 'female',
+      todayStr: TODAY,
+    });
+    assert.equal(femaleFreshE.ok, true);
+    assert.equal(femaleFreshE.state.prayerLogs[TODAY].Maghrib.status, 'E');
+    assert.equal(
+      femaleFreshE.state.pendingQadaPrayers.some(
+        (q) => q.date === TODAY && q.prayerName === 'Maghrib'
+      ),
+      false
+    );
+
+    // Switching TODAY Asr from D -> E clears Asr qada without creating a new one
+    const femaleSwitchToE = logPrayerStatus(femaleFreshE.state, TODAY, {
+      prayer: 'Asr',
+      status: 'E',
+      gender: 'female',
+      todayStr: TODAY,
+    });
+    assert.equal(femaleSwitchToE.ok, true);
+    assert.equal(femaleSwitchToE.state.prayerLogs[TODAY].Asr.status, 'E');
+    assert.equal(femaleSwitchToE.state.pendingQadaPrayers.length, 0);
+
+    // Unspecified gender also rejects E
+    const unknownGenderE = logPrayerStatus(femaleSwitchToE.state, TODAY, {
+      prayer: 'Isha',
+      status: 'E',
+      todayStr: TODAY,
+    });
+    assert.equal(unknownGenderE.ok, false);
+    if (!unknownGenderE.ok) assert.equal(unknownGenderE.reason, 'female_only_excused');
+  });
+
+  test('repairs D record missing from pendingQadaPrayers, prevents duplicates, and preserves unrelated qada IDs', () => {
+    const otherDayQada: PendingQadaPrayer = {
+      id: 'keep-other-day',
+      date: YESTERDAY,
+      hijriDate: '٢٦ جمادى الآخرة ١٤٤٨ هـ',
+      prayerName: 'Fajr',
+    };
+    const otherPrayerQada: PendingQadaPrayer = {
+      id: 'keep-other-prayer',
+      date: TODAY,
+      hijriDate: '٢٧ جمادى الآخرة ١٤٤٨ هـ',
+      prayerName: 'Dhuhr',
+    };
+
+    // Log is already D, but pendingQadaPrayers is missing TODAY/Fajr
+    const corruptedMissingState = {
+      prayerLogs: {
+        [TODAY]: {
+          Fajr: { status: 'D' as PrayerStatus, sunnahBefore: 2, sunnahAfter: 0 },
+        },
+      },
+      pendingQadaPrayers: [otherDayQada, otherPrayerQada],
+    };
+
+    const repaired = logPrayerStatus(corruptedMissingState, TODAY, {
+      prayer: 'Fajr',
+      status: 'D',
+      todayStr: TODAY,
+      qadaId: 'repaired-fajr',
+    });
+    assert.equal(repaired.ok, true);
+    assert.equal(repaired.state.pendingQadaPrayers.length, 3);
+    assert.equal(repaired.state.pendingQadaPrayers[0].id, 'keep-other-day');
+    assert.equal(repaired.state.pendingQadaPrayers[1].id, 'keep-other-prayer');
+    assert.deepEqual(repaired.state.pendingQadaPrayers[2].id, 'repaired-fajr');
+
+    // Re-logging D again does not duplicate
+    const noDup = logPrayerStatus(repaired.state, TODAY, {
+      prayer: 'Fajr',
+      status: 'D',
+      todayStr: TODAY,
+      qadaId: 'should-not-be-added',
+    });
+    assert.equal(noDup.ok, true);
+    assert.equal(noDup.state.pendingQadaPrayers.length, 3);
+    assert.equal(
+      noDup.state.pendingQadaPrayers.filter(
+        (q) => q.date === TODAY && q.prayerName === 'Fajr'
+      ).length,
+      1
+    );
+
+    // Pre-existing duplicate entries for same (date, prayer) are deduplicated to 1 while preserving unrelated IDs
+    const dupState = {
+      prayerLogs: noDup.state.prayerLogs,
+      pendingQadaPrayers: [
+        otherDayQada,
+        { id: 'dup-1', date: TODAY, hijriDate: 'h', prayerName: 'Fajr' as PrayerName },
+        otherPrayerQada,
+        { id: 'dup-2', date: TODAY, hijriDate: 'h', prayerName: 'Fajr' as PrayerName },
+      ],
+    };
+    const deduped = logPrayerStatus(dupState, TODAY, {
+      prayer: 'Fajr',
+      status: 'D',
+      todayStr: TODAY,
+    });
+    assert.equal(deduped.ok, true);
+    assert.deepEqual(
+      deduped.state.pendingQadaPrayers.map((q) => q.id),
+      ['keep-other-day', 'dup-1', 'keep-other-prayer']
+    );
+
+    // Setting TODAY/Fajr to not_yet removes only TODAY/Fajr and keeps otherDayQada & otherPrayerQada with their exact IDs
+    const cleared = logPrayerStatus(deduped.state, TODAY, {
+      prayer: 'Fajr',
+      status: 'not_yet',
+      todayStr: TODAY,
+    });
+    assert.equal(cleared.ok, true);
+    assert.deepEqual(
+      cleared.state.pendingQadaPrayers.map((q) => q.id),
+      ['keep-other-day', 'keep-other-prayer']
+    );
+  });
 });
 
 describe('worshipLogging — setSunnahRakahs', () => {

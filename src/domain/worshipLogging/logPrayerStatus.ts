@@ -55,12 +55,16 @@ export function logPrayerStatus(
     },
   };
 
+  const isMatchingQada = (q: PendingQadaPrayer) =>
+    q.date === dateStr && q.prayerName === action.prayer;
+  const matchingCount = currentState.pendingQadaPrayers.reduce(
+    (count, q) => (isMatchingQada(q) ? count + 1 : count),
+    0
+  );
+
   let nextPendingQada = currentState.pendingQadaPrayers;
   if (action.status === 'D') {
-    const alreadyPending = currentState.pendingQadaPrayers.some(
-      (q) => q.date === dateStr && q.prayerName === action.prayer
-    );
-    if (!alreadyPending) {
+    if (matchingCount === 0) {
       const hijriDate =
         action.hijriDateString ??
         getHijriDate(dateCheck.date, action.hijriOffset ?? 0).fullString;
@@ -71,10 +75,20 @@ export function logPrayerStatus(
         prayerName: action.prayer,
       };
       nextPendingQada = [...currentState.pendingQadaPrayers, newQada];
+    } else if (matchingCount > 1) {
+      let keptFirst = false;
+      nextPendingQada = currentState.pendingQadaPrayers.filter((q) => {
+        if (!isMatchingQada(q)) return true;
+        if (!keptFirst) {
+          keptFirst = true;
+          return true;
+        }
+        return false;
+      });
     }
-  } else {
+  } else if (matchingCount > 0) {
     nextPendingQada = currentState.pendingQadaPrayers.filter(
-      (q) => !(q.date === dateStr && q.prayerName === action.prayer)
+      (q) => !isMatchingQada(q)
     );
   }
 

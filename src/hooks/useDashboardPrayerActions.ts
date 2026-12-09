@@ -9,8 +9,7 @@ import {
   RamadanQadaTracker,
   VoluntaryPrayerLog
 } from '../types';
-import { safeUUID } from '../utils/uuid';
-import { setFasting, setSunnahRakahs, updateNafilah } from '../domain/worshipLogging';
+import { logPrayerStatus, setFasting, setSunnahRakahs, updateNafilah } from '../domain/worshipLogging';
 
 interface UseDashboardPrayerActionsProps {
   todayStr: string;
@@ -93,43 +92,33 @@ export function useDashboardPrayerActions({
   // Handle logging a prayer
   const handleLogPrayer = (status: PrayerStatus) => {
     if (!selectedPrayerToLog) return;
-    
-    const existingLog = todayLogs[selectedPrayerToLog] || { sunnahBefore: 0, sunnahAfter: 0 };
-    
-    const updatedLogs = {
-      ...prayerLogs,
-      [todayStr]: {
-        ...todayLogs,
-        [selectedPrayerToLog]: {
-          ...existingLog,
-          status,
-        }
-      }
-    };
-    
-    setPrayerLogs(updatedLogs);
 
-    // If status is missed ('D'), we add it to the pending Qada list
-    if (status === 'D') {
-      const alreadyPending = pendingQadaPrayers.some(
-        q => q.date === todayStr && q.prayerName === selectedPrayerToLog
-      );
-      if (!alreadyPending) {
-        const newQada: PendingQadaPrayer = {
-          id: safeUUID(),
-          date: todayStr,
-          hijriDate: hijri.fullString,
-          prayerName: selectedPrayerToLog
-        };
-        setPendingQadaPrayers(prev => [...prev, newQada]);
-      }
-    } else {
-      // If status was 'D' previously but now resolved to 'A' or 'B', remove from pending Qada
-      setPendingQadaPrayers(prev => prev.filter(
-        q => !(q.date === todayStr && q.prayerName === selectedPrayerToLog)
-      ));
-    }
-    
+    const action = {
+      prayer: selectedPrayerToLog,
+      status,
+      gender: settings.gender,
+      hijriOffset: settings.hijriOffset,
+      hijriDateString: hijri.fullString,
+      todayStr,
+    };
+
+    const check = logPrayerStatus(
+      { prayerLogs, pendingQadaPrayers },
+      todayStr,
+      action
+    );
+    if (!check.ok) return;
+
+    setPrayerLogs(prev => {
+      const res = logPrayerStatus({ prayerLogs: prev, pendingQadaPrayers }, todayStr, action);
+      return res.ok ? res.state.prayerLogs : prev;
+    });
+
+    setPendingQadaPrayers(prevQada => {
+      const res = logPrayerStatus({ prayerLogs, pendingQadaPrayers: prevQada }, todayStr, action);
+      return res.ok ? res.state.pendingQadaPrayers : prevQada;
+    });
+
     setSelectedPrayerToLog(null);
   };
 

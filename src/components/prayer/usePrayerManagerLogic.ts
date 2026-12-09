@@ -28,7 +28,7 @@ import {
   getDownloadedTrackIds,
 } from '../../utils/audioStorage';
 import { FIVE_DAILY_PRAYERS } from './prayerUtils';
-import { setSunnahRakahs, updateNafilah } from '../../domain/worshipLogging';
+import { logPrayerStatus, setSunnahRakahs, updateNafilah } from '../../domain/worshipLogging';
 
 export type SubTab = 'times' | 'worship';
 
@@ -192,46 +192,44 @@ export function usePrayerManagerLogic({
   // Record/Log a prayer status
   const handleLogPrayerStatus = (prayer: PrayerName, status: PrayerStatus) => {
     const existingLog = dayLogs[prayer] || { status: 'not_yet' as PrayerStatus, sunnahBefore: 0, sunnahAfter: 0 };
-    
     const wasMissed = existingLog.status === 'D';
     const isMissed = status === 'D';
+    const realTodayStr = formatDateKey(now);
 
-    const updatedLogs = {
-      ...prayerLogs,
-      [dateStr]: {
-        ...dayLogs,
-        [prayer]: {
-          ...existingLog,
-          status,
-        }
-      }
+    const action = {
+      prayer,
+      status,
+      gender: settings.gender,
+      hijriOffset: settings.hijriOffset,
+      hijriDateString: hijri.fullString,
+      todayStr: realTodayStr,
     };
-    setPrayerLogs(updatedLogs);
+
+    const check = logPrayerStatus(
+      { prayerLogs, pendingQadaPrayers },
+      dateStr,
+      action
+    );
+    if (!check.ok) return;
+
+    setPrayerLogs(prev => {
+      const res = logPrayerStatus({ prayerLogs: prev, pendingQadaPrayers }, dateStr, action);
+      return res.ok ? res.state.prayerLogs : prev;
+    });
+
+    setPendingQadaPrayers(prevQada => {
+      const res = logPrayerStatus({ prayerLogs, pendingQadaPrayers: prevQada }, dateStr, action);
+      return res.ok ? res.state.pendingQadaPrayers : prevQada;
+    });
 
     if (status === 'A') {
       trackFeatureCompletion('salah');
       trackFeatureCompletion('home');
     }
 
-    // Sync with Qada List if missed status is added or removed
     if (isMissed && !wasMissed) {
-      const alreadyPending = pendingQadaPrayers.some(
-        q => q.date === dateStr && q.prayerName === prayer
-      );
-      if (!alreadyPending) {
-        const newQada: PendingQadaPrayer = {
-          id: safeUUID(),
-          date: dateStr,
-          hijriDate: hijri.fullString,
-          prayerName: prayer
-        };
-        setPendingQadaPrayers(prev => [...prev, newQada]);
-      }
       setLogSuccessMessage(`تم تسجيل صلاة ${getArabicPrayerName(prayer, targetTimestamp)} كقضاء وإضافتها للفوائت.`);
     } else if (!isMissed && wasMissed) {
-      setPendingQadaPrayers(prev => prev.filter(
-        q => !(q.date === dateStr && q.prayerName === prayer)
-      ));
       setLogSuccessMessage(`تم تسجيل صلاة ${getArabicPrayerName(prayer, targetTimestamp)} وإزالتها من الفوائت.`);
     } else {
       setLogSuccessMessage(`تم حفظ حالة صلاة ${getArabicPrayerName(prayer, targetTimestamp)} بنجاح.`);

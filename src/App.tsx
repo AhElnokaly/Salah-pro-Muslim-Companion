@@ -6,7 +6,6 @@
 import React, { useState, useEffect } from 'react';
 import { 
   AppSettings, 
-  PrayerLog, 
   PrayerName,
   TabId,
   SettingsSubTabId
@@ -44,6 +43,7 @@ import { useSmartNotificationsSystemSync } from './hooks/useSmartNotificationsSy
 import { formatDateKey } from './utils/prayerDayBoundary';
 import { trackFeatureUsage } from './utils/analyticsStorage';
 import { PrayerKey } from './utils/adhkarCalc';
+import { logPrayerStatus } from './domain/worshipLogging';
 
 // Import Hemmaty app logo icon
 import companionIcon from './assets/images/hemmaty_logo.png';
@@ -340,17 +340,19 @@ export default function App() {
     setSettings(finalSettings);
     
     const todayStr = formatDateKey(new Date());
-    const initialLog: PrayerLog = {
-      status: lastPrayerDone.wasOnTime ? 'A' : 'B',
-      sunnahBefore: 0,
-      sunnahAfter: 0
-    };
-    
-    setPrayerLogs({
-      [todayStr]: {
-        [lastPrayerDone.prayer]: initialLog
+    const res = logPrayerStatus(
+      { prayerLogs: {}, pendingQadaPrayers: [] },
+      todayStr,
+      {
+        prayer: lastPrayerDone.prayer,
+        status: lastPrayerDone.wasOnTime ? 'A' : 'B',
+        gender: finalSettings.gender,
+        hijriOffset: finalSettings.hijriOffset,
+        todayStr,
       }
-    });
+    );
+
+    setPrayerLogs(res.state.prayerLogs);
 
     setSettings(prev => ({
       ...prev,

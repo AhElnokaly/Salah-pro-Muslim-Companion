@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import type { QuranKhatma, QuranSession } from '../types';
 import { attributeKhatmaToHijriYear } from './quranHelpers';
 import { addQuranPages } from '../domain/worshipLogging';
-import { runQuickLogQuran } from '../components/app/useAppGlobalEvents';
+import { runQuickLogQuran, runSmartReadingCompleted } from '../components/app/useAppGlobalEvents';
 
 describe('quranHelpers & quick-log integration', () => {
   test('(a) combines legacy untagged read sessions + final tagged session near Hijri New Year and preserves already-attributed completed khatma', () => {
@@ -217,5 +217,70 @@ describe('quranHelpers & quick-log integration', () => {
     assert.equal(emptyKhatmatRes.res.ok, true);
     assert.equal(emptyKhatmatRes.res.state.quranSessions[0].khatmaId, undefined);
     assert.equal(emptyKhatmatRes.res.state.khatmat, undefined);
+  });
+
+  test('(d) smart-reading completion picks active khatma by status (not index 0) and logs general session when none is active', () => {
+    const today = '2025-07-10';
+    const completedFirst: QuranKhatma = {
+      id: 'k-completed-first',
+      name: 'ختمة مكتملة أولاً',
+      startDate: '2025-06-01',
+      durationDays: 20,
+      totalPages: 604,
+      currentPage: 604,
+      status: 'completed',
+      completedAt: '2025-06-20T12:00:00.000Z',
+      attributedHijriYear: 1446,
+    };
+    const activeSecond: QuranKhatma = {
+      id: 'k-active-second',
+      name: 'ختمة نشطة ثانية',
+      startDate: '2025-07-01',
+      durationDays: 30,
+      totalPages: 604,
+      currentPage: 100,
+      status: 'active',
+    };
+
+    // 1. Completed khatma first + active khatma second -> updates second, leaves first untouched
+    const withBoth = runSmartReadingCompleted([], [completedFirst, activeSecond], today, 4, {
+      sessionId: 'sr-1',
+    });
+    assert.equal(withBoth.activeKhatma?.id, 'k-active-second');
+    assert.equal(withBoth.res.ok, true);
+    assert.equal(withBoth.res.state.quranSessions[0].khatmaId, 'k-active-second');
+    assert.equal(withBoth.res.state.quranSessions[0].unitValue, 4);
+    assert.deepEqual(withBoth.res.state.khatmat?.[0], completedFirst);
+    assert.equal(withBoth.res.state.khatmat?.[1].currentPage, 104);
+    assert.equal(withBoth.res.state.khatmat?.[1].status, 'active');
+
+    // 2. No active khatma at all (only completed) -> general session without khatmaId, completed untouched
+    const onlyCompleted = runSmartReadingCompleted([], [completedFirst], today, 2, {
+      sessionId: 'sr-2',
+    });
+    assert.equal(onlyCompleted.activeKhatma, undefined);
+    assert.equal(onlyCompleted.res.ok, true);
+    assert.equal(onlyCompleted.res.state.quranSessions[0].khatmaId, undefined);
+    assert.equal(onlyCompleted.res.state.quranSessions[0].unitValue, 2);
+    assert.equal(onlyCompleted.res.state.khatmat, undefined);
+
+    // 3. No khatmat at all -> general session without khatmaId
+    const noneAtAll = runSmartReadingCompleted([], [], today, 3, {
+      sessionId: 'sr-3',
+    });
+    assert.equal(noneAtAll.activeKhatma, undefined);
+    assert.equal(noneAtAll.res.ok, true);
+    assert.equal(noneAtAll.res.state.quranSessions[0].khatmaId, undefined);
+    assert.equal(noneAtAll.res.state.quranSessions[0].unitValue, 3);
+    assert.equal(noneAtAll.res.state.khatmat, undefined);
+
+    // 4. Single active khatma -> attaches khatmaId and updates progress
+    const singleActive = runSmartReadingCompleted([], [activeSecond], today, 2, {
+      sessionId: 'sr-4',
+    });
+    assert.equal(singleActive.activeKhatma?.id, 'k-active-second');
+    assert.equal(singleActive.res.ok, true);
+    assert.equal(singleActive.res.state.quranSessions[0].khatmaId, 'k-active-second');
+    assert.equal(singleActive.res.state.khatmat?.[0].currentPage, 102);
   });
 });
