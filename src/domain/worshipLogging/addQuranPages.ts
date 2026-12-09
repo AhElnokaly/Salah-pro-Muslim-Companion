@@ -104,7 +104,7 @@ export function addQuranPages<TState extends QuranPagesState>(
         : k.completedAt,
     };
     if (isCompletedNow && (!wasAlreadyCompleted || !k.attributedHijriYear)) {
-      const attr = attributeKhatmaToHijriYear(updatedK, nextSessions);
+      const attr = attributeKhatmaToHijriYear(updatedK, nextSessions, currentState.khatmat);
       if (!attr.needsUserChoice) {
         updatedK.attributedHijriYear = attr.hijriYear;
       }

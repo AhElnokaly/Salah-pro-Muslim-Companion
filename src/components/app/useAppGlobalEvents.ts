@@ -31,6 +31,34 @@ interface UseAppGlobalEventsProps {
   togglePlayAthanGlobal: (muezzinId?: string, prayerName?: PrayerName) => void;
 }
 
+export function runQuickLogQuran(
+  quranSessions: QuranSession[],
+  khatmat: QuranKhatma[] | undefined,
+  today: string,
+  options?: { sessionId?: string; nowIso?: string }
+) {
+  const activeKhatma =
+    khatmat && khatmat.length > 0
+      ? khatmat.find((k) => k.status === 'active')
+      : undefined;
+
+  const res = addQuranPages(
+    activeKhatma ? { quranSessions, khatmat } : { quranSessions },
+    today,
+    {
+      pages: 1,
+      ...(activeKhatma
+        ? { khatmaId: activeKhatma.id, syncActiveKhatma: true }
+        : {}),
+      todayStr: today,
+      ...(options?.sessionId ? { sessionId: options.sessionId } : {}),
+      ...(options?.nowIso ? { nowIso: options.nowIso } : {}),
+    }
+  );
+
+  return { activeKhatma, res };
+}
+
 export function useAppGlobalEvents({
   setActiveTab,
   setActiveSettingsSubTab,
@@ -114,17 +142,15 @@ export function useAppGlobalEvents({
 
     const handleQuickLogQuran = () => {
       const today = getLocalDateStr(new Date());
-      const res = addQuranPages(
-        { quranSessions },
-        today,
-        {
-          pages: 1,
-          todayStr: today,
-        }
-      );
+      const { activeKhatma, res } = runQuickLogQuran(quranSessions, khatmat, today);
       if (res.ok) {
         setQuranSessions(res.state.quranSessions);
         safeSetItem('mc_quran_sessions', JSON.stringify(res.state.quranSessions));
+
+        if (activeKhatma && res.state.khatmat && setKhatmat) {
+          setKhatmat(res.state.khatmat);
+          safeSetItem('mc_quran_khatmat', JSON.stringify(res.state.khatmat));
+        }
       }
     };
 
