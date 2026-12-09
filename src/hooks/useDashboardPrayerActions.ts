@@ -6,10 +6,11 @@ import {
   PendingQadaPrayer, 
   AppSettings,
   FastingLog,
-  RamadanQadaTracker
+  RamadanQadaTracker,
+  VoluntaryPrayerLog
 } from '../types';
 import { safeUUID } from '../utils/uuid';
-import { setFasting } from '../domain/worshipLogging';
+import { setFasting, setSunnahRakahs, updateNafilah } from '../domain/worshipLogging';
 
 interface UseDashboardPrayerActionsProps {
   todayStr: string;
@@ -27,6 +28,8 @@ interface UseDashboardPrayerActionsProps {
   setPrayerLogs: React.Dispatch<React.SetStateAction<Record<string, Record<string, PrayerLog>>>>;
   pendingQadaPrayers: PendingQadaPrayer[];
   setPendingQadaPrayers: React.Dispatch<React.SetStateAction<PendingQadaPrayer[]>>;
+  voluntaryPrayerLogs?: VoluntaryPrayerLog[];
+  setVoluntaryPrayerLogs?: React.Dispatch<React.SetStateAction<VoluntaryPrayerLog[]>>;
   fastingLogs: Record<string, { date: string; fasted: boolean; fastType: string }>;
   setFastingLogs: React.Dispatch<React.SetStateAction<Record<string, { date: string; fasted: boolean; fastType: string }>>>;
   ramadanQada?: RamadanQadaTracker;
@@ -46,6 +49,8 @@ export function useDashboardPrayerActions({
   setPrayerLogs,
   pendingQadaPrayers,
   setPendingQadaPrayers,
+  voluntaryPrayerLogs = [],
+  setVoluntaryPrayerLogs,
   fastingLogs,
   setFastingLogs,
   ramadanQada,
@@ -57,21 +62,32 @@ export function useDashboardPrayerActions({
 
   // Handle logging extra sunnah/nafilah prayers (Duha, Qiyam, Witr)
   const handleUpdateNafilah = (prayerKey: 'Duha' | 'Qiyam' | 'Witr', rakahs: number) => {
-    const existingLog = todayLogs[prayerKey] || { status: 'not_yet', sunnahBefore: 0, sunnahAfter: 0, extraRakahs: 0 };
-    const newRakahs = Math.max(0, rakahs);
-    const newStatus = newRakahs > 0 ? 'A' : 'not_yet';
+    const check = updateNafilah(
+      { prayerLogs, voluntaryPrayerLogs },
+      todayStr,
+      { type: prayerKey, rakahs, todayStr }
+    );
+    if (!check.ok) return;
 
-    setPrayerLogs(prev => ({
-      ...prev,
-      [todayStr]: {
-        ...todayLogs,
-        [prayerKey]: {
-          ...existingLog,
-          status: newStatus,
-          extraRakahs: newRakahs
-        }
-      }
-    }));
+    setPrayerLogs(prev => {
+      const res = updateNafilah(
+        { prayerLogs: prev, voluntaryPrayerLogs },
+        todayStr,
+        { type: prayerKey, rakahs, todayStr }
+      );
+      return res.ok ? res.state.prayerLogs : prev;
+    });
+
+    if (setVoluntaryPrayerLogs) {
+      setVoluntaryPrayerLogs(prevVol => {
+        const res = updateNafilah(
+          { prayerLogs, voluntaryPrayerLogs: prevVol },
+          todayStr,
+          { type: prayerKey, rakahs, todayStr }
+        );
+        return res.ok && res.state.voluntaryPrayerLogs ? res.state.voluntaryPrayerLogs : prevVol;
+      });
+    }
   };
 
   // Handle logging a prayer
@@ -119,22 +135,19 @@ export function useDashboardPrayerActions({
 
   // Sunnah counter
   const handleUpdateSunnah = (prayer: PrayerName, type: 'before' | 'after', amount: number, max?: number) => {
-    const existingLog = todayLogs[prayer] || { status: 'not_yet', sunnahBefore: 0, sunnahAfter: 0 };
-    const key = type === 'before' ? 'sunnahBefore' : 'sunnahAfter';
-    const currentVal = existingLog[key] ?? 0;
-    const uncapped = Math.max(0, currentVal + amount);
-    const newVal = max !== undefined ? Math.min(max, uncapped) : uncapped;
+    const canonicalMax = prayer === 'Dhuhr' && type === 'before' ? 4 : 2;
+    const enforcedMax = max !== undefined ? Math.min(canonicalMax, Math.max(0, max)) : canonicalMax;
 
-    setPrayerLogs(prev => ({
-      ...prev,
-      [todayStr]: {
-        ...todayLogs,
-        [prayer]: {
-          ...existingLog,
-          [key]: newVal
-        }
-      }
-    }));
+    setPrayerLogs(prev => {
+      const res = setSunnahRakahs({ prayerLogs: prev }, todayStr, {
+        prayer,
+        sunnahType: type,
+        delta: amount,
+        max: enforcedMax,
+        todayStr,
+      });
+      return res.ok ? res.state.prayerLogs : prev;
+    });
   };
 
   // Fasting quick tracker

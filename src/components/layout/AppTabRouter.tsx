@@ -12,6 +12,7 @@ import {
   CustomDua,
   AlarmConfig,
   PrayerName,
+  VoluntaryPrayerLog,
 } from '../../types';
 import { safeLazy } from '../../utils/safeLazy';
 import Dashboard from '../Dashboard';
@@ -52,8 +53,8 @@ export interface AppTabRouterProps {
   setPrayerLogs: React.Dispatch<React.SetStateAction<Record<string, Record<string, PrayerLog>>>>;
   pendingQadaPrayers: PendingQadaPrayer[];
   setPendingQadaPrayers: React.Dispatch<React.SetStateAction<PendingQadaPrayer[]>>;
-  voluntaryPrayerLogs: Record<string, Record<string, boolean>>;
-  setVoluntaryPrayerLogs: React.Dispatch<React.SetStateAction<Record<string, Record<string, boolean>>>>;
+  voluntaryPrayerLogs: VoluntaryPrayerLog[];
+  setVoluntaryPrayerLogs: React.Dispatch<React.SetStateAction<VoluntaryPrayerLog[]>>;
   fastingLogs: Record<string, { fasted: boolean; type?: string }>;
   setFastingLogs: React.Dispatch<React.SetStateAction<Record<string, { fasted: boolean; type?: string }>>>;
   ramadanQada: RamadanQadaTracker;

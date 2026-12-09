@@ -36,8 +36,8 @@ export const DailyPrayerCard: React.FC<DailyPrayerCardProps> = ({
   const sunnahBeforeMax = prayer === 'Dhuhr' ? 4 : 2;
   const sunnahAfterMax = 2;
 
-  const currentSunnahBefore = log.sunnahBefore || 0;
-  const currentSunnahAfter = log.sunnahAfter || 0;
+  const currentSunnahBefore = Math.min(log.sunnahBefore || 0, sunnahBeforeMax);
+  const currentSunnahAfter = Math.min(log.sunnahAfter || 0, sunnahAfterMax);
 
   return (
     <div className="bg-white dark:bg-[#161d26] rounded-3xl p-5 border border-[#e2e8f0]/80 dark:border-slate-800/80 transition-colors duration-300 shadow-xs space-y-4">

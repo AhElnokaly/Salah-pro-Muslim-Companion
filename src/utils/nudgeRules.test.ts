@@ -7,11 +7,12 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { FastingLog, RecentUserData } from '../types';
 import { generateActiveNudge } from './nudgeRules';
+import { formatDateKey } from './prayerDayBoundary';
 
-function isoOffset(base: Date, daysAgo: number): string {
+function localOffset(base: Date, daysAgo: number): string {
   const d = new Date(base.getTime());
   d.setDate(base.getDate() - daysAgo);
-  return d.toISOString().split('T')[0];
+  return formatDateKey(d);
 }
 
 function makeFastLog(date: string, fasted: boolean): FastingLog {
@@ -28,8 +29,8 @@ describe('nudgeRules — fasting count in last 7 days', () => {
   const refDate = new Date('2026-12-07T12:00:00.000Z');
 
   test('counts non-consecutive fasted days within the last 7 days', () => {
-    const day2Ago = isoOffset(refDate, 2);
-    const day5Ago = isoOffset(refDate, 5);
+    const day2Ago = localOffset(refDate, 2);
+    const day5Ago = localOffset(refDate, 5);
 
     const data: RecentUserData = {
       prayerLogs: {},
@@ -49,10 +50,10 @@ describe('nudgeRules — fasting count in last 7 days', () => {
   });
 
   test('produces identical result whether unfasted days are missing or have fasted: false', () => {
-    const todayKey = isoOffset(refDate, 0);
-    const day1Ago = isoOffset(refDate, 1);
-    const day3Ago = isoOffset(refDate, 3);
-    const day6Ago = isoOffset(refDate, 6);
+    const todayKey = localOffset(refDate, 0);
+    const day1Ago = localOffset(refDate, 1);
+    const day3Ago = localOffset(refDate, 3);
+    const day6Ago = localOffset(refDate, 6);
 
     const withMissingKeys: RecentUserData = {
       prayerLogs: {},
@@ -110,5 +111,41 @@ describe('nudgeRules — fasting count in last 7 days', () => {
       generateActiveNudge(oneDayFalse, refDate)
     );
     assert.equal(generateActiveNudge(oneDayMissing, refDate).ruleId, 'default_motivation');
+  });
+
+  test('treats 12:30 AM local referenceDate as local today rather than UTC yesterday', () => {
+    // 12:30 AM local time on 2026-12-08
+    const earlyMorningLocal = new Date(2026, 11, 8, 0, 30, 0);
+    const localToday = formatDateKey(earlyMorningLocal); // '2026-12-08'
+    assert.equal(localToday, '2026-12-08');
+
+    // Window must be ['2026-12-08', '2026-12-07', ..., '2026-12-02'] (NOT shifted to '2026-12-07'..'2026-12-01')
+    const dataWithLocalToday: RecentUserData = {
+      prayerLogs: {
+        '2026-12-08': { Fajr: { status: 'A', sunnahBefore: 0, sunnahAfter: 0 } },
+        '2026-12-07': { Fajr: { status: 'A', sunnahBefore: 0, sunnahAfter: 0 } },
+        '2026-12-06': { Fajr: { status: 'A', sunnahBefore: 0, sunnahAfter: 0 } },
+      },
+      pendingQadaPrayers: [],
+      fastingLogs: {},
+      quranSessions: [],
+      dhikrLogs: {},
+    };
+    const fajrNudge = generateActiveNudge(dataWithLocalToday, earlyMorningLocal);
+    assert.equal(fajrNudge.ruleId, 'fajr_streak');
+
+    // Day '2026-12-01' is 7 days before local today ('2026-12-08') and must be excluded
+    const dataWith7DaysAgoOnly: RecentUserData = {
+      prayerLogs: {},
+      pendingQadaPrayers: [],
+      fastingLogs: {
+        '2026-12-06': makeFastLog('2026-12-06', true),
+        '2026-12-01': makeFastLog('2026-12-01', true),
+      },
+      quranSessions: [],
+      dhikrLogs: {},
+    };
+    const excludedOldDayNudge = generateActiveNudge(dataWith7DaysAgoOnly, earlyMorningLocal);
+    assert.equal(excludedOldDayNudge.ruleId, 'default_motivation');
   });
 });

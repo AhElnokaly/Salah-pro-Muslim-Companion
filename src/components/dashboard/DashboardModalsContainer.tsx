@@ -27,8 +27,8 @@ interface DashboardModalsContainerProps {
   prayerLogs: DailyPrayerLogs;
   setPrayerLogs: React.Dispatch<React.SetStateAction<DailyPrayerLogs>>;
   setPendingQadaPrayers: React.Dispatch<React.SetStateAction<PendingQadaPrayer[]>>;
-  voluntaryPrayerLogs?: Record<string, VoluntaryPrayerLog[]>;
-  setVoluntaryPrayerLogs?: React.Dispatch<React.SetStateAction<Record<string, VoluntaryPrayerLog[]>>>;
+  voluntaryPrayerLogs?: VoluntaryPrayerLog[];
+  setVoluntaryPrayerLogs?: React.Dispatch<React.SetStateAction<VoluntaryPrayerLog[]>>;
   handleUpdateSunnah: (prayer: PrayerName, type: 'before' | 'after', amount: number, max?: number) => void;
   handleUpdateNafilah: (nafilahKey: string, completed: boolean) => void;
   showNightPrayersQuickLog: boolean;
@@ -136,8 +136,8 @@ export const DashboardModalsContainer: React.FC<DashboardModalsContainerProps> =
           onClose={() => setShowDuhaQuickLog(false)}
           prayerLogs={prayerLogs}
           setPrayerLogs={setPrayerLogs}
-          voluntaryPrayerLogs={voluntaryPrayerLogs || {}}
-          setVoluntaryPrayerLogs={setVoluntaryPrayerLogs || (() => {})}
+          voluntaryPrayerLogs={voluntaryPrayerLogs || []}
+          setVoluntaryPrayerLogs={setVoluntaryPrayerLogs}
         />
       )}
 
@@ -147,8 +147,8 @@ export const DashboardModalsContainer: React.FC<DashboardModalsContainerProps> =
           onClose={() => setShowNightPrayersQuickLog(false)}
           prayerLogs={prayerLogs}
           setPrayerLogs={setPrayerLogs}
-          voluntaryPrayerLogs={voluntaryPrayerLogs || {}}
-          setVoluntaryPrayerLogs={setVoluntaryPrayerLogs || (() => {})}
+          voluntaryPrayerLogs={voluntaryPrayerLogs || []}
+          setVoluntaryPrayerLogs={setVoluntaryPrayerLogs}
         />
       )}
 

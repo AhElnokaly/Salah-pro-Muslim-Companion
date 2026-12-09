@@ -447,6 +447,86 @@ describe('worshipLogging — updateNafilah', () => {
     assert.equal(futureRes.ok, false);
     if (!futureRes.ok) assert.equal(futureRes.reason, 'future_date');
   });
+
+  test('dual-writes Duha/Qiyam/Witr to both stores, keeps Shafi/Taraweeh voluntary-only, and resetting (0) clears both', () => {
+    const initialState = {
+      prayerLogs: {} as Record<string, Record<string, PrayerLog>>,
+      voluntaryPrayerLogs: [
+        { id: 'prev-day', appPrayerDay: YESTERDAY, type: 'duha' as const, rakaat: 2, loggedAt: 50 },
+      ] as VoluntaryPrayerLog[],
+    };
+
+    // 1. Dual write for Duha, Qiyam, Witr on TODAY
+    const resDuha = updateNafilah(initialState, TODAY, {
+      type: 'Duha',
+      rakahs: 4,
+      todayStr: TODAY,
+      logId: 'v-duha-today',
+      loggedAt: 100,
+    });
+    assert.equal(resDuha.ok, true);
+    assert.equal(resDuha.state.prayerLogs[TODAY].Duha.status, 'A');
+    assert.equal(resDuha.state.prayerLogs[TODAY].Duha.extraRakahs, 4);
+    assert.ok(
+      resDuha.state.voluntaryPrayerLogs?.some(
+        (l) => l.appPrayerDay === TODAY && l.type === 'duha' && l.rakaat === 4
+      )
+    );
+
+    const resWitr = updateNafilah(resDuha.state, TODAY, {
+      type: 'Witr',
+      rakahs: 3,
+      todayStr: TODAY,
+      logId: 'v-witr-today',
+      loggedAt: 110,
+    });
+    assert.equal(resWitr.state.prayerLogs[TODAY].Witr.status, 'A');
+    assert.equal(resWitr.state.prayerLogs[TODAY].Witr.extraRakahs, 3);
+    assert.ok(
+      resWitr.state.voluntaryPrayerLogs?.some(
+        (l) => l.appPrayerDay === TODAY && l.type === 'witr' && l.rakaat === 3
+      )
+    );
+
+    // 2. Shafi & Taraweeh stay only in voluntaryPrayerLogs
+    const resTaraweeh = updateNafilah(resWitr.state, TODAY, {
+      type: 'taraweeh',
+      rakahs: 8,
+      todayStr: TODAY,
+      logId: 'v-taraweeh-today',
+      loggedAt: 120,
+    });
+    assert.equal((resTaraweeh.state.prayerLogs[TODAY] as Record<string, unknown>).taraweeh, undefined);
+    assert.equal((resTaraweeh.state.prayerLogs[TODAY] as Record<string, unknown>).Taraweeh, undefined);
+    assert.ok(
+      resTaraweeh.state.voluntaryPrayerLogs?.some(
+        (l) => l.appPrayerDay === TODAY && l.type === 'taraweeh' && l.rakaat === 8
+      )
+    );
+
+    // 3. Resetting Duha (rakahs: 0) on TODAY clears BOTH prayerLogs and voluntaryPrayerLogs, without touching YESTERDAY or Witr
+    const resClearDuha = updateNafilah(resTaraweeh.state, TODAY, {
+      type: 'Duha',
+      rakahs: 0,
+      todayStr: TODAY,
+    });
+    assert.equal(resClearDuha.ok, true);
+    assert.equal(resClearDuha.state.prayerLogs[TODAY].Duha.status, 'not_yet');
+    assert.equal(resClearDuha.state.prayerLogs[TODAY].Duha.extraRakahs, 0);
+    assert.equal(
+      resClearDuha.state.voluntaryPrayerLogs?.some(
+        (l) => l.appPrayerDay === TODAY && l.type === 'duha'
+      ),
+      false
+    );
+    // Yesterday Duha & Today Witr/Taraweeh remain intact
+    assert.ok(
+      resClearDuha.state.voluntaryPrayerLogs?.some(
+        (l) => l.appPrayerDay === YESTERDAY && l.type === 'duha' && l.rakaat === 2
+      )
+    );
+    assert.equal(resClearDuha.state.prayerLogs[TODAY].Witr.status, 'A');
+  });
 });
 
 describe('worshipLogging — setFasting', () => {

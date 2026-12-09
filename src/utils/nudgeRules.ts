@@ -5,6 +5,7 @@
 
 import { ActiveNudge, RecentUserData, PrayerName, PrayerStatus } from '../types';
 import { toArabicNumbers, formatArabicDayCount } from './hijri';
+import { formatDateKey } from './prayerDayBoundary';
 
 interface MessageTemplate {
   id: string;
@@ -37,7 +38,7 @@ export function generateActiveNudge(
   for (let i = 0; i < 7; i++) {
     const d = new Date(today.getTime());
     d.setDate(today.getDate() - i);
-    last7Days.push(d.toISOString().split('T')[0]);
+    last7Days.push(formatDateKey(d));
   }
   
   // 1. Check if there is a streak of "A" (in time) prayers

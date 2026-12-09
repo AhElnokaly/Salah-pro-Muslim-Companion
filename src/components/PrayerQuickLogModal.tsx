@@ -6,6 +6,7 @@ import { PrayerObligatorySelector } from './prayer/quickLog/PrayerObligatorySele
 import { PrayerSunnahRow } from './prayer/quickLog/PrayerSunnahRow';
 import { PrayerNightPrayersSection } from './prayer/quickLog/PrayerNightPrayersSection';
 import { PrayerContextualGateways } from './prayer/quickLog/PrayerContextualGateways';
+import { setSunnahRakahs } from '../domain/worshipLogging';
 
 type DashboardTab = 'home' | 'salah' | 'quran' | 'adhkar' | 'qibla' | 'fasting' | 'settings' | 'calendar' | 'widgets' | 'alarms' | 'khushu' | 'moon';
 
@@ -97,16 +98,17 @@ export const PrayerQuickLogModal: React.FC<PrayerQuickLogModalProps> = ({
   };
 
   const handleToggleCompleteSunnah = (type: 'before' | 'after', targetAmount: number) => {
-    setPrayerLogs(prev => ({
-      ...prev,
-      [todayStr]: {
-        ...todayLogs,
-        [selectedPrayerToLog]: {
-          ...log,
-          [type === 'before' ? 'sunnahBefore' : 'sunnahAfter']: targetAmount
-        }
-      }
-    }));
+    const enforcedMax = selectedPrayerToLog === 'Dhuhr' && type === 'before' ? 4 : 2;
+    setPrayerLogs(prev => {
+      const res = setSunnahRakahs({ prayerLogs: prev }, todayStr, {
+        prayer: selectedPrayerToLog,
+        sunnahType: type,
+        rakahs: targetAmount,
+        max: enforcedMax,
+        todayStr,
+      });
+      return res.ok ? res.state.prayerLogs : prev;
+    });
   };
 
   const handleNavigateToAdhkar = () => {

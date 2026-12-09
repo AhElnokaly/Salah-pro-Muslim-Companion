@@ -10,8 +10,8 @@ import { toArabicNumbers } from '../utils/hijri';
 import { formatDateKey } from '../utils/prayerDayBoundary';
 import { defaultMuezzins, getAudioUrlSync } from '../utils/audioStorage';
 import { safeGetItem } from '../utils/storage';
-import { safeUUID } from '../utils/uuid';
 import { resolveMuezzinId } from '../utils/muezzinResolver';
+import { updateNafilah } from '../domain/worshipLogging';
 
 export interface DuhaQuickLogModalProps {
   isOpen: boolean;
@@ -85,34 +85,33 @@ export const DuhaQuickLogModal: React.FC<DuhaQuickLogModalProps> = ({
   };
 
   const handleSave = (rakaat: number) => {
-    if (setVoluntaryPrayerLogs) {
-      setVoluntaryPrayerLogs(prev => [
-        ...prev.filter(l => !(l.appPrayerDay === dateStr && l.type === 'duha')),
-        ...(rakaat > 0 ? [{
-          id: safeUUID(),
-          appPrayerDay: dateStr,
-          type: 'duha' as const,
-          rakaat,
-          loggedAt: Date.now()
-        }] : [])
-      ]);
-    }
+    const todayStr = formatDateKey(new Date());
+    const check = updateNafilah(
+      { prayerLogs, voluntaryPrayerLogs },
+      dateStr,
+      { type: 'Duha', rakahs: rakaat, todayStr }
+    );
+    if (!check.ok) return;
 
     setPrayerLogs(prev => {
-      const dayLogs = prev[dateStr] || {};
-      const existingLog = dayLogs['Duha'] || { status: 'not_yet', sunnahBefore: 0, sunnahAfter: 0, extraRakahs: 0 };
-      return {
-        ...prev,
-        [dateStr]: {
-          ...dayLogs,
-          'Duha': {
-            ...existingLog,
-            status: rakaat > 0 ? 'A' : 'not_yet',
-            extraRakahs: rakaat
-          }
-        }
-      };
+      const res = updateNafilah(
+        { prayerLogs: prev, voluntaryPrayerLogs },
+        dateStr,
+        { type: 'Duha', rakahs: rakaat, todayStr }
+      );
+      return res.ok ? res.state.prayerLogs : prev;
     });
+
+    if (setVoluntaryPrayerLogs) {
+      setVoluntaryPrayerLogs(prevVol => {
+        const res = updateNafilah(
+          { prayerLogs, voluntaryPrayerLogs: prevVol },
+          dateStr,
+          { type: 'Duha', rakahs: rakaat, todayStr }
+        );
+        return res.ok && res.state.voluntaryPrayerLogs ? res.state.voluntaryPrayerLogs : prevVol;
+      });
+    }
 
     const msg = rakaat > 0 
       ? `تم تسجيل صلاة الضحى (${toArabicNumbers(rakaat)} ركعات) بنجاح ✓`

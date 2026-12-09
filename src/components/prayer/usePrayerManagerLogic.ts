@@ -28,6 +28,7 @@ import {
   getDownloadedTrackIds,
 } from '../../utils/audioStorage';
 import { FIVE_DAILY_PRAYERS } from './prayerUtils';
+import { setSunnahRakahs, updateNafilah } from '../../domain/worshipLogging';
 
 export type SubTab = 'times' | 'worship';
 
@@ -47,6 +48,8 @@ export function usePrayerManagerLogic({
   setPrayerLogs,
   pendingQadaPrayers,
   setPendingQadaPrayers,
+  voluntaryPrayerLogs = [],
+  setVoluntaryPrayerLogs,
 }: UsePrayerManagerLogicProps) {
   const [activeSubTab, setActiveSubTab] = useState<SubTab>('times');
   const [worshipTab, setWorshipTab] = useState<'today' | 'qada' | 'heatmap'>('today');
@@ -237,43 +240,53 @@ export function usePrayerManagerLogic({
 
   // Record/Log Sunnah Rak'ahs
   const handleUpdateSunnah = (prayer: PrayerName, type: 'before' | 'after', delta: number, max?: number) => {
-    const existingLog = dayLogs[prayer] || { status: 'not_yet', sunnahBefore: 0, sunnahAfter: 0 };
-    const key = type === 'before' ? 'sunnahBefore' : 'sunnahAfter';
-    const currentVal = existingLog[key] ?? 0;
-    const uncapped = Math.max(0, currentVal + delta);
-    const newVal = max !== undefined ? Math.min(max, uncapped) : uncapped;
+    const canonicalMax = prayer === 'Dhuhr' && type === 'before' ? 4 : 2;
+    const enforcedMax = max !== undefined ? Math.min(canonicalMax, Math.max(0, max)) : canonicalMax;
+    const realTodayStr = formatDateKey(now);
 
-    setPrayerLogs(prev => ({
-      ...prev,
-      [dateStr]: {
-        ...dayLogs,
-        [prayer]: {
-          ...existingLog,
-          [key]: newVal
-        }
-      }
-    }));
+    setPrayerLogs(prev => {
+      const res = setSunnahRakahs({ prayerLogs: prev }, dateStr, {
+        prayer,
+        sunnahType: type,
+        delta,
+        max: enforcedMax,
+        todayStr: realTodayStr,
+      });
+      return res.ok ? res.state.prayerLogs : prev;
+    });
   };
 
   // Record/Log Extra Sunnah/Nafilah (Duha, Qiyam, Witr)
   const handleUpdateNafilah = (prayerKey: 'Duha' | 'Qiyam' | 'Witr', rakahs: number) => {
-    const existingLog = dayLogs[prayerKey] || { status: 'not_yet', sunnahBefore: 0, sunnahAfter: 0, extraRakahs: 0 };
-    
-    const newRakahs = Math.max(0, rakahs);
-    const newStatus = newRakahs > 0 ? 'A' : 'not_yet';
+    const realTodayStr = formatDateKey(now);
+    const check = updateNafilah(
+      { prayerLogs, voluntaryPrayerLogs },
+      dateStr,
+      { type: prayerKey, rakahs, todayStr: realTodayStr }
+    );
+    if (!check.ok) return;
 
-    setPrayerLogs(prev => ({
-      ...prev,
-      [dateStr]: {
-        ...dayLogs,
-        [prayerKey]: {
-          ...existingLog,
-          status: newStatus,
-          extraRakahs: newRakahs
-        }
-      }
-    }));
-    
+    setPrayerLogs(prev => {
+      const res = updateNafilah(
+        { prayerLogs: prev, voluntaryPrayerLogs },
+        dateStr,
+        { type: prayerKey, rakahs, todayStr: realTodayStr }
+      );
+      return res.ok ? res.state.prayerLogs : prev;
+    });
+
+    if (setVoluntaryPrayerLogs) {
+      setVoluntaryPrayerLogs(prevVol => {
+        const res = updateNafilah(
+          { prayerLogs, voluntaryPrayerLogs: prevVol },
+          dateStr,
+          { type: prayerKey, rakahs, todayStr: realTodayStr }
+        );
+        return res.ok && res.state.voluntaryPrayerLogs ? res.state.voluntaryPrayerLogs : prevVol;
+      });
+    }
+
+    const newRakahs = Math.max(0, rakahs);
     if (newRakahs > 0) {
       setLogSuccessMessage(`تم تسجيل صلاة ${prayerKey === 'Duha' ? 'الضحى' : prayerKey === 'Qiyam' ? 'قيام الليل' : 'الشفع والوتر'} (${toArabicNumbers(newRakahs)} ركعة) بنجاح.`);
     } else {

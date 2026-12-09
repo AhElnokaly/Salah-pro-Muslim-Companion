@@ -270,6 +270,8 @@ export default function Dashboard({
     setPrayerLogs,
     pendingQadaPrayers,
     setPendingQadaPrayers,
+    voluntaryPrayerLogs,
+    setVoluntaryPrayerLogs,
     fastingLogs,
     setFastingLogs,
     ramadanQada,
