@@ -1578,7 +1578,7 @@ export default function WeeklyProgressCard({
                 القرآن
               </span>
               <span
-                className="text-xs font-normal block mt-1 truncate"
+                className="text-xs font-normal block mt-1 line-clamp-2"
                 style={{ color: palette.textSecondary }}
               >
                 {quranSubtitle}

@@ -30,7 +30,7 @@ interface DashboardModalsContainerProps {
   voluntaryPrayerLogs?: VoluntaryPrayerLog[];
   setVoluntaryPrayerLogs?: React.Dispatch<React.SetStateAction<VoluntaryPrayerLog[]>>;
   handleUpdateSunnah: (prayer: PrayerName, type: 'before' | 'after', amount: number, max?: number) => void;
-  handleUpdateNafilah: (nafilahKey: string, completed: boolean) => void;
+  handleUpdateNafilah: (prayerKey: 'Duha' | 'Qiyam' | 'Witr', rakahs: number) => void;
   showNightPrayersQuickLog: boolean;
   setShowNightPrayersQuickLog: (show: boolean) => void;
   showDuhaQuickLog: boolean;

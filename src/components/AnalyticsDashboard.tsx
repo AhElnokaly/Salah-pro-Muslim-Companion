@@ -23,6 +23,7 @@ import FeatureCardsView from './analytics/FeatureCardsView';
 import BadgesGalleryView from './analytics/BadgesGalleryView';
 import AnalyticsTableView from './analytics/AnalyticsTableView';
 import SmartNudgesView from './analytics/SmartNudgesView';
+import { countBadgeTiers } from './analytics/badgeTierCounts';
 
 interface AnalyticsDashboardProps {
   onSelectTab: (tab: string, subTab?: string) => void;
@@ -83,10 +84,7 @@ export default function AnalyticsDashboard({ onSelectTab }: AnalyticsDashboardPr
   const totalTodayCompletion = cardSummaries.reduce((acc, curr) => acc + curr.todayCompletion, 0);
 
   // Badge tier counters
-  const crystalCount = cardSummaries.filter(c => c.badgeTier.tierLevel === 4).length;
-  const goldCount = cardSummaries.filter(c => c.badgeTier.tierLevel === 3).length;
-  const silverCount = cardSummaries.filter(c => c.badgeTier.tierLevel === 2).length;
-  const bronzeCount = cardSummaries.filter(c => c.badgeTier.tierLevel === 1).length;
+  const { crystalCount, goldCount, silverCount, bronzeCount } = countBadgeTiers(cardSummaries);
 
   return (
     <div className="space-y-6 text-right animate-fade-in pb-12" id="analytics-dashboard-root">

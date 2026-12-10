@@ -325,6 +325,8 @@ export const AppTabRouter: React.FC<AppTabRouterProps> = ({
             settings={settings}
             prayerLogs={prayerLogs}
             setPrayerLogs={setPrayerLogs}
+            voluntaryPrayerLogs={voluntaryPrayerLogs}
+            setVoluntaryPrayerLogs={setVoluntaryPrayerLogs}
             setCustomAlarms={setCustomAlarms}
             onNavigateTab={(tab) => setActiveTab(tab as TabId)}
           />

@@ -13,7 +13,7 @@ import { DashboardTab, PrayerLog } from '../../types';
 export interface DashboardDailyShortcutsProps {
   currentStyle: any;
   todayLogs: Record<string, PrayerLog>;
-  handleUpdateNafilah: (nafilahKey: string, completed: boolean) => void;
+  handleUpdateNafilah: (prayerKey: 'Duha' | 'Qiyam' | 'Witr', rakahs: number) => void;
   setActiveTab?: (tab: DashboardTab) => void;
   toArabicNumbers: (n: number | string) => string;
   customDuas: any[];
