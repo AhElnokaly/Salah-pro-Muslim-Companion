@@ -8,6 +8,7 @@ import { checkForAppUpdates, UpdateCheckResult, compareSemver } from '../../serv
 import { CURRENT_RELEASE } from '../../data/changelog';
 import { downloadAndInstallAppUpdate } from '../../services/athanAlarmPlugin';
 import { sanitizeAlarmsForExport, sanitizeAlarmsForRestore } from '../../utils/backupAlarmUtils';
+import { clearWorshipArchive } from '../../domain/worshipLogging';
 
 interface BackupSettingsTabProps {
   settings: AppSettings;
@@ -229,6 +230,17 @@ export default function BackupSettingsTab({
         setKhatmat(data.khatmat);
         safeSetItem('mc_khatmat', JSON.stringify(data.khatmat));
         restoredCount++;
+      }
+      if (
+        data.prayerLogs ||
+        data.pendingQadaPrayers ||
+        data.voluntaryPrayerLogs ||
+        data.fastingLogs ||
+        data.ramadanQada ||
+        data.quranSessions ||
+        data.khatmat
+      ) {
+        clearWorshipArchive();
       }
       if (data.dhikrLogs && setDhikrLogs) {
         setDhikrLogs(data.dhikrLogs);

@@ -218,6 +218,7 @@ export default function App() {
   const [headerRippleActive, setHeaderRippleActive] = useState<boolean>(false);
   const [fiqhWarning, setFiqhWarning] = useState<{ title: string; removedReasons: string[] } | null>(null);
   const [targetAdhkarPrayer, setTargetAdhkarPrayer] = useState<PrayerKey | null>(null);
+  const [targetCalendarDate, setTargetCalendarDate] = useState<{ dateKey: string; seq: number } | null>(null);
   const [isSpiritualSearchOpen, setIsSpiritualSearchOpen] = useState<boolean>(false);
 
   // Background audio pre-cache, schedule synchronization, theme sync, and fiqh fasting validation
@@ -323,6 +324,14 @@ export default function App() {
 
     setTargetAdhkarPrayer(key);
     setActiveTab('adhkar');
+  };
+
+  const handleOpenCalendarDay = (dateKey: string) => {
+    setTargetCalendarDate((prev) => ({
+      dateKey,
+      seq: (prev?.seq ?? 0) + 1,
+    }));
+    setActiveTab('calendar');
   };
 
   // Auto track feature usage whenever activeTab changes
@@ -462,6 +471,8 @@ export default function App() {
           setAudioVolume={setAudioVolume}
           targetAdhkarPrayer={targetAdhkarPrayer}
           handleNavigateToAdhkarForPrayer={handleNavigateToAdhkarForPrayer}
+          targetCalendarDate={targetCalendarDate}
+          onOpenCalendarDay={handleOpenCalendarDay}
           handleInstallApp={handleInstallApp}
           isInstalled={isInstalled}
           times={times}

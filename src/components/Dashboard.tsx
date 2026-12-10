@@ -65,6 +65,7 @@ interface DashboardProps {
   ramadanQada?: RamadanQadaTracker;
   setRamadanQada?: React.Dispatch<React.SetStateAction<RamadanQadaTracker>>;
   setActiveTab?: React.Dispatch<React.SetStateAction<DashboardTab>>;
+  onOpenCalendarDay?: (dateKey: string) => void;
   onNavigateToAdhkarForPrayer?: (prayerName: string) => void;
   customDuas: CustomDua[];
   setCustomDuas: React.Dispatch<React.SetStateAction<CustomDua[]>>;
@@ -89,6 +90,7 @@ export default function Dashboard({
   ramadanQada,
   setRamadanQada,
   setActiveTab,
+  onOpenCalendarDay,
   onNavigateToAdhkarForPrayer,
   customDuas,
   setCustomDuas,
@@ -415,6 +417,7 @@ export default function Dashboard({
         prayerTimes={times}
         referenceDate={now}
         onNavigateTab={(tab) => setActiveTab && setActiveTab(tab as DashboardTab)}
+        onOpenDayDetails={onOpenCalendarDay}
       />
 
       {/* Summary strips (Quran, Khushu, Streaks) */}

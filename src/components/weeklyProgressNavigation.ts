@@ -4,6 +4,11 @@
  */
 
 import type { WeeklyHabitId } from '../utils/progressEngine';
+import {
+  addDays,
+  formatDateKey,
+  getDateFromPrayerDay,
+} from '../utils/prayerDayBoundary';
 
 export const SALAH_SUBTAB_NAV_EVENT = 'navigate-salah-subtab' as const;
 export const SALAH_SUBTAB_NAV_DELAY_MS = 50;
@@ -71,4 +76,54 @@ export function navigateToWorship(
   } else {
     cancelPendingSalahSubtabEvent();
   }
+}
+
+export function canStepForward(
+  activeDateKey: string,
+  todayKey: string
+): boolean {
+  return activeDateKey < todayKey;
+}
+
+export function stepSelectedDateKey(
+  activeDateKey: string,
+  deltaDays: number,
+  todayKey: string
+): string {
+  if (!Number.isFinite(deltaDays) || deltaDays === 0) {
+    return activeDateKey;
+  }
+  if (deltaDays > 0) {
+    if (activeDateKey >= todayKey) {
+      return activeDateKey;
+    }
+    const candidate = formatDateKey(
+      addDays(getDateFromPrayerDay(activeDateKey), deltaDays)
+    );
+    return candidate > todayKey ? todayKey : candidate;
+  }
+  return formatDateKey(
+    addDays(getDateFromPrayerDay(activeDateKey), deltaDays)
+  );
+}
+
+export function toSelectedDateState(
+  dateKey: string,
+  todayKey: string
+): string | null {
+  return dateKey === todayKey ? null : dateKey;
+}
+
+export function getWeekBoundsForDateKey(dateKey: string): {
+  weekStartKey: string;
+  weekEndKey: string;
+} {
+  const dateNoon = getDateFromPrayerDay(dateKey);
+  const daysSinceSaturday = (dateNoon.getDay() + 1) % 7;
+  const weekStart = addDays(dateNoon, -daysSinceSaturday);
+  const weekEnd = addDays(weekStart, 6);
+  return {
+    weekStartKey: formatDateKey(weekStart),
+    weekEndKey: formatDateKey(weekEnd),
+  };
 }

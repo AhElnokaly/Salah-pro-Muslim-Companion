@@ -162,7 +162,11 @@ class RingPlaybackService : Service() {
                     alarmType = activeAlarmType.ifEmpty { "unknown" },
                     alarmId = activeAlarmId.ifEmpty { activeRequestId },
                     stage = "ring_focus_lost",
-                    details = "focusChange=$focusChange, playId=$activePlayId, requestId=$activeRequestId"
+                    details = RingDiagLogFormatter.formatFocusLostDetails(
+                        focusChange = focusChange,
+                        playId = activePlayId,
+                        requestId = activeRequestId
+                    )
                 )
             } catch (_: Exception) {}
         }
@@ -231,8 +235,8 @@ class RingPlaybackService : Service() {
         // Stop any previous player cleanly without terminating the foreground service
         stopActivePlayer("preempted_restart")
 
-        val prayerLogKey = resolvePrayerLogKey(prayerKey, isFajr, alarmType)
-        val alarmId = prayerKey.ifEmpty { triggerId.ifEmpty { requestId } }
+        val prayerLogKey = RingDiagLogFormatter.resolvePrayerLogKey(prayerKey, isFajr, alarmType)
+        val alarmId = RingDiagLogFormatter.resolveAlarmId(prayerKey, triggerId, requestId)
 
         activeRequestId = requestId
         activeTriggerId = triggerId
@@ -283,7 +287,15 @@ class RingPlaybackService : Service() {
                             alarmId = alarmId,
                             stage = "native_mp_complete",
                             timeMs = nowMs,
-                            details = "track=$resolvedTrack, prayer=$prayerLogKey, reason=completed, elapsedMs=$elapsedMs, playId=$playId, triggerId=$triggerId, requestId=$requestId"
+                            details = RingDiagLogFormatter.formatPlaybackTerminalDetails(
+                                track = resolvedTrack,
+                                prayerLogKey = prayerLogKey,
+                                reason = "completed",
+                                elapsedMs = elapsedMs,
+                                playId = playId,
+                                triggerId = triggerId,
+                                requestId = requestId
+                            )
                         )
                     } catch (_: Exception) {}
                     activeRequestId = ""
@@ -309,7 +321,15 @@ class RingPlaybackService : Service() {
                             alarmId = alarmId,
                             stage = "native_mp_error",
                             timeMs = nowMs,
-                            details = "track=$resolvedTrack, prayer=$prayerLogKey, reason=mp_error_${what}_${extra}, elapsedMs=$elapsedMs, playId=$playId, triggerId=$triggerId, requestId=$requestId"
+                            details = RingDiagLogFormatter.formatPlaybackTerminalDetails(
+                                track = resolvedTrack,
+                                prayerLogKey = prayerLogKey,
+                                reason = "mp_error_${what}_${extra}",
+                                elapsedMs = elapsedMs,
+                                playId = playId,
+                                triggerId = triggerId,
+                                requestId = requestId
+                            )
                         )
                     } catch (_: Exception) {}
                     activeRequestId = ""
@@ -335,7 +355,13 @@ class RingPlaybackService : Service() {
                     alarmId = alarmId,
                     stage = "native_mp_start",
                     timeMs = activeStartedAtMs,
-                    details = "track=$resolvedTrack, prayer=$prayerLogKey, playId=$playId, triggerId=$triggerId, requestId=$requestId"
+                    details = RingDiagLogFormatter.formatPlaybackStartDetails(
+                        track = resolvedTrack,
+                        prayerLogKey = prayerLogKey,
+                        playId = playId,
+                        triggerId = triggerId,
+                        requestId = requestId
+                    )
                 )
             } catch (_: Exception) {}
 
@@ -363,7 +389,15 @@ class RingPlaybackService : Service() {
                         alarmId = alarmId,
                         stage = "native_mp_error",
                         timeMs = nowMs,
-                        details = "track=$activeTrackLabel, prayer=$prayerLogKey, reason=$errReason, elapsedMs=0, playId=$playId, triggerId=$triggerId, requestId=$requestId"
+                        details = RingDiagLogFormatter.formatPlaybackTerminalDetails(
+                            track = activeTrackLabel,
+                            prayerLogKey = prayerLogKey,
+                            reason = errReason,
+                            elapsedMs = 0L,
+                            playId = playId,
+                            triggerId = triggerId,
+                            requestId = requestId
+                        )
                     )
                 } catch (_: Exception) {}
                 activeRequestId = ""
@@ -480,7 +514,15 @@ class RingPlaybackService : Service() {
                     alarmId = activeAlarmId.ifEmpty { activeRequestId },
                     stage = "native_mp_stop",
                     timeMs = nowMs,
-                    details = "track=$activeTrackLabel, prayer=$activePrayerLogKey, reason=$reason, elapsedMs=$elapsedMs, playId=$activePlayId, triggerId=$activeTriggerId, requestId=$activeRequestId"
+                    details = RingDiagLogFormatter.formatPlaybackTerminalDetails(
+                        track = activeTrackLabel,
+                        prayerLogKey = activePrayerLogKey,
+                        reason = reason,
+                        elapsedMs = elapsedMs,
+                        playId = activePlayId,
+                        triggerId = activeTriggerId,
+                        requestId = activeRequestId
+                    )
                 )
             } catch (_: Exception) {}
         }
@@ -662,19 +704,6 @@ class RingPlaybackService : Service() {
                 stopPendingIntent
             )
             .build()
-    }
-
-    private fun resolvePrayerLogKey(prayerKey: String, isFajr: Boolean, alarmType: String): String {
-        val lower = prayerKey.lowercase().trim()
-        return when {
-            lower.contains("fajr") || isFajr -> "fajr"
-            lower.contains("dhuhr") -> "dhuhr"
-            lower.contains("asr") -> "asr"
-            lower.contains("maghrib") -> "maghrib"
-            lower.contains("isha") -> "isha"
-            alarmType.equals("athan", ignoreCase = true) -> "general"
-            else -> lower.ifEmpty { alarmType }
-        }
     }
 
     override fun onDestroy() {

@@ -1,5 +1,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import WeeklyProgressCard from './WeeklyProgressCard';
@@ -57,11 +59,18 @@ describe('WeeklyProgressCard — shared strip, prohibited Sunnah alert, forbidde
     );
 
     assert.ok(html.includes('aria-label="الأسبوع السابق"'));
+    assert.ok(html.includes('aria-label="اليوم السابق"'));
+    assert.ok(html.includes('aria-label="اليوم التالي"'));
     assert.ok(html.includes('aria-label="الأسبوع التالي"'));
     assert.ok(html.includes('aria-label="أيام الأسبوع"'));
     assert.ok(html.includes('min-h-11'));
+    assert.ok(html.includes('min-w-11'));
     assert.equal(html.includes('aria-label="العودة إلى اليوم"'), false);
     assert.equal(html.includes('وقت النهي عن النافلة'), false);
+
+    // At actual today, both forward buttons must be disabled
+    assert.match(html, /disabled=""[^>]*aria-label="اليوم التالي"|aria-label="اليوم التالي"[^>]*disabled=""/);
+    assert.match(html, /disabled=""[^>]*aria-label="الأسبوع التالي"|aria-label="الأسبوع التالي"[^>]*disabled=""/);
   });
 
   test('switches Sunnah card to danger red with banner text (without emoji) during prohibited window', () => {
@@ -211,5 +220,86 @@ describe('WeeklyProgressCard — shared strip, prohibited Sunnah alert, forbidde
     assert.ok(renderAt(6, 29, 59).includes('وقت النهي عن النافلة (عند الشروق)'));
     assert.equal(renderAt(6, 30, 0).includes('وقت النهي عن النافلة (عند الشروق)'), false);
   });
+
+  test('activates interactive day buttons when onOpenDayDetails is provided without adding emojis', () => {
+    const actualToday = new Date(2026, 11, 7, 10, 0, 0);
+    const pastDateKey = formatDateKey(addDays(actualToday, -2));
+
+    const html = renderToStaticMarkup(
+      React.createElement(WeeklyProgressCard, {
+        prayerLogs: {},
+        fastingLogs: {},
+        dhikrLogs: {},
+        prayerTimes: SAMPLE_TIMES,
+        referenceDate: actualToday,
+        initialSelectedDateKey: pastDateKey,
+        onOpenDayDetails: () => {},
+        appStyle: 'faith-bright',
+      })
+    );
+
+    assert.ok(html.includes('aria-label="أيام الأسبوع"'));
+    assert.ok(html.includes('cursor-pointer'));
+    assert.ok(html.includes('min-h-11'));
+    assert.equal(EMOJI_RE.test(html), false);
+  });
+
+  test('enables forward controls on past days, shifts week strip across boundary, and preserves onOpenDayDetails on day tap', () => {
+    const actualToday = new Date(2026, 11, 15, 10, 0, 0); // Tuesday 2026-12-15
+    const fridayPrevWeek = '2026-12-11';
+    const saturdayThisWeek = '2026-12-12';
+
+    const fridayHtml = renderToStaticMarkup(
+      React.createElement(WeeklyProgressCard, {
+        prayerLogs: {
+          [fridayPrevWeek]: makeCompletedPrayerDay(),
+        },
+        fastingLogs: {},
+        dhikrLogs: {},
+        prayerTimes: SAMPLE_TIMES,
+        referenceDate: actualToday,
+        initialSelectedDateKey: fridayPrevWeek,
+        onOpenDayDetails: () => {},
+        appStyle: 'faith-bright',
+      })
+    );
+
+    // Forward buttons are enabled on past days and Today reset button is shown
+    assert.equal(/disabled=""[^>]*aria-label="اليوم التالي"|aria-label="اليوم التالي"[^>]*disabled=""/.test(fridayHtml), false);
+    assert.equal(/disabled=""[^>]*aria-label="الأسبوع التالي"|aria-label="الأسبوع التالي"[^>]*disabled=""/.test(fridayHtml), false);
+    assert.ok(fridayHtml.includes('aria-label="العودة إلى اليوم"'));
+    // Week header reflects Dec 5 - Dec 11 and hero card shows selected past day completion
+    assert.ok(fridayHtml.includes('٥'));
+    assert.ok(fridayHtml.includes('١١'));
+    assert.ok(fridayHtml.includes('أتممت الصلوات المكتوبة في هذا اليوم'));
+
+    const saturdayHtml = renderToStaticMarkup(
+      React.createElement(WeeklyProgressCard, {
+        prayerLogs: {},
+        fastingLogs: {},
+        dhikrLogs: {},
+        prayerTimes: SAMPLE_TIMES,
+        referenceDate: actualToday,
+        initialSelectedDateKey: saturdayThisWeek,
+        onOpenDayDetails: () => {},
+        appStyle: 'faith-bright',
+      })
+    );
+
+    // Crossing Friday -> Saturday shifts strip to Dec 12 - Dec 18
+    assert.ok(saturdayHtml.includes('١٢'));
+    assert.ok(saturdayHtml.includes('١٨'));
+
+    // Verify source structure keeps handleSelectDay -> onOpenDayDetails while handleStepDate only updates local state
+    const cardSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/WeeklyProgressCard.tsx'),
+      'utf8'
+    );
+    const selectMatch = cardSrc.match(/const handleSelectDay[\s\S]*?^\s*\};/m);
+    const stepMatch = cardSrc.match(/const handleStepDate[\s\S]*?^\s*\};/m);
+    assert.ok(selectMatch && selectMatch[0].includes('onOpenDayDetails(dateKey)'));
+    assert.ok(stepMatch && !stepMatch[0].includes('onOpenDayDetails'));
+  });
 });
+
 

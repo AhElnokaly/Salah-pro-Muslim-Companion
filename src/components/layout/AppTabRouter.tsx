@@ -75,6 +75,8 @@ export interface AppTabRouterProps {
   setAudioVolume: React.Dispatch<React.SetStateAction<number>>;
   targetAdhkarPrayer?: string;
   handleNavigateToAdhkarForPrayer: (prayerKey: string) => void;
+  targetCalendarDate?: { dateKey: string; seq: number } | null;
+  onOpenCalendarDay?: (dateKey: string) => void;
   handleInstallApp: () => void;
   isInstalled: boolean;
   times: Record<string, string>;
@@ -122,6 +124,8 @@ export const AppTabRouter: React.FC<AppTabRouterProps> = ({
   setAudioVolume,
   targetAdhkarPrayer,
   handleNavigateToAdhkarForPrayer,
+  targetCalendarDate,
+  onOpenCalendarDay,
   handleInstallApp,
   isInstalled,
   times,
@@ -165,6 +169,7 @@ export const AppTabRouter: React.FC<AppTabRouterProps> = ({
           ramadanQada={ramadanQada}
           setRamadanQada={setRamadanQada}
           setActiveTab={setActiveTab}
+          onOpenCalendarDay={onOpenCalendarDay}
           onNavigateToAdhkarForPrayer={handleNavigateToAdhkarForPrayer}
           customDuas={customDuas}
           setCustomDuas={setCustomDuas}
@@ -183,10 +188,22 @@ export const AppTabRouter: React.FC<AppTabRouterProps> = ({
               settings={settings}
               setSettings={setSettings}
               prayerLogs={prayerLogs}
-              fastingLogs={fastingLogs}
-              dhikrLogs={dhikrLogs}
+              setPrayerLogs={setPrayerLogs}
+              pendingQadaPrayers={pendingQadaPrayers}
+              setPendingQadaPrayers={setPendingQadaPrayers}
+              voluntaryPrayerLogs={voluntaryPrayerLogs}
+              setVoluntaryPrayerLogs={setVoluntaryPrayerLogs}
+              fastingLogs={fastingLogs as Record<string, import('../../types').FastingLog>}
+              setFastingLogs={setFastingLogs as React.Dispatch<React.SetStateAction<Record<string, import('../../types').FastingLog>>>}
+              ramadanQada={ramadanQada}
+              setRamadanQada={setRamadanQada}
               quranSessions={quranSessions}
+              setQuranSessions={setQuranSessions}
               khatmat={khatmat}
+              setKhatmat={setKhatmat}
+              dhikrLogs={dhikrLogs}
+              setDhikrLogs={setDhikrLogs}
+              targetCalendarDate={targetCalendarDate}
               onNavigateTab={(tab) => setActiveTab(tab as TabId)}
             />
           </div>

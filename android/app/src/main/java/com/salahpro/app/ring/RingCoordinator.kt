@@ -231,7 +231,14 @@ object RingCoordinator {
 
                 is CoordinatorCommand.StopPlayback -> {
                     cancelSafetyTimer(handler, cmd.requestId)
-                    if (serviceStarted || RingPlaybackService.isServiceRunning) {
+                    if (RingPlaybackService.isServiceRunning) {
+                        val stopIntent = RingPlaybackService.buildStopIntent(context, cmd.reason)
+                        try {
+                            context.startService(stopIntent)
+                        } catch (e: Exception) {
+                            Log.e(TAG, "Failed sending StopPlayback to running RingPlaybackService", e)
+                        }
+                    } else if (serviceStarted) {
                         val stopIntent = RingPlaybackService.buildStopIntent(context, cmd.reason)
                         try {
                             ContextCompat.startForegroundService(context, stopIntent)
@@ -311,7 +318,7 @@ object RingCoordinator {
                             alarmId = cmd.alarmId,
                             stage = cmd.stage,
                             timeMs = System.currentTimeMillis(),
-                            details = "requestId=${cmd.requestId}, triggerId=${cmd.triggerId}, outcome=${cmd.outcome.name}, reason=${cmd.reason}, playId=${cmd.playId}"
+                            details = RingDiagLogFormatter.formatCoordinatorRecordDetails(cmd)
                         )
                     } catch (e: Exception) {
                         Log.w(TAG, "Failed logging ring diag event ${cmd.stage}", e)
@@ -332,7 +339,7 @@ object RingCoordinator {
                 if (RingPlaybackService.isServiceRunning) {
                     context.startService(shutdownIntent)
                 } else {
-                    ContextCompat.startForegroundService(context, shutdownIntent)
+                    context.stopService(shutdownIntent)
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "Non-fatal: failed sending shutdown to RingPlaybackService", e)

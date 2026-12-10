@@ -4,7 +4,16 @@
  */
 
 import React, { useMemo, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Moon, TriangleAlert, X } from 'lucide-react';
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  Moon,
+  TriangleAlert,
+  X,
+} from 'lucide-react';
 import { colors, shadows } from '../design/tokens';
 import type {
   AppSettings,
@@ -34,7 +43,11 @@ import {
   type WeeklyHabitId,
 } from '../utils/progressEngine';
 import { calculateStreaks } from './prayer/heatmap/heatmapUtils';
-import { navigateToWorship } from './weeklyProgressNavigation';
+import {
+  canStepForward,
+  navigateToWorship,
+  stepSelectedDateKey,
+} from './weeklyProgressNavigation';
 
 export interface WeeklyProgressCardProps {
   prayerLogs: Record<string, Record<string, PrayerLog>>;
@@ -49,6 +62,7 @@ export interface WeeklyProgressCardProps {
   referenceDate?: Date;
   initialSelectedDateKey?: string;
   onNavigateTab?: (tab: string) => void;
+  onOpenDayDetails?: (dateKey: string) => void;
 }
 
 type AccentTone = 'emerald' | 'amber' | 'blue' | 'danger';
@@ -570,11 +584,9 @@ export default function WeeklyProgressCard({
   referenceDate,
   initialSelectedDateKey,
   onNavigateTab,
+  onOpenDayDetails,
 }: WeeklyProgressCardProps) {
-  const isInteractive = Boolean(onNavigateTab);
-  const handleCardPress = (worshipId: WeeklyHabitId) => {
-    navigateToWorship(worshipId, onNavigateTab);
-  };
+  const isInteractive = Boolean(onNavigateTab || onOpenDayDetails);
 
   const actualNow = referenceDate ?? new Date();
   const actualTodayKey = formatDateKey(actualNow);
@@ -590,6 +602,14 @@ export default function WeeklyProgressCard({
   const isSelectedFuture = activeDateKey > actualTodayKey;
   const isAwayFromToday = activeDateKey !== actualTodayKey;
 
+  const handleCardPress = (worshipId: WeeklyHabitId) => {
+    if (isAwayFromToday && onOpenDayDetails) {
+      onOpenDayDetails(activeDateKey);
+      return;
+    }
+    navigateToWorship(worshipId, onNavigateTab);
+  };
+
   const actualTodayDate = useMemo(
     () => getDateFromPrayerDay(actualTodayKey),
     [actualTodayKey]
@@ -602,11 +622,17 @@ export default function WeeklyProgressCard({
 
   const handleSelectDay = (dateKey: string) => {
     setSelectedDateKey(dateKey === actualTodayKey ? null : dateKey);
+    if (onOpenDayDetails) {
+      onOpenDayDetails(dateKey);
+    }
   };
 
-  const handleShiftWeek = (deltaDays: number) => {
-    const shifted = formatDateKey(addDays(getDateFromPrayerDay(activeDateKey), deltaDays));
-    setSelectedDateKey(shifted === actualTodayKey ? null : shifted);
+  const isForwardDisabled = !canStepForward(activeDateKey, actualTodayKey);
+
+  const handleStepDate = (deltaDays: number) => {
+    const nextKey = stepSelectedDateKey(activeDateKey, deltaDays, actualTodayKey);
+    if (nextKey === activeDateKey) return;
+    setSelectedDateKey(nextKey === actualTodayKey ? null : nextKey);
   };
 
   const handleResetToToday = () => {
@@ -1070,20 +1096,31 @@ export default function WeeklyProgressCard({
         className="w-full rounded-2xl border p-2 sm:p-3 space-y-2"
         style={getStripSurfaceStyle(palette)}
       >
-        <div className="flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => handleShiftWeek(-7)}
-            aria-label="الأسبوع السابق"
-            className="w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 cursor-pointer transition-[transform,filter] duration-150 active:translate-y-px active:brightness-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
-            style={navBtnStyle}
-          >
-            <ChevronRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-          </button>
+        <div className="flex items-center justify-between gap-1.5">
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => handleStepDate(-7)}
+              aria-label="الأسبوع السابق"
+              className="min-h-11 min-w-11 w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 cursor-pointer transition-[transform,filter] duration-150 active:translate-y-px active:brightness-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
+              style={navBtnStyle}
+            >
+              <ChevronsRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => handleStepDate(-1)}
+              aria-label="اليوم السابق"
+              className="min-h-11 min-w-11 w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 cursor-pointer transition-[transform,filter] duration-150 active:translate-y-px active:brightness-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
+              style={navBtnStyle}
+            >
+              <ChevronRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+            </button>
+          </div>
 
-          <div className="flex items-center justify-center gap-2 min-w-0 flex-1">
+          <div className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 min-w-0 flex-1 text-center">
             <span
-              className="text-sm font-semibold leading-tight tabular-nums truncate"
+              className="text-xs sm:text-sm font-semibold leading-tight tabular-nums truncate max-w-full"
               style={{ color: palette.textPrimary }}
             >
               {weekHeaderLabel}
@@ -1101,15 +1138,28 @@ export default function WeeklyProgressCard({
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => handleShiftWeek(7)}
-            aria-label="الأسبوع التالي"
-            className="w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 cursor-pointer transition-[transform,filter] duration-150 active:translate-y-px active:brightness-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
-            style={navBtnStyle}
-          >
-            <ChevronLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
-          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => handleStepDate(1)}
+              disabled={isForwardDisabled}
+              aria-label="اليوم التالي"
+              className="min-h-11 min-w-11 w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 cursor-pointer transition-[transform,filter] duration-150 active:translate-y-px active:brightness-95 disabled:opacity-40 disabled:cursor-not-allowed disabled:active:translate-y-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
+              style={navBtnStyle}
+            >
+              <ChevronLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => handleStepDate(7)}
+              disabled={isForwardDisabled}
+              aria-label="الأسبوع التالي"
+              className="min-h-11 min-w-11 w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 cursor-pointer transition-[transform,filter] duration-150 active:translate-y-px active:brightness-95 disabled:opacity-40 disabled:cursor-not-allowed disabled:active:translate-y-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
+              style={navBtnStyle}
+            >
+              <ChevronsLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-7 gap-0 sm:gap-1" role="group" aria-label="أيام الأسبوع">
@@ -1327,7 +1377,7 @@ export default function WeeklyProgressCard({
                 السنن
               </span>
               <span
-                className={`text-xs block mt-1 truncate ${
+                className={`text-xs block mt-1 line-clamp-2 ${
                   isSunnahProhibited ? 'font-semibold' : 'font-normal'
                 }`}
                 style={{
@@ -1451,7 +1501,7 @@ export default function WeeklyProgressCard({
                 الأذكار
               </span>
               <span
-                className="text-xs font-normal block mt-1 truncate"
+                className="text-xs font-normal block mt-1 line-clamp-2"
                 style={{ color: palette.textSecondary }}
               >
                 {adhkarSubtitle}
@@ -1542,13 +1592,13 @@ export default function WeeklyProgressCard({
 
           <div className="min-w-0 w-full">
             <span
-              className="text-base font-semibold leading-tight truncate block"
+              className="text-base font-semibold leading-tight line-clamp-2 block"
               style={isSelectedForbiddenFast ? { color: palette.danger } : undefined}
             >
               {fastingPrimary}
             </span>
             <span
-              className="text-xs font-normal leading-snug mt-1 truncate block"
+              className="text-xs font-normal leading-snug mt-1 line-clamp-2 block"
               style={{ color: palette.textSecondary }}
             >
               {fastingSubtitle}
