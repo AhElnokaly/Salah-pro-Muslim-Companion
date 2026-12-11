@@ -94,8 +94,6 @@ export default function App() {
     setExactAlarmBannerDismissed,
     isOnline,
     isSyncing,
-    headerParticles,
-    triggerHeaderParticles,
     handleShareApp
   } = useAppPermissionsAndAlerts();
 
@@ -371,11 +369,11 @@ export default function App() {
     setShowWelcomeModal(true);
   };
 
-  // While loading, display a clean loading pulse
+  // While loading, display a clean loading state
   if (!isLoaded) {
     return (
-      <div className="min-h-screen bg-[#faf7f0] dark:bg-[#0e1217] flex flex-col items-center justify-center text-center space-y-4" dir="rtl">
-        <div className="relative w-20 h-20 rounded-2xl overflow-hidden shadow-lg border border-slate-100 dark:border-slate-850 animate-pulse bg-[#16202c] shrink-0">
+      <div className="min-h-screen bg-surface-page flex flex-col items-center justify-center text-center space-y-4" dir="rtl">
+        <div className="relative w-20 h-20 rounded-card overflow-hidden shadow-lg border border-line bg-surface-card shrink-0">
           <img 
             src={companionIcon} 
             alt="Hemmaty Logo" 
@@ -387,10 +385,10 @@ export default function App() {
           />
         </div>
         <div className="space-y-1">
-          <h2 className="text-lg font-black text-slate-800 dark:text-white">هِمَّتِي</h2>
-          <p className="text-[10px] text-slate-400 dark:text-slate-500 font-extrabold">Hemmaty</p>
+          <h2 className="text-lg font-bold text-text-primary">هِمَّتِي</h2>
+          <p className="text-sm text-text-secondary font-medium">Hemmaty</p>
         </div>
-        <p className="text-[10px] text-slate-400 dark:text-slate-500 font-extrabold animate-pulse">جاري تحميل السجلات المباركة...</p>
+        <p className="text-sm text-text-muted font-medium">جاري تحميل السجلات المباركة...</p>
       </div>
     );
   }
@@ -401,7 +399,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#faf7f0] dark:bg-[#0e1217] pb-24 text-right flex flex-col items-center font-sans transition-colors duration-300 text-slate-800 dark:text-slate-100 w-full" dir="rtl">
+    <div className="min-h-screen bg-surface-page pb-24 text-right flex flex-col items-center font-sans transition-colors duration-300 text-text-primary w-full" dir="rtl">
       
       {/* 1. Sticky Top Header Bar */}
       <AppHeader
@@ -415,8 +413,6 @@ export default function App() {
         setShowSpiritualModal={setShowSpiritualModal}
         headerRippleActive={headerRippleActive}
         setHeaderRippleActive={setHeaderRippleActive}
-        headerParticles={headerParticles}
-        triggerHeaderParticles={triggerHeaderParticles}
         playSpiritualChime={playSpiritualChime}
         isSyncing={isSyncing}
         isOnline={isOnline}

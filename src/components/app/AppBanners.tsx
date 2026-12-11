@@ -1,4 +1,5 @@
 import React from 'react';
+import { AlertTriangle, Bell, AlarmClock, X } from 'lucide-react';
 import { 
   requestExactAlarmPermission, 
   checkExactAlarmPermission, 
@@ -35,17 +36,17 @@ export const AppBanners: React.FC<AppBannersProps> = ({
   return (
     <>
       {storageWriteError && !storageWarningAcknowledged && (
-        <div className="w-full p-3.5 bg-rose-50 dark:bg-rose-950/80 border border-rose-300 dark:border-rose-800 rounded-2xl text-rose-900 dark:text-rose-100 space-y-2 text-right text-xs shadow-md">
-          <div className="flex items-center gap-2 font-bold text-sm">
-            <span className="text-base">⚠️</span>
+        <div className="w-full p-4 bg-surface-card border border-danger rounded-card text-text-primary space-y-2.5 text-right text-sm shadow-xs">
+          <div className="flex items-center gap-2 font-bold text-base text-text-primary">
+            <AlertTriangle className="w-5 h-5 text-danger shrink-0" aria-hidden="true" />
             <span>تنبيه هام: تعذر حفظ البيانات</span>
           </div>
-          <p className="leading-relaxed">
+          <p className="text-sm text-text-secondary leading-relaxed">
             تعذر حفظ البيانات في ذاكرة الجهاز المحلية (قد تكون المساحة ممتلئة أو التصفح الخاص مفعّلاً). يرجى تفريغ مساحة على جهازك أو إغلاق الوضع الخاص لضمان حفظ سجلاتك وطاعاتك.
           </p>
           <button
             onClick={onDismissStorageWarning}
-            className="mt-1 px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl text-xs transition-colors cursor-pointer"
+            className="min-h-11 px-4 py-2 bg-danger text-white dark:text-surface-page font-bold rounded-row text-sm transition-colors cursor-pointer"
           >
             حسناً، فهمت
           </button>
@@ -53,12 +54,14 @@ export const AppBanners: React.FC<AppBannersProps> = ({
       )}
 
       {notifPermission === 'default' && !notifBannerDismissed && (
-        <div className="w-full p-3.5 bg-indigo-50 dark:bg-indigo-950/80 border border-indigo-200 dark:border-indigo-800 rounded-2xl text-indigo-900 dark:text-indigo-100 flex items-center justify-between gap-3 text-right text-xs shadow-xs">
-          <div className="flex items-center gap-2.5">
-            <span className="text-base">🔔</span>
-            <div>
-              <p className="font-bold text-sm">تفعيل التنبيهات</p>
-              <p className="text-[11px] text-indigo-700 dark:text-indigo-300">احصل على تذكير في مواقيت الصلاة والأذكار</p>
+        <div className="w-full p-4 bg-surface-card border border-line rounded-card text-text-primary flex items-center justify-between gap-3 text-right text-sm shadow-xs">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-10 h-10 rounded-row bg-surface-raised border border-line flex items-center justify-center shrink-0">
+              <Bell className="w-5 h-5 text-worship-adhkar" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <p className="font-bold text-sm text-text-primary">تفعيل التنبيهات</p>
+              <p className="text-sm text-text-secondary">احصل على تذكير في مواقيت الصلاة والأذكار</p>
             </div>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
@@ -74,28 +77,30 @@ export const AppBanners: React.FC<AppBannersProps> = ({
                   setNotifPermission(res);
                 }
               }}
-              className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs transition-colors cursor-pointer"
+              className="min-h-11 px-3 py-2 bg-accent-text text-white dark:bg-accent dark:text-surface-page font-bold rounded-row text-sm transition-colors cursor-pointer"
             >
               فعّل تذكير الصلاة
             </button>
             <button
               onClick={onDismissNotifBanner}
-              className="p-1.5 text-indigo-400 hover:text-indigo-600 dark:hover:text-indigo-200 transition-colors cursor-pointer"
-              aria-label="إغلاق التنبيه"
+              className="min-h-11 min-w-11 flex items-center justify-center rounded-row text-text-secondary hover:text-text-primary hover:bg-surface-raised transition-colors cursor-pointer"
+              aria-label="إغلاق تنبيه تفعيل الإشعارات"
             >
-              ✕
+              <X className="w-5 h-5" aria-hidden="true" />
             </button>
           </div>
         </div>
       )}
 
       {!exactAlarmPermissionGranted && !exactAlarmBannerDismissed && (
-        <div className="w-full p-3.5 bg-amber-50 dark:bg-amber-950/80 border border-amber-200 dark:border-amber-800 rounded-2xl text-amber-900 dark:text-amber-100 flex items-center justify-between gap-3 text-right text-xs shadow-xs">
-          <div className="flex items-center gap-2.5">
-            <span className="text-base">⏰</span>
-            <div>
-              <p className="font-bold text-sm">تنبيه الأذان الدقيق</p>
-              <p className="text-[11px] text-amber-700 dark:text-amber-300">
+        <div className="w-full p-4 bg-surface-card border border-line rounded-card text-text-primary flex items-center justify-between gap-3 text-right text-sm shadow-xs">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-10 h-10 rounded-row bg-surface-raised border border-line flex items-center justify-center shrink-0">
+              <AlarmClock className="w-5 h-5 text-gold-text" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <p className="font-bold text-sm text-text-primary">تنبيه الأذان الدقيق</p>
+              <p className="text-sm text-text-secondary">
                 يتطلب إطلاق الأذان في الوقت المظبوط منح صلاحية المنبهات والتذكيرات في إعدادات النظام
               </p>
             </div>
@@ -109,16 +114,16 @@ export const AppBanners: React.FC<AppBannersProps> = ({
                   setExactAlarmPermissionGranted(isGranted);
                 }, 1200);
               }}
-              className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl text-xs transition-colors cursor-pointer"
+              className="min-h-11 px-3 py-2 bg-accent-text text-white dark:bg-accent dark:text-surface-page font-bold rounded-row text-sm transition-colors cursor-pointer"
             >
               منح الصلاحية
             </button>
             <button
               onClick={onDismissExactAlarmBanner}
-              className="p-1.5 text-amber-400 hover:text-amber-600 dark:hover:text-amber-200 transition-colors cursor-pointer"
-              aria-label="إغلاق التنبيه"
+              className="min-h-11 min-w-11 flex items-center justify-center rounded-row text-text-secondary hover:text-text-primary hover:bg-surface-raised transition-colors cursor-pointer"
+              aria-label="إغلاق تنبيه الأذان الدقيق"
             >
-              ✕
+              <X className="w-5 h-5" aria-hidden="true" />
             </button>
           </div>
         </div>

@@ -16,7 +16,7 @@
   --line: #e2d8c3;
   --text-primary: #1e293b;
   --text-secondary: #475569;
-  --text-muted: #64748b;
+  --text-muted: #556377;
   --accent: #059669;
   --accent-text: #047857;
   --gold: #d97706;
@@ -24,10 +24,10 @@
   --danger: #dc2626;
   --info: #2563eb;
   --worship-prayer: #059669;
-  --worship-sunnah: #d97706;
+  --worship-sunnah: #c46704;
   --worship-adhkar: #2563eb;
-  --worship-fasting: #0d9488;
-  --worship-quran: #475569;
+  --worship-fasting: #047857;
+  --worship-quran: #b45309;
   --radius-card: 20px;
   --radius-row: 12px;
 }
@@ -39,7 +39,7 @@
   --line: #2a364f;
   --text-primary: #f8fafc;
   --text-secondary: #94a3b8;
-  --text-muted: #7b8aa0;
+  --text-muted: #8896ab;
   --accent: #10b981;
   --accent-text: #10b981;
   --gold: #f59e0b;
@@ -49,8 +49,8 @@
   --worship-prayer: #10b981;
   --worship-sunnah: #f59e0b;
   --worship-adhkar: #60a5fa;
-  --worship-fasting: #14b8a6;
-  --worship-quran: #cbd5e1;
+  --worship-fasting: #34d399;
+  --worship-quran: #d97706;
   --radius-card: 20px;
   --radius-row: 12px;
 }
@@ -79,8 +79,8 @@
 }
 
 body {
-  background-color: #faf7f0;
-  color: #1e293b;
+  background-color: var(--surface-page);
+  color: var(--text-primary);
   font-family: "Cairo", "Inter", sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -148,17 +148,8 @@ body {
   90% { transform: scale(1.05) translateY(-2px) rotate(0deg); }
 }
 
-@keyframes dynamic-glow {
-  0%, 100% { box-shadow: 0 0 5px rgba(245, 158, 11, 0.2); }
-  50% { box-shadow: 0 0 18px rgba(245, 158, 11, 0.7); }
-}
-
 .animate-gentle-wiggle {
   animation: gentle-wiggle 5s ease-in-out infinite;
-}
-
-.animate-dynamic-glow {
-  animation: dynamic-glow 2.5s ease-in-out infinite;
 }
 
 /* ============================================
@@ -203,7 +194,7 @@ body {
   outline: none;
 }
 .accessible-focus:focus-visible {
-  outline: 2px solid #10b981;
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
