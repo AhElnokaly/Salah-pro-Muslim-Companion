@@ -4,10 +4,12 @@ import {
   PrayerName, 
   PrayerStatus, 
   PendingQadaPrayer, 
-  AppSettings 
+  AppSettings,
+  FastingLog,
+  RamadanQadaTracker,
+  VoluntaryPrayerLog
 } from '../types';
-import { getHijriDate } from '../utils/hijri';
-import { safeUUID } from '../utils/uuid';
+import { logPrayerStatus, setFasting, setSunnahRakahs, updateNafilah } from '../domain/worshipLogging';
 
 interface UseDashboardPrayerActionsProps {
   todayStr: string;
@@ -25,8 +27,12 @@ interface UseDashboardPrayerActionsProps {
   setPrayerLogs: React.Dispatch<React.SetStateAction<Record<string, Record<string, PrayerLog>>>>;
   pendingQadaPrayers: PendingQadaPrayer[];
   setPendingQadaPrayers: React.Dispatch<React.SetStateAction<PendingQadaPrayer[]>>;
+  voluntaryPrayerLogs?: VoluntaryPrayerLog[];
+  setVoluntaryPrayerLogs?: React.Dispatch<React.SetStateAction<VoluntaryPrayerLog[]>>;
   fastingLogs: Record<string, { date: string; fasted: boolean; fastType: string }>;
   setFastingLogs: React.Dispatch<React.SetStateAction<Record<string, { date: string; fasted: boolean; fastType: string }>>>;
+  ramadanQada?: RamadanQadaTracker;
+  setRamadanQada?: React.Dispatch<React.SetStateAction<RamadanQadaTracker>>;
   selectedPrayerToLog: PrayerName | null;
   setSelectedPrayerToLog: (p: PrayerName | null) => void;
   setAppModal: (modal: { message: string; variant?: 'info' | 'warning' | 'danger' | 'success' } | null) => void;
@@ -34,7 +40,7 @@ interface UseDashboardPrayerActionsProps {
 
 export function useDashboardPrayerActions({
   todayStr,
-  now,
+  now: _now,
   hijri,
   settings,
   todayLogs,
@@ -42,8 +48,12 @@ export function useDashboardPrayerActions({
   setPrayerLogs,
   pendingQadaPrayers,
   setPendingQadaPrayers,
+  voluntaryPrayerLogs = [],
+  setVoluntaryPrayerLogs,
   fastingLogs,
   setFastingLogs,
+  ramadanQada,
+  setRamadanQada,
   selectedPrayerToLog,
   setSelectedPrayerToLog,
   setAppModal,
@@ -51,115 +61,116 @@ export function useDashboardPrayerActions({
 
   // Handle logging extra sunnah/nafilah prayers (Duha, Qiyam, Witr)
   const handleUpdateNafilah = (prayerKey: 'Duha' | 'Qiyam' | 'Witr', rakahs: number) => {
-    const existingLog = todayLogs[prayerKey] || { status: 'not_yet', sunnahBefore: 0, sunnahAfter: 0, extraRakahs: 0 };
-    const newRakahs = Math.max(0, rakahs);
-    const newStatus = newRakahs > 0 ? 'A' : 'not_yet';
+    const check = updateNafilah(
+      { prayerLogs, voluntaryPrayerLogs },
+      todayStr,
+      { type: prayerKey, rakahs, todayStr }
+    );
+    if (!check.ok) return;
 
-    setPrayerLogs(prev => ({
-      ...prev,
-      [todayStr]: {
-        ...todayLogs,
-        [prayerKey]: {
-          ...existingLog,
-          status: newStatus,
-          extraRakahs: newRakahs
-        }
-      }
-    }));
+    setPrayerLogs(prev => {
+      const res = updateNafilah(
+        { prayerLogs: prev, voluntaryPrayerLogs },
+        todayStr,
+        { type: prayerKey, rakahs, todayStr }
+      );
+      return res.ok ? res.state.prayerLogs : prev;
+    });
+
+    if (setVoluntaryPrayerLogs) {
+      setVoluntaryPrayerLogs(prevVol => {
+        const res = updateNafilah(
+          { prayerLogs, voluntaryPrayerLogs: prevVol },
+          todayStr,
+          { type: prayerKey, rakahs, todayStr }
+        );
+        return res.ok && res.state.voluntaryPrayerLogs ? res.state.voluntaryPrayerLogs : prevVol;
+      });
+    }
   };
 
   // Handle logging a prayer
   const handleLogPrayer = (status: PrayerStatus) => {
     if (!selectedPrayerToLog) return;
-    
-    const existingLog = todayLogs[selectedPrayerToLog] || { sunnahBefore: 0, sunnahAfter: 0 };
-    
-    const updatedLogs = {
-      ...prayerLogs,
-      [todayStr]: {
-        ...todayLogs,
-        [selectedPrayerToLog]: {
-          ...existingLog,
-          status,
-        }
-      }
-    };
-    
-    setPrayerLogs(updatedLogs);
 
-    // If status is missed ('D'), we add it to the pending Qada list
-    if (status === 'D') {
-      const alreadyPending = pendingQadaPrayers.some(
-        q => q.date === todayStr && q.prayerName === selectedPrayerToLog
-      );
-      if (!alreadyPending) {
-        const newQada: PendingQadaPrayer = {
-          id: safeUUID(),
-          date: todayStr,
-          hijriDate: hijri.fullString,
-          prayerName: selectedPrayerToLog
-        };
-        setPendingQadaPrayers(prev => [...prev, newQada]);
-      }
-    } else {
-      // If status was 'D' previously but now resolved to 'A' or 'B', remove from pending Qada
-      setPendingQadaPrayers(prev => prev.filter(
-        q => !(q.date === todayStr && q.prayerName === selectedPrayerToLog)
-      ));
-    }
-    
+    const action = {
+      prayer: selectedPrayerToLog,
+      status,
+      gender: settings.gender,
+      hijriOffset: settings.hijriOffset,
+      hijriDateString: hijri.fullString,
+      todayStr,
+    };
+
+    const check = logPrayerStatus(
+      { prayerLogs, pendingQadaPrayers },
+      todayStr,
+      action
+    );
+    if (!check.ok) return;
+
+    setPrayerLogs(prev => {
+      const res = logPrayerStatus({ prayerLogs: prev, pendingQadaPrayers }, todayStr, action);
+      return res.ok ? res.state.prayerLogs : prev;
+    });
+
+    setPendingQadaPrayers(prevQada => {
+      const res = logPrayerStatus({ prayerLogs, pendingQadaPrayers: prevQada }, todayStr, action);
+      return res.ok ? res.state.pendingQadaPrayers : prevQada;
+    });
+
     setSelectedPrayerToLog(null);
   };
 
   // Sunnah counter
   const handleUpdateSunnah = (prayer: PrayerName, type: 'before' | 'after', amount: number, max?: number) => {
-    const existingLog = todayLogs[prayer] || { status: 'not_yet', sunnahBefore: 0, sunnahAfter: 0 };
-    const key = type === 'before' ? 'sunnahBefore' : 'sunnahAfter';
-    const currentVal = existingLog[key] ?? 0;
-    const uncapped = Math.max(0, currentVal + amount);
-    const newVal = max !== undefined ? Math.min(max, uncapped) : uncapped;
+    const canonicalMax = prayer === 'Dhuhr' && type === 'before' ? 4 : 2;
+    const enforcedMax = max !== undefined ? Math.min(canonicalMax, Math.max(0, max)) : canonicalMax;
 
-    setPrayerLogs(prev => ({
-      ...prev,
-      [todayStr]: {
-        ...todayLogs,
-        [prayer]: {
-          ...existingLog,
-          [key]: newVal
-        }
-      }
-    }));
+    setPrayerLogs(prev => {
+      const res = setSunnahRakahs({ prayerLogs: prev }, todayStr, {
+        prayer,
+        sunnahType: type,
+        delta: amount,
+        max: enforcedMax,
+        todayStr,
+      });
+      return res.ok ? res.state.prayerLogs : prev;
+    });
   };
 
   // Fasting quick tracker
   const todayFast = fastingLogs[todayStr] || { date: todayStr, fasted: false, fastType: 'Sunnah' };
+  const currentQada: RamadanQadaTracker = ramadanQada ?? {
+    daysOwed: 0,
+    daysCompleted: 0,
+    trackMode: 'fasting',
+    fidyaTarget: 0,
+    fidyaCompleted: 0,
+  };
   const toggleFasting = () => {
-    // Check if today is a forbidden fasting day
-    const hToday = getHijriDate(now, settings.hijriOffset);
-    const isEidFitr = hToday.month === 10 && hToday.day === 1;
-    const isEidAdhaOrTashreeq = hToday.month === 12 && (hToday.day === 10 || hToday.day === 11 || hToday.day === 12 || hToday.day === 13);
-    
-    if ((isEidFitr || isEidAdhaOrTashreeq) && !todayFast.fasted) {
-      let reasonStr = '';
-      if (isEidFitr) {
-        reasonStr = 'أول أيام عيد الفطر المبارك (١ شوال)';
-      } else if (hToday.day === 10) {
-        reasonStr = 'أول أيام عيد الأضحى المبارك (١٠ ذو الحجة)';
-      } else {
-        const dayArabic = hToday.day === 11 ? 'الحادي عشر' : hToday.day === 12 ? 'الثاني عشر' : 'الثالث عشر';
-        reasonStr = `أيام التشريق المباركة (يوم ${dayArabic} ذو الحجة)`;
+    const res = setFasting(
+      {
+        fastingLogs: fastingLogs as Record<string, FastingLog>,
+        ramadanQada: currentQada,
+      },
+      todayStr,
+      {
+        toggle: true,
+        hijriOffset: settings.hijriOffset,
+        todayStr,
       }
-      setAppModal({ message: `تنبيه شرعي: لا يجوز صيام اليوم لأنه يصادف ${reasonStr}. الصيام في العيد وأيام التشريق محرّم شرعاً.`, variant: 'warning' });
+    );
+
+    if (!res.ok) {
+      setAppModal({ message: res.message, variant: 'warning' });
       return;
     }
 
-    setFastingLogs(prev => ({
-      ...prev,
-      [todayStr]: {
-        ...todayFast,
-        fasted: !todayFast.fasted
-      }
-    }));
+    setFastingLogs(res.state.fastingLogs);
+    if (setRamadanQada && res.state.ramadanQada !== currentQada) {
+      setRamadanQada(res.state.ramadanQada);
+    }
   };
 
   return {

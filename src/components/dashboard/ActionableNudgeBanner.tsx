@@ -14,23 +14,24 @@ export const ActionableNudgeBanner: React.FC<ActionableNudgeBannerProps> = ({
   if (!activeNudge) return null;
 
   return (
-    <div 
-      id="nudge-banner" 
-      className="bg-emerald-50/70 dark:bg-[#132c23] border border-emerald-100 dark:border-[#234237] rounded-3xl p-5 flex items-start gap-4 transition-colors duration-300" 
+    <div
+      id="nudge-banner"
+      className="bg-surface-card border border-accent/35 rounded-card p-4 sm:p-5 flex items-start gap-3.5 shadow-sm transition-colors duration-300"
       dir="rtl"
     >
-      <div className="p-3 bg-emerald-100 dark:bg-[#1e4638] text-emerald-700 dark:text-emerald-300 rounded-2xl shrink-0">
-        <Sparkles className="w-6 h-6 animate-pulse" />
+      <div className="p-2.5 bg-accent/15 text-accent rounded-row shrink-0">
+        <Sparkles className="w-5 h-5" />
       </div>
-      <div className="space-y-3 flex-1 text-right">
-        <h4 className="text-sm font-black text-emerald-900 dark:text-emerald-300 text-right">توجيه مبارك من هِمَّتِي</h4>
-        <p className="text-sm text-emerald-800 dark:text-emerald-100 leading-relaxed font-semibold text-right">
+      <div className="space-y-2.5 flex-1 text-right">
+        <h4 className="text-sm font-bold text-text-primary text-right">توجيه مبارك من هِمَّتِي</h4>
+        <p className="text-xs sm:text-sm text-text-secondary leading-relaxed font-medium text-right">
           {activeNudge.message}
         </p>
         {activeNudge.actionKey && activeNudge.actionKey !== 'general' && (
           <button
+            type="button"
             onClick={onExecuteAction}
-            className="py-2 px-4 bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-700 dark:hover:bg-emerald-600 text-white font-bold rounded-xl text-xs shadow-md shadow-emerald-200/50 dark:shadow-none transition-all cursor-pointer"
+            className="py-2 px-4 bg-accent hover:bg-accent/90 text-surface-page font-semibold rounded-xl text-xs transition-colors cursor-pointer"
           >
             {activeNudge.actionKey.startsWith('enable_alarm_') ? 'تفعيل تنبيهات الأذان' : 'موافق'}
           </button>

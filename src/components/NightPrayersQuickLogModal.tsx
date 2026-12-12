@@ -10,7 +10,7 @@ import { toArabicNumbers, getHijriDate } from '../utils/hijri';
 import { formatDateKey } from '../utils/prayerDayBoundary';
 import { calculatePrayerTimes, parseTimeToMinutes, getTimezoneOffsetForLocation } from '../utils/prayerCalc';
 import { safeGetJSON } from '../utils/storage';
-import { safeUUID } from '../utils/uuid';
+import { updateNafilah } from '../domain/worshipLogging';
 
 export interface NightPrayersQuickLogModalProps {
   isOpen: boolean;
@@ -135,80 +135,44 @@ export const NightPrayersQuickLogModal: React.FC<NightPrayersQuickLogModalProps>
   }
 
   const handleSave = () => {
-    const newLogs: VoluntaryPrayerLog[] = [];
-    const dayLogs = prayerLogs[dateStr] || {};
+    const todayStr = formatDateKey(new Date());
+    const actions: Array<{ type: 'Qiyam' | 'shafi' | 'Witr' | 'taraweeh'; rakahs: number }> = [
+      { type: 'Qiyam', rakahs: qiyamEnabled ? qiyamRakaat : 0 },
+      { type: 'shafi', rakahs: shafiEnabled ? 2 : 0 },
+      { type: 'Witr', rakahs: witrEnabled ? witrRakaat : 0 },
+      { type: 'taraweeh', rakahs: taraweehEnabled && hijri.month === 9 ? taraweehRakaat : 0 },
+    ];
 
-    let qiyamR = 0;
-    if (qiyamEnabled) {
-      qiyamR = qiyamRakaat;
-      newLogs.push({
-        id: safeUUID(),
-        appPrayerDay: dateStr,
-        type: 'qiyam',
-        rakaat: qiyamRakaat,
-        loggedAt: Date.now()
-      });
-    }
+    const applyAll = (initialState: {
+      prayerLogs: Record<string, Record<string, PrayerLog>>;
+      voluntaryPrayerLogs: VoluntaryPrayerLog[];
+    }) => {
+      let state = initialState;
+      for (const act of actions) {
+        const res = updateNafilah(state, dateStr, {
+          type: act.type,
+          rakahs: act.rakahs,
+          todayStr,
+        });
+        if (!res.ok) return null;
+        state = {
+          prayerLogs: res.state.prayerLogs,
+          voluntaryPrayerLogs: res.state.voluntaryPrayerLogs ?? state.voluntaryPrayerLogs,
+        };
+      }
+      return state;
+    };
 
-    if (shafiEnabled) {
-      newLogs.push({
-        id: safeUUID(),
-        appPrayerDay: dateStr,
-        type: 'shafi',
-        rakaat: 2,
-        loggedAt: Date.now()
-      });
-    }
+    const check = applyAll({ prayerLogs, voluntaryPrayerLogs });
+    if (!check) return;
 
-    let witrR = 0;
-    if (witrEnabled) {
-      witrR = witrRakaat;
-      newLogs.push({
-        id: safeUUID(),
-        appPrayerDay: dateStr,
-        type: 'witr',
-        rakaat: witrRakaat,
-        loggedAt: Date.now()
-      });
-    }
-
-    if (taraweehEnabled && hijri.month === 9) {
-      newLogs.push({
-        id: safeUUID(),
-        appPrayerDay: dateStr,
-        type: 'taraweeh',
-        rakaat: taraweehRakaat,
-        loggedAt: Date.now()
-      });
-    }
+    setPrayerLogs(prev => applyAll({ prayerLogs: prev, voluntaryPrayerLogs })?.prayerLogs ?? prev);
 
     if (setVoluntaryPrayerLogs) {
-      setVoluntaryPrayerLogs(prev => [
-        ...prev.filter(l => !(l.appPrayerDay === dateStr && ['qiyam', 'shafi', 'witr', 'taraweeh'].includes(l.type))),
-        ...newLogs
-      ]);
+      setVoluntaryPrayerLogs(
+        prevVol => applyAll({ prayerLogs, voluntaryPrayerLogs: prevVol })?.voluntaryPrayerLogs ?? prevVol
+      );
     }
-
-    setPrayerLogs(prev => {
-      const existingQiyam = dayLogs['Qiyam'] || { status: 'not_yet', sunnahBefore: 0, sunnahAfter: 0, extraRakahs: 0 };
-      const existingWitr = dayLogs['Witr'] || { status: 'not_yet', sunnahBefore: 0, sunnahAfter: 0, extraRakahs: 0 };
-      return {
-        ...prev,
-        [dateStr]: {
-          ...dayLogs,
-          'Qiyam': {
-            ...existingQiyam,
-            status: qiyamR > 0 ? 'A' : 'not_yet',
-            extraRakahs: qiyamR
-          },
-          'Witr': {
-            ...existingWitr,
-            status: witrR > 0 ? 'A' : 'not_yet',
-            extraRakahs: witrR
-          }
-        }
-      };
-    });
 
     const msg = 'تم حفظ صلوات الليل بنجاح ✓';
     if (onSuccess) onSuccess(msg);

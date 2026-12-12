@@ -3,7 +3,7 @@ import { ChevronLeft } from 'lucide-react';
 
 export interface SpiritualNotification {
   id: string;
-  type: 'qada' | 'fasting_make_up' | 'sunnah_fast' | 'spiritual_advice' | 'friday';
+  type: 'qada' | 'fasting_make_up' | 'sunnah_fast' | 'spiritual_advice' | 'friday' | 'backup';
   title: string;
   description: string;
   icon: string;
@@ -83,7 +83,11 @@ export const SpiritualNotificationsModal: React.FC<SpiritualNotificationsModalPr
                       if (notif.action) {
                         notif.action();
                       }
-                      if (notif.id.includes('rem') || notif.id.includes('advice')) {
+                      if (
+                        notif.id.includes('rem') ||
+                        notif.id.includes('advice') ||
+                        notif.id === 'backup-reminder'
+                      ) {
                         onClose();
                       }
                     }}

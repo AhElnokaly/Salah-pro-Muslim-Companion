@@ -22,6 +22,8 @@ interface UseDashboardSpiritualNotificationsProps {
   setFastingLogs: React.Dispatch<React.SetStateAction<Record<string, { date: string; fasted: boolean; fastType: string }>>>;
   toArabicNumbers: (n: number | string) => string;
   setActiveTab?: (tab: DashboardTab) => void;
+  needsBackup?: boolean;
+  onExportBackup?: () => void;
 }
 
 export function useDashboardSpiritualNotifications({
@@ -34,6 +36,8 @@ export function useDashboardSpiritualNotifications({
   setFastingLogs,
   toArabicNumbers,
   setActiveTab,
+  needsBackup = false,
+  onExportBackup,
 }: UseDashboardSpiritualNotificationsProps) {
   const [showNotificationsModal, setShowNotificationsModal] = React.useState<boolean>(false);
 
@@ -59,7 +63,9 @@ export function useDashboardSpiritualNotifications({
       setRamadanQada,
       setFastingLogs,
       toArabicNumbers,
-      setActiveTab
+      setActiveTab,
+      needsBackup,
+      onExportBackup,
     });
   }, [
     now, 
@@ -71,7 +77,9 @@ export function useDashboardSpiritualNotifications({
     setPendingQadaPrayers, 
     setRamadanQada, 
     toArabicNumbers, 
-    setActiveTab
+    setActiveTab,
+    needsBackup,
+    onExportBackup,
   ]);
 
   React.useEffect(() => {

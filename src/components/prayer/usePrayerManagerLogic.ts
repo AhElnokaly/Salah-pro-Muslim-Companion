@@ -24,9 +24,11 @@ import { resolveMuezzinId } from '../../utils/muezzinResolver';
 import { 
   defaultMuezzins, 
   getCustomAudios, 
-  archiveMuezzins 
+  archiveMuezzins,
+  getDownloadedTrackIds,
 } from '../../utils/audioStorage';
 import { FIVE_DAILY_PRAYERS } from './prayerUtils';
+import { logPrayerStatus, setSunnahRakahs, updateNafilah } from '../../domain/worshipLogging';
 
 export type SubTab = 'times' | 'worship';
 
@@ -46,6 +48,8 @@ export function usePrayerManagerLogic({
   setPrayerLogs,
   pendingQadaPrayers,
   setPendingQadaPrayers,
+  voluntaryPrayerLogs = [],
+  setVoluntaryPrayerLogs,
 }: UsePrayerManagerLogicProps) {
   const [activeSubTab, setActiveSubTab] = useState<SubTab>('times');
   const [worshipTab, setWorshipTab] = useState<'today' | 'qada' | 'heatmap'>('today');
@@ -121,8 +125,9 @@ export function usePrayerManagerLogic({
     Isha: resolveMuezzinId('Isha'),
   }));
 
-  // Custom Muezzins State
+  // Custom Muezzins & Downloaded State
   const [customMuezzins, setCustomMuezzins] = useState<{ id: string; name: string; url: string; isFajr: boolean; isCustom?: boolean; fileName?: string }[]>([]);
+  const [downloadedTrackIds, setDownloadedTrackIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     getCustomAudios().then(tracks => {
@@ -130,6 +135,16 @@ export function usePrayerManagerLogic({
     }).catch(err => {
       console.error('Failed to load custom muezzins from IndexedDB:', err);
     });
+
+    const refreshDownloaded = () => {
+      getDownloadedTrackIds().then(setDownloadedTrackIds).catch(console.error);
+    };
+    refreshDownloaded();
+
+    window.addEventListener('salah-muezzin-downloaded', refreshDownloaded);
+    return () => {
+      window.removeEventListener('salah-muezzin-downloaded', refreshDownloaded);
+    };
   }, []);
 
   const muezzins = [...defaultMuezzins, ...archiveMuezzins, ...customMuezzins];
@@ -164,10 +179,12 @@ export function usePrayerManagerLogic({
 
   const dayLogs = prayerLogs[dateStr] || {};
 
-  // Clear success message after 3 seconds
+  // Clear success message: 6 seconds for default fallback preview, 3 seconds otherwise
   useEffect(() => {
     if (logSuccessMessage) {
-      const timer = setTimeout(() => setLogSuccessMessage(''), 3000);
+      const isDefaultFallback = logSuccessMessage.includes('الصوت الافتراضي لأن المؤذن المختار غير متاح');
+      const duration = isDefaultFallback ? 6000 : 3000;
+      const timer = setTimeout(() => setLogSuccessMessage(''), duration);
       return () => clearTimeout(timer);
     }
   }, [logSuccessMessage]);
@@ -175,46 +192,44 @@ export function usePrayerManagerLogic({
   // Record/Log a prayer status
   const handleLogPrayerStatus = (prayer: PrayerName, status: PrayerStatus) => {
     const existingLog = dayLogs[prayer] || { status: 'not_yet' as PrayerStatus, sunnahBefore: 0, sunnahAfter: 0 };
-    
     const wasMissed = existingLog.status === 'D';
     const isMissed = status === 'D';
+    const realTodayStr = formatDateKey(now);
 
-    const updatedLogs = {
-      ...prayerLogs,
-      [dateStr]: {
-        ...dayLogs,
-        [prayer]: {
-          ...existingLog,
-          status,
-        }
-      }
+    const action = {
+      prayer,
+      status,
+      gender: settings.gender,
+      hijriOffset: settings.hijriOffset,
+      hijriDateString: hijri.fullString,
+      todayStr: realTodayStr,
     };
-    setPrayerLogs(updatedLogs);
+
+    const check = logPrayerStatus(
+      { prayerLogs, pendingQadaPrayers },
+      dateStr,
+      action
+    );
+    if (!check.ok) return;
+
+    setPrayerLogs(prev => {
+      const res = logPrayerStatus({ prayerLogs: prev, pendingQadaPrayers }, dateStr, action);
+      return res.ok ? res.state.prayerLogs : prev;
+    });
+
+    setPendingQadaPrayers(prevQada => {
+      const res = logPrayerStatus({ prayerLogs, pendingQadaPrayers: prevQada }, dateStr, action);
+      return res.ok ? res.state.pendingQadaPrayers : prevQada;
+    });
 
     if (status === 'A') {
       trackFeatureCompletion('salah');
       trackFeatureCompletion('home');
     }
 
-    // Sync with Qada List if missed status is added or removed
     if (isMissed && !wasMissed) {
-      const alreadyPending = pendingQadaPrayers.some(
-        q => q.date === dateStr && q.prayerName === prayer
-      );
-      if (!alreadyPending) {
-        const newQada: PendingQadaPrayer = {
-          id: safeUUID(),
-          date: dateStr,
-          hijriDate: hijri.fullString,
-          prayerName: prayer
-        };
-        setPendingQadaPrayers(prev => [...prev, newQada]);
-      }
       setLogSuccessMessage(`تم تسجيل صلاة ${getArabicPrayerName(prayer, targetTimestamp)} كقضاء وإضافتها للفوائت.`);
     } else if (!isMissed && wasMissed) {
-      setPendingQadaPrayers(prev => prev.filter(
-        q => !(q.date === dateStr && q.prayerName === prayer)
-      ));
       setLogSuccessMessage(`تم تسجيل صلاة ${getArabicPrayerName(prayer, targetTimestamp)} وإزالتها من الفوائت.`);
     } else {
       setLogSuccessMessage(`تم حفظ حالة صلاة ${getArabicPrayerName(prayer, targetTimestamp)} بنجاح.`);
@@ -223,43 +238,53 @@ export function usePrayerManagerLogic({
 
   // Record/Log Sunnah Rak'ahs
   const handleUpdateSunnah = (prayer: PrayerName, type: 'before' | 'after', delta: number, max?: number) => {
-    const existingLog = dayLogs[prayer] || { status: 'not_yet', sunnahBefore: 0, sunnahAfter: 0 };
-    const key = type === 'before' ? 'sunnahBefore' : 'sunnahAfter';
-    const currentVal = existingLog[key] ?? 0;
-    const uncapped = Math.max(0, currentVal + delta);
-    const newVal = max !== undefined ? Math.min(max, uncapped) : uncapped;
+    const canonicalMax = prayer === 'Dhuhr' && type === 'before' ? 4 : 2;
+    const enforcedMax = max !== undefined ? Math.min(canonicalMax, Math.max(0, max)) : canonicalMax;
+    const realTodayStr = formatDateKey(now);
 
-    setPrayerLogs(prev => ({
-      ...prev,
-      [dateStr]: {
-        ...dayLogs,
-        [prayer]: {
-          ...existingLog,
-          [key]: newVal
-        }
-      }
-    }));
+    setPrayerLogs(prev => {
+      const res = setSunnahRakahs({ prayerLogs: prev }, dateStr, {
+        prayer,
+        sunnahType: type,
+        delta,
+        max: enforcedMax,
+        todayStr: realTodayStr,
+      });
+      return res.ok ? res.state.prayerLogs : prev;
+    });
   };
 
   // Record/Log Extra Sunnah/Nafilah (Duha, Qiyam, Witr)
   const handleUpdateNafilah = (prayerKey: 'Duha' | 'Qiyam' | 'Witr', rakahs: number) => {
-    const existingLog = dayLogs[prayerKey] || { status: 'not_yet', sunnahBefore: 0, sunnahAfter: 0, extraRakahs: 0 };
-    
-    const newRakahs = Math.max(0, rakahs);
-    const newStatus = newRakahs > 0 ? 'A' : 'not_yet';
+    const realTodayStr = formatDateKey(now);
+    const check = updateNafilah(
+      { prayerLogs, voluntaryPrayerLogs },
+      dateStr,
+      { type: prayerKey, rakahs, todayStr: realTodayStr }
+    );
+    if (!check.ok) return;
 
-    setPrayerLogs(prev => ({
-      ...prev,
-      [dateStr]: {
-        ...dayLogs,
-        [prayerKey]: {
-          ...existingLog,
-          status: newStatus,
-          extraRakahs: newRakahs
-        }
-      }
-    }));
-    
+    setPrayerLogs(prev => {
+      const res = updateNafilah(
+        { prayerLogs: prev, voluntaryPrayerLogs },
+        dateStr,
+        { type: prayerKey, rakahs, todayStr: realTodayStr }
+      );
+      return res.ok ? res.state.prayerLogs : prev;
+    });
+
+    if (setVoluntaryPrayerLogs) {
+      setVoluntaryPrayerLogs(prevVol => {
+        const res = updateNafilah(
+          { prayerLogs, voluntaryPrayerLogs: prevVol },
+          dateStr,
+          { type: prayerKey, rakahs, todayStr: realTodayStr }
+        );
+        return res.ok && res.state.voluntaryPrayerLogs ? res.state.voluntaryPrayerLogs : prevVol;
+      });
+    }
+
+    const newRakahs = Math.max(0, rakahs);
     if (newRakahs > 0) {
       setLogSuccessMessage(`تم تسجيل صلاة ${prayerKey === 'Duha' ? 'الضحى' : prayerKey === 'Qiyam' ? 'قيام الليل' : 'الشفع والوتر'} (${toArabicNumbers(newRakahs)} ركعة) بنجاح.`);
     } else {
@@ -343,6 +368,7 @@ export function usePrayerManagerLogic({
     fajrMuezzin,
     setFajrMuezzin,
     muezzins,
+    downloadedTrackIds,
     togglePlayAthan,
     dateStr,
     targetDate,

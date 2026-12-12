@@ -9,12 +9,13 @@ import {
   CheckCircle2, 
   Maximize2
 } from 'lucide-react';
-import { AppSettings, PrayerLog, AlarmConfig } from '../types';
+import { AppSettings, PrayerLog, AlarmConfig, VoluntaryPrayerLog } from '../types';
 import { calculatePrayerTimes, parseTimeToMinutes, getTimezoneOffsetForLocation } from '../utils/prayerCalc';
 import { toArabicNumbers, getHijriDate } from '../utils/hijri';
 import { trackFeatureCompletion } from '../utils/analyticsStorage';
 import { safeSetItem, safeSetJSON, safeGetItem, safeGetJSON } from '../utils/storage';
 import { formatDateKey } from '../utils/prayerDayBoundary';
+import { updateNafilah } from '../domain/worshipLogging';
 import {
   QIYAM_DUAS,
   QiyamJournalEntry,
@@ -30,10 +31,75 @@ import { KhushuSurahsCard } from './khushu/KhushuSurahsCard';
 import { KhushuDuasCard } from './khushu/KhushuDuasCard';
 import { KhushuGuidesAndJournal } from './khushu/KhushuGuidesAndJournal';
 
+export interface ApplyQiyamLogParams {
+  qCount: number;
+  wCount: number;
+  khushuRating: number;
+  surahsRead: string;
+  dateStr: string;
+}
+
+export function applyQiyamLogUpdate(
+  currentState: {
+    prayerLogs: Record<string, Record<string, PrayerLog>>;
+    voluntaryPrayerLogs: VoluntaryPrayerLog[];
+  },
+  params: ApplyQiyamLogParams
+): {
+  ok: boolean;
+  prayerLogs: Record<string, Record<string, PrayerLog>>;
+  voluntaryPrayerLogs: VoluntaryPrayerLog[];
+} {
+  const res = updateNafilah(
+    {
+      prayerLogs: currentState.prayerLogs,
+      voluntaryPrayerLogs: currentState.voluntaryPrayerLogs,
+    },
+    params.dateStr,
+    {
+      type: 'Qiyam',
+      rakahs: params.qCount,
+      todayStr: params.dateStr,
+    }
+  );
+
+  if (!res.ok) {
+    return {
+      ok: false,
+      prayerLogs: currentState.prayerLogs,
+      voluntaryPrayerLogs: currentState.voluntaryPrayerLogs,
+    };
+  }
+
+  const dayLogs = res.state.prayerLogs[params.dateStr] || {};
+  const qiyamEntry = dayLogs['Qiyam'];
+  const nextPrayerLogs = qiyamEntry
+    ? {
+        ...res.state.prayerLogs,
+        [params.dateStr]: {
+          ...dayLogs,
+          Qiyam: {
+            ...qiyamEntry,
+            notes: `قيام: ${params.qCount} ركعات، وتر: ${params.wCount} ركعات. الخشوع: ${params.khushuRating}/5. السور: ${params.surahsRead || 'لم تحدد'}`,
+          },
+        },
+      }
+    : res.state.prayerLogs;
+
+  return {
+    ok: true,
+    prayerLogs: nextPrayerLogs,
+    voluntaryPrayerLogs:
+      res.state.voluntaryPrayerLogs ?? currentState.voluntaryPrayerLogs,
+  };
+}
+
 interface KhushuQiyamTrackerProps {
   settings: AppSettings;
   prayerLogs: Record<string, Record<string, PrayerLog>>;
   setPrayerLogs: React.Dispatch<React.SetStateAction<Record<string, Record<string, PrayerLog>>>>;
+  voluntaryPrayerLogs?: VoluntaryPrayerLog[];
+  setVoluntaryPrayerLogs?: React.Dispatch<React.SetStateAction<VoluntaryPrayerLog[]>>;
   setCustomAlarms?: React.Dispatch<React.SetStateAction<AlarmConfig[]>>;
   onNavigateTab?: (tab: string) => void;
 }
@@ -42,6 +108,8 @@ export default function KhushuQiyamTracker({
   settings,
   prayerLogs,
   setPrayerLogs,
+  voluntaryPrayerLogs = [],
+  setVoluntaryPrayerLogs,
   setCustomAlarms,
   onNavigateTab
 }: KhushuQiyamTrackerProps) {
@@ -229,23 +297,37 @@ export default function KhushuQiyamTracker({
 
   const handleSaveQiyam = (qCount: number, wCount: number) => {
     const dStr = todayStr;
-    const currentDayLogs = prayerLogs[dStr] || {};
-
-    const updatedQiyamLog: PrayerLog = {
-      status: 'A',
-      extraRakahs: qCount,
-      notes: `قيام: ${qCount} ركعات، وتر: ${wCount} ركعات. الخشوع: ${khushuRating}/5. السور: ${surahsRead || 'لم تحدد'}`
+    const params: ApplyQiyamLogParams = {
+      qCount,
+      wCount,
+      khushuRating,
+      surahsRead,
+      dateStr: dStr,
     };
 
-    const newPrayerLogs = {
-      ...prayerLogs,
-      [dStr]: {
-        ...currentDayLogs,
-        'Qiyam': updatedQiyamLog
-      }
-    };
+    const check = applyQiyamLogUpdate(
+      { prayerLogs, voluntaryPrayerLogs },
+      params
+    );
+    if (!check.ok) return;
 
-    setPrayerLogs(newPrayerLogs);
+    setPrayerLogs(prev => {
+      const updated = applyQiyamLogUpdate(
+        { prayerLogs: prev, voluntaryPrayerLogs },
+        params
+      );
+      return updated.ok ? updated.prayerLogs : prev;
+    });
+
+    if (setVoluntaryPrayerLogs) {
+      setVoluntaryPrayerLogs(prevVol => {
+        const updated = applyQiyamLogUpdate(
+          { prayerLogs, voluntaryPrayerLogs: prevVol },
+          params
+        );
+        return updated.ok ? updated.voluntaryPrayerLogs : prevVol;
+      });
+    }
 
     const newEntry: QiyamJournalEntry = {
       date: dStr,

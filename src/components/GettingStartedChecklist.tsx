@@ -76,23 +76,24 @@ export default function GettingStartedChecklist({
   const progressPercent = Math.round((completedCount / totalCount) * 100);
 
   return (
-    <div className="bg-gradient-to-r from-indigo-900/10 via-slate-900/5 to-emerald-900/10 dark:from-indigo-950/40 dark:via-slate-900/30 dark:to-emerald-950/40 rounded-3xl p-4 sm:p-5 border border-indigo-200/50 dark:border-indigo-800/50 space-y-3 text-right transition-all shadow-sm">
+    <div className="bg-surface-card rounded-card p-4 sm:p-5 border border-line space-y-3 text-right transition-colors shadow-sm">
       <div className="flex items-center justify-between">
         <button
+          type="button"
           onClick={() => setIsExpanded(!isExpanded)}
-          className="flex items-center gap-2 cursor-pointer text-slate-800 dark:text-white font-black text-sm"
+          className="flex items-center gap-2.5 cursor-pointer text-text-primary font-bold text-sm"
         >
-          <div className="p-2 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 rounded-2xl border border-emerald-500/20">
+          <div className="p-2 bg-accent/15 text-accent rounded-row border border-accent/25 shrink-0">
             <Sparkles className="w-4 h-4" />
           </div>
           <div className="text-right">
-            <h3 className="text-xs sm:text-sm font-black flex items-center gap-1.5">
-              <span>خطوات البداية السريعة 🌱</span>
-              <span className="text-[10px] bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-black px-2 py-0.5 rounded-full">
+            <h3 className="text-xs sm:text-sm font-bold flex items-center gap-1.5 flex-wrap">
+              <span>خطوات البداية السريعة</span>
+              <span className="text-[11px] bg-accent/15 text-accent-text font-semibold px-2 py-0.5 rounded-full">
                 {toArabicNumbers(completedCount)} من {toArabicNumbers(totalCount)} مكتمل
               </span>
             </h3>
-            <p className="text-[10px] text-slate-500 dark:text-slate-400 font-bold">تعلّم بالممارسة — انجز أفعالك الإيمانية الأولى</p>
+            <p className="text-[11px] text-text-muted font-medium">تعلّم بالممارسة — انجز أفعالك الإيمانية الأولى</p>
           </div>
         </button>
 
@@ -101,7 +102,7 @@ export default function GettingStartedChecklist({
             type="button"
             onClick={() => setIsExpanded(!isExpanded)}
             aria-label={isExpanded ? 'طي قائمة خطوات البداية السريعة' : 'توسيع قائمة خطوات البداية السريعة'}
-            className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-xl cursor-pointer"
+            className="p-1.5 text-text-muted hover:text-text-primary rounded-xl cursor-pointer transition-colors"
           >
             {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
           </button>
@@ -111,7 +112,7 @@ export default function GettingStartedChecklist({
               setIsDismissed(true);
               safeSetItem('salah_getting_started_dismissed', 'true');
             }}
-            className="text-[10px] font-bold text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 cursor-pointer px-1"
+            className="text-[11px] font-semibold text-text-muted hover:text-text-primary cursor-pointer px-1 transition-colors"
             title="إغلاق هذه القائمة"
           >
             تجاهل ×
@@ -120,9 +121,9 @@ export default function GettingStartedChecklist({
       </div>
 
       {/* Progress Bar */}
-      <div className="w-full bg-slate-200/80 dark:bg-slate-800 rounded-full h-1.5 overflow-hidden">
+      <div className="w-full bg-surface-raised rounded-full h-1.5 overflow-hidden">
         <div
-          className="bg-gradient-to-r from-emerald-500 to-indigo-500 h-full transition-all duration-500"
+          className="bg-accent h-full transition-all duration-500 rounded-full"
           style={{ width: `${progressPercent}%` }}
         />
       </div>
@@ -135,24 +136,25 @@ export default function GettingStartedChecklist({
             return (
               <button
                 key={task.id}
+                type="button"
                 onClick={task.action}
-                className={`p-3 rounded-2xl border text-right flex items-center justify-between gap-2 transition-all cursor-pointer ${
+                className={`p-3 rounded-row border text-right flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                   task.done
-                    ? 'bg-emerald-50/60 dark:bg-emerald-950/20 border-emerald-500/30 text-emerald-800 dark:text-emerald-300'
-                    : 'bg-white/80 dark:bg-[#131922] border-slate-200/80 dark:border-slate-800 hover:border-indigo-400 text-slate-700 dark:text-slate-200'
+                    ? 'bg-accent/10 border-accent/35 text-accent-text'
+                    : 'bg-surface-page/70 dark:bg-surface-raised/60 border-line hover:border-accent/45 text-text-primary'
                 }`}
               >
                 <div className="flex items-center gap-2 min-w-0">
                   {task.done ? (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                    <CheckCircle2 className="w-4 h-4 text-accent shrink-0" />
                   ) : (
-                    <Circle className="w-4 h-4 text-slate-300 dark:text-slate-600 shrink-0" />
+                    <Circle className="w-4 h-4 text-text-muted shrink-0" />
                   )}
-                  <span className={`text-xs font-bold truncate ${task.done ? 'line-through opacity-80' : ''}`}>
+                  <span className={`text-xs font-semibold truncate ${task.done ? 'line-through opacity-80' : ''}`}>
                     {task.title}
                   </span>
                 </div>
-                <Icon className={`w-3.5 h-3.5 shrink-0 ${task.done ? 'text-emerald-500' : 'text-slate-400'}`} />
+                <Icon className={`w-3.5 h-3.5 shrink-0 ${task.done ? 'text-accent' : 'text-text-muted'}`} />
               </button>
             );
           })}

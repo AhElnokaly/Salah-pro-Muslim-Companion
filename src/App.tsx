@@ -6,7 +6,6 @@
 import React, { useState, useEffect } from 'react';
 import { 
   AppSettings, 
-  PrayerLog, 
   PrayerName,
   TabId,
   SettingsSubTabId
@@ -44,6 +43,7 @@ import { useSmartNotificationsSystemSync } from './hooks/useSmartNotificationsSy
 import { formatDateKey } from './utils/prayerDayBoundary';
 import { trackFeatureUsage } from './utils/analyticsStorage';
 import { PrayerKey } from './utils/adhkarCalc';
+import { logPrayerStatus } from './domain/worshipLogging';
 
 // Import Hemmaty app logo icon
 import companionIcon from './assets/images/hemmaty_logo.png';
@@ -57,8 +57,16 @@ import { getUnreadVersionStatus } from './data/changelog';
 import { checkForAppUpdates, AppReleaseInfo, compareSemver } from './services/updateChecker';
 import { CURRENT_RELEASE } from './data/changelog';
 import UpdateNotificationModal from './components/common/UpdateNotificationModal';
+import { diagRunnerInstance } from './diagnostics/tests/diagRunner';
 
 export default function App() {
+  // Early diagnostics startup check (F6/R5): detects reboot/restarts before scheduler triggers
+  useEffect(() => {
+    diagRunnerInstance.checkAndResumeOnAppStartup().catch((err) => {
+      console.warn('[App] Diagnostics startup check error:', err);
+    });
+  }, []);
+
   const [activeTab, setActiveTab] = useState<TabId>('home');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isQuickSettingsOpen, setIsQuickSettingsOpen] = useState(false);
@@ -86,8 +94,6 @@ export default function App() {
     setExactAlarmBannerDismissed,
     isOnline,
     isSyncing,
-    headerParticles,
-    triggerHeaderParticles,
     handleShareApp
   } = useAppPermissionsAndAlerts();
 
@@ -210,6 +216,8 @@ export default function App() {
   const [headerRippleActive, setHeaderRippleActive] = useState<boolean>(false);
   const [fiqhWarning, setFiqhWarning] = useState<{ title: string; removedReasons: string[] } | null>(null);
   const [targetAdhkarPrayer, setTargetAdhkarPrayer] = useState<PrayerKey | null>(null);
+  const [targetAdhkarCategory, setTargetAdhkarCategory] = useState<{ id: string; seq: number } | null>(null);
+  const [targetCalendarDate, setTargetCalendarDate] = useState<{ dateKey: string; seq: number } | null>(null);
   const [isSpiritualSearchOpen, setIsSpiritualSearchOpen] = useState<boolean>(false);
 
   // Background audio pre-cache, schedule synchronization, theme sync, and fiqh fasting validation
@@ -317,6 +325,27 @@ export default function App() {
     setActiveTab('adhkar');
   };
 
+  const handleNavigateToAdhkarCategory = (categoryId: string, prayerKey?: PrayerKey) => {
+    if (categoryId === 'after_prayer' && prayerKey) {
+      setTargetAdhkarPrayer(prayerKey);
+    } else {
+      setTargetAdhkarPrayer(null);
+    }
+    setTargetAdhkarCategory((prev) => ({
+      id: categoryId,
+      seq: (prev?.seq ?? 0) + 1,
+    }));
+    setActiveTab('adhkar');
+  };
+
+  const handleOpenCalendarDay = (dateKey: string) => {
+    setTargetCalendarDate((prev) => ({
+      dateKey,
+      seq: (prev?.seq ?? 0) + 1,
+    }));
+    setActiveTab('calendar');
+  };
+
   // Auto track feature usage whenever activeTab changes
   useEffect(() => {
     if (activeTab) {
@@ -332,17 +361,19 @@ export default function App() {
     setSettings(finalSettings);
     
     const todayStr = formatDateKey(new Date());
-    const initialLog: PrayerLog = {
-      status: lastPrayerDone.wasOnTime ? 'A' : 'B',
-      sunnahBefore: 0,
-      sunnahAfter: 0
-    };
-    
-    setPrayerLogs({
-      [todayStr]: {
-        [lastPrayerDone.prayer]: initialLog
+    const res = logPrayerStatus(
+      { prayerLogs: {}, pendingQadaPrayers: [] },
+      todayStr,
+      {
+        prayer: lastPrayerDone.prayer,
+        status: lastPrayerDone.wasOnTime ? 'A' : 'B',
+        gender: finalSettings.gender,
+        hijriOffset: finalSettings.hijriOffset,
+        todayStr,
       }
-    });
+    );
+
+    setPrayerLogs(res.state.prayerLogs);
 
     setSettings(prev => ({
       ...prev,
@@ -352,11 +383,11 @@ export default function App() {
     setShowWelcomeModal(true);
   };
 
-  // While loading, display a clean loading pulse
+  // While loading, display a clean loading state
   if (!isLoaded) {
     return (
-      <div className="min-h-screen bg-[#faf7f0] dark:bg-[#0e1217] flex flex-col items-center justify-center text-center space-y-4" dir="rtl">
-        <div className="relative w-20 h-20 rounded-2xl overflow-hidden shadow-lg border border-slate-100 dark:border-slate-850 animate-pulse bg-[#16202c] shrink-0">
+      <div className="min-h-screen bg-surface-page flex flex-col items-center justify-center text-center space-y-4" dir="rtl">
+        <div className="relative w-20 h-20 rounded-card overflow-hidden shadow-lg border border-line bg-surface-card shrink-0">
           <img 
             src={companionIcon} 
             alt="Hemmaty Logo" 
@@ -368,10 +399,10 @@ export default function App() {
           />
         </div>
         <div className="space-y-1">
-          <h2 className="text-lg font-black text-slate-800 dark:text-white">هِمَّتِي</h2>
-          <p className="text-[10px] text-slate-400 dark:text-slate-500 font-extrabold">Hemmaty</p>
+          <h2 className="text-lg font-bold text-text-primary">هِمَّتِي</h2>
+          <p className="text-sm text-text-secondary font-medium">Hemmaty</p>
         </div>
-        <p className="text-[10px] text-slate-400 dark:text-slate-500 font-extrabold animate-pulse">جاري تحميل السجلات المباركة...</p>
+        <p className="text-sm text-text-muted font-medium">جاري تحميل السجلات المباركة...</p>
       </div>
     );
   }
@@ -382,7 +413,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#faf7f0] dark:bg-[#0e1217] pb-24 text-right flex flex-col items-center font-sans transition-colors duration-300 text-slate-800 dark:text-slate-100 w-full" dir="rtl">
+    <div className="min-h-screen bg-surface-page pb-24 text-right flex flex-col items-center font-sans transition-colors duration-300 text-text-primary w-full" dir="rtl">
       
       {/* 1. Sticky Top Header Bar */}
       <AppHeader
@@ -396,15 +427,13 @@ export default function App() {
         setShowSpiritualModal={setShowSpiritualModal}
         headerRippleActive={headerRippleActive}
         setHeaderRippleActive={setHeaderRippleActive}
-        headerParticles={headerParticles}
-        triggerHeaderParticles={triggerHeaderParticles}
         playSpiritualChime={playSpiritualChime}
         isSyncing={isSyncing}
         isOnline={isOnline}
       />
 
       {/* 2. Main Content Stage Container */}
-      <main className="w-full max-w-md p-4 space-y-6">
+      <main className="w-full max-w-md p-3 sm:p-4 space-y-4">
         <AppBanners
           storageWriteError={storageWriteError}
           storageWarningAcknowledged={storageWarningAcknowledged}
@@ -452,6 +481,10 @@ export default function App() {
           setAudioVolume={setAudioVolume}
           targetAdhkarPrayer={targetAdhkarPrayer}
           handleNavigateToAdhkarForPrayer={handleNavigateToAdhkarForPrayer}
+          targetAdhkarCategory={targetAdhkarCategory}
+          handleNavigateToAdhkarCategory={handleNavigateToAdhkarCategory}
+          targetCalendarDate={targetCalendarDate}
+          onOpenCalendarDay={handleOpenCalendarDay}
           handleInstallApp={handleInstallApp}
           isInstalled={isInstalled}
           times={times}

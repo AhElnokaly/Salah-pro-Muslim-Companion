@@ -1,4 +1,5 @@
 import React from 'react';
+import { Lightbulb } from 'lucide-react';
 import { CardBlockSize, CardBlockAccent } from '../../../types';
 
 interface SunnahQuoteBlockProps {
@@ -17,9 +18,9 @@ const SunnahQuoteBlock: React.FC<SunnahQuoteBlockProps> = ({
   else if (hr >= 15 && hr < 18) quote = "أربع ركعات قبل العصر رحم الله امرءاً صلى قبل العصر أربعاً.";
 
   return (
-    <div className="text-[9.5px] font-bold text-white/80 bg-white/5 border border-white/5 rounded-xl px-2.5 py-1.5 w-full leading-relaxed flex items-start gap-1.5 shadow-sm text-right my-1">
-      <span className="text-amber-300 text-[11px] shrink-0 mt-0.5">💡</span>
-      <span className="leading-normal">{quote}</span>
+    <div className="text-xs font-medium text-white/95 bg-black/20 border border-white/10 rounded-xl px-2.5 py-1.5 w-full leading-snug flex items-center justify-center gap-1.5 text-center my-0">
+      <Lightbulb className="w-3 h-3 text-white dark:text-gold shrink-0" aria-hidden="true" />
+      <span className="leading-snug">{quote}</span>
     </div>
   );
 };

@@ -1,5 +1,5 @@
 import React, { Suspense } from 'react';
-import { Loader2 } from 'lucide-react';
+import { ArrowRight, Loader2 } from 'lucide-react';
 import {
   TabId,
   SettingsSubTabId,
@@ -12,6 +12,7 @@ import {
   CustomDua,
   AlarmConfig,
   PrayerName,
+  VoluntaryPrayerLog,
 } from '../../types';
 import { safeLazy } from '../../utils/safeLazy';
 import Dashboard from '../Dashboard';
@@ -34,10 +35,10 @@ const MoonPhases = safeLazy(() => import('../MoonPhases'));
 // Minimal Loading Fallback
 export const TabLoadingFallback = () => (
   <div className="flex flex-col items-center justify-center min-h-[45vh] p-8 text-center" dir="rtl">
-    <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/30 flex items-center justify-center text-indigo-600 dark:text-indigo-400 mb-3 shadow-xs">
-      <Loader2 className="w-6 h-6 animate-spin text-indigo-600 dark:text-indigo-400" />
+    <div className="w-12 h-12 rounded-2xl bg-accent/15 flex items-center justify-center text-accent mb-3">
+      <Loader2 className="w-6 h-6 animate-spin text-accent" />
     </div>
-    <span className="text-xs font-bold text-slate-500 dark:text-slate-400">جاري التحميل...</span>
+    <span className="text-xs font-bold text-text-secondary">جاري التحميل...</span>
   </div>
 );
 
@@ -52,8 +53,8 @@ export interface AppTabRouterProps {
   setPrayerLogs: React.Dispatch<React.SetStateAction<Record<string, Record<string, PrayerLog>>>>;
   pendingQadaPrayers: PendingQadaPrayer[];
   setPendingQadaPrayers: React.Dispatch<React.SetStateAction<PendingQadaPrayer[]>>;
-  voluntaryPrayerLogs: Record<string, Record<string, boolean>>;
-  setVoluntaryPrayerLogs: React.Dispatch<React.SetStateAction<Record<string, Record<string, boolean>>>>;
+  voluntaryPrayerLogs: VoluntaryPrayerLog[];
+  setVoluntaryPrayerLogs: React.Dispatch<React.SetStateAction<VoluntaryPrayerLog[]>>;
   fastingLogs: Record<string, { fasted: boolean; type?: string }>;
   setFastingLogs: React.Dispatch<React.SetStateAction<Record<string, { fasted: boolean; type?: string }>>>;
   ramadanQada: RamadanQadaTracker;
@@ -74,6 +75,10 @@ export interface AppTabRouterProps {
   setAudioVolume: React.Dispatch<React.SetStateAction<number>>;
   targetAdhkarPrayer?: string;
   handleNavigateToAdhkarForPrayer: (prayerKey: string) => void;
+  targetAdhkarCategory?: { id: string; seq: number } | null;
+  handleNavigateToAdhkarCategory?: (categoryId: string, prayerKey?: import('../../utils/adhkarCalc').PrayerKey) => void;
+  targetCalendarDate?: { dateKey: string; seq: number } | null;
+  onOpenCalendarDay?: (dateKey: string) => void;
   handleInstallApp: () => void;
   isInstalled: boolean;
   times: Record<string, string>;
@@ -121,6 +126,10 @@ export const AppTabRouter: React.FC<AppTabRouterProps> = ({
   setAudioVolume,
   targetAdhkarPrayer,
   handleNavigateToAdhkarForPrayer,
+  targetAdhkarCategory,
+  handleNavigateToAdhkarCategory,
+  targetCalendarDate,
+  onOpenCalendarDay,
   handleInstallApp,
   isInstalled,
   times,
@@ -139,13 +148,13 @@ export const AppTabRouter: React.FC<AppTabRouterProps> = ({
       {activeTab !== 'home' && activeTab !== 'calendar' && activeTab !== 'qibla' && (
         <button
           onClick={() => setActiveTab('home')}
-          className="w-full flex items-center justify-between p-3 bg-white dark:bg-[#161d26] rounded-2xl border border-[#e2e8f0] dark:border-slate-800/80 text-xs font-black text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-all cursor-pointer shadow-xs"
+          className="w-full flex items-center justify-between p-3 bg-surface-card rounded-2xl border border-line text-xs font-bold text-text-primary hover:bg-surface-raised transition-colors cursor-pointer"
         >
           <div className="flex items-center gap-2">
-            <span className="text-sm">↩️</span>
+            <ArrowRight className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
             <span>العودة للرئيسية</span>
           </div>
-          <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400">اللوحة الرئيسية ←</span>
+          <span className="text-[11px] font-semibold text-accent-text">اللوحة الرئيسية</span>
         </button>
       )}
 
@@ -164,11 +173,15 @@ export const AppTabRouter: React.FC<AppTabRouterProps> = ({
           ramadanQada={ramadanQada}
           setRamadanQada={setRamadanQada}
           setActiveTab={setActiveTab}
+          onOpenCalendarDay={onOpenCalendarDay}
           onNavigateToAdhkarForPrayer={handleNavigateToAdhkarForPrayer}
+          onNavigateToAdhkarCategory={handleNavigateToAdhkarCategory}
           customDuas={customDuas}
           setCustomDuas={setCustomDuas}
           quranSessions={quranSessions}
+          setQuranSessions={setQuranSessions}
           khatmat={khatmat}
+          setKhatmat={setKhatmat}
           dhikrLogs={dhikrLogs}
           onInstallApp={handleInstallApp}
           isPwaInstalled={isInstalled}
@@ -182,10 +195,22 @@ export const AppTabRouter: React.FC<AppTabRouterProps> = ({
               settings={settings}
               setSettings={setSettings}
               prayerLogs={prayerLogs}
-              fastingLogs={fastingLogs}
-              dhikrLogs={dhikrLogs}
+              setPrayerLogs={setPrayerLogs}
+              pendingQadaPrayers={pendingQadaPrayers}
+              setPendingQadaPrayers={setPendingQadaPrayers}
+              voluntaryPrayerLogs={voluntaryPrayerLogs}
+              setVoluntaryPrayerLogs={setVoluntaryPrayerLogs}
+              fastingLogs={fastingLogs as Record<string, import('../../types').FastingLog>}
+              setFastingLogs={setFastingLogs as React.Dispatch<React.SetStateAction<Record<string, import('../../types').FastingLog>>>}
+              ramadanQada={ramadanQada}
+              setRamadanQada={setRamadanQada}
               quranSessions={quranSessions}
+              setQuranSessions={setQuranSessions}
               khatmat={khatmat}
+              setKhatmat={setKhatmat}
+              dhikrLogs={dhikrLogs}
+              setDhikrLogs={setDhikrLogs}
+              targetCalendarDate={targetCalendarDate}
               onNavigateTab={(tab) => setActiveTab(tab as TabId)}
             />
           </div>
@@ -228,6 +253,7 @@ export const AppTabRouter: React.FC<AppTabRouterProps> = ({
             currentPrayer={current}
             prayerTimes={times}
             targetPrayerKey={targetAdhkarPrayer}
+            targetCategoryId={targetAdhkarCategory}
             onNavigateTab={(tab) => {
               if (tab === 'settings' || tab === 'prayer' || tab === 'adhan') {
                 setActiveTab('settings');
@@ -324,6 +350,8 @@ export const AppTabRouter: React.FC<AppTabRouterProps> = ({
             settings={settings}
             prayerLogs={prayerLogs}
             setPrayerLogs={setPrayerLogs}
+            voluntaryPrayerLogs={voluntaryPrayerLogs}
+            setVoluntaryPrayerLogs={setVoluntaryPrayerLogs}
             setCustomAlarms={setCustomAlarms}
             onNavigateTab={(tab) => setActiveTab(tab as TabId)}
           />
@@ -349,7 +377,7 @@ export const AppTabRouter: React.FC<AppTabRouterProps> = ({
 
         {activeTab === 'diagnostics' && (
           <div className="pb-12 space-y-4">
-            <AthanDiagnosticsSection setToastMessage={setToastMessage} />
+            <AthanDiagnosticsSection setToastMessage={setToastMessage} showDoubleRingDetector />
           </div>
         )}
       </Suspense>

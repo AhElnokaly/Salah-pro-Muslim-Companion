@@ -9,6 +9,9 @@ import { getMoonPhaseInfo } from '../../utils/moonPhases';
 import { toArabicNumbers } from '../../utils/hijri';
 import { getIslamicEventLabel, getPrayerProgressPercentage } from '../../utils/dashboardSky';
 import { getArabicPrayerName } from '../../utils/prayerCalc';
+import { scheduleSalahSubtabEvent } from '../weeklyProgressNavigation';
+
+import { ClockBlockKhushuStatus } from './blocks/ClockBlock';
 
 export interface UseDashboardBlockSharedPropsParams {
   hijri: any;
@@ -26,6 +29,7 @@ export interface UseDashboardBlockSharedPropsParams {
   times: PrayerTimes;
   current: any;
   timeRemainingStr: string;
+  khushuStatus?: ClockBlockKhushuStatus;
 }
 
 export function useDashboardBlockSharedProps(params: UseDashboardBlockSharedPropsParams) {
@@ -45,6 +49,7 @@ export function useDashboardBlockSharedProps(params: UseDashboardBlockSharedProp
     times,
     current,
     timeRemainingStr,
+    khushuStatus,
   } = params;
 
   return {
@@ -56,9 +61,7 @@ export function useDashboardBlockSharedProps(params: UseDashboardBlockSharedProp
     onNavigateTab: (tab: string, subTab?: string) => {
       if (tab && setActiveTab) setActiveTab(tab as DashboardTab);
       if (subTab) {
-        setTimeout(() => {
-          window.dispatchEvent(new CustomEvent('navigate-salah-subtab', { detail: subTab }));
-        }, 50);
+        scheduleSalahSubtabEvent(subTab);
       }
     },
     getMoonPhaseInfo,
@@ -76,5 +79,6 @@ export function useDashboardBlockSharedProps(params: UseDashboardBlockSharedProp
     timeRemainingStr,
     current,
     getPrayerProgressPercentage: () => getPrayerProgressPercentage(now, times),
+    khushuStatus,
   };
 }

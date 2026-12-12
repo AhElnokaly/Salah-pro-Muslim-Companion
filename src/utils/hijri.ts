@@ -117,3 +117,63 @@ export function isForbiddenFastDay(hDay: number, hMonth: number): boolean {
   if (hMonth === 12 && (hDay === 10 || hDay === 11 || hDay === 12 || hDay === 13)) return true;
   return false;
 }
+
+export type FastingDayClassification = 'ramadan' | 'recommended' | 'forbidden' | 'normal';
+
+/**
+ * Classifies a calendar date for fasting status using the app's existing Hijri & weekday rules:
+ * forbidden (1 Shawwal, 10-13 Dhu al-Hijjah) > Ramadan (month 9) > recommended
+ * (9 Dhu al-Hijjah Arafah, 9-10 Muharram Tasu'a/Ashura, 13-15 White Days, Monday/Thursday) > normal.
+ */
+export function getFastingDayClassification(
+  date: Date = new Date(),
+  offsetDays: number = 0
+): FastingDayClassification {
+  const h = getHijriDate(date, offsetDays);
+  if (isForbiddenFastDay(h.day, h.month)) return 'forbidden';
+  if (h.month === 9) return 'ramadan';
+
+  const isArafah = h.month === 12 && h.day === 9;
+  const isAshuraOrTasua = h.month === 1 && (h.day === 9 || h.day === 10);
+  const isWhiteDay = h.day === 13 || h.day === 14 || h.day === 15;
+  const dayOfWeek = date.getDay();
+  const isMonOrThu = dayOfWeek === 1 || dayOfWeek === 4;
+
+  if (isArafah || isAshuraOrTasua || isWhiteDay || isMonOrThu) {
+    return 'recommended';
+  }
+  return 'normal';
+}
+
+export type FastingCautionReason = 'friday_single' | 'day_of_doubt' | null;
+
+/**
+ * Identifies days where voluntary fasting is disliked (makruh) unless paired or habitual:
+ * - 30 Sha'ban (Day of Doubt / يوم الشك)
+ * - Singling out Friday (إفراد الجمعة) when not Ramadan/forbidden/recommended and Thursday wasn't fasted
+ */
+export function getFastingCautionReason(
+  date: Date = new Date(),
+  offsetDays: number = 0,
+  options?: { thursdayFasted?: boolean; saturdayFasted?: boolean }
+): FastingCautionReason {
+  const h = getHijriDate(date, offsetDays);
+  if (isForbiddenFastDay(h.day, h.month)) return null;
+  if (h.month === 9) return null;
+
+  if (h.month === 8 && h.day === 30) {
+    return 'day_of_doubt';
+  }
+
+  const classification = getFastingDayClassification(date, offsetDays);
+  if (
+    date.getDay() === 5 &&
+    classification === 'normal' &&
+    !options?.thursdayFasted &&
+    !options?.saturdayFasted
+  ) {
+    return 'friday_single';
+  }
+
+  return null;
+}

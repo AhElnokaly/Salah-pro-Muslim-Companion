@@ -4,6 +4,7 @@
  */
 
 import React, { useState } from 'react';
+import { X } from 'lucide-react';
 import { AppModalVariant } from './shared/AppModal';
 import { getDashboardSectionsConfig, DashboardSectionId } from './dashboard/dashboardSections';
 import { 
@@ -18,7 +19,7 @@ import {
   VoluntaryPrayerLog, 
   DashboardTab 
 } from '../types';
-import { safeSetItem, safeGetItem } from '../utils/storage';
+import { safeGetItem } from '../utils/storage';
 import { 
   getArabicPrayerName,
   isPrayerInFuture
@@ -27,7 +28,7 @@ import { toArabicNumbers } from '../utils/hijri';
 import { DashboardDailyShortcuts } from './dashboard/DashboardDailyShortcuts';
 import { MainPrayerCardContainer } from './dashboard/MainPrayerCardContainer';
 import { DashboardBanners } from './dashboard/DashboardBanners';
-import { DashboardSummaryStrips } from './dashboard/DashboardSummaryStrips';
+import { NafilahPrayersCard } from './dashboard/NafilahPrayersCard';
 import { DashboardModalsContainer } from './dashboard/DashboardModalsContainer';
 import { useDashboardPrayerActions } from '../hooks/useDashboardPrayerActions';
 import { useLocationSync } from '../hooks/useLocationSync';
@@ -40,8 +41,7 @@ import { BackdropType } from './MosqueBackdrop';
 import FridayMode from './FridayMode';
 import FeatureDiscoveryWidget from './FeatureDiscoveryWidget';
 import { PinnedFavoriteWidget } from './PinnedFavoriteWidget';
-import UnifiedProgressCard from './UnifiedProgressCard';
-import { SmartActionStrip } from './dashboard/SmartActionStrip';
+import WeeklyProgressCard from './WeeklyProgressCard';
 import { subtractDays, formatDateKey } from '../utils/prayerDayBoundary';
 import { useKhushuMode } from '../hooks/useKhushuMode';
 import { useKhushuAutoScheduler } from '../domain/khushu/useKhushuAutoScheduler';
@@ -50,6 +50,7 @@ import { useDashboardTimeAndPrayers } from './dashboard/useDashboardTimeAndPraye
 import { useDashboardBlockSharedProps } from './dashboard/useDashboardBlockSharedProps';
 import QuickHijriAdjustModal from './QuickHijriAdjustModal';
 import BatteryOptimizationModal from './BatteryOptimizationModal';
+import { addQuranPages } from '../domain/worshipLogging/addQuranPages';
 import { BACKDROP_IMAGES } from './dashboard/dashboardBackdropImages';
 export { BACKDROP_IMAGES };
 
@@ -65,11 +66,15 @@ interface DashboardProps {
   ramadanQada?: RamadanQadaTracker;
   setRamadanQada?: React.Dispatch<React.SetStateAction<RamadanQadaTracker>>;
   setActiveTab?: React.Dispatch<React.SetStateAction<DashboardTab>>;
+  onOpenCalendarDay?: (dateKey: string) => void;
   onNavigateToAdhkarForPrayer?: (prayerName: string) => void;
+  onNavigateToAdhkarCategory?: (categoryId: string, prayerKey?: import('../utils/adhkarCalc').PrayerKey) => void;
   customDuas: CustomDua[];
   setCustomDuas: React.Dispatch<React.SetStateAction<CustomDua[]>>;
   quranSessions?: QuranSession[];
+  setQuranSessions?: React.Dispatch<React.SetStateAction<QuranSession[]>>;
   khatmat?: QuranKhatma[];
+  setKhatmat?: React.Dispatch<React.SetStateAction<QuranKhatma[]>>;
   dhikrLogs?: Record<string, Record<string, number>>;
   voluntaryPrayerLogs?: VoluntaryPrayerLog[];
   setVoluntaryPrayerLogs?: React.Dispatch<React.SetStateAction<VoluntaryPrayerLog[]>>;
@@ -89,11 +94,15 @@ export default function Dashboard({
   ramadanQada,
   setRamadanQada,
   setActiveTab,
+  onOpenCalendarDay,
   onNavigateToAdhkarForPrayer,
+  onNavigateToAdhkarCategory,
   customDuas,
   setCustomDuas,
   quranSessions = [],
+  setQuranSessions,
   khatmat = [],
+  setKhatmat,
   dhikrLogs = {},
   voluntaryPrayerLogs = [],
   setVoluntaryPrayerLogs,
@@ -103,6 +112,7 @@ export default function Dashboard({
   const [selectedPrayerToLog, setSelectedPrayerToLog] = useState<PrayerName | null>(null);
   const [showDuhaQuickLog, setShowDuhaQuickLog] = useState<boolean>(false);
   const [showNightPrayersQuickLog, setShowNightPrayersQuickLog] = useState<boolean>(false);
+  const [showNafilahModal, setShowNafilahModal] = useState<boolean>(false);
   const [dashboardSections, setDashboardSections] = useState<Record<DashboardSectionId, boolean>>(() => getDashboardSectionsConfig());
   const [appModal, setAppModal] = useState<{ message: string; variant: AppModalVariant } | null>(null);
   const [futurePrayerWarning, setFuturePrayerWarning] = useState<PrayerName | null>(null);
@@ -163,12 +173,42 @@ export default function Dashboard({
     requestPermission: requestKhushuPermission,
   } = useKhushuMode();
 
-  const needsBackup = React.useMemo(() => {
+  const [needsBackup, setNeedsBackup] = useState<boolean>(() => {
     const lastBackup = safeGetItem('salah_last_backup_time');
     if (!lastBackup) return true;
     const days = (Date.now() - parseInt(lastBackup, 10)) / (1000 * 60 * 60 * 24);
     return days >= 14;
-  }, []);
+  });
+
+  const handleExportBackup = React.useCallback(() => {
+    exportDashboardBackup({
+      settings,
+      prayerLogs,
+      pendingQadaPrayers,
+      voluntaryPrayerLogs,
+      fastingLogs,
+      ramadanQada,
+      customDuas,
+      quranSessions,
+      khatmat,
+      dhikrLogs,
+      todayStr,
+      setDismissedBackupBanner,
+    });
+    setNeedsBackup(false);
+  }, [
+    settings,
+    prayerLogs,
+    pendingQadaPrayers,
+    voluntaryPrayerLogs,
+    fastingLogs,
+    ramadanQada,
+    customDuas,
+    quranSessions,
+    khatmat,
+    dhikrLogs,
+    todayStr,
+  ]);
 
   // محرك أتمتة الخشوع التلقائي مع وقت الإقامة
   const { iqamaInfo } = useKhushuAutoScheduler({
@@ -211,6 +251,8 @@ export default function Dashboard({
     setFastingLogs,
     toArabicNumbers,
     setActiveTab,
+    needsBackup,
+    onExportBackup: handleExportBackup,
   });
 
   // Status logs for today
@@ -270,29 +312,16 @@ export default function Dashboard({
     setPrayerLogs,
     pendingQadaPrayers,
     setPendingQadaPrayers,
+    voluntaryPrayerLogs,
+    setVoluntaryPrayerLogs,
     fastingLogs,
     setFastingLogs,
+    ramadanQada,
+    setRamadanQada,
     selectedPrayerToLog,
     setSelectedPrayerToLog,
     setAppModal,
   });
-
-  const handleExportBackup = () => {
-    exportDashboardBackup({
-      settings,
-      prayerLogs,
-      pendingQadaPrayers,
-      voluntaryPrayerLogs,
-      fastingLogs,
-      ramadanQada,
-      customDuas,
-      quranSessions,
-      khatmat,
-      dhikrLogs,
-      todayStr,
-      setDismissedBackupBanner,
-    });
-  };
 
   const blockSharedProps = useDashboardBlockSharedProps({
     hijri,
@@ -310,7 +339,30 @@ export default function Dashboard({
     times,
     current,
     timeRemainingStr,
+    khushuStatus: {
+      isActive: isKhushuActive,
+      remainingTimeText: formatKhushuRemainingTime(),
+      isInIqamaWindow: !isKhushuActive && Boolean(iqamaInfo?.isInAdhanIqamaWindow),
+      onOpenSheet: () => setIsKhushuSheetOpen(true),
+    },
   });
+
+  const handleQuickAddQuranPages = (pagesToAdd: number = 1) => {
+    if (!setQuranSessions) return;
+    const activeKhatma = khatmat.find((k) => k.status === 'active');
+    const res = addQuranPages({ quranSessions, khatmat }, todayStr, {
+      pages: pagesToAdd,
+      sessionType: 'read',
+      khatmaId: activeKhatma?.id,
+      syncActiveKhatma: Boolean(activeKhatma),
+      todayStr,
+    });
+    if (!res.ok) return;
+    setQuranSessions(res.state.quranSessions);
+    if (setKhatmat && res.state.khatmat) {
+      setKhatmat(res.state.khatmat);
+    }
+  };
 
   const yesterdayDate = subtractDays(now, 1);
   const yesterdayStr = formatDateKey(yesterdayDate);
@@ -322,7 +374,7 @@ export default function Dashboard({
   });
 
   return (
-    <div id="dashboard-root" className="space-y-3 sm:space-y-4" dir="rtl">
+    <div id="dashboard-root" className="space-y-2.5 sm:space-y-3" dir="rtl">
       {/* 1. High-Fidelity Main Prayer Card with Custom Gradient & Elegant Image Backdrop */}
       <MainPrayerCardContainer
         activeCardGradient={activeCardGradient}
@@ -339,37 +391,6 @@ export default function Dashboard({
         setShowDuhaQuickLog={setShowDuhaQuickLog}
         setFuturePrayerWarning={setFuturePrayerWarning}
         setSelectedPrayerToLog={setSelectedPrayerToLog}
-      />
-
-      {/* Smart Compact Action Strip (Consolidating Khushu, Missing Prayers, Widget, Travel, Backup into 1 sleek row) */}
-      <SmartActionStrip
-        isKhushuActive={isKhushuActive}
-        khushuMode={khushuMode}
-        khushuDuration={khushuDuration}
-        formatKhushuRemainingTime={formatKhushuRemainingTime}
-        onOpenKhushuSheet={() => setIsKhushuSheetOpen(true)}
-        onQuickActivateKhushu={(duration?: number) => activateKhushu(duration)}
-        onDeactivateKhushu={deactivateKhushu}
-        isKhushuLoading={isKhushuLoading}
-        iqamaInfo={iqamaInfo}
-        onOpenWidgetSimulator={() => setActiveTab?.('widgets')}
-        missingPrayersCount={missingYesterdayPrayers.length}
-        missingPrayerTitle={missingYesterdayPrayers.length === 1 ? `تسجيل صلاة ${getArabicPrayerName(missingYesterdayPrayers[0], yesterdayDate)}` : 'تسجيل صلوات الأمس'}
-        onLogMissingPrayers={() => {
-          if (setActiveTab) {
-            setActiveTab('salah');
-            window.dispatchEvent(new CustomEvent('open-prayer-worship-yesterday'));
-          }
-        }}
-        showTravelPill={!dismissedTravelBanner}
-        onDismissTravel={() => {
-          safeSetItem('salah_dismissed_travel_banner', todayStr);
-          setDismissedTravelBanner(true);
-        }}
-        showBackupPill={needsBackup && !dismissedBackupBanner}
-        onExportBackup={handleExportBackup}
-        onDismissBackup={() => setDismissedBackupBanner(true)}
-        isFaithBright={currentStyle === 'faith-bright'}
       />
 
       {/* Dashboard Banners & Notifications (Seasonal, Sacred Hours, GPS alerts) */}
@@ -398,27 +419,37 @@ export default function Dashboard({
         hideStandaloneActionBanners={true}
       />
 
-      {/* Unified Progress & Worship Portal Card (5 Daily/Weekly/Monthly Buttons - Always Visible) */}
-      <UnifiedProgressCard
+      {/* Weekly Habit Progress Card (Consolidated with Yesterday Prayers, Nafilah Modal, 1-Tap Fasting, Khatma) */}
+      <WeeklyProgressCard
         prayerLogs={prayerLogs}
         fastingLogs={fastingLogs}
         dhikrLogs={dhikrLogs}
         quranSessions={quranSessions}
-        khatmat={khatmat}
-        isWomenExcuse={settings?.isWomenExcuse}
-        onNavigateTab={(tab) => setActiveTab && setActiveTab(tab as DashboardTab)}
+        voluntaryPrayerLogs={voluntaryPrayerLogs}
+        hijriOffset={settings?.hijriOffset}
         appStyle={currentStyle}
         settings={settings}
-      />
-
-      {/* Summary strips (Quran, Khushu, Streaks) */}
-      <DashboardSummaryStrips
-        quranSummaryVisible={!!dashboardSections.quranSummary}
-        khushuSummaryVisible={!!dashboardSections.khushuSummary}
+        prayerTimes={times}
+        referenceDate={now}
+        onNavigateTab={(tab) => setActiveTab && setActiveTab(tab as DashboardTab)}
+        onOpenDayDetails={onOpenCalendarDay}
+        missingYesterdayCount={missingYesterdayPrayers.length}
+        pendingQadaCount={pendingQadaPrayers.length}
+        onLogYesterdayPrayers={() => {
+          if (onOpenCalendarDay) {
+            onOpenCalendarDay(yesterdayStr);
+          } else if (setActiveTab) {
+            setActiveTab('calendar');
+          }
+        }}
+        onLogCurrentPrayer={(prayerName) => setSelectedPrayerToLog(prayerName)}
+        onOpenNafilahModal={() => setShowNafilahModal(true)}
+        isTodayFasted={todayFast.fasted}
+        onToggleTodayFasting={toggleFasting}
         khatmat={khatmat}
-        prayerLogs={prayerLogs}
-        setActiveTab={setActiveTab}
-        toArabicNumbers={toArabicNumbers}
+        onQuickAddQuranPage={setQuranSessions ? () => handleQuickAddQuranPages(1) : undefined}
+        onQuickAddQuranPages={setQuranSessions ? handleQuickAddQuranPages : undefined}
+        onOpenAdhkarCategory={onNavigateToAdhkarCategory}
       />
 
       {/* Feature Discovery Widget (Opt-in, default disabled) */}
@@ -464,19 +495,46 @@ export default function Dashboard({
         />
       )}
 
-      {/* Daily Shortcuts & Actionables (Nafilah, Duas, Nudge, Fasting) */}
+      {/* Unified Footer Daily Context Card (Custom Duas + Active Nudge) */}
       <DashboardDailyShortcuts
-        currentStyle={currentStyle}
-        todayLogs={todayLogs}
-        handleUpdateNafilah={handleUpdateNafilah}
-        setActiveTab={setActiveTab}
         toArabicNumbers={toArabicNumbers}
         customDuas={customDuas}
         activeNudge={activeNudge}
         handleExecuteNudgeAction={handleExecuteNudgeAction}
-        isFasted={todayFast.fasted}
-        toggleFasting={toggleFasting}
       />
+
+      {/* Quick Nafilah & Night Prayers Modal (Opened from Sunnah Bento Card) */}
+      {showNafilahModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+          onClick={() => setShowNafilahModal(false)}
+          dir="rtl"
+        >
+          <div
+            className="w-full max-w-md max-h-[85vh] overflow-y-auto relative"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setShowNafilahModal(false)}
+              aria-label="إغلاق نافذة السنن الإضافية"
+              className="absolute top-3.5 left-3.5 z-10 w-8 h-8 rounded-xl bg-surface-raised border border-line text-text-secondary hover:text-text-primary flex items-center justify-center cursor-pointer transition-colors"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
+            <NafilahPrayersCard
+              currentStyle={currentStyle}
+              todayLogs={todayLogs}
+              handleUpdateNafilah={handleUpdateNafilah}
+              setActiveTab={(tab) => {
+                setShowNafilahModal(false);
+                if (setActiveTab) setActiveTab(tab);
+              }}
+              toArabicNumbers={toArabicNumbers}
+            />
+          </div>
+        </div>
+      )}
 
       {/* All Dashboard Modals & Quick Log Dialogs */}
       <DashboardModalsContainer

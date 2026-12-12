@@ -18,9 +18,8 @@ import {
 } from 'lucide-react';
 import { QuranKhatma, QuranSession } from '../../types';
 import { toArabicNumbers, formatArabicDayCount } from '../../utils/hijri';
-import { attributeKhatmaToHijriYear } from '../../utils/quranHelpers';
 import { formatDateKey } from '../../utils/prayerDayBoundary';
-import { safeUUID } from '../../utils/uuid';
+import { addQuranPages } from '../../domain/worshipLogging';
 import { AdaptiveKhatmaCalculator } from '../../domain/quran/AdaptiveKhatmaCalculator';
 
 interface KhatmaActiveCardProps {
@@ -100,41 +99,35 @@ export default function KhatmaActiveCard({
   const extraDaysNeeded = Math.max(1, neededDaysFromToday - daysRemaining);
 
   const handleQuickAdd = (pagesToAdd: number) => {
-    const newPage = Math.min(604, activeKhatma.currentPage + pagesToAdd);
-    const isCompletedNow = newPage >= 604;
-    const status: 'active' | 'completed' = isCompletedNow ? 'completed' : 'active';
-    
-    const newSession: QuranSession = {
-      id: safeUUID(),
-      date: formatDateKey(new Date()),
-      sessionType: 'read',
-      khatmaId: activeKhatma.id,
-      unitType: 'pages',
-      unitValue: pagesToAdd
-    };
-    setQuranSessions(prev => [newSession, ...prev]);
-
-    const updatedK = {
-      ...activeKhatma,
-      currentPage: newPage,
-      status,
-      completedAt: isCompletedNow ? new Date().toISOString() : activeKhatma.completedAt
-    };
-
-    if (isCompletedNow) {
-      const attr = attributeKhatmaToHijriYear(updatedK, quranSessions);
-      if (attr.needsUserChoice && attr.pageShares) {
-        setPendingUserChoiceKhatma({
-          khatma: updatedK,
-          years: attr.pageShares.map(p => p.year)
-        });
-      } else {
-        updatedK.attributedHijriYear = attr.hijriYear;
+    const todayStr = formatDateKey(new Date());
+    const res = addQuranPages(
+      { quranSessions, khatmat: [activeKhatma] },
+      todayStr,
+      {
+        pages: pagesToAdd,
+        khatmaId: activeKhatma.id,
+        syncActiveKhatma: true,
+        todayStr,
       }
-      setCelebrationKhatma(updatedK);
+    );
+    if (!res.ok) return;
+
+    setQuranSessions(res.state.quranSessions);
+    const updatedK = res.state.khatmat?.[0];
+    if (updatedK) {
+      setKhatmat(prev => prev.map(k => (k.id === activeKhatma.id ? updatedK : k)));
     }
 
-    setKhatmat(prev => prev.map(k => k.id === activeKhatma.id ? updatedK : k));
+    if (res.khatmaCompletion) {
+      const { khatma: completedK, attribution } = res.khatmaCompletion;
+      if (attribution.needsUserChoice && attribution.pageShares) {
+        setPendingUserChoiceKhatma({
+          khatma: completedK,
+          years: attribution.pageShares.map(p => p.year),
+        });
+      }
+      setCelebrationKhatma(completedK);
+    }
   };
 
   return (

@@ -5,15 +5,6 @@ import {
 } from '../../services/athanAlarmPlugin';
 import { StorageFacade } from '../../domain/storage/StorageFacade';
 
-export interface HeaderParticle {
-  id: string;
-  x: number;
-  y: number;
-  rotate: number;
-  emoji: string;
-  scale: number;
-}
-
 export function useAppPermissionsAndAlerts() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [storageWarningAcknowledged, setStorageWarningAcknowledged] = useState<boolean>(false);
@@ -27,9 +18,6 @@ export function useAppPermissionsAndAlerts() {
   // Smart Network & Sync Status Indicator State
   const [isOnline, setIsOnline] = useState<boolean>(typeof navigator !== 'undefined' ? navigator.onLine : true);
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
-
-  // Floating particles state
-  const [headerParticles, setHeaderParticles] = useState<HeaderParticle[]>([]);
 
   // Proactive check and listener for exact alarm permission and notification permission
   useEffect(() => {
@@ -52,8 +40,18 @@ export function useAppPermissionsAndAlerts() {
       setExactAlarmPermissionGranted(false);
     };
     window.addEventListener('exact-alarm-permission-missing', handleMissingPerm);
+
+    const handleKhushuError = (e: Event) => {
+      const customEvt = e as CustomEvent<{ message: string }>;
+      if (customEvt.detail?.message) {
+        setToastMessage(customEvt.detail.message);
+      }
+    };
+    window.addEventListener('khushu-activation-error', handleKhushuError);
+
     return () => {
       window.removeEventListener('exact-alarm-permission-missing', handleMissingPerm);
+      window.removeEventListener('khushu-activation-error', handleKhushuError);
     };
   }, []);
 
@@ -88,30 +86,6 @@ export function useAppPermissionsAndAlerts() {
     }
   }, [toastMessage]);
 
-  const triggerHeaderParticles = useCallback(() => {
-    const emojis = ['✨', '⭐', '🌸', '🤍', '💚', '🕌'];
-    const newParticles: HeaderParticle[] = Array.from({ length: 10 }).map((_, idx) => {
-      const angle = (Math.random() * 120 + 30) * (Math.PI / 180);
-      const distance = Math.random() * 60 + 50;
-      const x = Math.cos(angle) * distance;
-      const y = -Math.sin(angle) * distance - 15;
-      
-      return {
-        id: `${Date.now()}-${idx}-${Math.random()}`,
-        x,
-        y,
-        rotate: Math.random() * 360 - 180,
-        emoji: emojis[Math.floor(Math.random() * emojis.length)],
-        scale: Math.random() * 0.5 + 0.7
-      };
-    });
-    
-    setHeaderParticles(newParticles);
-    setTimeout(() => {
-      setHeaderParticles([]);
-    }, 1500);
-  }, []);
-
   const handleShareApp = useCallback(async () => {
     const shareData = {
       title: 'هِمَّتِي Hemmaty',
@@ -122,14 +96,14 @@ export function useAppPermissionsAndAlerts() {
     if (navigator.share) {
       try {
         await navigator.share(shareData);
-        setToastMessage("تم فتح قائمة المشاركة بنجاح 📤");
+        setToastMessage("تم فتح قائمة المشاركة بنجاح");
       } catch (err) {
         console.log("Share failed or was canceled:", err);
       }
     } else {
       try {
         await navigator.clipboard.writeText(shareData.url);
-        setToastMessage("تم نسخ رابط التطبيق بنجاح! شاركه الآن مع أحبابك 🔗🤍");
+        setToastMessage("تم نسخ رابط التطبيق بنجاح! شاركه الآن مع أحبابك");
       } catch (err) {
         console.error("Clipboard copy failed:", err);
         setToastMessage("عذراً، لم نتمكن من نسخ الرابط تلقائياً. يمكنك مشاركة هذا الرابط: https://salah-pro-muslim-companion.vercel.app/");
@@ -152,8 +126,6 @@ export function useAppPermissionsAndAlerts() {
     setExactAlarmBannerDismissed,
     isOnline,
     isSyncing,
-    headerParticles,
-    triggerHeaderParticles,
     handleShareApp
   };
 }

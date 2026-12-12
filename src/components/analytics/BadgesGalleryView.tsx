@@ -70,9 +70,9 @@ export default function BadgesGalleryView({
             </button>
             <button
               type="button"
-              onClick={() => setSelectedTierFilter(4)}
+              onClick={() => setSelectedTierFilter(5)}
               className={`py-1.5 px-3 rounded-xl text-xs font-black transition-all cursor-pointer shrink-0 whitespace-nowrap ${
-                selectedTierFilter === 4
+                selectedTierFilter === 5
                   ? 'bg-cyan-500 text-white shadow-md'
                   : 'bg-cyan-500/10 text-cyan-600 dark:text-cyan-400'
               }`}
@@ -81,9 +81,9 @@ export default function BadgesGalleryView({
             </button>
             <button
               type="button"
-              onClick={() => setSelectedTierFilter(3)}
+              onClick={() => setSelectedTierFilter(4)}
               className={`py-1.5 px-3 rounded-xl text-xs font-black transition-all cursor-pointer shrink-0 whitespace-nowrap ${
-                selectedTierFilter === 3
+                selectedTierFilter === 4
                   ? 'bg-amber-500 text-white shadow-md'
                   : 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
               }`}
@@ -92,9 +92,9 @@ export default function BadgesGalleryView({
             </button>
             <button
               type="button"
-              onClick={() => setSelectedTierFilter(2)}
+              onClick={() => setSelectedTierFilter(3)}
               className={`py-1.5 px-3 rounded-xl text-xs font-black transition-all cursor-pointer shrink-0 whitespace-nowrap ${
-                selectedTierFilter === 2
+                selectedTierFilter === 3
                   ? 'bg-slate-400 text-white shadow-md'
                   : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
               }`}

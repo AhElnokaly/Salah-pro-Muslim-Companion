@@ -5,6 +5,7 @@
 
 import { ActiveNudge, RecentUserData, PrayerName, PrayerStatus } from '../types';
 import { toArabicNumbers, formatArabicDayCount } from './hijri';
+import { formatDateKey } from './prayerDayBoundary';
 
 interface MessageTemplate {
   id: string;
@@ -25,16 +26,19 @@ function renderTemplate(id: string, vars: Record<string, string>) {
   return t.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
 }
 
-export function generateActiveNudge(data: RecentUserData): ActiveNudge {
+export function generateActiveNudge(
+  data: RecentUserData,
+  referenceDate: Date = new Date()
+): ActiveNudge {
   // Check for prayer streaks
-  const today = new Date();
+  const today = referenceDate;
   
   // Calculate general counts for the last 7 days
   const last7Days: string[] = [];
   for (let i = 0; i < 7; i++) {
-    const d = new Date();
+    const d = new Date(today.getTime());
     d.setDate(today.getDate() - i);
-    last7Days.push(d.toISOString().split('T')[0]);
+    last7Days.push(formatDateKey(d));
   }
   
   // 1. Check if there is a streak of "A" (in time) prayers
@@ -105,14 +109,12 @@ export function generateActiveNudge(data: RecentUserData): ActiveNudge {
     };
   }
 
-  // 3. Check fasting streak
+  // 3. Check fasting days count in last 7 days (regardless of consecutive days)
   let fastingStreak = 0;
   for (const dateStr of last7Days) {
     const fLog = data.fastingLogs[dateStr];
     if (fLog && fLog.fasted) {
       fastingStreak++;
-    } else if (fLog) {
-      break;
     }
   }
 
