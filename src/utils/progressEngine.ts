@@ -467,6 +467,7 @@ export interface CalculateWeeklyHabitOptions {
   dhikrLogs: Record<string, Record<string, number>>;
   quranSessions?: QuranSession[];
   voluntaryPrayerLogs?: VoluntaryPrayerLog[];
+  quranDailyTarget?: number;
   hijriOffset?: number;
   referenceDate?: Date;
 }
@@ -626,10 +627,16 @@ function computeSingleDaySnapshot(
     fastingState = 'calm_dot';
   }
 
-  // 5. Quran (daily pages target = 4, uncapped pages value)
+  // 5. Quran (daily pages target defaults to 4, or active Khatma daily target when provided)
+  const effectiveQuranTarget =
+    typeof options.quranDailyTarget === 'number' &&
+    Number.isFinite(options.quranDailyTarget) &&
+    options.quranDailyTarget >= 1
+      ? Math.round(options.quranDailyTarget)
+      : QURAN_DAILY_TARGET;
   const rawPages = index.quranPagesByDay.get(dateKey) ?? 0;
   const pages = Math.max(0, rawPages);
-  const quranPercentage = Math.min(100, Math.round((pages / QURAN_DAILY_TARGET) * 100));
+  const quranPercentage = Math.min(100, Math.round((pages / effectiveQuranTarget) * 100));
 
   return {
     dateKey,
@@ -664,7 +671,7 @@ function computeSingleDaySnapshot(
     },
     quran: {
       pages,
-      target: QURAN_DAILY_TARGET,
+      target: effectiveQuranTarget,
       percentage: quranPercentage,
     },
   };

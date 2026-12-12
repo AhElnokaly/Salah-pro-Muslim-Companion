@@ -24,13 +24,13 @@ const lightPalette = {
 } as const;
 
 const darkPalette = {
-  surfacePage: '#0e1217',
-  surfaceCard: '#161e2e',
-  surfaceRaised: '#1f293d',
-  line: '#2a364f',
-  textPrimary: '#f8fafc',
-  textSecondary: '#94a3b8',
-  textMuted: '#8896ab',
+  surfacePage: '#0b0f10',
+  surfaceCard: '#14191b',
+  surfaceRaised: '#1d2427',
+  line: '#252e32',
+  textPrimary: '#f3f5f6',
+  textSecondary: '#a3adb3',
+  textMuted: '#8b969c',
   accent: '#10b981',
   accentText: '#10b981',
   gold: '#f59e0b',
@@ -41,7 +41,7 @@ const darkPalette = {
   worshipSunnah: '#f59e0b',
   worshipAdhkar: '#60a5fa',
   worshipFasting: '#34d399',
-  worshipQuran: '#d97706',
+  worshipQuran: '#fbbf24',
 } as const;
 
 export const colors = {

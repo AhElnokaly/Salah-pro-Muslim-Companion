@@ -31,6 +31,7 @@ interface AdhkarTrackerProps {
   onNavigateTab?: (tab: string) => void;
   onOpenNotificationsModal?: () => void;
   targetPrayerKey?: PrayerKey | null;
+  targetCategoryId?: { id: string; seq: number } | null;
 }
 
 
@@ -50,6 +51,7 @@ export default function AdhkarTracker({
   onNavigateTab,
   onOpenNotificationsModal,
   targetPrayerKey,
+  targetCategoryId,
 }: AdhkarTrackerProps) {
   const [activeTab, setActiveTab] = useState<'categories' | 'favorites' | 'smart_suggestions' | 'tasbeeh'>('categories');
   const [hubSection, setHubSection] = useState<'main' | 'adhkar' | 'duas' | 'ruqyah' | 'hisn'>('main');
@@ -149,15 +151,30 @@ export default function AdhkarTracker({
       setSelectedPrayerForPostAdhkar(targetPrayerKey);
       const afterPrayerCat = ADHKAR_DATA.find(c => c.id === 'after_prayer');
       if (afterPrayerCat) {
+        setHubSection('adhkar');
         setSelectedCategory(afterPrayerCat);
         setActiveTab('categories');
         setViewMode('cards');
         setCurrentDhikrIdx(0);
+        setShowCelebration(false);
       }
     } else {
       setSelectedPrayerForPostAdhkar(activePrayerKey);
     }
   }, [targetPrayerKey, activePrayerKey]);
+
+  useEffect(() => {
+    if (!targetCategoryId?.id) return;
+    const matched = ADHKAR_DATA.find((c) => c.id === targetCategoryId.id);
+    if (matched) {
+      setHubSection('adhkar');
+      setSelectedCategory(matched);
+      setActiveTab('categories');
+      setViewMode('cards');
+      setCurrentDhikrIdx(0);
+      setShowCelebration(false);
+    }
+  }, [targetCategoryId]);
 
   // States for Category Sequence Reader
   const [currentDhikrIdx, setCurrentDhikrIdx] = useState(0);

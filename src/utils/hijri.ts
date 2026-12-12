@@ -145,3 +145,35 @@ export function getFastingDayClassification(
   return 'normal';
 }
 
+export type FastingCautionReason = 'friday_single' | 'day_of_doubt' | null;
+
+/**
+ * Identifies days where voluntary fasting is disliked (makruh) unless paired or habitual:
+ * - 30 Sha'ban (Day of Doubt / يوم الشك)
+ * - Singling out Friday (إفراد الجمعة) when not Ramadan/forbidden/recommended and Thursday wasn't fasted
+ */
+export function getFastingCautionReason(
+  date: Date = new Date(),
+  offsetDays: number = 0,
+  options?: { thursdayFasted?: boolean; saturdayFasted?: boolean }
+): FastingCautionReason {
+  const h = getHijriDate(date, offsetDays);
+  if (isForbiddenFastDay(h.day, h.month)) return null;
+  if (h.month === 9) return null;
+
+  if (h.month === 8 && h.day === 30) {
+    return 'day_of_doubt';
+  }
+
+  const classification = getFastingDayClassification(date, offsetDays);
+  if (
+    date.getDay() === 5 &&
+    classification === 'normal' &&
+    !options?.thursdayFasted &&
+    !options?.saturdayFasted
+  ) {
+    return 'friday_single';
+  }
+
+  return null;
+}

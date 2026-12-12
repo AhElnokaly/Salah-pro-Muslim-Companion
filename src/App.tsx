@@ -216,6 +216,7 @@ export default function App() {
   const [headerRippleActive, setHeaderRippleActive] = useState<boolean>(false);
   const [fiqhWarning, setFiqhWarning] = useState<{ title: string; removedReasons: string[] } | null>(null);
   const [targetAdhkarPrayer, setTargetAdhkarPrayer] = useState<PrayerKey | null>(null);
+  const [targetAdhkarCategory, setTargetAdhkarCategory] = useState<{ id: string; seq: number } | null>(null);
   const [targetCalendarDate, setTargetCalendarDate] = useState<{ dateKey: string; seq: number } | null>(null);
   const [isSpiritualSearchOpen, setIsSpiritualSearchOpen] = useState<boolean>(false);
 
@@ -324,6 +325,19 @@ export default function App() {
     setActiveTab('adhkar');
   };
 
+  const handleNavigateToAdhkarCategory = (categoryId: string, prayerKey?: PrayerKey) => {
+    if (categoryId === 'after_prayer' && prayerKey) {
+      setTargetAdhkarPrayer(prayerKey);
+    } else {
+      setTargetAdhkarPrayer(null);
+    }
+    setTargetAdhkarCategory((prev) => ({
+      id: categoryId,
+      seq: (prev?.seq ?? 0) + 1,
+    }));
+    setActiveTab('adhkar');
+  };
+
   const handleOpenCalendarDay = (dateKey: string) => {
     setTargetCalendarDate((prev) => ({
       dateKey,
@@ -419,7 +433,7 @@ export default function App() {
       />
 
       {/* 2. Main Content Stage Container */}
-      <main className="w-full max-w-md p-4 space-y-6">
+      <main className="w-full max-w-md p-3 sm:p-4 space-y-4">
         <AppBanners
           storageWriteError={storageWriteError}
           storageWarningAcknowledged={storageWarningAcknowledged}
@@ -467,6 +481,8 @@ export default function App() {
           setAudioVolume={setAudioVolume}
           targetAdhkarPrayer={targetAdhkarPrayer}
           handleNavigateToAdhkarForPrayer={handleNavigateToAdhkarForPrayer}
+          targetAdhkarCategory={targetAdhkarCategory}
+          handleNavigateToAdhkarCategory={handleNavigateToAdhkarCategory}
           targetCalendarDate={targetCalendarDate}
           onOpenCalendarDay={handleOpenCalendarDay}
           handleInstallApp={handleInstallApp}

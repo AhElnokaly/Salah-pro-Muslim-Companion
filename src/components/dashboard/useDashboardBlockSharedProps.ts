@@ -11,6 +11,8 @@ import { getIslamicEventLabel, getPrayerProgressPercentage } from '../../utils/d
 import { getArabicPrayerName } from '../../utils/prayerCalc';
 import { scheduleSalahSubtabEvent } from '../weeklyProgressNavigation';
 
+import { ClockBlockKhushuStatus } from './blocks/ClockBlock';
+
 export interface UseDashboardBlockSharedPropsParams {
   hijri: any;
   gregorianClean: string;
@@ -27,6 +29,7 @@ export interface UseDashboardBlockSharedPropsParams {
   times: PrayerTimes;
   current: any;
   timeRemainingStr: string;
+  khushuStatus?: ClockBlockKhushuStatus;
 }
 
 export function useDashboardBlockSharedProps(params: UseDashboardBlockSharedPropsParams) {
@@ -46,6 +49,7 @@ export function useDashboardBlockSharedProps(params: UseDashboardBlockSharedProp
     times,
     current,
     timeRemainingStr,
+    khushuStatus,
   } = params;
 
   return {
@@ -75,5 +79,6 @@ export function useDashboardBlockSharedProps(params: UseDashboardBlockSharedProp
     timeRemainingStr,
     current,
     getPrayerProgressPercentage: () => getPrayerProgressPercentage(now, times),
+    khushuStatus,
   };
 }

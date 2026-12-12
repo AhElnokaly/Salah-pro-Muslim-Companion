@@ -7,10 +7,11 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import WeeklyProgressCard from './WeeklyProgressCard';
 import type { AppSettings, PrayerLog, PrayerTimes } from '../types';
 import { colors } from '../design/tokens';
-import { formatArabicDayCount, getHijriDate } from '../utils/hijri';
+import { formatArabicDayCount, getHijriDate, toArabicNumbers } from '../utils/hijri';
 import { calculatePrayerTimes, getTimezoneOffsetForLocation, parseTimeToMinutes } from '../utils/prayerCalc';
-import { addDays, formatDateKey } from '../utils/prayerDayBoundary';
+import { addDays, formatDateKey, subtractDays } from '../utils/prayerDayBoundary';
 import { calculateWeeklyHabitProgress } from '../utils/progressEngine';
+import { generateSpiritualNotifications } from '../utils/spiritualNotifications';
 
 const SAMPLE_TIMES: PrayerTimes = {
   Fajr: '٠٤:٤٥ ص',
@@ -356,6 +357,341 @@ describe('WeeklyProgressCard — shared strip, prohibited Sunnah alert, forbidde
     assert.equal(hasRingSuccess, true, 'Hero circle ring must retain status.success (#059669)');
     assert.match(html, /color:#10b981">اليوم<\/button>|color:#10b981">اليوم<\/span>/);
   });
-});
 
+  test('renders interactive Quran quick-add, time-aware Adhkar shortcut, and mid-window Salah reminder without emojis', () => {
+    // 14:00 is past 50% of Dhuhr (12:00) -> Asr (15:15), and before Asr -> morning Adhkar
+    const midDhuhr = new Date(2026, 11, 12, 14, 0, 0);
+    const htmlMorning = renderToStaticMarkup(
+      React.createElement(WeeklyProgressCard, {
+        prayerLogs: {},
+        fastingLogs: {},
+        dhikrLogs: {},
+        prayerTimes: SAMPLE_TIMES,
+        referenceDate: midDhuhr,
+        appStyle: 'glass-dark',
+        onNavigateTab: () => {},
+        onLogCurrentPrayer: () => {},
+        onQuickAddQuranPage: () => {},
+        onOpenAdhkarCategory: () => {},
+      })
+    );
+
+    assert.ok(htmlMorning.includes('صفحة لورد اليوم'));
+    assert.ok(htmlMorning.includes('أذكار الصباح'));
+    assert.ok(htmlMorning.includes('انتصف وقت الظهر — لا تنسَ تسجيلها'));
+    assert.equal(EMOJI_RE.test(htmlMorning), false);
+
+    // 16:30 is after Asr -> evening Adhkar
+    const eveningRef = new Date(2026, 11, 12, 16, 30, 0);
+    const htmlEvening = renderToStaticMarkup(
+      React.createElement(WeeklyProgressCard, {
+        prayerLogs: {},
+        fastingLogs: {},
+        dhikrLogs: {},
+        prayerTimes: SAMPLE_TIMES,
+        referenceDate: eveningRef,
+        appStyle: 'glass-dark',
+        onNavigateTab: () => {},
+        onOpenAdhkarCategory: () => {},
+      })
+    );
+    assert.ok(htmlEvening.includes('أذكار المساء'));
+
+    // 22:00 is late night -> sleep Adhkar
+    const sleepRef = new Date(2026, 11, 12, 22, 0, 0);
+    const htmlSleep = renderToStaticMarkup(
+      React.createElement(WeeklyProgressCard, {
+        prayerLogs: {},
+        fastingLogs: {},
+        dhikrLogs: {},
+        prayerTimes: SAMPLE_TIMES,
+        referenceDate: sleepRef,
+        appStyle: 'glass-dark',
+        onNavigateTab: () => {},
+        onOpenAdhkarCategory: () => {},
+      })
+    );
+    assert.ok(htmlSleep.includes('أذكار النوم'));
+  });
+
+  test('advances Adhkar shortcut to next due station and hides button once completed', () => {
+    const midDhuhr = new Date(2026, 11, 12, 14, 0, 0);
+    const todayKey = formatDateKey(midDhuhr);
+
+    // Step 1: Morning done -> advances to Dhuhr post-prayer Adhkar
+    const htmlAfterMorning = renderToStaticMarkup(
+      React.createElement(WeeklyProgressCard, {
+        prayerLogs: {},
+        fastingLogs: {},
+        dhikrLogs: {
+          [todayKey]: { morning: 100 },
+        },
+        prayerTimes: SAMPLE_TIMES,
+        referenceDate: midDhuhr,
+        appStyle: 'glass-dark',
+        onNavigateTab: () => {},
+        onOpenAdhkarCategory: () => {},
+      })
+    );
+    assert.equal(htmlAfterMorning.includes('أذكار الصباح'), false);
+    assert.ok(htmlAfterMorning.includes('أذكار صلاة الظهر'));
+
+    // Step 2: Both morning and Dhuhr done -> button disappears cleanly
+    const htmlAllDone = renderToStaticMarkup(
+      React.createElement(WeeklyProgressCard, {
+        prayerLogs: {},
+        fastingLogs: {},
+        dhikrLogs: {
+          [todayKey]: { morning: 100, after_prayer_dhuhr: 100 },
+        },
+        prayerTimes: SAMPLE_TIMES,
+        referenceDate: midDhuhr,
+        appStyle: 'glass-dark',
+        onNavigateTab: () => {},
+        onOpenAdhkarCategory: () => {},
+      })
+    );
+    assert.equal(htmlAllDone.includes('أذكار صلاة الظهر'), false);
+    assert.ok(htmlAllDone.includes('أتممت أذكار الوقت'));
+
+    // Step 3: Sleep done at 22:00 -> button disappears cleanly
+    const sleepRef = new Date(2026, 11, 12, 22, 0, 0);
+    const htmlSleepDone = renderToStaticMarkup(
+      React.createElement(WeeklyProgressCard, {
+        prayerLogs: {},
+        fastingLogs: {},
+        dhikrLogs: {
+          [formatDateKey(sleepRef)]: { sleep: 100 },
+        },
+        prayerTimes: SAMPLE_TIMES,
+        referenceDate: sleepRef,
+        appStyle: 'glass-dark',
+        onNavigateTab: () => {},
+        onOpenAdhkarCategory: () => {},
+      })
+    );
+    assert.equal(htmlSleepDone.includes('أذكار النوم'), false);
+  });
+
+  test('syncs Quran daily target and per-prayer split with active Khatma', () => {
+    const today = new Date(2026, 11, 12, 10, 0, 0);
+    const todayKey = formatDateKey(today);
+    const startStr = formatDateKey(addDays(today, -2));
+
+    const html = renderToStaticMarkup(
+      React.createElement(WeeklyProgressCard, {
+        prayerLogs: {},
+        fastingLogs: {},
+        dhikrLogs: {},
+        quranSessions: [
+          {
+            id: 'q-today-1',
+            date: todayKey,
+            sessionType: 'read',
+            unitType: 'pages',
+            unitValue: 1,
+          },
+        ],
+        khatmat: [
+          {
+            id: 'khatma-1',
+            name: 'ختمتي المباركة',
+            startDate: startStr,
+            durationDays: 30,
+            currentPage: 60,
+            totalPages: 604,
+            status: 'active',
+          },
+        ],
+        prayerTimes: SAMPLE_TIMES,
+        referenceDate: today,
+        appStyle: 'glass-dark',
+        onNavigateTab: () => {},
+        onQuickAddQuranPage: () => {},
+      })
+    );
+
+    assert.ok(html.includes('من ٢٠ صفحة'));
+    assert.ok(html.includes('٤/صلاة'));
+    assert.ok(html.includes('متبقي ١٩ للورد'));
+    assert.equal(EMOJI_RE.test(html), false);
+  });
+
+  test('turns Fasting card red and blocks logging on forbidden days, and hides Nafilah button during prohibited hours', () => {
+    const eidDate = findForbiddenFastGregorianDate();
+    const htmlEid = renderToStaticMarkup(
+      React.createElement(WeeklyProgressCard, {
+        prayerLogs: {},
+        fastingLogs: {},
+        dhikrLogs: {},
+        prayerTimes: SAMPLE_TIMES,
+        referenceDate: eidDate,
+        appStyle: 'glass-dark',
+        onNavigateTab: () => {},
+        onToggleTodayFasting: () => {},
+      })
+    );
+
+    assert.ok(htmlEid.includes('يوم لا يُصام'));
+    assert.ok(htmlEid.includes('التسجيل غير متاح شرعاً'));
+    assert.equal(htmlEid.includes('سجّل صيام اليوم'), false);
+    assert.ok(htmlEid.includes(colors.status.danger) || htmlEid.includes('rgb(239, 68, 68)'));
+
+    const zenithRef = new Date(2026, 11, 7, 11, 55, 0);
+    const htmlZenith = renderToStaticMarkup(
+      React.createElement(WeeklyProgressCard, {
+        prayerLogs: {},
+        fastingLogs: {},
+        dhikrLogs: {},
+        prayerTimes: SAMPLE_TIMES,
+        referenceDate: zenithRef,
+        appStyle: 'glass-dark',
+        onNavigateTab: () => {},
+        onOpenNafilahModal: () => {},
+      })
+    );
+
+    assert.ok(htmlZenith.includes('تتوقف النافلة حتى يزول النهي'));
+    assert.equal(htmlZenith.includes('الضحى والقيام والوتر'), false);
+    assert.equal(EMOJI_RE.test(htmlZenith), false);
+  });
+
+  test('renders Quran prayer-slot quick add and hint, prohibited prayer alternatives, Friday single-fast caution, and backup notification', () => {
+    // 1. Quran prayer-slot quick add + slot hint (at Asr -> slot 3 -> expected 12, read 4 -> remaining 8)
+    const asrRef = new Date(2026, 11, 12, 16, 0, 0);
+    const todayKey = formatDateKey(asrRef);
+    const startStr = formatDateKey(addDays(asrRef, -2));
+
+    const htmlQuran = renderToStaticMarkup(
+      React.createElement(WeeklyProgressCard, {
+        prayerLogs: {},
+        fastingLogs: {},
+        dhikrLogs: {},
+        quranSessions: [
+          {
+            id: 'q-asr-1',
+            date: todayKey,
+            sessionType: 'read',
+            unitType: 'pages',
+            unitValue: 4,
+          },
+        ],
+        khatmat: [
+          {
+            id: 'khatma-1',
+            name: 'ختمتي المباركة',
+            startDate: startStr,
+            durationDays: 30,
+            currentPage: 60,
+            totalPages: 604,
+            status: 'active',
+          },
+        ],
+        prayerTimes: SAMPLE_TIMES,
+        referenceDate: asrRef,
+        appStyle: 'glass-dark',
+        onNavigateTab: () => {},
+        onQuickAddQuranPages: () => {},
+      })
+    );
+
+    assert.ok(htmlQuran.includes('ورد صلاة (+٤)'));
+    assert.ok(htmlQuran.includes('+١'));
+    assert.ok(htmlQuran.includes('ورد العصر: متبقي ٨ صفحات'));
+    assert.equal(EMOJI_RE.test(htmlQuran), false);
+
+    // 2. Prohibited prayer alternatives: Qada when pendingQadaCount > 0, Dhikr when 0
+    const zenithRef = new Date(2026, 11, 7, 11, 55, 0);
+    const htmlWithQada = renderToStaticMarkup(
+      React.createElement(WeeklyProgressCard, {
+        prayerLogs: {},
+        fastingLogs: {},
+        dhikrLogs: {},
+        pendingQadaCount: 2,
+        prayerTimes: SAMPLE_TIMES,
+        referenceDate: zenithRef,
+        appStyle: 'glass-dark',
+        onNavigateTab: () => {},
+      })
+    );
+    assert.ok(htmlWithQada.includes('قضاء فائتة (٢)'));
+
+    const htmlNoQada = renderToStaticMarkup(
+      React.createElement(WeeklyProgressCard, {
+        prayerLogs: {},
+        fastingLogs: {},
+        dhikrLogs: {},
+        pendingQadaCount: 0,
+        prayerTimes: SAMPLE_TIMES,
+        referenceDate: zenithRef,
+        appStyle: 'glass-dark',
+        onNavigateTab: () => {},
+      })
+    );
+    assert.ok(htmlNoQada.includes('الذكر والاستغفار'));
+
+    // 3. Friday single-fasting caution (find a normal Friday not White Day/Ramadan/Forbidden)
+    let normalFriday: Date | null = null;
+    const cursor = new Date(2026, 10, 6, 12, 0, 0);
+    for (let i = 0; i < 60; i++) {
+      const h = getHijriDate(cursor, 0);
+      if (
+        cursor.getDay() === 5 &&
+        h.month !== 9 &&
+        ![13, 14, 15].includes(h.day) &&
+        !(h.month === 8 && h.day === 30)
+      ) {
+        normalFriday = new Date(cursor.getTime());
+        break;
+      }
+      cursor.setDate(cursor.getDate() + 7);
+    }
+    assert.ok(normalFriday, 'Expected to find a normal Friday');
+
+    const htmlFridaySingle = renderToStaticMarkup(
+      React.createElement(WeeklyProgressCard, {
+        prayerLogs: {},
+        fastingLogs: {},
+        dhikrLogs: {},
+        prayerTimes: SAMPLE_TIMES,
+        referenceDate: normalFriday,
+        appStyle: 'glass-dark',
+        onNavigateTab: () => {},
+        onToggleTodayFasting: () => {},
+      })
+    );
+    assert.ok(htmlFridaySingle.includes('تنبيه: إفراد الجمعة'));
+    assert.ok(htmlFridaySingle.includes('يُكره إفراده؛ صُمه مع الخميس أو السبت'));
+
+    const thursdayKey = formatDateKey(subtractDays(normalFriday, 1));
+    const htmlFridayPaired = renderToStaticMarkup(
+      React.createElement(WeeklyProgressCard, {
+        prayerLogs: {},
+        fastingLogs: {
+          [thursdayKey]: { date: thursdayKey, fasted: true, fastType: 'Sunnah' },
+        },
+        dhikrLogs: {},
+        prayerTimes: SAMPLE_TIMES,
+        referenceDate: normalFriday,
+        appStyle: 'glass-dark',
+        onNavigateTab: () => {},
+        onToggleTodayFasting: () => {},
+      })
+    );
+    assert.equal(htmlFridayPaired.includes('تنبيه: إفراد الجمعة'), false);
+
+    // 4. Backup reminder lives in Spiritual Notifications when due
+    const notifsWithBackup = generateSpiritualNotifications({
+      now: asrRef,
+      hijri: getHijriDate(asrRef, 0),
+      pendingQadaPrayers: [],
+      setPendingQadaPrayers: () => {},
+      setFastingLogs: () => {},
+      toArabicNumbers,
+      needsBackup: true,
+      onExportBackup: () => {},
+    });
+    assert.equal(notifsWithBackup[0]?.id, 'backup-reminder');
+  });
+});
 

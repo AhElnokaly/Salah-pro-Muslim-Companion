@@ -49,7 +49,7 @@ export const AppBottomNav: React.FC<AppBottomNavProps> = ({
             onKeyDown={(e) => {
               if (e.key === 'Escape' || e.key === 'Enter') setIsFabOpen(false);
             }}
-            className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-30"
+            className="fixed inset-0 bg-black/60 z-30"
           />
         )}
       </AnimatePresence>
