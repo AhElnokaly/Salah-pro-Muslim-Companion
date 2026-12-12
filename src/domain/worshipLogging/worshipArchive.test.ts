@@ -249,6 +249,131 @@ describe('Worship 7-Day Deletion Archive & Restore', () => {
     assert.equal(res.state.prayerLogs[PAST_DAY].Asr.status, 'D');
     assert.equal(res.state.pendingQadaPrayers.length, 1);
     assert.equal(res.state.pendingQadaPrayers[0].id, 'q_asr_1');
+    assert.equal(res.state.pendingQadaPrayers[0].hijriDate, '٢٦ جمادى الآخرة ١٤٤٨ هـ');
+  });
+
+  test('restoreArchivedWorshipEntry does not create pendingQada when D has hadPendingQada=false and leaves other prayers untouched', () => {
+    const otherQada = {
+      id: 'q_maghrib_other',
+      date: PAST_DAY,
+      hijriDate: '٢٦ جمادى الآخرة ١٤٤٨ هـ',
+      prayerName: 'Maghrib' as const,
+    };
+    const base: FullWorshipRestoreState = {
+      ...makeBaseState(),
+      pendingQadaPrayers: [otherQada],
+    };
+    const entry: WorshipArchiveEntry = {
+      id: 'arch_salah_no_qada',
+      dateKey: PAST_DAY,
+      category: 'salah',
+      label: 'الفجر',
+      deletedAtMs: 1000,
+      expiresAtMs: 1000 + WORSHIP_ARCHIVE_TTL_MS,
+      snapshot: {
+        category: 'salah',
+        items: [{ prayer: 'Fajr', previousStatus: 'D', hadPendingQada: false }],
+      },
+    };
+
+    const res = restoreArchivedWorshipEntry(base, entry, { todayStr: TODAY });
+    assert.equal(res.ok, true);
+    assert.equal(res.state.prayerLogs[PAST_DAY].Fajr.status, 'D');
+    assert.equal(res.state.pendingQadaPrayers.length, 1);
+    assert.deepEqual(res.state.pendingQadaPrayers[0], otherQada);
+  });
+
+  test('restoreArchivedWorshipEntry replaces existing Qada for same (date, prayer) with archived qadaId and hijriDate without duplicates', () => {
+    const existingSamePrayer = {
+      id: 'q_asr_new',
+      date: PAST_DAY,
+      hijriDate: 'تاريخ قديم مختلف',
+      prayerName: 'Asr' as const,
+    };
+    const otherPrayerQada = {
+      id: 'q_isha_keep',
+      date: PAST_DAY,
+      hijriDate: '٢٦ جمادى الآخرة ١٤٤٨ هـ',
+      prayerName: 'Isha' as const,
+    };
+    const base: FullWorshipRestoreState = {
+      ...makeBaseState(),
+      pendingQadaPrayers: [existingSamePrayer, otherPrayerQada],
+    };
+    const entry: WorshipArchiveEntry = {
+      id: 'arch_salah_replace_qada',
+      dateKey: PAST_DAY,
+      category: 'salah',
+      label: 'العصر',
+      deletedAtMs: 1000,
+      expiresAtMs: 1000 + WORSHIP_ARCHIVE_TTL_MS,
+      snapshot: {
+        category: 'salah',
+        items: [
+          {
+            prayer: 'Asr',
+            previousStatus: 'D',
+            hadPendingQada: true,
+            qadaId: 'q_asr_archived',
+            hijriDate: '٢٦ جمادى الآخرة ١٤٤٨ هـ',
+          },
+        ],
+      },
+    };
+
+    const res = restoreArchivedWorshipEntry(base, entry, { todayStr: TODAY });
+    assert.equal(res.ok, true);
+    assert.equal(res.state.prayerLogs[PAST_DAY].Asr.status, 'D');
+    const asrQadas = res.state.pendingQadaPrayers.filter(
+      (q) => q.date === PAST_DAY && q.prayerName === 'Asr'
+    );
+    assert.equal(asrQadas.length, 1);
+    assert.equal(asrQadas[0].id, 'q_asr_archived');
+    assert.equal(asrQadas[0].hijriDate, '٢٦ جمادى الآخرة ١٤٤٨ هـ');
+    assert.ok(res.state.pendingQadaPrayers.some((q) => q.id === 'q_isha_keep'));
+  });
+
+  test('restoreArchivedWorshipEntry preserves logPrayerStatus behavior for non-D statuses (A/B/E)', () => {
+    const existingDhuhrQada = {
+      id: 'q_dhuhr_old',
+      date: PAST_DAY,
+      hijriDate: '٢٦ جمادى الآخرة ١٤٤٨ هـ',
+      prayerName: 'Dhuhr' as const,
+    };
+    const otherIshaQada = {
+      id: 'q_isha_other',
+      date: PAST_DAY,
+      hijriDate: '٢٦ جمادى الآخرة ١٤٤٨ هـ',
+      prayerName: 'Isha' as const,
+    };
+    const base: FullWorshipRestoreState = {
+      ...makeBaseState(),
+      pendingQadaPrayers: [existingDhuhrQada, otherIshaQada],
+    };
+    const entry: WorshipArchiveEntry = {
+      id: 'arch_salah_non_d',
+      dateKey: PAST_DAY,
+      category: 'salah',
+      label: 'الصلوات',
+      deletedAtMs: 1000,
+      expiresAtMs: 1000 + WORSHIP_ARCHIVE_TTL_MS,
+      snapshot: {
+        category: 'salah',
+        items: [
+          { prayer: 'Dhuhr', previousStatus: 'A', hadPendingQada: false },
+          { prayer: 'Asr', previousStatus: 'B', hadPendingQada: false },
+          { prayer: 'Maghrib', previousStatus: 'E', hadPendingQada: false },
+        ],
+      },
+    };
+
+    const res = restoreArchivedWorshipEntry(base, entry, { todayStr: TODAY });
+    assert.equal(res.ok, true);
+    assert.equal(res.state.prayerLogs[PAST_DAY].Dhuhr.status, 'A');
+    assert.equal(res.state.prayerLogs[PAST_DAY].Asr.status, 'B');
+    assert.equal(res.state.prayerLogs[PAST_DAY].Maghrib.status, 'E');
+    assert.equal(res.state.pendingQadaPrayers.length, 1);
+    assert.equal(res.state.pendingQadaPrayers[0].id, 'q_isha_other');
   });
 
   test('restoreArchivedWorshipEntry restores sunnah_nafilah across prayerLogs and voluntaryPrayerLogs', () => {

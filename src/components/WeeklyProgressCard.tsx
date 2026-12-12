@@ -84,6 +84,7 @@ interface ThemePalette {
   textMuted: string;
   textOnSolidEmerald: string;
   emerald: string;
+  accentText: string;
   amber: string;
   blue: string;
   danger: string;
@@ -141,6 +142,7 @@ function buildPalette(isDark: boolean): ThemePalette {
     textMuted: hexToRgba(textSecondary, isDark ? 0.74 : 0.82),
     textOnSolidEmerald: colors.neutral.bgDark,
     emerald: colors.status.success,
+    accentText: isDark ? colors.dark.accentText : colors.light.accentText,
     amber: colors.spiritual.amber,
     blue: colors.status.info,
     danger: colors.status.danger,
@@ -1083,7 +1085,7 @@ export default function WeeklyProgressCard({
   const todayBtnStyle: React.CSSProperties = {
     backgroundColor: hexToRgba(palette.emerald, isDark ? 0.18 : 0.12),
     borderColor: hexToRgba(palette.emerald, 0.55),
-    color: palette.emerald,
+    color: palette.accentText,
   };
 
   const sunnahTone: AccentTone = isSunnahProhibited ? 'danger' : 'amber';
@@ -1181,7 +1183,7 @@ export default function WeeklyProgressCard({
               ? {
                   backgroundColor: hexToRgba(palette.emerald, isDark ? 0.14 : 0.1),
                   borderColor: hexToRgba(palette.emerald, 0.55),
-                  color: palette.emerald,
+                  color: palette.accentText,
                 }
               : {
                   backgroundColor: 'transparent',
@@ -1209,7 +1211,7 @@ export default function WeeklyProgressCard({
                     color: isSelectedDay
                       ? palette.textOnSolidEmerald
                       : isActualTodayDay
-                      ? palette.emerald
+                      ? palette.accentText
                       : palette.textSecondary,
                   }}
                 >
@@ -1349,7 +1351,7 @@ export default function WeeklyProgressCard({
                   style={{
                     color:
                       isSelectedDay || isActualTodayDay
-                        ? palette.emerald
+                        ? palette.accentText
                         : palette.textSecondary,
                   }}
                 >

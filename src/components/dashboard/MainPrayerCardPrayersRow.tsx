@@ -1,5 +1,5 @@
 import React from 'react';
-import { Volume2 } from 'lucide-react';
+import { Pointer, Volume2 } from 'lucide-react';
 import { PrayerName, DailyPrayerLogs } from '../../types';
 
 interface MainPrayerCardPrayersRowProps {
@@ -35,12 +35,12 @@ export const MainPrayerCardPrayersRow: React.FC<MainPrayerCardPrayersRowProps> =
     <div className="w-full z-10 pt-1 flex flex-col gap-1.5">
       <div className="flex items-center justify-between gap-2 px-1">
         {needsAttention ? (
-          <p className="text-[9.5px] text-amber-300 font-extrabold leading-tight animate-pulse flex items-center gap-1">
-            <span className="inline-block animate-bounce text-[10px]">👇</span>
+          <p className="text-sm text-white font-bold leading-tight bg-black/35 rounded-lg px-2 py-0.5 flex items-center gap-1 min-w-0">
+            <Pointer className="w-4 h-4 text-white shrink-0" aria-hidden="true" />
             <span>حان وقت صلاة {getArabicPrayerName(current, now)}! اضغط لتسجيل صلاتك</span>
           </p>
         ) : (
-          <p className="text-[8px] text-white/50 font-bold leading-none animate-fade-in">
+          <p className="text-sm text-white/90 font-semibold leading-none bg-black/35 rounded-lg px-2 py-1 min-w-0">
             انقر على صلاة لتسجيل الفريضة والسنن
           </p>
         )}
@@ -51,11 +51,17 @@ export const MainPrayerCardPrayersRow: React.FC<MainPrayerCardPrayersRowProps> =
               e.stopPropagation();
               window.dispatchEvent(new CustomEvent('trigger-athan-simulation', { detail: { prayerName: current } }));
             }}
-            className="py-1 px-2.5 bg-amber-400 hover:bg-amber-300 active:scale-95 text-slate-950 font-black rounded-lg text-[10px] shadow-sm flex items-center gap-1 cursor-pointer transition-all shrink-0"
+            className="relative py-1 px-2.5 bg-black/35 hover:bg-black/50 border border-white/15 active:scale-95 text-white font-bold rounded-lg text-sm leading-none flex items-center gap-1 cursor-pointer transition-colors shrink-0"
             title="استماع لأذان الصلاة الحالية"
+            aria-label="استماع لأذان الصلاة الحالية"
           >
-            <Volume2 className="w-3 h-3 text-slate-950 shrink-0" />
-            <span>الأذان 🔊</span>
+            <span
+              aria-hidden="true"
+              data-touch-target="true"
+              className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 min-h-11 min-w-11 w-full"
+            />
+            <Volume2 className="w-4 h-4 text-white shrink-0" aria-hidden="true" />
+            <span>الأذان</span>
           </button>
         )}
       </div>
@@ -66,40 +72,13 @@ export const MainPrayerCardPrayersRow: React.FC<MainPrayerCardPrayersRowProps> =
           const isSunrise = pName === 'Sunrise';
           const log = !isSunrise ? todayLogs[pName] : undefined;
           const status = log?.status || 'future';
-          const isLogged = !isSunrise && (status === 'A' || status === 'B' || status === 'D' || status === 'E');
-          const shouldNudge = isActive && !isSunrise && !isLogged;
 
-          let bgClass = '';
-          let borderClass = 'border-transparent';
-          let textNameClass = 'text-white/90';
-          let textTimeClass = 'text-white/80';
-
-          if (isActive) {
-            bgClass = 'bg-white dark:bg-amber-400 text-slate-900 dark:text-slate-950 shadow-md font-bold';
-            if (shouldNudge) {
-              bgClass += ' animate-gentle-wiggle animate-dynamic-glow ring-2 ring-amber-500 dark:ring-amber-500 shadow-[0_0_15px_rgba(245,158,11,0.5)]';
-            }
-            textNameClass = 'text-slate-900 dark:text-slate-950';
-            textTimeClass = 'text-slate-900/80 dark:text-slate-950/85';
-          } else {
-            if (isSunrise) {
-              bgClass = 'bg-white/5 hover:bg-white/12 text-white/80';
-            } else if (status === 'A') {
-              bgClass = 'bg-emerald-500/15 text-white';
-              borderClass = 'border-emerald-500/30';
-            } else if (status === 'B') {
-              bgClass = 'bg-amber-500/15 text-white';
-              borderClass = 'border-amber-500/30';
-            } else if (status === 'D') {
-              bgClass = 'bg-rose-500/15 text-white';
-              borderClass = 'border-rose-500/30';
-            } else if (status === 'E') {
-              bgClass = 'bg-purple-500/15 text-white';
-              borderClass = 'border-purple-500/30';
-            } else {
-              bgClass = 'bg-white/5 hover:bg-white/15 text-white/80';
-            }
-          }
+          const bgClass = isActive
+            ? 'bg-surface-card text-text-primary shadow-sm font-bold'
+            : 'bg-black/25 hover:bg-black/35 text-white';
+          const borderClass = isActive ? 'border-line' : 'border-white/10';
+          const textNameClass = isActive ? 'text-text-primary' : 'text-white';
+          const textTimeClass = isActive ? 'text-text-secondary' : 'text-white/90';
 
           const hasSunnahBefore = !isSunrise && (pName === 'Fajr' || pName === 'Dhuhr');
           const hasSunnahAfter = !isSunrise && (pName === 'Dhuhr' || pName === 'Maghrib' || pName === 'Isha');
@@ -113,6 +92,15 @@ export const MainPrayerCardPrayersRow: React.FC<MainPrayerCardPrayersRowProps> =
           const isAfterDone = currentSunnahAfter >= sunnahAfterMax;
           const isBeforeStarted = currentSunnahBefore > 0 && !isBeforeDone;
           const isAfterStarted = currentSunnahAfter > 0 && !isAfterDone;
+
+          const statusDotClass =
+            status === 'A'
+              ? 'bg-worship-prayer'
+              : status === 'B'
+              ? 'bg-worship-sunnah'
+              : status === 'E'
+              ? 'bg-text-muted'
+              : 'bg-danger';
 
           return (
             <button 
@@ -132,22 +120,29 @@ export const MainPrayerCardPrayersRow: React.FC<MainPrayerCardPrayersRowProps> =
                   setSelectedPrayerToLog(pName);
                 }
               }}
-              className={`flex flex-col items-center py-1.5 px-0.5 rounded-xl transition-all duration-300 border ${borderClass} ${bgClass} cursor-pointer focus:outline-none relative`}
+              className={`flex flex-col items-center py-1 px-0.5 rounded-xl transition-colors duration-300 border ${borderClass} ${bgClass} cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current relative`}
             >
+              <span
+                aria-hidden="true"
+                data-touch-target="true"
+                className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 min-h-11 min-w-11 w-full"
+              />
               {!isActive && !isSunrise && status !== 'future' && (
-                <span className={`w-1 h-1 rounded-full absolute top-1 end-1 ${
-                  status === 'A' ? 'bg-emerald-400 animate-pulse' : status === 'B' ? 'bg-amber-400' : status === 'E' ? 'bg-purple-400' : 'bg-rose-400'
-                }`} />
+                <span className={`w-1 h-1 rounded-full absolute top-1 end-1 ${statusDotClass}`} />
               )}
               
               {isActive && (
-                <span className="w-1 h-1 rounded-full bg-amber-500 dark:bg-amber-950 absolute top-1 end-1" />
+                <span
+                  className={`w-1 h-1 rounded-full absolute top-1 end-1 ${
+                    !isSunrise && status !== 'future' ? statusDotClass : 'bg-accent'
+                  }`}
+                />
               )}
 
-              <span className={`text-[9px] block font-black leading-none ${textNameClass}`}>
+              <span className={`text-sm block font-bold leading-none whitespace-nowrap ${textNameClass}`}>
                 {getArabicPrayerName(pName, now)}
               </span>
-              <span className={`text-[8px] block mt-0.5 font-extrabold ${textTimeClass}`}>
+              <span className={`text-sm block mt-0.5 font-semibold leading-none whitespace-nowrap tabular-nums ${textTimeClass}`}>
                 {toArabicNumbers(times[pName])}
               </span>
 
@@ -156,24 +151,24 @@ export const MainPrayerCardPrayersRow: React.FC<MainPrayerCardPrayersRowProps> =
                   {hasSunnahBefore && (
                     <span 
                       title={`سنة قبلية: ${toArabicNumbers(currentSunnahBefore)}/${toArabicNumbers(sunnahBeforeMax)} ركعات`}
-                      className={`w-1 h-1 rounded-full transition-all ${
+                      className={`w-1 h-1 rounded-full transition-colors ${
                         isBeforeDone
-                          ? isActive ? 'bg-amber-800' : 'bg-amber-400'
+                          ? 'bg-worship-sunnah'
                           : isBeforeStarted
-                          ? isActive ? 'bg-amber-800/60 border-[0.5px] border-amber-900' : 'bg-amber-400/50 border-[0.5px] border-amber-400/80'
-                          : isActive ? 'bg-slate-400' : 'bg-white/20'
+                          ? 'bg-worship-sunnah/60 border border-worship-sunnah'
+                          : isActive ? 'bg-text-muted' : 'bg-white/25'
                       }`} 
                     />
                   )}
                   {hasSunnahAfter && (
                     <span 
                       title={`سنة بعدية: ${toArabicNumbers(currentSunnahAfter)}/${toArabicNumbers(sunnahAfterMax)} ركعات`}
-                      className={`w-1 h-1 rounded-full transition-all ${
+                      className={`w-1 h-1 rounded-full transition-colors ${
                         isAfterDone
-                          ? isActive ? 'bg-amber-800' : 'bg-amber-400'
+                          ? 'bg-worship-sunnah'
                           : isAfterStarted
-                          ? isActive ? 'bg-amber-800/60 border-[0.5px] border-amber-900' : 'bg-amber-400/50 border-[0.5px] border-amber-400/80'
-                          : isActive ? 'bg-slate-400' : 'bg-white/20'
+                          ? 'bg-worship-sunnah/60 border border-worship-sunnah'
+                          : isActive ? 'bg-text-muted' : 'bg-white/25'
                       }`} 
                     />
                   )}

@@ -37,32 +37,39 @@ const ProgressBarBlock: React.FC<ProgressBarBlockProps> = ({
   };
 
   return (
-    <div 
+    <button
+      type="button"
       onClick={handleClick}
-      className="w-full space-y-1.5 my-1 cursor-pointer group hover:opacity-95 active:scale-[0.99] transition-all"
-      title="اضغط للانتقال إلى سجل العبادات والفوائت 📊"
+      aria-label="الانتقال إلى سجل العبادات والفوائت"
+      className="relative w-full text-start space-y-1 my-1 cursor-pointer group hover:opacity-95 transition-opacity"
+      title="اضغط للانتقال إلى سجل العبادات والفوائت"
     >
-      <div className="flex justify-between items-center text-[9.5px] text-white/75 font-bold px-1">
-        <div className="flex items-center gap-1">
-          <span className="text-white/50">الحالية:</span>
-          <span className="text-emerald-300 font-extrabold">{getArabicPrayerName(current, now)}</span>
+      <span
+        aria-hidden="true"
+        data-touch-target="true"
+        className="absolute inset-x-0 top-1/2 -translate-y-1/2 min-h-11"
+      />
+      <div className="flex justify-between items-center gap-1 text-sm leading-none text-white/90 font-semibold bg-black/35 rounded-xl px-2 py-0.5 overflow-x-auto whitespace-nowrap no-scrollbar">
+        <div className="flex items-center gap-1 shrink-0">
+          <span className="text-white/90">الحالية:</span>
+          <span className="text-white font-bold">{getArabicPrayerName(current, now)}</span>
         </div>
-        <span className="text-amber-300 font-black bg-white/10 group-hover:bg-amber-400 group-hover:text-slate-950 px-1.5 py-0.5 rounded-md text-[8.5px] transition-colors flex items-center gap-1 shadow-2xs">
+        <span className="text-white font-bold bg-black/35 border border-white/15 px-1.5 py-0.5 rounded-md text-sm leading-none transition-colors flex items-center gap-1 shrink-0">
           <span>{toArabicNumbers(Math.round(progressPct))}%</span>
-          <span className="text-[7.5px] opacity-80">سجل العبادات والفوائت ←</span>
+          <span>سجل العبادات والفوائت ←</span>
         </span>
-        <div className="flex items-center gap-1">
-          <span className="text-white/50">التالية:</span>
-          <span className="text-amber-200 font-extrabold">{getArabicPrayerName(next, now)}</span>
+        <div className="flex items-center gap-1 shrink-0">
+          <span className="text-white/90">التالية:</span>
+          <span className="text-white font-bold">{getArabicPrayerName(next, now)}</span>
         </div>
       </div>
-      <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden relative border border-white/10 shadow-inner group-hover:border-amber-400/50 transition-colors">
+      <div className="w-full h-2 bg-white/20 rounded-full overflow-hidden relative border border-white/15 transition-colors">
         <div 
-          className="h-full bg-gradient-to-r from-amber-400 via-amber-300 to-emerald-400 rounded-full transition-all duration-1000 ease-out"
+          className="h-full bg-accent rounded-full transition-all duration-1000 ease-out"
           style={{ width: `${progressPct}%` }}
         />
       </div>
-    </div>
+    </button>
   );
 };
 

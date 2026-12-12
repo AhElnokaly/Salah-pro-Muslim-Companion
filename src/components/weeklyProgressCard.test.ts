@@ -300,6 +300,62 @@ describe('WeeklyProgressCard — shared strip, prohibited Sunnah alert, forbidde
     assert.ok(selectMatch && selectMatch[0].includes('onOpenDayDetails(dateKey)'));
     assert.ok(stepMatch && !stepMatch[0].includes('onOpenDayDetails'));
   });
+
+  test('uses accessible accent-text (#047857) for Today small text in light mode while preserving status.success on rings', () => {
+    const actualToday = new Date(2026, 11, 7, 10, 0, 0);
+    const pastDateKey = formatDateKey(addDays(actualToday, -2));
+
+    const html = renderToStaticMarkup(
+      React.createElement(WeeklyProgressCard, {
+        prayerLogs: {},
+        fastingLogs: {},
+        dhikrLogs: {},
+        prayerTimes: SAMPLE_TIMES,
+        referenceDate: actualToday,
+        initialSelectedDateKey: pastDateKey,
+        appStyle: 'faith-bright',
+      })
+    );
+
+    const hasAccentText =
+      html.includes(colors.light.accentText) || html.includes('rgb(4, 120, 87)');
+    const hasRingSuccess =
+      html.includes(colors.status.success) ||
+      html.includes('rgb(5, 150, 105)') ||
+      html.includes('rgba(5, 150, 105');
+
+    assert.equal(hasAccentText, true, 'Today labels must use accessible light accentText (#047857)');
+    assert.equal(hasRingSuccess, true, 'Hero circle ring must retain status.success (#059669)');
+    assert.match(html, /color:#047857">اليوم<\/button>|color:#047857">اليوم<\/span>/);
+  });
+
+  test('uses dark accent-text (#10b981) for Today small text in dark mode while preserving status.success on rings', () => {
+    const actualToday = new Date(2026, 11, 7, 10, 0, 0);
+    const pastDateKey = formatDateKey(addDays(actualToday, -2));
+
+    const html = renderToStaticMarkup(
+      React.createElement(WeeklyProgressCard, {
+        prayerLogs: {},
+        fastingLogs: {},
+        dhikrLogs: {},
+        prayerTimes: SAMPLE_TIMES,
+        referenceDate: actualToday,
+        initialSelectedDateKey: pastDateKey,
+        appStyle: 'glass-dark',
+      })
+    );
+
+    const hasDarkAccentText =
+      html.includes(colors.dark.accentText) || html.includes('rgb(16, 185, 129)');
+    const hasRingSuccess =
+      html.includes(colors.status.success) ||
+      html.includes('rgb(5, 150, 105)') ||
+      html.includes('rgba(5, 150, 105');
+
+    assert.equal(hasDarkAccentText, true, 'Dark mode Today labels must use colors.dark.accentText (#10b981)');
+    assert.equal(hasRingSuccess, true, 'Hero circle ring must retain status.success (#059669)');
+    assert.match(html, /color:#10b981">اليوم<\/button>|color:#10b981">اليوم<\/span>/);
+  });
 });
 
 

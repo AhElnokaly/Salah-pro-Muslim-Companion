@@ -47,7 +47,7 @@ export const MainPrayerCardContainer: React.FC<MainPrayerCardContainerProps> = (
       id="main-prayer-card"
       role="region"
       aria-label="بطاقة مواقيت الصلاة والعد التنازلي"
-      className={`w-full bg-gradient-to-b ${activeCardGradient} text-white rounded-3xl p-4 sm:p-5 gap-3 min-h-[260px] sm:min-h-[280px] shadow-xl relative overflow-hidden flex flex-col justify-between transition-all duration-500 ease-in-out`}
+      className={`w-full bg-gradient-to-b ${activeCardGradient} text-white rounded-3xl p-4 sm:p-5 gap-3 min-h-65 sm:min-h-70 shadow-xl relative overflow-hidden flex flex-col justify-between transition-all duration-500 ease-in-out`}
     >
       {/* High-Precision Islamic Mosque Vector Backdrop (Offline, Sharp, No Checkerboard, No Broken Alt Text) */}
       <div className="absolute inset-0 pointer-events-none select-none overflow-hidden">

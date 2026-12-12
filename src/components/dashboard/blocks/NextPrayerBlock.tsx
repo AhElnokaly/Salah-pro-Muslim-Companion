@@ -23,9 +23,9 @@ const NextPrayerBlock: React.FC<NextPrayerBlockProps> = ({
   timeRemainingStr
 }) => {
   const paddingClasses = {
-    compact: 'p-2 gap-0.5',
-    normal: 'p-2.5 gap-1',
-    large: 'p-3 gap-1.5'
+    compact: 'p-1.5 gap-0.5',
+    normal: 'p-2 gap-1',
+    large: 'p-2.5 gap-1.5'
   }[size];
 
   const arabicNextName = getArabicPrayerName(next, now);
@@ -37,19 +37,19 @@ const NextPrayerBlock: React.FC<NextPrayerBlockProps> = ({
       role="timer"
       aria-live="polite"
       aria-label={`الصلاة القادمة: صلاة ${arabicNextName} عند الساعة ${arabicTime}، الوقت المتبقي ${arabicRemaining}`}
-      className={`bg-black/20 border border-white/10 rounded-2xl ${paddingClasses} flex flex-col items-center md:items-start shadow-md w-full hover:border-white/20 transition-all duration-300 my-1`}
+      className={`bg-black/35 border border-white/15 rounded-2xl ${paddingClasses} flex flex-col items-center md:items-start w-full hover:border-white/25 transition-colors duration-300 my-1`}
     >
-      <div className="flex items-center gap-1.5 justify-center md:justify-start w-full">
-        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" aria-hidden="true" />
-        <span className="text-white/80 text-[9.5px] font-extrabold tracking-wider">الصلاة القادمة</span>
-        <span className="text-amber-300 text-xs font-black">
+      <div className="flex items-center gap-1.5 justify-center md:justify-start w-full leading-tight">
+        <span className="w-2 h-2 rounded-full bg-worship-prayer shrink-0" aria-hidden="true" />
+        <span className="text-white/90 text-sm font-semibold">الصلاة القادمة</span>
+        <span className="text-white text-sm font-bold">
           {arabicNextName}
         </span>
-        <span className="text-[9.5px] text-white/75 font-mono">({arabicTime})</span>
+        <span className="text-sm text-white/90 font-mono">({arabicTime})</span>
       </div>
       
-      <div className="text-[11px] font-black text-white flex items-center gap-1 border-t border-white/15 pt-1.5 w-full justify-center md:justify-start">
-        <Clock className="w-3.5 h-3.5 text-amber-400 animate-spin-slow" aria-hidden="true" />
+      <div className="text-sm font-bold text-white leading-tight flex items-center gap-1.5 border-t border-white/15 pt-1 w-full justify-center md:justify-start">
+        <Clock className="w-4 h-4 text-white/90 shrink-0" aria-hidden="true" />
         <span>متبقي {arabicRemaining}</span>
       </div>
     </div>

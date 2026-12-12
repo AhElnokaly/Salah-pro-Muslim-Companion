@@ -169,6 +169,36 @@ export function restoreArchivedWorshipEntry(
     let pendingQadaPrayers = currentState.pendingQadaPrayers;
 
     for (const item of snap.items) {
+      const isMatchingQada = (q: PendingQadaPrayer) =>
+        q.date === entry.dateKey && q.prayerName === item.prayer;
+
+      if (item.previousStatus === 'D') {
+        const inputPendingQada = item.hadPendingQada
+          ? pendingQadaPrayers.filter((q) => !isMatchingQada(q))
+          : pendingQadaPrayers;
+
+        const res = logPrayerStatus(
+          { prayerLogs, pendingQadaPrayers: inputPendingQada },
+          entry.dateKey,
+          {
+            prayer: item.prayer,
+            status: item.previousStatus,
+            hijriOffset,
+            hijriDateString: item.hijriDate,
+            todayStr,
+            qadaId: item.qadaId,
+          }
+        );
+        if (!res.ok) {
+          return { ok: false, message: res.message, state: currentState };
+        }
+        prayerLogs = res.state.prayerLogs;
+        pendingQadaPrayers = item.hadPendingQada
+          ? res.state.pendingQadaPrayers
+          : pendingQadaPrayers;
+        continue;
+      }
+
       const res = logPrayerStatus(
         { prayerLogs, pendingQadaPrayers },
         entry.dateKey,
