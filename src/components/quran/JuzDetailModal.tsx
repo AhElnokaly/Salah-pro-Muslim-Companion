@@ -4,7 +4,7 @@
  */
 
 import React from 'react';
-import { BookOpen, X } from 'lucide-react';
+import { BookOpen, X, Check, Plus, Sparkles, Scale, RotateCw } from 'lucide-react';
 import { JuzProgress } from '../../types';
 import { toArabicNumbers } from '../../utils/hijri';
 import { JUZ_NAMES } from '../../data/quranData';
@@ -27,18 +27,18 @@ export const JuzDetailModal: React.FC<JuzDetailModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div 
+      <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="juz-detail-title"
-        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl w-full max-w-sm p-5 space-y-4 shadow-xl animate-fadeIn"
+        className="bg-surface-card border border-line rounded-[var(--radius-card)] w-full max-w-sm p-5 space-y-4 shadow-xl"
       >
-        <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+        <div className="flex items-center justify-between pb-2 border-b border-line">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-[var(--radius-row)] bg-accent/15 text-accent-text flex items-center justify-center shrink-0">
               <BookOpen className="w-4 h-4" />
             </div>
-            <h3 id="juz-detail-title" className="font-bold text-base text-slate-800 dark:text-slate-100">
+            <h3 id="juz-detail-title" className="font-bold text-base text-text-primary">
               تفاصيل الجزء {toArabicNumbers(selectedJuzDetail.juzNumber)}
             </h3>
           </div>
@@ -46,44 +46,54 @@ export const JuzDetailModal: React.FC<JuzDetailModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="إغلاق تفاصيل الجزء"
-            className="p-1 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+            className="p-1 rounded-full text-text-muted hover:text-text-primary cursor-pointer transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-          مطلع الجزء: <span className="font-bold text-slate-800 dark:text-slate-200">{juzName}</span>
+        <div className="text-xs text-text-secondary font-medium">
+          مطلع الجزء: <span className="font-bold text-text-primary">{juzName}</span>
         </div>
 
-        <div className="space-y-3 bg-slate-50 dark:bg-slate-800/50 p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 text-xs">
-          <div className="flex items-center justify-between">
-            <span>حالة الحفظ:</span>
+        <div className="space-y-3 bg-surface-raised p-3.5 rounded-[var(--radius-row)] border border-line text-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-text-secondary">حالة الحفظ:</span>
             <button
               type="button"
               onClick={onToggleStatus}
               aria-label={isMemorized ? 'تعليم الجزء كغير محفوظ' : 'تعليم الجزء كمحفوظ'}
-              className={`px-3 py-1 rounded-xl font-bold cursor-pointer transition-all ${
+              className={`px-3 py-1.5 rounded-[var(--radius-row)] font-bold cursor-pointer transition-all inline-flex items-center gap-1.5 ${
                 isMemorized
-                  ? 'bg-emerald-600 text-white'
-                  : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
+                  ? 'bg-accent text-white'
+                  : 'bg-surface-card border border-line text-text-secondary hover:text-text-primary'
               }`}
             >
-              {isMemorized ? '✓ محفوظ' : '+ تعليم كمحفوظ'}
+              {isMemorized ? (
+                <>
+                  <Check className="w-3.5 h-3.5" />
+                  <span>محفوظ</span>
+                </>
+              ) : (
+                <>
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>تعليم كمحفوظ</span>
+                </>
+              )}
             </button>
           </div>
 
           {isMemorized && (
             <>
-              <div className="flex items-center justify-between pt-1 border-t border-slate-200/60 dark:border-slate-700/60">
-                <span>آخر مراجعة:</span>
-                <span className="font-bold text-slate-700 dark:text-slate-200">
+              <div className="flex items-center justify-between pt-2 border-t border-line">
+                <span className="text-text-secondary">آخر مراجعة:</span>
+                <span className="font-bold text-text-primary">
                   {selectedJuzDetail.lastReviewedDate || selectedJuzDetail.memorizedDate || 'لم تسجل'}
                 </span>
               </div>
 
               <div className="pt-2">
-                <div className="font-semibold mb-2 text-slate-700 dark:text-slate-200">
+                <div className="font-semibold mb-2 text-text-primary">
                   سجل مراجعة الجزء الآن وقَيّم الحفظ:
                 </div>
                 <div className="grid grid-cols-3 gap-1.5">
@@ -91,27 +101,30 @@ export const JuzDetailModal: React.FC<JuzDetailModalProps> = ({
                     type="button"
                     onClick={() => onLogReview('excellent')}
                     aria-label="تقييم الحفظ ممتاز"
-                    className="py-2 px-1 bg-emerald-100 hover:bg-emerald-200 dark:bg-emerald-950 dark:hover:bg-emerald-900 text-emerald-800 dark:text-emerald-200 font-bold rounded-xl text-[11px] cursor-pointer"
+                    className="py-2 px-1 bg-accent/15 hover:bg-accent/25 text-accent-text border border-accent/25 font-bold rounded-[var(--radius-row)] text-[11px] cursor-pointer inline-flex items-center justify-center gap-1 transition-colors"
                   >
-                    ممتاز ✨
+                    <Sparkles className="w-3 h-3 shrink-0" />
+                    <span>ممتاز</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => onLogReview('medium')}
                     aria-label="تقييم الحفظ متوسط"
-                    className="py-2 px-1 bg-amber-100 hover:bg-amber-200 dark:bg-amber-950 dark:hover:bg-amber-900 text-amber-800 dark:text-amber-200 font-bold rounded-xl text-[11px] cursor-pointer"
+                    className="py-2 px-1 bg-gold/15 hover:bg-gold/25 text-gold-text border border-gold/30 font-bold rounded-[var(--radius-row)] text-[11px] cursor-pointer inline-flex items-center justify-center gap-1 transition-colors"
                   >
-                    متوسط ⚖️
+                    <Scale className="w-3 h-3 shrink-0" />
+                    <span>متوسط</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => onLogReview('needs_repeat')}
                     aria-label="تقييم الحفظ يحتاج تكرار قريب"
-                    className="py-2 px-1 bg-rose-100 hover:bg-rose-200 dark:bg-rose-950 dark:hover:bg-rose-900 text-rose-800 dark:text-rose-200 font-bold rounded-xl text-[11px] cursor-pointer"
+                    className="py-2 px-1 bg-danger/10 hover:bg-danger/20 text-danger border border-danger/25 font-bold rounded-[var(--radius-row)] text-[11px] cursor-pointer inline-flex items-center justify-center gap-1 transition-colors"
                   >
-                    تكرار قريب 🔄
+                    <RotateCw className="w-3 h-3 shrink-0" />
+                    <span>تكرار قريب</span>
                   </button>
                 </div>
               </div>
@@ -123,7 +136,7 @@ export const JuzDetailModal: React.FC<JuzDetailModalProps> = ({
           type="button"
           onClick={onClose}
           aria-label="إغلاق"
-          className="w-full py-2.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold rounded-2xl text-xs cursor-pointer hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+          className="w-full py-2.5 bg-surface-raised hover:bg-surface-page text-text-secondary border border-line font-bold rounded-[var(--radius-row)] text-xs cursor-pointer transition-colors"
         >
           إغلاق
         </button>

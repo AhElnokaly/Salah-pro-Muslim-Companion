@@ -1,7 +1,8 @@
 import React from 'react';
-import { Sparkles } from 'lucide-react';
+import { Sparkles, AlertTriangle, Clock } from 'lucide-react';
 import { AppSettings, PrayerLog, PrayerName, PrayerStatus } from '../../types';
 import { toArabicNumbers } from '../../utils/hijri';
+import type { ProhibitedPrayerWindow } from '../../utils/prohibitedPrayerWindows';
 import { FIVE_DAILY_PRAYERS } from './prayerUtils';
 import PrayerDayNavigationHeader from './PrayerDayNavigationHeader';
 import DailyPrayerCard from './DailyPrayerCard';
@@ -31,6 +32,9 @@ interface PrayerTodayWorshipViewProps {
   currentPhraseIdx: number;
   athanPhrases: { text: string; duration: number; isFajrOnly?: boolean }[];
   currentPlayingPrayer: PrayerName | null;
+  activeProhibitedWindow?: ProhibitedPrayerWindow | null;
+  onNavigateTab?: (tab: string, subTab?: string) => void;
+  onOpenQada?: () => void;
 }
 
 export const PrayerTodayWorshipView: React.FC<PrayerTodayWorshipViewProps> = ({
@@ -51,6 +55,9 @@ export const PrayerTodayWorshipView: React.FC<PrayerTodayWorshipViewProps> = ({
   currentPhraseIdx,
   athanPhrases,
   currentPlayingPrayer,
+  activeProhibitedWindow,
+  onNavigateTab,
+  onOpenQada,
 }) => {
   // Calculate total sunnahs prayed on selected date
   const duhaRakahs = dayLogs['Duha']?.status === 'A' ? (dayLogs['Duha']?.extraRakahs || 0) : 0;
@@ -68,29 +75,29 @@ export const PrayerTodayWorshipView: React.FC<PrayerTodayWorshipViewProps> = ({
 
     if (status === 'A') {
       return isSelected 
-        ? 'bg-emerald-600 dark:bg-emerald-700 text-white border-emerald-600 font-extrabold shadow-sm' 
-        : 'bg-emerald-500/5 hover:bg-emerald-500/10 text-emerald-600 border-emerald-500/20';
+        ? 'bg-accent text-white border-accent font-black shadow-xs' 
+        : 'bg-accent/5 hover:bg-accent/10 text-accent-text border-accent/25';
     }
     if (status === 'B') {
       return isSelected 
-        ? 'bg-amber-500 dark:bg-amber-600 text-white border-amber-500 font-extrabold shadow-sm' 
-        : 'bg-amber-500/5 hover:bg-amber-500/10 text-amber-600 border-amber-500/20';
+        ? 'bg-gold text-surface-page border-gold font-black shadow-xs' 
+        : 'bg-gold/5 hover:bg-gold/10 text-gold-text border-gold/25';
     }
     if (status === 'D') {
       return isSelected 
-        ? 'bg-rose-500 dark:bg-rose-600 text-white border-rose-500 font-extrabold shadow-sm' 
-        : 'bg-rose-500/5 hover:bg-rose-500/10 text-rose-600 border-rose-500/20';
+        ? 'bg-danger text-white border-danger font-black shadow-xs' 
+        : 'bg-danger/5 hover:bg-danger/10 text-danger border-danger/25';
     }
     if (status === 'E') {
       return isSelected 
-        ? 'bg-purple-600 dark:bg-purple-700 text-white border-purple-600 font-extrabold shadow-sm animate-pulse' 
-        : 'bg-purple-500/5 hover:bg-purple-500/10 text-purple-600 border-purple-500/20';
+        ? 'bg-info text-surface-page border-info font-black shadow-xs' 
+        : 'bg-info/5 hover:bg-info/10 text-info border-info/25';
     }
     return '';
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Day Navigation Header (أسهم التنقل بين الأيام) */}
       <PrayerDayNavigationHeader
         selectedDateOffset={selectedDateOffset}
@@ -100,18 +107,71 @@ export const PrayerTodayWorshipView: React.FC<PrayerTodayWorshipViewProps> = ({
         setLogSuccessMessage={setLogSuccessMessage}
       />
 
-      {/* Hadith Quote Card */}
-      <div className="bg-gradient-to-r from-amber-50 to-orange-50 dark:from-amber-950/20 dark:to-orange-950/20 border border-amber-500/10 dark:border-amber-500/20 p-4 rounded-3xl space-y-2 text-right">
-        <div className="flex items-center gap-2">
-          <Sparkles className="w-4.5 h-4.5 text-amber-600 dark:text-amber-400 animate-spin-slow" />
-          <span className="text-xs font-black text-amber-800 dark:text-amber-400">فضل الرواتب والسنن:</span>
+      {/* Prohibited Prayer Window Sharia Alert Banner (for Today) */}
+      {selectedDateOffset === 0 && activeProhibitedWindow && (
+        <div
+          role="status"
+          className="bg-danger/10 border border-danger/35 rounded-[var(--radius-card)] p-4 space-y-2.5 text-right"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-[var(--radius-row)] bg-danger/15 text-danger flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-4.5 h-4.5" />
+              </div>
+              <div className="space-y-0.5 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h4 className="text-xs sm:text-sm font-black text-danger">
+                    {activeProhibitedWindow.title}
+                  </h4>
+                  <span className="text-[10px] font-black text-danger bg-danger/15 border border-danger/25 px-2 py-0.5 rounded-md whitespace-nowrap">
+                    {activeProhibitedWindow.badgeText}
+                  </span>
+                </div>
+                <p className="text-[11px] text-text-secondary leading-relaxed font-semibold">
+                  {activeProhibitedWindow.subtitle}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap pt-1">
+            {onNavigateTab && (
+              <button
+                type="button"
+                onClick={() => onNavigateTab(activeProhibitedWindow.actionTab)}
+                className="py-2 px-3 min-h-[36px] bg-danger/15 hover:bg-danger/25 text-danger border border-danger/30 rounded-[var(--radius-row)] text-[11px] font-black cursor-pointer transition-colors whitespace-nowrap"
+              >
+                {activeProhibitedWindow.actionText}
+              </button>
+            )}
+            {onOpenQada && (
+              <button
+                type="button"
+                onClick={onOpenQada}
+                className="py-2 px-3 min-h-[36px] bg-surface-card hover:bg-surface-raised text-text-primary border border-line rounded-[var(--radius-row)] text-[11px] font-black cursor-pointer transition-colors flex items-center gap-1.5 whitespace-nowrap"
+              >
+                <Clock className="w-3.5 h-3.5 text-gold-text shrink-0" />
+                <span>قضاء الفوائت (جائز في كل وقت)</span>
+              </button>
+            )}
+          </div>
         </div>
-        <p className="text-[11px] text-amber-700/90 dark:text-amber-400/80 leading-relaxed font-semibold">
+      )}
+
+      {/* Hadith Quote Card */}
+      <div className="bg-surface-card border border-line p-4 rounded-[var(--radius-card)] space-y-2.5 text-right shadow-xs">
+        <div className="flex items-center gap-2">
+          <div className="w-7 h-7 rounded-lg bg-gold/15 text-gold-text flex items-center justify-center shrink-0">
+            <Sparkles className="w-4 h-4" />
+          </div>
+          <span className="text-xs font-black text-gold-text">فضل الرواتب والسنن:</span>
+        </div>
+        <p className="text-[11px] text-text-secondary leading-relaxed font-semibold">
           قال رسول الله ﷺ: «مَنْ صَلَّى فِي يَوْمٍ وَلَيْلَةٍ ثِنْتَيْ عَشْرَةَ رَكْعَةً بُنِيَ لَهُ بَيْتٌ فِي الْجَنَّةِ» [رواه مسلم].
         </p>
-        <div className="flex justify-between items-center pt-2 border-t border-amber-500/10 text-[10px] text-slate-500 dark:text-slate-400 font-extrabold">
+        <div className="flex justify-between items-center pt-2.5 border-t border-line text-[11px] text-text-muted font-extrabold">
           <span>سنن الرواتب التي صليتها اليوم:</span>
-          <span className="text-amber-600 dark:text-amber-400 font-black bg-amber-500/10 px-2 py-0.5 rounded-full">
+          <span className="text-gold-text font-black bg-gold/15 border border-gold/25 px-2.5 py-0.5 rounded-lg whitespace-nowrap">
             {toArabicNumbers(totalSunnahsToday)} / ١٢ ركعة
           </span>
         </div>
@@ -119,9 +179,9 @@ export const PrayerTodayWorshipView: React.FC<PrayerTodayWorshipViewProps> = ({
 
       {/* Interactive Player Live Subtitles Lyric Subcard */}
       {isPlaying && currentPhraseIdx !== -1 && (
-        <div className="bg-slate-50/80 dark:bg-slate-900/40 p-4 rounded-3xl border border-dashed border-emerald-500/20 text-center space-y-1 animate-pulse">
-          <span className="text-[9px] font-black text-slate-400 dark:text-slate-500 block">يردد المذياع الآن:</span>
-          <p className="text-sm font-black text-emerald-600 dark:text-emerald-400">
+        <div className="bg-surface-raised p-4 rounded-[var(--radius-card)] border border-dashed border-accent/35 text-center space-y-1">
+          <span className="text-[10px] font-black text-text-muted block">يردد المذياع الآن:</span>
+          <p className="text-sm font-black text-accent-text">
             {athanPhrases.filter(p => !p.isFajrOnly || currentPlayingPrayer === 'Fajr')[currentPhraseIdx]?.text}
           </p>
         </div>
@@ -147,6 +207,8 @@ export const PrayerTodayWorshipView: React.FC<PrayerTodayWorshipViewProps> = ({
           dayLogs={dayLogs}
           handleUpdateNafilah={handleUpdateNafilah}
           setShowDuhaModal={setShowDuhaModal}
+          activeProhibitedWindow={selectedDateOffset === 0 ? activeProhibitedWindow : null}
+          onNavigateTab={onNavigateTab}
         />
 
         {/* Fard Prayers (Dhuhr, Asr, Maghrib, Isha) */}

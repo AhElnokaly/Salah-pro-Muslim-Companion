@@ -1,9 +1,29 @@
 import React, { useState, useEffect } from 'react';
-import { ShieldCheck, Bell, Clock, Battery, Wrench, CheckCircle, AlertTriangle, Play, RefreshCw, X } from 'lucide-react';
+import {
+  ShieldCheck,
+  Bell,
+  Clock,
+  Battery,
+  Wrench,
+  CheckCircle,
+  AlertTriangle,
+  Play,
+  RefreshCw,
+  X,
+} from 'lucide-react';
 import { AppSettings } from '../types';
-import { checkExactAlarmPermission, checkNotificationPermission, requestExactAlarmPermission, requestNotificationPermission } from '../services/athanAlarmPlugin';
-import { AlarmReconciliationService, ReconciliationStatus } from '../services/AlarmReconciliationService';
+import {
+  checkExactAlarmPermission,
+  checkNotificationPermission,
+  requestExactAlarmPermission,
+  requestNotificationPermission,
+} from '../services/athanAlarmPlugin';
+import {
+  AlarmReconciliationService,
+  ReconciliationStatus,
+} from '../services/AlarmReconciliationService';
 import { runPrayerCalcGoldenTests } from '../utils/prayerCalc';
+import { toArabicNumbers } from '../utils/hijri';
 import { APP_VERSION } from '../version';
 
 interface AlarmDiagnosticsModalProps {
@@ -59,101 +79,119 @@ export const AlarmDiagnosticsModal: React.FC<AlarmDiagnosticsModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fadeIn">
-      <div 
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+      dir="rtl"
+    >
+      <div
         role="dialog"
         aria-modal="true"
         aria-label="نافذة فحص وتشخيص تنبيهات الصلاة"
-        className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto bg-slate-900 border border-slate-800 rounded-2xl p-6 text-slate-100 shadow-2xl"
+        className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto bg-surface-card border border-line rounded-[var(--radius-card)] p-5 sm:p-6 text-text-primary shadow-2xl"
       >
         {/* Header */}
-        <div className="flex items-center justify-between pb-4 border-b border-slate-800">
-          <div className="flex items-center space-x-3 space-x-reverse">
-            <div className="p-2.5 bg-emerald-500/10 text-emerald-400 rounded-xl">
-              <ShieldCheck className="w-6 h-6" />
+        <div className="flex items-center justify-between pb-4 border-b border-line gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 bg-accent/15 text-accent-text rounded-[var(--radius-row)] flex items-center justify-center shrink-0">
+              <ShieldCheck className="w-5 h-5" aria-hidden="true" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-lg font-bold">فحص وتشخيص تنبيهات الصلاة</h3>
-                <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-mono font-medium">
+                <h3 className="text-base font-black text-text-primary">فحص وتشخيص تنبيهات الصلاة</h3>
+                <span className="text-[11px] px-2 py-0.5 rounded-md bg-surface-raised border border-line text-accent-text font-mono font-bold">
                   v{APP_VERSION.version} ({APP_VERSION.commitHash})
                 </span>
               </div>
-              <p className="text-xs text-slate-400">التحقق اللحظي من صلاحيات الجهاز ومواقيت الصلاة</p>
+              <p className="text-xs text-text-muted font-medium">
+                التحقق اللحظي من صلاحيات الجهاز ومواقيت الصلاة
+              </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="إغلاق نافذة فحص وتشخيص تنبيهات الصلاة"
-            className="p-2 text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded-lg transition-colors touch-target"
+            className="w-9 h-9 bg-surface-raised hover:bg-surface-page border border-line text-text-secondary hover:text-text-primary rounded-[var(--radius-row)] flex items-center justify-center transition-colors cursor-pointer shrink-0"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
-        <div className="mt-5 space-y-4">
+        <div className="mt-4 space-y-3.5">
           {/* Permission Status Checks */}
-          <div className="p-4 bg-slate-800/60 rounded-xl border border-slate-700/50 space-y-3">
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">حالة الصلاحيات والإشعار</h4>
+          <div className="p-4 bg-surface-raised rounded-[var(--radius-card)] border border-line space-y-3">
+            <h4 className="text-xs font-black text-text-muted">حالة الصلاحيات والإشعار</h4>
 
-            <div className="flex items-center justify-between">
-              <div className="flex items-center space-x-2.5 space-x-reverse">
-                <Bell className="w-4 h-4 text-slate-400" />
-                <span className="text-sm">إذن الإشعارات</span>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <Bell className="w-4 h-4 text-text-muted shrink-0" aria-hidden="true" />
+                <span className="text-xs sm:text-sm font-bold text-text-primary">إذن الإشعارات</span>
               </div>
               {notificationGranted ? (
-                <span className="inline-flex items-center px-2.5 py-1 text-xs font-medium text-emerald-400 bg-emerald-500/10 rounded-full">
-                  <CheckCircle className="w-3.5 h-3.5 ml-1" /> مسموح
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-black text-accent-text bg-accent/15 rounded-md">
+                  <CheckCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>مسموح</span>
                 </span>
               ) : (
-                <span className="inline-flex items-center px-2.5 py-1 text-xs font-medium text-amber-400 bg-amber-500/10 rounded-full">
-                  <AlertTriangle className="w-3.5 h-3.5 ml-1" /> محجوب
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-black text-gold-text bg-gold/15 rounded-md">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>محجوب</span>
                 </span>
               )}
             </div>
 
-            <div className="flex items-center justify-between">
-              <div className="flex items-center space-x-2.5 space-x-reverse">
-                <Clock className="w-4 h-4 text-slate-400" />
-                <span className="text-sm">تنبيهات الألأرم الدقيقة (Exact Alarm)</span>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <Clock className="w-4 h-4 text-text-muted shrink-0" aria-hidden="true" />
+                <span className="text-xs sm:text-sm font-bold text-text-primary">
+                  تنبيهات الألارم الدقيقة (Exact Alarm)
+                </span>
               </div>
               {exactAlarmGranted ? (
-                <span className="inline-flex items-center px-2.5 py-1 text-xs font-medium text-emerald-400 bg-emerald-500/10 rounded-full">
-                  <CheckCircle className="w-3.5 h-3.5 ml-1" /> مسموح
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-black text-accent-text bg-accent/15 rounded-md">
+                  <CheckCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>مسموح</span>
                 </span>
               ) : (
-                <span className="inline-flex items-center px-2.5 py-1 text-xs font-medium text-amber-400 bg-amber-500/10 rounded-full">
-                  <AlertTriangle className="w-3.5 h-3.5 ml-1" /> تحتاج تفعيل
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-black text-gold-text bg-gold/15 rounded-md">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>تحتاج تفعيل</span>
                 </span>
               )}
             </div>
           </div>
 
           {/* Golden Tests & Prayer Calc Diagnostics */}
-          <div className="p-4 bg-slate-800/60 rounded-xl border border-slate-700/50 space-y-2">
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">سلامة حساب المواقيت الفلكية</h4>
-            <div className="flex items-center justify-between pt-1">
-              <span className="text-sm">اختبارات المواقيت (Golden Tests)</span>
+          <div className="p-4 bg-surface-raised rounded-[var(--radius-card)] border border-line space-y-2">
+            <h4 className="text-xs font-black text-text-muted">سلامة حساب المواقيت الفلكية</h4>
+            <div className="flex items-center justify-between pt-0.5 gap-2">
+              <span className="text-xs sm:text-sm font-bold text-text-primary">
+                اختبارات المواقيت (Golden Tests)
+              </span>
               {goldenTestsPass ? (
-                <span className="text-xs font-medium text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-full flex items-center">
-                  <CheckCircle className="w-3.5 h-3.5 ml-1" /> سليمة 100%
+                <span className="text-xs font-black text-accent-text bg-accent/15 px-2.5 py-1 rounded-md flex items-center gap-1">
+                  <CheckCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>سليمة ١٠٠%</span>
                 </span>
               ) : (
-                <span className="text-xs font-medium text-red-400 bg-red-500/10 px-2.5 py-1 rounded-full">فحص مجدد</span>
+                <span className="text-xs font-black text-danger bg-danger/15 px-2.5 py-1 rounded-md">
+                  فحص مجدد
+                </span>
               )}
             </div>
-            <p className="text-xs text-slate-400">المدينة: {settings.cityName} | المذهب: {settings.madhab}</p>
+            <p className="text-xs text-text-muted font-medium">
+              المدينة: {settings.cityName} | المذهب: {settings.madhab === 'hanafi' ? 'الحنفي' : 'الجمهور'}
+            </p>
           </div>
 
-          {/* App-Recorded Alarms Status (Read-Only) */}
-          <div className="p-4 bg-slate-800/60 rounded-xl border border-slate-700/50 space-y-2.5">
-            <div className="flex items-center justify-between">
+          {/* App-Recorded Alarms Status */}
+          <div className="p-4 bg-surface-raised rounded-[var(--radius-card)] border border-line space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
               <div>
-                <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">التنبيهات المسجّلة في التطبيق</h4>
-                <p className="text-sm font-medium mt-0.5">
+                <h4 className="text-xs font-black text-text-muted">التنبيهات المسجّلة في التطبيق</h4>
+                <p className="text-xs sm:text-sm font-bold mt-0.5 tabular-nums text-text-primary">
                   {reconcileStatus
-                    ? `${reconcileStatus.scheduledCount} تنبيه مجدول مسجّل في التطبيق`
+                    ? `${toArabicNumbers(reconcileStatus.scheduledCount)} تنبيه مجدول مسجّل في التطبيق`
                     : 'جاري الفحص...'}
                 </p>
               </div>
@@ -162,44 +200,48 @@ export const AlarmDiagnosticsModal: React.FC<AlarmDiagnosticsModalProps> = ({
                 onClick={runDiagnostics}
                 disabled={isReconciling}
                 aria-label="إعادة فحص وتشخيص التنبيهات"
-                className="p-2 text-slate-400 hover:text-emerald-400 bg-slate-800 hover:bg-slate-700 rounded-lg transition-colors"
+                className="w-9 h-9 text-text-secondary hover:text-accent-text bg-surface-card border border-line rounded-[var(--radius-row)] flex items-center justify-center transition-colors cursor-pointer"
               >
-                <RefreshCw className={`w-4 h-4 ${isReconciling ? 'animate-spin' : ''}`} />
+                <RefreshCw className={`w-4 h-4 ${isReconciling ? 'animate-spin' : ''}`} aria-hidden="true" />
               </button>
             </div>
 
             {reconcileStatus && (
-              <div className="grid grid-cols-2 gap-2 pt-1.5 border-t border-slate-700/40 text-center">
-                <div className="p-2 bg-slate-900/60 rounded-lg border border-slate-700/30">
-                  <div className="text-xs text-slate-400">المحفوظ المسجّل في التطبيق</div>
-                  <div className="text-sm font-bold text-blue-400 mt-0.5">{reconcileStatus.savedCount}</div>
+              <div className="grid grid-cols-2 gap-2 pt-2 border-t border-line text-center tabular-nums">
+                <div className="p-2.5 bg-surface-card rounded-[var(--radius-row)] border border-line">
+                  <div className="text-[11px] text-text-muted font-bold">المحفوظ في التطبيق</div>
+                  <div className="text-sm font-black text-info mt-0.5">
+                    {toArabicNumbers(reconcileStatus.savedCount)}
+                  </div>
                 </div>
-                <div className="p-2 bg-slate-900/60 rounded-lg border border-slate-700/30">
-                  <div className="text-xs text-slate-400">المجدول المسجّل في التطبيق</div>
-                  <div className="text-sm font-bold text-emerald-400 mt-0.5">{reconcileStatus.scheduledCount}</div>
+                <div className="p-2.5 bg-surface-card rounded-[var(--radius-row)] border border-line">
+                  <div className="text-[11px] text-text-muted font-bold">المجدول في التطبيق</div>
+                  <div className="text-sm font-black text-accent-text mt-0.5">
+                    {toArabicNumbers(reconcileStatus.scheduledCount)}
+                  </div>
                 </div>
               </div>
             )}
           </div>
 
           {/* Battery Guidance Notice */}
-          <div className="p-3.5 bg-amber-500/10 border border-amber-500/20 rounded-xl flex items-start space-x-3 space-x-reverse">
-            <Battery className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
-            <p className="text-xs text-amber-200/90 leading-relaxed">
-              لضمان انطلاق الأذان في موعده بدقة على أجهزة سامسونج وشياومي، يرجى الاستثناء من قيود البطارية (Unrestricted Battery Mode).
+          <div className="p-3.5 bg-gold/10 border border-gold/30 rounded-[var(--radius-row)] flex items-start gap-2.5">
+            <Battery className="w-4.5 h-4.5 text-gold-text shrink-0 mt-0.5" aria-hidden="true" />
+            <p className="text-xs text-text-secondary leading-relaxed font-medium">
+              لضمان انطلاق الأذان في موعده بدقة على أجهزة سامسونج وشاومي، يرجى الاستثناء من قيود البطارية (Unrestricted Battery Mode).
             </p>
           </div>
 
           {/* Actions */}
-          <div className="pt-3 space-y-2">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="pt-2 space-y-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <button
                 type="button"
                 onClick={handleAutoRepair}
                 disabled={isReconciling}
-                className="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-sm rounded-xl transition-colors flex items-center justify-center space-x-2 space-x-reverse shadow-lg shadow-emerald-600/20"
+                className="w-full min-h-11 py-2.5 px-4 bg-accent hover:opacity-90 text-white font-black text-xs sm:text-sm rounded-[var(--radius-row)] transition-opacity flex items-center justify-center gap-2 cursor-pointer"
               >
-                <Wrench className="w-4 h-4" />
+                <Wrench className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>إصلاح تلقائي للصلاحيات</span>
               </button>
 
@@ -207,14 +249,14 @@ export const AlarmDiagnosticsModal: React.FC<AlarmDiagnosticsModalProps> = ({
                 type="button"
                 disabled
                 aria-disabled="true"
-                className="w-full py-2.5 px-4 bg-slate-800/50 text-slate-500 font-medium text-sm rounded-xl border border-slate-700/50 cursor-not-allowed flex items-center justify-center space-x-2 space-x-reverse"
+                className="w-full min-h-11 py-2.5 px-4 bg-surface-raised text-text-muted font-bold text-xs sm:text-sm rounded-[var(--radius-row)] border border-line cursor-not-allowed flex items-center justify-center gap-2"
               >
-                <Play className="w-4 h-4 text-slate-500" />
-                <span>تجربة الأذان بعد 60 ثانية</span>
+                <Play className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>تجربة الأذان (معلّق)</span>
               </button>
             </div>
-            <p className="text-[11px] text-center text-slate-400">
-              زر تجربة الأذان معطّل مؤقتاً لحماية الجدول المسجّل حتى دعم الدمج الآمن في التحديث القادم.
+            <p className="text-[11px] text-center text-text-muted">
+              زر تجربة الأذان معطّل مؤقتاً لحماية الجدول المسجّل، ويمكنك فتح صفحة التشخيص الكاملة من القائمة الجانبية.
             </p>
           </div>
         </div>

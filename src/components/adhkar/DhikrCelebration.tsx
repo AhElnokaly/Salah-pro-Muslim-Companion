@@ -22,25 +22,30 @@ export const DhikrCelebration: React.FC<DhikrCelebrationProps> = ({
 }) => {
   return (
     <motion.div
-      initial={{ opacity: 0, scale: 0.95 }}
+      initial={{ opacity: 0, scale: 0.98 }}
       animate={{ opacity: 1, scale: 1 }}
-      className="bg-white dark:bg-[#161d26] rounded-3xl p-8 border border-slate-100 dark:border-slate-800 text-center space-y-6 flex flex-col items-center shadow-lg"
+      transition={{ duration: 0.2 }}
+      className="bg-surface-card rounded-[var(--radius-card)] p-6 sm:p-8 border border-line text-center space-y-5 flex flex-col items-center"
     >
-      <div className="inline-flex p-5 bg-gradient-to-tr from-emerald-500 to-teal-600 text-white rounded-full shadow-lg shadow-emerald-100 dark:shadow-none animate-bounce">
-        <CheckCircle2 className="w-12 h-12" />
+      <div className="inline-flex p-4 bg-accent text-white rounded-full">
+        <CheckCircle2 className="w-10 h-10" />
       </div>
-      <div className="space-y-3">
-        <h3 className="text-2xl font-black text-slate-800 dark:text-white">تقبل الله طاعاتكم وغفر ذنوبكم!</h3>
-        <p className="text-sm text-slate-500 dark:text-slate-400 max-w-sm leading-relaxed font-semibold">
-          لقد أتممت قراءة {categoryArabicName} {isAfterPrayer && postPrayerName ? `لصلاة (${postPrayerName})` : ''} بنجاح، جعلها الله حصناً حصيناً وحفظاً مباركاً 🤍
+      <div className="space-y-2.5">
+        <h3 className="text-xl sm:text-2xl font-black text-text-primary">
+          تقبل الله طاعاتكم وغفر ذنوبكم
+        </h3>
+        <p className="text-sm text-text-secondary max-w-sm leading-relaxed font-semibold">
+          لقد أتممت قراءة {categoryArabicName}{' '}
+          {isAfterPrayer && postPrayerName ? `لصلاة (${postPrayerName})` : ''} بنجاح، جعلها الله حصناً حصيناً وحفظاً مباركاً.
         </p>
-        <p className="text-xs text-indigo-600 dark:text-indigo-400 italic font-bold bg-indigo-50/50 dark:bg-indigo-950/20 py-2 px-4 rounded-xl inline-block mt-2">
+        <p className="text-xs text-accent-text italic font-bold bg-accent/10 border border-accent/25 py-2 px-4 rounded-[var(--radius-row)] inline-block mt-1">
           &quot;ألا بذكرِ الله تطمئنُّ القلوب&quot;
         </p>
       </div>
       <button
+        type="button"
         onClick={onReturn}
-        className="py-3 px-8 bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-700 dark:hover:bg-indigo-600 text-white font-extrabold rounded-2xl text-xs shadow-md transition-all active:scale-[0.98] cursor-pointer"
+        className="min-h-11 py-2.5 px-6 bg-accent hover:bg-accent/90 text-white font-extrabold rounded-[var(--radius-row)] text-xs transition-colors cursor-pointer whitespace-nowrap"
       >
         العودة لمحطات الأذكار الأخرى
       </button>

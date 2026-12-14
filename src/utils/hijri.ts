@@ -17,6 +17,14 @@ export interface HijriDateInfo {
   fullString: string;
 }
 
+export const HIJRI_OFFSET_MIN = -2;
+export const HIJRI_OFFSET_MAX = 2;
+
+export function clampHijriOffset(offset: number): number {
+  if (!Number.isFinite(offset)) return 0;
+  return Math.max(HIJRI_OFFSET_MIN, Math.min(HIJRI_OFFSET_MAX, Math.round(offset)));
+}
+
 export function getHijriDate(date: Date = new Date(), offsetDays: number = 0): HijriDateInfo {
   // Apply manual offset in days
   const workingDate = new Date(date.getTime());

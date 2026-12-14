@@ -1528,7 +1528,7 @@ async function executeSyncPrayerMuezzins(): Promise<SyncPrayerMuezzinsResult> {
       return { paths: pathsMap, failed };
     }
 
-    const { resolveMuezzinId } = await import('../utils/muezzinResolver');
+    const { resolveMuezzinId, DEFAULT_MUEZZIN_GENERAL } = await import('../utils/muezzinResolver');
     const { defaultMuezzins, archiveMuezzins, getCustomAudios, getAudioUrl } = await import('../utils/audioStorage');
     const { safeGetItem, safeSetItem } = await import('../utils/storage');
 
@@ -1549,7 +1549,7 @@ async function executeSyncPrayerMuezzins(): Promise<SyncPrayerMuezzinsResult> {
       maghrib: { muezzinId: resolveMuezzinId('Maghrib'), isFajr: false },
       isha: { muezzinId: resolveMuezzinId('Isha'), isFajr: false },
       general: {
-        muezzinId: safeGetItem('salah_general_muezzin') || resolveMuezzinId('Dhuhr') || 'prayer_default',
+        muezzinId: safeGetItem('salah_general_muezzin') || resolveMuezzinId('Dhuhr') || DEFAULT_MUEZZIN_GENERAL,
         isFajr: false,
       },
     };

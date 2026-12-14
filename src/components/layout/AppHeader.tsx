@@ -1,5 +1,16 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Menu, Sun, Moon, Monitor, Bell, AlarmClock, Lightbulb, MapPin, MoreHorizontal, Sparkles, Volume2 } from 'lucide-react';
+import {
+  Settings,
+  Sun,
+  Moon,
+  Bell,
+  AlarmClock,
+  Lightbulb,
+  MapPin,
+  MoreHorizontal,
+  Sparkles,
+  Volume2,
+} from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { AppSettings, TabId } from '../../types';
 import { WeatherWidget } from '../WeatherWidget';
@@ -8,7 +19,7 @@ import companionIcon from '../../assets/images/hemmaty_logo.png';
 export interface AppHeaderProps {
   settings: AppSettings;
   setSettings: React.Dispatch<React.SetStateAction<AppSettings>>;
-  setIsSidebarOpen: (open: boolean) => void;
+  onOpenSettingsHub: () => void;
   setActiveTab: (tab: TabId) => void;
   activeTab?: TabId;
   notificationsCount?: number;
@@ -24,7 +35,7 @@ export interface AppHeaderProps {
 export const AppHeader: React.FC<AppHeaderProps> = ({
   settings,
   setSettings,
-  setIsSidebarOpen,
+  onOpenSettingsHub,
   setActiveTab,
   activeTab,
   notificationsCount,
@@ -34,10 +45,24 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   setHeaderRippleActive,
   playSpiritualChime,
   isSyncing,
-  isOnline
+  isOnline,
 }) => {
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
   const moreMenuRef = useRef<HTMLDivElement>(null);
+
+  const isDarkTheme =
+    settings.theme === 'dark' ||
+    (settings.theme === 'system' &&
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-color-scheme: dark)').matches);
+
+  const handleToggleLightDark = () => {
+    setSettings((prev) => ({
+      ...prev,
+      theme: isDarkTheme ? 'light' : 'dark',
+    }));
+  };
 
   // Close dropdown on click outside
   useEffect(() => {
@@ -58,18 +83,27 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
   return (
     <header className="w-full max-w-md md:max-w-xl bg-surface-card border-b border-line px-3 md:px-4 py-2 flex items-center justify-between gap-2 sticky top-0 z-30 shadow-xs transition-colors duration-300 rounded-b-card">
-      {/* Right side: Menu + App Brand & Location */}
+      {/* Right side: Settings Hub + App Brand & Location */}
       <div className="flex items-center gap-2 min-w-0 flex-1">
-        <button 
-          onClick={() => setIsSidebarOpen(true)}
-          className="relative w-8 h-8 rounded-row bg-surface-raised text-text-primary hover:bg-surface-page border border-line transition-colors active:scale-95 cursor-pointer flex items-center justify-center shrink-0"
-          title="افتح القائمة الجانبية"
-          aria-label="فتح القائمة الجانبية والضبط"
+        <button
+          type="button"
+          onClick={onOpenSettingsHub}
+          className={`relative w-8 h-8 rounded-row border transition-colors active:scale-95 cursor-pointer flex items-center justify-center shrink-0 ${
+            activeTab === 'settings'
+              ? 'bg-accent text-white border-accent'
+              : 'bg-surface-raised text-text-primary hover:bg-surface-page border-line'
+          }`}
+          title="الإعدادات وأدوات التطبيق"
+          aria-label="فتح صفحة الإعدادات والأدوات"
         >
-          <span aria-hidden="true" data-touch-target="true" className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-10 h-11" />
-          <Menu className="w-4 h-4" aria-hidden="true" />
+          <span
+            aria-hidden="true"
+            data-touch-target="true"
+            className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-10 h-11"
+          />
+          <Settings className="w-4 h-4" aria-hidden="true" />
         </button>
-        
+
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <div className="relative flex items-center justify-center shrink-0">
             {/* Concentric Expanding Spiritual Ripples */}
@@ -78,19 +112,20 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                 <motion.span
                   initial={{ scale: 1, opacity: 0.7 }}
                   animate={{ scale: 2.0, opacity: 0 }}
-                  transition={{ duration: 0.8, ease: "easeOut" }}
+                  transition={{ duration: 0.8, ease: 'easeOut' }}
                   className="absolute inset-0 rounded-row border-2 border-accent/50 pointer-events-none z-0"
                 />
                 <motion.span
                   initial={{ scale: 1, opacity: 0.5 }}
                   animate={{ scale: 2.8, opacity: 0 }}
-                  transition={{ duration: 1.1, ease: "easeOut", delay: 0.15 }}
+                  transition={{ duration: 1.1, ease: 'easeOut', delay: 0.15 }}
                   className="absolute inset-0 rounded-row border border-gold/40 pointer-events-none z-0"
                 />
               </>
             )}
 
             <motion.button
+              type="button"
               whileHover={{ scale: 1.03 }}
               whileTap={{ scale: 0.96 }}
               onClick={() => {
@@ -105,32 +140,36 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               title="اضغط لتفتح بوابة النفحات الإيمانية"
               aria-label="فتح بوابة النفحات الإيمانية"
             >
-              <span aria-hidden="true" data-touch-target="true" className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-11 h-11" />
+              <span
+                aria-hidden="true"
+                data-touch-target="true"
+                className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-11 h-11"
+              />
               <span className="w-full h-full rounded-row overflow-hidden border border-line bg-surface-raised block shrink-0">
-                <img 
-                  src={companionIcon} 
-                  alt="هِمَّتِي" 
+                <img
+                  src={companionIcon}
+                  alt="هِمَّتِي"
                   onError={(e) => {
                     (e.currentTarget as HTMLImageElement).src = '/hemmaty_logo.png';
                   }}
                   className="w-full h-full object-cover select-none"
-                  referrerPolicy="no-referrer" 
+                  referrerPolicy="no-referrer"
                 />
               </span>
-              
+
               {/* Dynamic Smart Network & Sync Status Indicator Dot */}
               {isSyncing ? (
-                <span 
+                <span
                   className="absolute bottom-0 end-0 w-3 h-3 bg-gold border-2 border-surface-card rounded-full z-10"
                   title="جاري التحديث ومزامنة المواقيت أونلاين..."
                 />
               ) : isOnline ? (
-                <span 
+                <span
                   className="absolute bottom-0 end-0 w-3 h-3 bg-worship-prayer border-2 border-surface-card rounded-full z-10"
                   title="متصل بالشبكة - الخدمة أونلاين"
                 />
               ) : (
-                <span 
+                <span
                   className="absolute bottom-0 end-0 w-3 h-3 bg-danger border-2 border-surface-card rounded-full z-10"
                   title="غير متصل بالشبكة - يعمل أوفلاين بالكامل"
                 />
@@ -138,33 +177,59 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             </motion.button>
           </div>
 
-          <div className="flex flex-col text-right min-w-0 flex-1">
-            <div className="flex items-center gap-1 min-w-0">
-              <h1 className="text-base leading-tight font-bold text-text-primary truncate">هِمَّتِي</h1>
-            </div>
+          <div className="flex flex-col text-right min-w-0 flex-1 gap-0.5">
             <div className="flex items-center gap-1.5 min-w-0">
+              <h1 className="text-base leading-tight font-bold text-text-primary shrink-0">هِمَّتِي</h1>
+              <WeatherWidget lat={settings.latitude} lng={settings.longitude} />
+            </div>
+            <div className="flex items-center min-w-0">
               <button
+                type="button"
                 onClick={() => {
                   window.dispatchEvent(new CustomEvent('trigger-gps-sync'));
                 }}
-                className="relative text-sm leading-none text-text-secondary font-medium inline-flex items-center gap-1 hover:text-accent-text transition-colors cursor-pointer min-w-0"
+                className="relative text-xs sm:text-sm leading-tight text-text-secondary font-medium inline-flex items-center gap-1 hover:text-accent-text transition-colors cursor-pointer min-w-0 max-w-full"
                 title="اضغط لتحديث موقعك ومزامنة المواقيت تلقائياً عبر الـ GPS"
                 aria-label="مزامنة وتحديث الموقع الجغرافي والمواقيت"
               >
-                <span aria-hidden="true" data-touch-target="true" className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-11" />
-                <MapPin className="w-4 h-4 text-worship-prayer shrink-0" aria-hidden="true" />
-                <span className="truncate max-w-24">{settings.cityName || 'الإسكندرية'}</span>
+                <span
+                  aria-hidden="true"
+                  data-touch-target="true"
+                  className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-11"
+                />
+                <MapPin className="w-3.5 h-3.5 text-worship-prayer shrink-0" aria-hidden="true" />
+                <span className="truncate">{settings.cityName || 'الإسكندرية'}</span>
               </button>
-              <WeatherWidget lat={settings.latitude} lng={settings.longitude} />
             </div>
           </div>
         </div>
       </div>
-      
-      {/* Left side: Streamlined High-Priority Action Panel */}
-      <div className="flex items-center gap-2 shrink-0">
+
+      {/* Left side: Compact Direct Action Bar (Theme Toggle + Bell + Alarms + Quick Menu) */}
+      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        {/* Direct Light / Dark Toggle Button */}
+        <button
+          type="button"
+          onClick={handleToggleLightDark}
+          className="relative w-8 h-8 rounded-row bg-surface-raised hover:bg-surface-page border border-line transition-colors active:scale-95 cursor-pointer flex items-center justify-center shrink-0"
+          title={isDarkTheme ? 'التبديل إلى الوضع النهاري' : 'التبديل إلى الوضع الليلي'}
+          aria-label={isDarkTheme ? 'تفعيل الوضع النهاري' : 'تفعيل الوضع الليلي'}
+        >
+          <span
+            aria-hidden="true"
+            data-touch-target="true"
+            className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-10 h-11"
+          />
+          {isDarkTheme ? (
+            <Sun className="w-4 h-4 text-gold" aria-hidden="true" />
+          ) : (
+            <Moon className="w-4 h-4 text-info" aria-hidden="true" />
+          )}
+        </button>
+
         {/* App Notifications Button */}
-        <button 
+        <button
+          type="button"
           onClick={() => {
             if (activeTab && activeTab !== 'home') {
               setActiveTab('home');
@@ -179,7 +244,11 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           title="الإشعارات والتنبيهات الإيمانية"
           aria-label="عرض الإشعارات والتنبيهات الإيمانية"
         >
-          <span aria-hidden="true" data-touch-target="true" className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-10 h-11" />
+          <span
+            aria-hidden="true"
+            data-touch-target="true"
+            className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-10 h-11"
+          />
           <Bell className="w-4 h-4" aria-hidden="true" />
           {typeof notificationsCount === 'number' && notificationsCount > 0 ? (
             <span className="absolute -top-1 -end-1 min-w-5 h-5 px-1 bg-danger text-white dark:text-surface-page text-sm leading-none font-bold rounded-full flex items-center justify-center border-2 border-surface-card z-10">
@@ -189,20 +258,26 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         </button>
 
         {/* Worship Alarms Shortcut Button */}
-        <button 
+        <button
+          type="button"
           onClick={() => setActiveTab('alarms')}
           className="relative w-8 h-8 rounded-row bg-surface-raised text-gold-text hover:bg-surface-page border border-line transition-colors active:scale-95 cursor-pointer flex items-center justify-center shrink-0"
           title="منبهات العبادات والصلوات"
           aria-label="منبهات العبادات والصلوات"
         >
-          <span aria-hidden="true" data-touch-target="true" className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-10 h-11" />
+          <span
+            aria-hidden="true"
+            data-touch-target="true"
+            className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-10 h-11"
+          />
           <AlarmClock className="w-4 h-4" aria-hidden="true" />
         </button>
 
         {/* Quick Actions Dropdown Menu */}
         <div className="relative" ref={moreMenuRef}>
-          <button 
-            onClick={() => setIsMoreMenuOpen(prev => !prev)}
+          <button
+            type="button"
+            onClick={() => setIsMoreMenuOpen((prev) => !prev)}
             className={`relative w-8 h-8 rounded-row border transition-colors active:scale-95 cursor-pointer flex items-center justify-center shrink-0 ${
               isMoreMenuOpen
                 ? 'bg-surface-page text-accent-text border-accent'
@@ -212,7 +287,11 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             aria-label="فتح قائمة الأدوات السريعة"
             aria-expanded={isMoreMenuOpen}
           >
-            <span aria-hidden="true" data-touch-target="true" className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-10 h-11" />
+            <span
+              aria-hidden="true"
+              data-touch-target="true"
+              className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-10 h-11"
+            />
             <MoreHorizontal className="w-4 h-4" aria-hidden="true" />
           </button>
 
@@ -224,7 +303,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.94, y: -6 }}
                 transition={{ duration: 0.16, ease: 'easeOut' }}
-                className="absolute left-0 mt-2 w-72 bg-surface-card rounded-card border border-line shadow-xl p-3 z-50 text-right overflow-hidden space-y-2.5"
+                className="absolute left-0 mt-2 w-72 bg-surface-card rounded-card border border-line shadow-xl p-3 z-50 text-right overflow-hidden space-y-2"
               >
                 {/* Header title */}
                 <div className="flex items-center justify-between px-1.5 pb-1.5 border-b border-line">
@@ -232,58 +311,11 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                   <span className="text-sm text-text-muted font-medium">خيارات همّتي</span>
                 </div>
 
-                {/* Theme Switcher Segmented Control */}
-                <div className="bg-surface-raised p-1 rounded-row flex items-center justify-between gap-1 border border-line">
-                  <button
-                    type="button"
-                    onClick={() => setSettings(prev => ({ ...prev, theme: 'light' }))}
-                    className={`min-h-11 flex-1 py-1.5 px-2 rounded-lg text-sm font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer ${
-                      settings.theme === 'light'
-                        ? 'bg-surface-card text-accent-text font-bold border border-line shadow-2xs'
-                        : 'text-text-secondary hover:text-text-primary'
-                    }`}
-                    title="المظهر النهاري"
-                    aria-label="تفعيل المظهر النهاري"
-                  >
-                    <Sun className="w-4 h-4 text-gold shrink-0" aria-hidden="true" />
-                    <span>نهاري</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setSettings(prev => ({ ...prev, theme: 'dark' }))}
-                    className={`min-h-11 flex-1 py-1.5 px-2 rounded-lg text-sm font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer ${
-                      settings.theme === 'dark'
-                        ? 'bg-surface-card text-accent-text font-bold border border-line shadow-2xs'
-                        : 'text-text-secondary hover:text-text-primary'
-                    }`}
-                    title="المظهر الليلي"
-                    aria-label="تفعيل المظهر الليلي"
-                  >
-                    <Moon className="w-4 h-4 text-info shrink-0" aria-hidden="true" />
-                    <span>ليلي</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setSettings(prev => ({ ...prev, theme: 'system' }))}
-                    className={`min-h-11 flex-1 py-1.5 px-2 rounded-lg text-sm font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer ${
-                      settings.theme === 'system'
-                        ? 'bg-surface-card text-accent-text font-bold border border-line shadow-2xs'
-                        : 'text-text-secondary hover:text-text-primary'
-                    }`}
-                    title="المظهر التلقائي حسب النظام"
-                    aria-label="تفعيل المظهر التلقائي حسب النظام"
-                  >
-                    <Monitor className="w-4 h-4 text-text-secondary shrink-0" aria-hidden="true" />
-                    <span>تلقائي</span>
-                  </button>
-                </div>
-
                 {/* Menu items list */}
                 <div className="space-y-1">
                   {/* Minaret / Athan Simulator Item */}
                   <button
+                    type="button"
                     onClick={() => {
                       setIsMoreMenuOpen(false);
                       setTimeout(() => {
@@ -303,6 +335,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
                   {/* Interactive Guide / Tour Item */}
                   <button
+                    type="button"
                     onClick={() => {
                       setIsMoreMenuOpen(false);
                       setIsTourModalOpen(true);
@@ -320,6 +353,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
                   {/* Spiritual Portal Shortcut */}
                   <button
+                    type="button"
                     onClick={() => {
                       setIsMoreMenuOpen(false);
                       setShowSpiritualModal(true);
@@ -337,6 +371,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
                   {/* GPS Location Refresh */}
                   <button
+                    type="button"
                     onClick={() => {
                       setIsMoreMenuOpen(false);
                       window.dispatchEvent(new CustomEvent('trigger-gps-sync'));

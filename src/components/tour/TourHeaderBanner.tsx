@@ -6,6 +6,7 @@
 import React from 'react';
 import { X } from 'lucide-react';
 import { TourStep } from '../../data/featureTourData';
+import { toArabicNumbers } from '../../utils/hijri';
 
 interface TourHeaderBannerProps {
   currentStep: TourStep;
@@ -27,15 +28,15 @@ export const TourHeaderBanner: React.FC<TourHeaderBannerProps> = ({
       className={`p-4 sm:p-5 bg-gradient-to-r ${currentStep.color.gradient} text-white relative flex items-center justify-between shrink-0`}
     >
       <div className="flex items-center gap-3">
-        <div className="p-3 bg-white/20 backdrop-blur-md rounded-2xl border border-white/20 shadow-inner">
-          <Icon className="w-6 h-6 text-white" aria-hidden="true" />
+        <div className="w-11 h-11 bg-white/15 backdrop-blur-md rounded-[var(--radius-row)] border border-white/20 flex items-center justify-center shrink-0">
+          <Icon className="w-5 h-5 text-white" aria-hidden="true" />
         </div>
-        <div className="">
-          <div className="flex items-center gap-2">
-            <span className="text-[10px] bg-white/20 font-extrabold px-2 py-0.5 rounded-full border border-white/20">
-              خطوة {currentStepIndex + 1} من {totalSteps}
+        <div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-[11px] bg-white/20 font-black px-2 py-0.5 rounded-md border border-white/20 tabular-nums">
+              خطوة {toArabicNumbers(currentStepIndex + 1)} من {toArabicNumbers(totalSteps)}
             </span>
-            <span className="text-[10px] bg-amber-400 text-slate-950 font-black px-2 py-0.5 rounded-full shadow-xs">
+            <span className="text-[11px] bg-gold text-zinc-950 font-black px-2 py-0.5 rounded-md">
               {currentStep.badge}
             </span>
           </div>
@@ -46,12 +47,13 @@ export const TourHeaderBanner: React.FC<TourHeaderBannerProps> = ({
       </div>
 
       <button
+        type="button"
         onClick={onClose}
-        className="p-2 bg-black/20 hover:bg-black/40 text-white/90 hover:text-white rounded-full transition-all cursor-pointer shrink-0"
+        className="w-11 h-11 bg-black/25 hover:bg-black/40 text-white rounded-[var(--radius-row)] transition-colors cursor-pointer flex items-center justify-center shrink-0"
         title="إغلاق الجولة"
         aria-label="إغلاق جولة استكشاف مميزات التطبيق"
       >
-        <X className="w-5 h-5" />
+        <X className="w-5 h-5" aria-hidden="true" />
       </button>
     </div>
   );

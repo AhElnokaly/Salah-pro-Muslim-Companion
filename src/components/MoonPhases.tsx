@@ -23,6 +23,13 @@ interface MoonPhasesProps {
   onNavigateTab?: (tab: string) => void;
 }
 
+const SUBTABS = [
+  { id: 'overview' as const, label: 'الأطوار والتحليل', icon: Moon },
+  { id: 'mansions' as const, label: 'منازل القمر الـ ٢٨', icon: Star },
+  { id: 'islamic' as const, label: 'الشعائر والعبادات القمرية', icon: Sparkles },
+  { id: 'phenomena' as const, label: 'الظواهر والتراث العربي', icon: BookOpen },
+];
+
 export const MoonPhases: React.FC<MoonPhasesProps> = ({
   now = new Date(),
   hijriDay = 14,
@@ -30,29 +37,26 @@ export const MoonPhases: React.FC<MoonPhasesProps> = ({
   hijriYear = 1447,
   cityName = 'الإسكندرية',
   toArabicNumbers,
-  onNavigateTab
+  onNavigateTab,
 }) => {
   const [selectedDayOffset, setSelectedDayOffset] = useState<number>(0);
   const [activeSubTab, setActiveSubTab] = useState<'overview' | 'mansions' | 'islamic' | 'phenomena'>('overview');
 
-  // Simulated Hijri calculation for offset
-  let targetHijriDay = ((hijriDay + selectedDayOffset - 1) % 30);
+  void now;
+
+  let targetHijriDay = (hijriDay + selectedDayOffset - 1) % 30;
   if (targetHijriDay <= 0) targetHijriDay += 30;
 
   const currentPhase = getMoonPhaseDetails(targetHijriDay);
   const currentMansionIndex = Math.min(27, Math.max(0, targetHijriDay - 1));
   const currentMansion = LUNAR_MANSIONS[currentMansionIndex];
 
-  // Distance estimate simulated ~384,400 km
   const estimatedDistance = (363300 + Math.sin(targetHijriDay * 0.2) * 21000).toFixed(0);
-
-  // Check if Ayyam al-Beed
   const isAyyamBeed = targetHijriDay >= 13 && targetHijriDay <= 15;
 
   return (
-    <div className="w-full max-w-4xl mx-auto space-y-6 text-slate-100 bg-[#090d16] p-3 sm:p-6 rounded-3xl border border-indigo-950/80 shadow-2xl transition-colors">
-      
-      {/* TOP HERO CANVAS: Realistic Animated 3D Moon Canvas */}
+    <div className="w-full max-w-4xl mx-auto space-y-5 text-text-primary pb-12" dir="rtl">
+      {/* TOP HERO CANVAS */}
       <MoonHeroVisual
         hijriMonthName={hijriMonthName}
         hijriYear={hijriYear}
@@ -76,58 +80,26 @@ export const MoonPhases: React.FC<MoonPhasesProps> = ({
       />
 
       {/* NAVIGATION TABS */}
-      <div className="flex items-center gap-2 border-b border-slate-800 pb-2 overflow-x-auto">
-        <button
-          type="button"
-          onClick={() => setActiveSubTab('overview')}
-          className={`px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
-            activeSubTab === 'overview'
-              ? 'bg-amber-400 text-slate-950 shadow-md'
-              : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
-          }`}
-        >
-          <Moon className="w-3.5 h-3.5" />
-          <span>الأطوار والتحليل</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveSubTab('mansions')}
-          className={`px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
-            activeSubTab === 'mansions'
-              ? 'bg-amber-400 text-slate-950 shadow-md'
-              : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
-          }`}
-        >
-          <Star className="w-3.5 h-3.5" />
-          <span>منازل القمر الـ ٢٨</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveSubTab('islamic')}
-          className={`px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
-            activeSubTab === 'islamic'
-              ? 'bg-amber-400 text-slate-950 shadow-md'
-              : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
-          }`}
-        >
-          <Sparkles className="w-3.5 h-3.5" />
-          <span>الشعائر والعبادات القمريّة</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveSubTab('phenomena')}
-          className={`px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
-            activeSubTab === 'phenomena'
-              ? 'bg-amber-400 text-slate-950 shadow-md'
-              : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
-          }`}
-        >
-          <BookOpen className="w-3.5 h-3.5" />
-          <span>الظواهر والتراث العربي</span>
-        </button>
+      <div className="bg-surface-card p-1.5 rounded-[var(--radius-card)] border border-line flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+        {SUBTABS.map((tab) => {
+          const Icon = tab.icon;
+          const active = activeSubTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveSubTab(tab.id)}
+              className={`min-h-10 px-4 py-2 rounded-[var(--radius-row)] text-xs font-black transition-colors cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1.5 ${
+                active
+                  ? 'bg-accent text-text-on-accent'
+                  : 'text-text-secondary hover:text-text-primary hover:bg-surface-raised'
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5 shrink-0" />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
       </div>
 
       {/* SUBTABS CONTENT */}
@@ -139,7 +111,6 @@ export const MoonPhases: React.FC<MoonPhasesProps> = ({
         toArabicNumbers={toArabicNumbers}
         onNavigateTab={onNavigateTab}
       />
-
     </div>
   );
 };

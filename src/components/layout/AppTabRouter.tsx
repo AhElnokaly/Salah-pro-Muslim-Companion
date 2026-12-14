@@ -1,5 +1,6 @@
 import React, { Suspense } from 'react';
 import { ArrowRight, Loader2 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   TabId,
   SettingsSubTabId,
@@ -17,15 +18,15 @@ import {
 import { safeLazy } from '../../utils/safeLazy';
 import Dashboard from '../Dashboard';
 import AdhkarTracker from '../AdhkarTracker';
+import IslamicCalendar from '../IslamicCalendar';
+import QiblaCompass from '../QiblaCompass';
 import { AthanDiagnosticsSection } from '../settings/adhan/AthanDiagnosticsSection';
 
 // Code-split Lazy Secondary Tabs & Features
 const QuranTracker = safeLazy(() => import('../QuranTracker'));
-const QiblaCompass = safeLazy(() => import('../QiblaCompass'));
 const MoreSettings = safeLazy(() => import('../MoreSettings'));
 const PrayerManager = safeLazy(() => import('../PrayerManager'));
 const FastingTracker = safeLazy(() => import('../FastingTracker'));
-const IslamicCalendar = safeLazy(() => import('../IslamicCalendar'));
 const WidgetSimulator = safeLazy(() => import('../WidgetSimulator'));
 const WorshipAlarms = safeLazy(() => import('../WorshipAlarms'));
 const KhushuQiyamTracker = safeLazy(() => import('../KhushuQiyamTracker'));
@@ -91,6 +92,10 @@ export interface AppTabRouterProps {
   now: Date;
   toArabicNumbers: (n: number | string) => string;
   setToastMessage?: (msg: string | null) => void;
+  onOpenQuickSettings?: () => void;
+  onOpenTourModal?: () => void;
+  onOpenVersionModal?: () => void;
+  onShareApp?: () => void;
 }
 
 export const AppTabRouter: React.FC<AppTabRouterProps> = ({
@@ -142,13 +147,17 @@ export const AppTabRouter: React.FC<AppTabRouterProps> = ({
   now,
   toArabicNumbers,
   setToastMessage,
+  onOpenQuickSettings,
+  onOpenTourModal,
+  onOpenVersionModal,
+  onShareApp,
 }) => {
   return (
     <>
       {activeTab !== 'home' && activeTab !== 'calendar' && activeTab !== 'qibla' && (
         <button
           onClick={() => setActiveTab('home')}
-          className="w-full flex items-center justify-between p-3 bg-surface-card rounded-2xl border border-line text-xs font-bold text-text-primary hover:bg-surface-raised transition-colors cursor-pointer"
+          className="w-full flex items-center justify-between px-3.5 py-2.5 bg-surface-card rounded-[var(--radius-row)] border border-line text-xs font-bold text-text-primary hover:bg-surface-raised transition-colors cursor-pointer"
         >
           <div className="flex items-center gap-2">
             <ArrowRight className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
@@ -158,7 +167,15 @@ export const AppTabRouter: React.FC<AppTabRouterProps> = ({
         </button>
       )}
 
-      {activeTab === 'home' && (
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={activeTab}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.17, ease: [0.22, 1, 0.36, 1] }}
+        >
+          {activeTab === 'home' && (
         <Dashboard 
           settings={settings}
           setSettings={setSettings}
@@ -313,6 +330,13 @@ export const AppTabRouter: React.FC<AppTabRouterProps> = ({
             setDhikrLogs={setDhikrLogs}
             customDuas={customDuas}
             setCustomDuas={setCustomDuas}
+            onNavigateTab={(tab) => setActiveTab(tab as TabId)}
+            onOpenQuickSettings={onOpenQuickSettings}
+            onOpenTourModal={onOpenTourModal}
+            onOpenVersionModal={onOpenVersionModal}
+            onShareApp={onShareApp}
+            onInstallApp={handleInstallApp}
+            isInstalled={isInstalled}
           />
         )}
 
@@ -375,12 +399,14 @@ export const AppTabRouter: React.FC<AppTabRouterProps> = ({
           />
         )}
 
-        {activeTab === 'diagnostics' && (
-          <div className="pb-12 space-y-4">
-            <AthanDiagnosticsSection setToastMessage={setToastMessage} showDoubleRingDetector />
-          </div>
-        )}
-      </Suspense>
+            {activeTab === 'diagnostics' && (
+              <div className="pb-12 space-y-4">
+                <AthanDiagnosticsSection setToastMessage={setToastMessage} showDoubleRingDetector />
+              </div>
+            )}
+          </Suspense>
+        </motion.div>
+      </AnimatePresence>
     </>
   );
 };

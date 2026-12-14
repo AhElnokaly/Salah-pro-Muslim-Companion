@@ -4,7 +4,7 @@
  */
 
 import React from 'react';
-import { X, ChevronRight, ChevronLeft } from 'lucide-react';
+import { X, ChevronRight, ChevronLeft, BookOpen, Sparkles, Check } from 'lucide-react';
 import { DhikrCategory, DhikrItem } from '../../utils/adhkarData';
 import { PrayerKey } from '../../utils/adhkarCalc';
 import { toArabicNumbers } from '../../utils/hijri';
@@ -48,72 +48,92 @@ export const AdhkarFocusModal: React.FC<AdhkarFocusModalProps> = ({
   const isCompleted = currentCount >= targetCount;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex flex-col justify-between p-6 text-white text-right" dir="rtl">
+    <div
+      className="fixed inset-0 z-50 bg-surface-page/98 backdrop-blur-md flex flex-col justify-between p-5 sm:p-6 text-text-primary text-right"
+      dir="rtl"
+    >
       {/* Header */}
-      <div className="flex justify-between items-center border-b border-white/10 pb-4">
+      <div className="flex justify-between items-center border-b border-line pb-4 gap-3 max-w-2xl mx-auto w-full">
         <button
+          type="button"
           onClick={onClose}
           aria-label="إغلاق وضع التركيز"
-          className="p-2 bg-white/10 hover:bg-white/20 rounded-2xl cursor-pointer text-white transition-colors"
+          className="min-h-11 min-w-11 p-2.5 bg-surface-card hover:bg-surface-raised border border-line rounded-[var(--radius-row)] cursor-pointer text-text-secondary hover:text-text-primary transition-colors flex items-center justify-center shrink-0"
         >
-          <X className="w-6 h-6" />
+          <X className="w-5 h-5" />
         </button>
-        <div className="text-center">
-          <h3 className="font-black text-lg text-amber-300">🏰 حصن المسلم: {selectedCategory.arabicName}</h3>
-          <p className="text-xs text-slate-300">وضع التركيز بملء الشاشة</p>
+
+        <div className="text-center min-w-0">
+          <h3 className="font-black text-base sm:text-lg text-gold-text flex items-center justify-center gap-1.5 truncate">
+            <BookOpen className="w-4 h-4 shrink-0" />
+            <span className="truncate">حصن المسلم: {selectedCategory.arabicName}</span>
+          </h3>
+          <p className="text-xs text-text-muted">وضع التركيز بملء الشاشة</p>
         </div>
-        <span className="text-xs font-bold text-slate-300 bg-white/10 px-3 py-1 rounded-full">
+
+        <span className="text-xs font-bold text-text-secondary tabular-nums whitespace-nowrap shrink-0">
           {toArabicNumbers(safeDhikrIdx + 1)} / {toArabicNumbers(visibleCategoryItems.length)}
         </span>
       </div>
 
       {/* Body content */}
-      <div className="flex-1 flex flex-col items-center justify-center p-4 max-w-2xl mx-auto space-y-6">
-        <p className="text-2xl md:text-3xl font-black text-center leading-relaxed select-text">
+      <div className="flex-1 flex flex-col items-center justify-center p-4 max-w-2xl mx-auto space-y-6 w-full">
+        <p className="text-2xl md:text-3xl font-black text-center leading-relaxed select-text text-text-primary">
           {currentItem.text}
         </p>
 
         {currentItem.reward && (
-          <p className="text-xs text-emerald-300 bg-emerald-950/40 p-3 rounded-2xl border border-emerald-800/40 text-center max-w-md">
-            ✨ {currentItem.reward}
-          </p>
+          <div className="text-xs text-accent-text bg-accent/10 p-3.5 rounded-[var(--radius-row)] border border-accent/25 text-center max-w-md flex items-center justify-center gap-2">
+            <Sparkles className="w-4 h-4 shrink-0" />
+            <span>{currentItem.reward}</span>
+          </div>
         )}
 
-        {/* Huge Tap Button */}
+        {/* Tap Counter Button */}
         <button
+          type="button"
           onClick={() => onIncrementItem(currentItem)}
-          className={`w-48 h-48 rounded-full text-white flex flex-col items-center justify-center shadow-2xl transition-all cursor-pointer border-4 border-white/20 active:scale-95 ${
-            isCompleted ? 'bg-emerald-600' : 'bg-indigo-600'
+          className={`w-48 h-48 rounded-full text-white flex flex-col items-center justify-center transition-transform cursor-pointer border-4 border-line active:scale-95 tabular-nums ${
+            isCompleted ? 'bg-accent' : 'bg-info'
           }`}
         >
           <span className="text-5xl font-black">{toArabicNumbers(currentCount)}</span>
-          <span className="text-xs font-extrabold mt-1 text-indigo-100">
+          <span className="text-xs font-extrabold mt-1 text-white/90">
             من {toArabicNumbers(targetCount)}
           </span>
-          <span className="text-[11px] font-extrabold mt-2 bg-black/30 px-3 py-0.5 rounded-full">
-            {isCompleted ? 'مكتمل ✓' : 'انقر للتسجيل'}
+          <span className="text-[11px] font-extrabold mt-2 flex items-center gap-1 text-white/95">
+            {isCompleted ? (
+              <>
+                <Check className="w-3.5 h-3.5" />
+                <span>مكتمل</span>
+              </>
+            ) : (
+              <span>انقر للتسجيل</span>
+            )}
           </span>
         </button>
       </div>
 
       {/* Footer Controls */}
-      <div className="flex justify-between items-center border-t border-white/10 pt-4 max-w-2xl mx-auto w-full">
+      <div className="flex justify-between items-center border-t border-line pt-4 max-w-2xl mx-auto w-full gap-3">
         <button
+          type="button"
           onClick={onPrevDhikr}
           disabled={safeDhikrIdx === 0}
-          className="py-2.5 px-4 bg-white/10 hover:bg-white/20 disabled:opacity-30 rounded-2xl text-xs font-bold cursor-pointer flex items-center gap-1"
+          className="min-h-11 py-2.5 px-4 bg-surface-card hover:bg-surface-raised border border-line disabled:opacity-35 rounded-[var(--radius-row)] text-xs font-bold text-text-primary cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0"
         >
-          <ChevronRight className="w-4 h-4" />
+          <ChevronRight className="w-4 h-4 shrink-0" />
           <span>السابق</span>
         </button>
 
         <button
+          type="button"
           onClick={onNextDhikr}
           disabled={safeDhikrIdx === visibleCategoryItems.length - 1}
-          className="py-2.5 px-4 bg-white/10 hover:bg-white/20 disabled:opacity-30 rounded-2xl text-xs font-bold cursor-pointer flex items-center gap-1"
+          className="min-h-11 py-2.5 px-4 bg-surface-card hover:bg-surface-raised border border-line disabled:opacity-35 rounded-[var(--radius-row)] text-xs font-bold text-text-primary cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0"
         >
           <span>التالي</span>
-          <ChevronLeft className="w-4 h-4" />
+          <ChevronLeft className="w-4 h-4 shrink-0" />
         </button>
       </div>
     </div>

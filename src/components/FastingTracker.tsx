@@ -6,7 +6,11 @@
 import React, { useState, useEffect } from 'react';
 import AppModal, { AppModalVariant } from './shared/AppModal';
 import { AppSettings, RamadanQadaTracker, FastingLog } from '../types';
-import { getHijriDate, toArabicNumbers } from '../utils/hijri';
+import {
+  getHijriDate,
+  getFastingDayClassification,
+  getFastingCautionReason,
+} from '../utils/hijri';
 import { calculatePrayerTimes, parseTimeToMinutes, getTimezoneOffsetForLocation } from '../utils/prayerCalc';
 import { formatDateKey } from '../utils/prayerDayBoundary';
 import { setFasting } from '../domain/worshipLogging';
@@ -52,6 +56,17 @@ export default function FastingTracker({
   const todayStr = formatDateKey(now);
   const hijriToday = getHijriDate(now, settings.hijriOffset);
 
+  const yesterday = new Date(now);
+  yesterday.setDate(yesterday.getDate() - 1);
+  const tomorrow = new Date(now);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+
+  const isForbiddenToday = getFastingDayClassification(now, settings.hijriOffset) === 'forbidden';
+  const cautionReasonToday = getFastingCautionReason(now, settings.hijriOffset, {
+    thursdayFasted: Boolean(fastingLogs[formatDateKey(yesterday)]?.fasted),
+    saturdayFasted: Boolean(fastingLogs[formatDateKey(tomorrow)]?.fasted),
+  });
+
   // Calculate prayer times to get Iftar (Maghrib) and Imsak (Fajr) times
   const tzOffset = getTimezoneOffsetForLocation(now, settings.timezoneId);
   const times = calculatePrayerTimes(
@@ -88,7 +103,6 @@ export default function FastingTracker({
 
     if (isFastingToday) {
       if (now < iftarTime && now >= imsakLimit) {
-        // Currently fasting, counting down to Iftar
         const diffMs = iftarTime.getTime() - now.getTime();
         const hrs = Math.floor(diffMs / (3600 * 1000));
         const mins = Math.floor((diffMs % (3600 * 1000)) / (60 * 1000));
@@ -105,7 +119,6 @@ export default function FastingTracker({
           percent: 100
         };
       } else {
-        // Before imsak limit
         const diffMs = imsakLimit.getTime() - now.getTime();
         const hrs = Math.floor(diffMs / (3600 * 1000));
         const mins = Math.floor((diffMs % (3600 * 1000)) / (60 * 1000));
@@ -117,7 +130,6 @@ export default function FastingTracker({
         };
       }
     } else {
-      // Not fasting today, countdown to tomorrow's Fajr/Imsak
       let nextImsak = new Date(imsakLimit);
       if (now >= imsakLimit) {
         nextImsak.setDate(nextImsak.getDate() + 1);
@@ -208,11 +220,10 @@ export default function FastingTracker({
   const fastingLogsList = Object.values(fastingLogs).filter(l => l.fasted);
   const totalFastedDays = fastingLogsList.length;
   const sunnahFasted = fastingLogsList.filter(l => l.fastType === 'Sunnah').length;
-  const ramadanFasted = fastingLogsList.filter(l => l.fastType === 'Ramadan').length;
   const qadaFasted = fastingLogsList.filter(l => l.fastType === 'Qada').length;
 
   return (
-    <div id="fasting-tracker-root" className="space-y-6 text-right pb-10" dir="rtl">
+    <div id="fasting-tracker-root" className="space-y-5 text-right pb-10" dir="rtl">
       {/* 1. Ramadan / Qada Summary & Main Tracker Banner */}
       <FastingHeroBanner
         hijriToday={hijriToday}
@@ -234,6 +245,8 @@ export default function FastingTracker({
         isFastingToday={isFastingToday}
         todayLog={todayLog}
         countdown={countdown}
+        isForbiddenToday={isForbiddenToday}
+        cautionReasonToday={cautionReasonToday}
         onToggleFastToday={handleToggleFastToday}
       />
 
@@ -242,13 +255,19 @@ export default function FastingTracker({
         recommendations={recommendations}
         fastingLogs={fastingLogs}
         setFastingLogs={setFastingLogs}
+        ramadanQada={ramadanQada}
+        setRamadanQada={setRamadanQada}
         hijriOffset={settings.hijriOffset}
+        todayStr={todayStr}
+        onNotify={(message, variant) => setAppModal({ message, variant })}
       />
 
       {/* 5. Manual Past Fast Entry */}
       <FastingManualEntryForm
         customDate={customDate}
         setCustomDate={setCustomDate}
+        todayStr={todayStr}
+        hijriOffset={settings.hijriOffset}
         fastType={fastType}
         setFastType={setFastType}
         note={note}

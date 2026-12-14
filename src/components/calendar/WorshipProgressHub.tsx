@@ -4,6 +4,7 @@
  */
 
 import React from 'react';
+import { TrendingUp, CheckCircle2, BookOpen, Sparkles, Moon } from 'lucide-react';
 import { PrayerLog, QuranSession, FastingLog } from '../../types';
 import { toArabicNumbers } from '../../utils/hijri';
 
@@ -22,12 +23,12 @@ export default function WorshipProgressHub({
   prayerLogs,
   fastingLogs,
   dhikrLogs,
-  quranSessions
+  quranSessions,
 }: WorshipProgressHubProps) {
   const periodDays = statsPeriod === 'weekly' ? 7 : 30;
   const now = new Date();
   now.setHours(0, 0, 0, 0);
-  
+
   // Generate dates in the range
   const dates: string[] = [];
   for (let i = 0; i < periodDays; i++) {
@@ -44,7 +45,13 @@ export default function WorshipProgressHub({
   let prayersDone = 0;
   dates.forEach(dateStr => {
     const dayLog = prayerLogs[dateStr] || {};
-    const prayers: ('Fajr' | 'Dhuhr' | 'Asr' | 'Maghrib' | 'Isha')[] = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
+    const prayers: ('Fajr' | 'Dhuhr' | 'Asr' | 'Maghrib' | 'Isha')[] = [
+      'Fajr',
+      'Dhuhr',
+      'Asr',
+      'Maghrib',
+      'Isha',
+    ];
     prayers.forEach(p => {
       const log = dayLog[p];
       if (log && (log.status === 'A' || log.status === 'B')) {
@@ -52,7 +59,8 @@ export default function WorshipProgressHub({
       }
     });
   });
-  const prayerPercent = totalPrayersPossible > 0 ? Math.round((prayersDone / totalPrayersPossible) * 100) : 0;
+  const prayerPercent =
+    totalPrayersPossible > 0 ? Math.round((prayersDone / totalPrayersPossible) * 100) : 0;
 
   // 2. Quran pages read
   let quranPages = 0;
@@ -89,29 +97,36 @@ export default function WorshipProgressHub({
     }
   });
 
-  const hasNoActivity = prayersDone === 0 && quranPages === 0 && totalDhikr === 0 && fastingDays === 0;
+  const hasNoActivity =
+    prayersDone === 0 && quranPages === 0 && totalDhikr === 0 && fastingDays === 0;
 
   return (
-    <div className="bg-white dark:bg-[#161d26] rounded-3xl p-5 border border-[#e2e8f0] dark:border-slate-800/80 space-y-5 transition-colors duration-300 shadow-sm">
+    <div className="bg-surface-card rounded-[var(--radius-card)] p-5 border border-line space-y-5 transition-colors duration-300 shadow-sm">
       {/* Header */}
-      <div className="flex justify-between items-center border-b border-slate-100 dark:border-slate-800/40 pb-3">
-        <div className="flex items-center gap-2">
-          <span className="text-xl">📈</span>
-          <div className="text-right">
-            <h3 className="text-sm font-black text-slate-800 dark:text-white leading-none">مؤشر التقدم والعبادات</h3>
-            <p className="text-[10px] text-slate-400 dark:text-slate-500 font-bold mt-1">حصاد طاعاتك ودرجة التزامك بالأوراد</p>
+      <div className="flex justify-between items-center gap-2 border-b border-line pb-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-[var(--radius-row)] bg-accent/15 text-accent-text flex items-center justify-center shrink-0">
+            <TrendingUp className="w-4 h-4" />
+          </div>
+          <div className="text-right min-w-0">
+            <h3 className="text-sm font-black text-text-primary leading-none truncate">
+              مؤشر التقدم والعبادات
+            </h3>
+            <p className="text-[11px] text-text-muted font-bold mt-1 truncate">
+              حصاد طاعاتك ودرجة التزامك بالأوراد
+            </p>
           </div>
         </div>
 
         {/* Segmented Period Switcher */}
-        <div className="bg-slate-50 dark:bg-slate-900 border border-slate-200/50 dark:border-slate-800 p-0.5 rounded-xl flex">
+        <div className="bg-surface-raised border border-line p-0.5 rounded-[var(--radius-row)] flex shrink-0">
           <button
             type="button"
             onClick={() => setStatsPeriod('weekly')}
-            className={`py-1 px-3 rounded-lg text-[10px] font-black transition-all cursor-pointer ${
+            className={`py-1 px-3 rounded-[var(--radius-row)] text-[11px] font-black transition-all cursor-pointer ${
               statsPeriod === 'weekly'
-                ? 'bg-indigo-600 text-white shadow-xs'
-                : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'
+                ? 'bg-accent text-white shadow-xs'
+                : 'text-text-muted hover:text-text-primary'
             }`}
           >
             أسبوعي
@@ -119,10 +134,10 @@ export default function WorshipProgressHub({
           <button
             type="button"
             onClick={() => setStatsPeriod('monthly')}
-            className={`py-1 px-3 rounded-lg text-[10px] font-black transition-all cursor-pointer ${
+            className={`py-1 px-3 rounded-[var(--radius-row)] text-[11px] font-black transition-all cursor-pointer ${
               statsPeriod === 'monthly'
-                ? 'bg-indigo-600 text-white shadow-xs'
-                : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'
+                ? 'bg-accent text-white shadow-xs'
+                : 'text-text-muted hover:text-text-primary'
             }`}
           >
             شهري
@@ -133,64 +148,67 @@ export default function WorshipProgressHub({
       {/* Stats Cards Grid */}
       <div className="grid grid-cols-2 gap-3">
         {/* Prayers */}
-        <div className="p-3 bg-emerald-500/5 dark:bg-emerald-950/10 border border-emerald-500/10 dark:border-emerald-900/20 rounded-2xl flex flex-col justify-between space-y-3">
-          <div className="flex justify-between items-center">
-            <span className="text-[10px] font-black text-emerald-700 dark:text-emerald-400">الصلوات المفروضة</span>
-            <span className="text-sm">🕌</span>
+        <div className="p-3.5 bg-accent/10 border border-accent/25 rounded-[var(--radius-row)] flex flex-col justify-between space-y-3">
+          <div className="flex justify-between items-center gap-2">
+            <span className="text-[11px] font-black text-accent-text">الصلوات المفروضة</span>
+            <CheckCircle2 className="w-4 h-4 text-accent-text shrink-0" />
           </div>
           <div>
-            <div className="text-lg font-black text-slate-800 dark:text-white font-mono">
+            <div className="text-lg font-black text-text-primary font-mono">
               {toArabicNumbers(prayersDone)} / {toArabicNumbers(totalPrayersPossible)}
             </div>
-            <div className="text-[9px] font-bold text-emerald-600 dark:text-emerald-500 mt-1">
+            <div className="text-[10px] font-bold text-accent-text mt-1">
               معدل الالتزام: {toArabicNumbers(prayerPercent)}%
             </div>
           </div>
         </div>
 
         {/* Quran */}
-        <div className="p-3 bg-amber-500/5 dark:bg-amber-950/10 border border-amber-500/10 dark:border-amber-900/20 rounded-2xl flex flex-col justify-between space-y-3">
-          <div className="flex justify-between items-center">
-            <span className="text-[10px] font-black text-amber-700 dark:text-amber-400">قراءة القرآن الكريم</span>
-            <span className="text-sm">📖</span>
+        <div className="p-3.5 bg-gold/10 border border-gold/25 rounded-[var(--radius-row)] flex flex-col justify-between space-y-3">
+          <div className="flex justify-between items-center gap-2">
+            <span className="text-[11px] font-black text-gold-text">قراءة القرآن الكريم</span>
+            <BookOpen className="w-4 h-4 text-gold-text shrink-0" />
           </div>
           <div>
-            <div className="text-lg font-black text-slate-800 dark:text-white font-mono">
+            <div className="text-lg font-black text-text-primary font-mono">
               {toArabicNumbers(quranPages)} <span className="text-xs font-bold font-sans">صفحة</span>
             </div>
-            <div className="text-[9px] font-bold text-amber-600 dark:text-amber-500 mt-1">
+            <div className="text-[10px] font-bold text-gold-text mt-1">
               خلال آخر {statsPeriod === 'weekly' ? '٧ أيام' : '٣٠ يوماً'}
             </div>
           </div>
         </div>
 
         {/* Adhkar */}
-        <div className="p-3 bg-purple-500/5 dark:bg-purple-950/10 border border-purple-500/10 dark:border-purple-900/20 rounded-2xl flex flex-col justify-between space-y-3">
-          <div className="flex justify-between items-center">
-            <span className="text-[10px] font-black text-purple-700 dark:text-purple-400">الأذكار والتسابيح</span>
-            <span className="text-sm">📿</span>
+        <div className="p-3.5 bg-info/10 border border-info/25 rounded-[var(--radius-row)] flex flex-col justify-between space-y-3">
+          <div className="flex justify-between items-center gap-2">
+            <span className="text-[11px] font-black text-info">الأذكار والتسابيح</span>
+            <Sparkles className="w-4 h-4 text-info shrink-0" />
           </div>
           <div>
-            <div className="text-lg font-black text-slate-800 dark:text-white font-mono">
+            <div className="text-lg font-black text-text-primary font-mono">
               {toArabicNumbers(totalDhikr)} <span className="text-xs font-bold font-sans">ذكر</span>
             </div>
-            <div className="text-[9px] font-bold text-purple-600 dark:text-purple-500 mt-1">
+            <div className="text-[10px] font-bold text-info mt-1">
               إجمالي تكرارات الذكر
             </div>
           </div>
         </div>
 
         {/* Fasting */}
-        <div className="p-3 bg-sky-500/5 dark:bg-sky-950/10 border border-sky-500/10 dark:border-sky-900/20 rounded-2xl flex flex-col justify-between space-y-3">
-          <div className="flex justify-between items-center">
-            <span className="text-[10px] font-black text-sky-700 dark:text-sky-400">صيام التطوع والفرض</span>
-            <span className="text-sm">🌙</span>
+        <div className="p-3.5 bg-surface-raised border border-line rounded-[var(--radius-row)] flex flex-col justify-between space-y-3">
+          <div className="flex justify-between items-center gap-2">
+            <span className="text-[11px] font-black text-text-primary">صيام التطوع والفرض</span>
+            <Moon className="w-4 h-4 text-accent-text shrink-0" />
           </div>
           <div>
-            <div className="text-lg font-black text-slate-800 dark:text-white font-mono">
-              {toArabicNumbers(fastingDays)} <span className="text-xs font-bold font-sans">{fastingDays === 1 ? 'يوم' : fastingDays === 2 ? 'يومان' : 'أيام'}</span>
+            <div className="text-lg font-black text-text-primary font-mono">
+              {toArabicNumbers(fastingDays)}{' '}
+              <span className="text-xs font-bold font-sans">
+                {fastingDays === 1 ? 'يوم' : fastingDays === 2 ? 'يومان' : 'أيام'}
+              </span>
             </div>
-            <div className="text-[9px] font-bold text-sky-600 dark:text-sky-500 mt-1">
+            <div className="text-[10px] font-bold text-text-muted mt-1">
               تقبل الله طاعاتكم
             </div>
           </div>
@@ -198,14 +216,15 @@ export default function WorshipProgressHub({
       </div>
 
       {/* Encouraging non-judgmental prompt */}
-      <div className="p-3 rounded-2xl bg-indigo-50/40 dark:bg-indigo-950/20 text-[10px] leading-relaxed font-semibold text-indigo-900 dark:text-indigo-200">
+      <div className="p-3.5 rounded-[var(--radius-row)] bg-surface-raised border border-line text-[11px] leading-relaxed font-medium text-text-secondary flex items-start gap-2.5">
+        <Sparkles className="w-4 h-4 text-gold-text shrink-0 mt-0.5" />
         {hasNoActivity ? (
           <span>
-            💡 <b>بداية جديدة مباركة!</b> ابدأ بتسجيل صلواتك وقراءتك للقرآن اليوم لتشاهد حصاد التزامك ينمو هنا يوماً بعد يوم بهدوء وتوفيق 🤍
+            <b className="text-text-primary">بداية جديدة مباركة:</b> ابدأ بتسجيل صلواتك وقراءتك للقرآن اليوم لتشاهد حصاد التزامك ينمو هنا يوماً بعد يوم بهدوء وتوفيق.
           </span>
         ) : (
           <span>
-            🌟 <b>ما شاء الله!</b> طاعات مستمرة مباركة. الاستمرار على العمل وإن قلّ هو أحب الأعمال إلى الله، وخطواتك المتزنة تصنع فارقاً عظيماً في قلبك ويومك 🤲
+            <b className="text-text-primary">ما شاء الله:</b> طاعات مستمرة مباركة. الاستمرار على العمل وإن قلّ هو أحب الأعمال إلى الله، وخطواتك المتزنة تصنع فارقاً عظيماً في يومك.
           </span>
         )}
       </div>

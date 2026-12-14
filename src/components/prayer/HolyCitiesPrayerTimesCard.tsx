@@ -31,12 +31,14 @@ export const HolyCitiesPrayerTimesCard: React.FC<HolyCitiesPrayerTimesCardProps>
   madhab,
 }) => {
   return (
-    <div className="bg-white dark:bg-[#161d26] rounded-3xl border border-[#e2e8f0]/80 dark:border-slate-800/80 shadow-xs p-5 transition-all duration-300 space-y-4">
-      <div className="flex items-center gap-2 border-b border-slate-100 dark:border-slate-800/60 pb-3">
-        <Compass className="w-5 h-5 text-indigo-500 animate-spin-slow" />
+    <div className="bg-surface-card rounded-[var(--radius-card)] border border-line shadow-xs p-5 transition-all duration-300 space-y-4">
+      <div className="flex items-center gap-2.5 border-b border-line pb-3">
+        <div className="w-9 h-9 rounded-[var(--radius-row)] bg-accent/15 text-accent-text flex items-center justify-center shrink-0">
+          <Compass className="w-4.5 h-4.5" />
+        </div>
         <div className="text-right">
-          <h4 className="text-sm font-black text-slate-800 dark:text-white">مواقيت الحرمين الشريفين والمسجد الأقصى</h4>
-          <p className="text-[10px] text-slate-400 dark:text-slate-500 font-extrabold">مواقيت الصلاة والعد التنازلي المباشر لأقدس بقاع الأرض</p>
+          <h4 className="text-sm font-black text-text-primary">مواقيت الحرمين الشريفين والمسجد الأقصى</h4>
+          <p className="text-[10px] text-text-muted font-extrabold">مواقيت الصلاة والعد التنازلي المباشر لأقدس بقاع الأرض</p>
         </div>
       </div>
       
@@ -54,23 +56,23 @@ export const HolyCitiesPrayerTimesCard: React.FC<HolyCitiesPrayerTimesCardProps>
           const countdownInfo = getExactCountdown(cityTimes, currentTime);
 
           return (
-            <div key={city.id} className="bg-slate-50/50 dark:bg-slate-900/10 rounded-2xl p-3 border border-slate-100/50 dark:border-slate-800/40 space-y-2 text-right">
-              <div className="flex justify-between items-start gap-1">
-                <div className="space-y-0.5">
-                  <div className="flex items-center gap-1">
-                    <MapPin className="w-3.5 h-3.5 text-indigo-500" />
-                    <span className="text-xs font-black text-slate-800 dark:text-white">{city.arabicName}</span>
-                    <span className="text-[8px] bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 py-0.5 px-1.5 rounded-md font-bold">{city.country}</span>
+            <div key={city.id} className="bg-surface-raised rounded-[var(--radius-row)] p-3 border border-line space-y-2.5 text-right">
+              <div className="flex justify-between items-start gap-2">
+                <div className="space-y-0.5 min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <MapPin className="w-3.5 h-3.5 text-accent-text shrink-0" />
+                    <span className="text-xs font-black text-text-primary">{city.arabicName}</span>
+                    <span className="text-[9px] bg-accent/15 text-accent-text py-0.5 px-1.5 rounded-md font-bold whitespace-nowrap">{city.country}</span>
                   </div>
-                  <p className="text-[9px] text-slate-400 dark:text-slate-500 font-medium leading-none">{city.desc}</p>
+                  <p className="text-[10px] text-text-muted font-medium leading-snug">{city.desc}</p>
                 </div>
                 <div className="text-start leading-tight shrink-0">
-                  <span className="text-[8px] text-slate-400 font-bold block">القادم: {countdownInfo.arabicNextName}</span>
-                  <span className="text-[9px] font-black text-indigo-600 dark:text-indigo-400 font-mono tracking-wider">+ {countdownInfo.countdownStr}</span>
+                  <span className="text-[9px] text-text-muted font-bold block">القادم: {countdownInfo.arabicNextName}</span>
+                  <span className="text-[10px] font-black text-accent-text font-mono tracking-wider">+ {countdownInfo.countdownStr}</span>
                 </div>
               </div>
 
-              <div className="grid grid-cols-5 gap-1 pt-1.5 border-t border-slate-100/50 dark:border-slate-800/30 text-center">
+              <div className="grid grid-cols-5 gap-1 pt-2 border-t border-line text-center">
                 {[
                   { key: 'Fajr', label: 'الفجر' },
                   { key: 'Dhuhr', label: getArabicPrayerName('Dhuhr', currentTime) },
@@ -78,9 +80,9 @@ export const HolyCitiesPrayerTimesCard: React.FC<HolyCitiesPrayerTimesCardProps>
                   { key: 'Maghrib', label: 'المغرب' },
                   { key: 'Isha', label: 'العشاء' }
                 ].map((p) => (
-                  <div key={p.key} className="bg-white dark:bg-slate-950/20 rounded-lg py-1 border border-slate-100/30">
-                    <span className="text-[8px] text-slate-400 block font-bold">{p.label}</span>
-                    <span className="text-[9px] text-slate-700 dark:text-slate-300 font-mono font-black">{toArabicNumbers(cityTimes[p.key as PrayerName] || '')}</span>
+                  <div key={p.key} className="bg-surface-card rounded-lg py-1 border border-line">
+                    <span className="text-[9px] text-text-muted block font-bold">{p.label}</span>
+                    <span className="text-[10px] text-text-primary font-mono font-black">{toArabicNumbers(cityTimes[p.key as PrayerName] || '')}</span>
                   </div>
                 ))}
               </div>

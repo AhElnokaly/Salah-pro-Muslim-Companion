@@ -11,12 +11,13 @@ import {
   Smartphone, 
   Play, 
   Pause, 
-  Plus, 
-  Minus, 
+  Sliders,
   Music,
   ChevronDown,
+  ChevronLeft,
   Sun,
-  Moon
+  Moon,
+  AlertTriangle
 } from 'lucide-react';
 import { PrayerName } from '../../types';
 import { toArabicNumbers } from '../../utils/hijri';
@@ -36,11 +37,13 @@ export interface PrayerTimeRowItemProps {
   muezzins: AudioTrack[];
   downloadedTrackIds: Set<string>;
   prayerVolume: number;
+  isDuhaProhibited?: boolean;
   onCycleSoundMode: () => void;
   onTogglePlayAthan: () => void;
   onOpenDuhaModal: () => void;
   onOpenNightPrayersModal: () => void;
-  onUpdateOffset: (amount: number) => void;
+  onUpdateOffset?: (amount: number) => void;
+  onOpenPrayerSettings?: () => void;
   onSelectMuezzin: (muezzinId: string) => void;
   onUpdateVolume: (volume: number) => void;
 }
@@ -59,11 +62,12 @@ export const PrayerTimeRowItem: React.FC<PrayerTimeRowItemProps> = ({
   muezzins,
   downloadedTrackIds,
   prayerVolume,
+  isDuhaProhibited = false,
   onCycleSoundMode,
   onTogglePlayAthan,
   onOpenDuhaModal,
   onOpenNightPrayersModal,
-  onUpdateOffset,
+  onOpenPrayerSettings,
   onSelectMuezzin,
   onUpdateVolume,
 }) => {
@@ -77,13 +81,13 @@ export const PrayerTimeRowItem: React.FC<PrayerTimeRowItemProps> = ({
 
   const effectiveMuezzinId = availableMuezzins.some(m => m.id === activeMuezzinId)
     ? activeMuezzinId
-    : (availableMuezzins[0]?.id || (isFajr ? 'fajr_default' : 'prayer_default'));
+    : (availableMuezzins[0]?.id || (isFajr ? 'archive_036' : 'archive_044'));
 
   const getSoundIcon = () => {
-    if (sMode === 'adhan') return <Volume2 className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />;
-    if (sMode === 'beep') return <Bell className="w-3.5 h-3.5 text-amber-500" />;
-    if (sMode === 'vibrate') return <Smartphone className="w-3.5 h-3.5 text-teal-500" />;
-    return <VolumeX className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />;
+    if (sMode === 'adhan') return <Volume2 className="w-3.5 h-3.5 text-accent-text shrink-0" />;
+    if (sMode === 'beep') return <Bell className="w-3.5 h-3.5 text-gold-text shrink-0" />;
+    if (sMode === 'vibrate') return <Smartphone className="w-3.5 h-3.5 text-info shrink-0" />;
+    return <VolumeX className="w-3.5 h-3.5 text-text-muted shrink-0" />;
   };
 
   const getSoundText = () => {
@@ -97,7 +101,7 @@ export const PrayerTimeRowItem: React.FC<PrayerTimeRowItemProps> = ({
     const found = muezzins.find(m => m.id === id);
     if (found) {
       const isDownloaded = downloadedTrackIds.has(id) || id.startsWith('custom_') || Boolean(found.isCustom);
-      return isDownloaded ? `⚡ ${found.name}` : found.name;
+      return isDownloaded ? `${found.name} (محلي)` : found.name;
     }
     return id;
   };
@@ -105,21 +109,20 @@ export const PrayerTimeRowItem: React.FC<PrayerTimeRowItemProps> = ({
   return (
     <div 
       id={`prayer_card_${pName}`}
-      className={`bg-white dark:bg-[#161d26] rounded-2xl p-3.5 sm:p-4 border transition-all duration-300 flex flex-col gap-2.5 ${
+      className={`bg-surface-card rounded-[var(--radius-card)] p-4 border transition-all duration-300 flex flex-col gap-3 ${
         isNext 
-          ? 'border-indigo-500 ring-2 ring-indigo-500/20 shadow-md bg-indigo-50/20 dark:bg-indigo-950/20' 
-          : 'border-slate-200/80 dark:border-slate-800/80 hover:border-slate-300 dark:hover:border-slate-700 shadow-xs'
+          ? 'border-accent ring-1 ring-accent/25 shadow-sm' 
+          : 'border-line hover:border-accent/35 shadow-xs'
       }`}
     >
       {/* Row 1: Info & Sound Settings */}
-      <div className="flex items-center justify-between w-full">
-        {/* Right side: Dot, Name, Badge */}
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className={`w-2 h-2 rounded-full shrink-0 ${isNext ? 'bg-indigo-600 dark:bg-indigo-400 animate-ping' : 'bg-slate-300 dark:bg-slate-700'}`} />
-          <span className={`text-xs sm:text-sm font-black flex items-center gap-1.5 ${isNext ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-800 dark:text-white'}`}>
-            {arabicName}
+      <div className="flex items-center justify-between w-full gap-2">
+        {/* Right side: Name & Next Badge */}
+        <div className="flex items-center gap-2 min-w-0">
+          <span className={`text-xs sm:text-sm font-black flex items-center gap-2 ${isNext ? 'text-accent-text' : 'text-text-primary'}`}>
+            <span>{arabicName}</span>
             {isNext && (
-              <span className="text-[9px] sm:text-[10px] bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 px-1.5 py-0.5 rounded-md font-bold">
+              <span className="text-[10px] bg-accent/15 text-accent-text border border-accent/25 px-2 py-0.5 rounded-md font-black whitespace-nowrap">
                 القادمة
               </span>
             )}
@@ -128,7 +131,7 @@ export const PrayerTimeRowItem: React.FC<PrayerTimeRowItemProps> = ({
 
         {/* Left side: Time, Sound Mode, and Play Test */}
         <div className="flex items-center gap-2 shrink-0">
-          <span className="text-xs sm:text-sm font-black font-mono text-slate-800 dark:text-slate-100">
+          <span className="text-xs sm:text-sm font-black font-mono text-text-primary">
             {toArabicNumbers(pTime)}
           </span>
 
@@ -137,12 +140,12 @@ export const PrayerTimeRowItem: React.FC<PrayerTimeRowItemProps> = ({
             id={`sound_mode_btn_${pName}`}
             type="button"
             onClick={onCycleSoundMode}
-            className="py-1.5 px-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-all border border-slate-200 dark:border-slate-700/60 cursor-pointer flex items-center gap-1 justify-center min-w-[75px] sm:min-w-[85px] active:scale-95 shadow-2xs"
+            className="py-1.5 px-2.5 min-h-[34px] bg-surface-raised hover:bg-surface-page rounded-[var(--radius-row)] transition-all border border-line cursor-pointer flex items-center gap-1.5 justify-center min-w-[80px] sm:min-w-[90px] active:scale-95"
             title="اضغط لتغيير وضع الصوت والتنبيه"
             aria-label={`تغيير وضع تنبيه ${arabicName}`}
           >
             {getSoundIcon()}
-            <span className="text-[9px] sm:text-[10px] font-black text-slate-600 dark:text-slate-300">{getSoundText()}</span>
+            <span className="text-[10px] font-black text-text-secondary whitespace-nowrap">{getSoundText()}</span>
           </button>
 
           {/* Play Test Button for Adhan / Sunrise Sound */}
@@ -150,10 +153,10 @@ export const PrayerTimeRowItem: React.FC<PrayerTimeRowItemProps> = ({
             id={`play_athan_btn_${pName}`}
             type="button"
             onClick={onTogglePlayAthan}
-            className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl transition-all flex items-center justify-center cursor-pointer shrink-0 active:scale-90 ${
+            className={`w-9 h-9 rounded-[var(--radius-row)] transition-all flex items-center justify-center cursor-pointer shrink-0 active:scale-90 ${
               isCurrentlyPlaying
-                ? 'bg-rose-600 text-white animate-pulse shadow-md shadow-rose-500/20'
-                : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 shadow-2xs'
+                ? 'bg-danger text-white shadow-sm'
+                : 'bg-accent/15 text-accent-text border border-accent/30 hover:bg-accent/25'
             }`}
             title={isCurrentlyPlaying ? "إيقاف سماع الصوت" : "تجربة سماع الصوت"}
             aria-label={isCurrentlyPlaying ? `إيقاف صوت أذان ${arabicName}` : `تجربة الاستماع لصوت أذان ${arabicName}`}
@@ -172,12 +175,26 @@ export const PrayerTimeRowItem: React.FC<PrayerTimeRowItemProps> = ({
         <button
           id="duha_quick_log_btn"
           type="button"
+          disabled={isDuhaProhibited}
           onClick={onOpenDuhaModal}
-          className="w-full py-2 px-3 bg-amber-500/10 hover:bg-amber-500/20 text-amber-900 dark:text-amber-200 border border-amber-300/50 dark:border-amber-700/50 rounded-xl text-xs font-black cursor-pointer transition-all flex items-center justify-center gap-1.5 shadow-2xs mt-0.5 active:scale-[0.98]"
+          className={`w-full py-2.5 px-3 min-h-[40px] rounded-[var(--radius-row)] text-xs font-black transition-all flex items-center justify-center gap-2 border mt-0.5 ${
+            isDuhaProhibited
+              ? 'bg-danger/10 text-danger border-danger/35 cursor-not-allowed opacity-85'
+              : 'bg-gold/10 hover:bg-gold/20 text-gold-text border-gold/30 cursor-pointer active:scale-[0.98]'
+          }`}
           aria-label="تسجيل صلاة الضحى"
         >
-          <Sun className="w-4 h-4 text-amber-500 shrink-0" />
-          <span>☀️ تسجيل صلاة الضحى (صلاة الأوابين)</span>
+          {isDuhaProhibited ? (
+            <>
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>صلاة الضحى متوقفة مؤقتاً (وقت نهي شرعي)</span>
+            </>
+          ) : (
+            <>
+              <Sun className="w-4 h-4 shrink-0" />
+              <span>تسجيل صلاة الضحى (صلاة الأوابين)</span>
+            </>
+          )}
         </button>
       )}
 
@@ -186,75 +203,68 @@ export const PrayerTimeRowItem: React.FC<PrayerTimeRowItemProps> = ({
           id="night_prayers_quick_log_btn"
           type="button"
           onClick={onOpenNightPrayersModal}
-          className="w-full py-2 px-3 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-900 dark:text-indigo-200 border border-indigo-300/50 dark:border-indigo-700/50 rounded-xl text-xs font-black cursor-pointer transition-all flex items-center justify-center gap-1.5 shadow-2xs mt-0.5 active:scale-[0.98]"
+          className="w-full py-2.5 px-3 min-h-[40px] bg-info/10 hover:bg-info/20 text-info border border-info/30 rounded-[var(--radius-row)] text-xs font-black cursor-pointer transition-all flex items-center justify-center gap-2 mt-0.5 active:scale-[0.98]"
           aria-label="تسجيل صلوات الليل والقيام والشفع والوتر"
         >
-          <Moon className="w-4 h-4 text-indigo-400 shrink-0" />
-          <span>🌃 تسجيل صلوات الليل (قيام، شفع، وتر{activeHijriMonth === 9 ? '، تراويح' : ''})</span>
+          <Moon className="w-4 h-4 shrink-0" />
+          <span>تسجيل صلوات الليل (قيام، شفع، وتر{activeHijriMonth === 9 ? '، تراويح' : ''})</span>
         </button>
       )}
 
       {/* Row 2: Settings & Adjustments */}
-      <div className="border-t border-slate-100 dark:border-slate-800/60 pt-2.5 mt-0.5 flex flex-col gap-2.5">
+      <div className="border-t border-line pt-3 mt-0.5 flex flex-col gap-2.5">
         {/* First sub-row: Offset & Muezzin */}
         <div className="flex items-center gap-2">
-          {/* Offset Adjuster (الضبط لأقرب مسجد) */}
-          <div 
+          {/* Mosque Offset Read-Only Indicator + SSOT Link */}
+          <button
             id={`offset_container_${pName}`}
-            className="flex-1 flex items-center justify-between bg-slate-50 dark:bg-slate-900/60 px-2.5 py-1.5 rounded-xl border border-slate-200/80 dark:border-slate-800"
-            title="الضبط لأقرب مسجد"
+            type="button"
+            onClick={() => {
+              if (onOpenPrayerSettings) {
+                onOpenPrayerSettings();
+              } else {
+                window.dispatchEvent(new CustomEvent('open-prayer-settings'));
+              }
+            }}
+            className="flex-1 flex items-center justify-between bg-surface-raised hover:bg-surface-page px-2.5 py-1.5 min-h-[42px] rounded-[var(--radius-row)] border border-line gap-1.5 transition-colors cursor-pointer"
+            title="تعديل فرق المسجد من إعدادات الصلاة"
+            aria-label={`ضبط فرق المسجد لصلاة ${arabicName} من الإعدادات`}
           >
-            <span className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 font-extrabold shrink-0">المسجد:</span>
-            <div className="flex items-center gap-1">
-              <button
-                id={`offset_minus_btn_${pName}`}
-                type="button"
-                onClick={() => onUpdateOffset(-1)}
-                className="w-7 h-7 sm:w-8 sm:h-8 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-750 rounded-lg transition-all cursor-pointer flex items-center justify-center border border-slate-300 dark:border-slate-700 shadow-xs active:scale-90"
-                title="تأخير دقيقة"
-                aria-label={`تأخير دقيقة لوقت صلاة ${arabicName}`}
-              >
-                <Minus className="w-3.5 h-3.5" />
-              </button>
-              
-              <span className="text-xs font-mono font-black text-slate-800 dark:text-slate-100 min-w-[28px] text-center">
-                {toArabicNumbers(prayerOffset > 0 ? `+${prayerOffset}` : `${prayerOffset}`)} د
-              </span>
-
-              <button
-                id={`offset_plus_btn_${pName}`}
-                type="button"
-                onClick={() => onUpdateOffset(1)}
-                className="w-7 h-7 sm:w-8 sm:h-8 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-750 rounded-lg transition-all cursor-pointer flex items-center justify-center border border-slate-300 dark:border-slate-700 shadow-xs active:scale-90"
-                title="تقديم دقيقة"
-                aria-label={`تقديم دقيقة لوقت صلاة ${arabicName}`}
-              >
-                <Plus className="w-3.5 h-3.5" />
-              </button>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <Sliders className="w-3.5 h-3.5 text-text-muted shrink-0" aria-hidden="true" />
+              <span className="text-[11px] text-text-muted font-extrabold truncate">ضبط المسجد</span>
             </div>
-          </div>
+            <div className="flex items-center gap-1 shrink-0 tabular-nums">
+              <span className={`text-xs font-mono font-black ${prayerOffset !== 0 ? 'text-accent-text' : 'text-text-secondary'}`}>
+                {prayerOffset === 0
+                  ? 'قياسي'
+                  : `${toArabicNumbers(prayerOffset > 0 ? `+${prayerOffset}` : `${prayerOffset}`)} د`}
+              </span>
+              <ChevronLeft className="w-3.5 h-3.5 text-text-muted shrink-0" aria-hidden="true" />
+            </div>
+          </button>
 
           {/* Muezzin / Audio Selector */}
           <div 
             id={`muezzin_select_box_${pName}`}
-            className="flex-1 flex items-center justify-between bg-slate-50 dark:bg-slate-900/60 px-2.5 py-1.5 rounded-xl border border-slate-200/80 dark:border-slate-800 min-w-0 relative"
+            className="flex-1 flex items-center justify-between bg-surface-raised px-2.5 py-1.5 min-h-[42px] rounded-[var(--radius-row)] border border-line min-w-0 relative"
           >
             <div className="flex items-center gap-1.5 min-w-0 w-full">
-              <Music className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+              <Music className="w-3.5 h-3.5 text-accent-text shrink-0" />
               <select
                 id={`muezzin_select_${pName}`}
                 value={effectiveMuezzinId}
                 onChange={(e) => onSelectMuezzin(e.target.value)}
                 aria-label={`اختيار صوت أذان ${arabicName}`}
-                className="bg-transparent text-[11px] sm:text-xs font-black text-slate-700 dark:text-slate-200 focus:outline-hidden cursor-pointer border-none p-0 pe-4 ms-0.5 min-w-0 flex-1 truncate"
+                className="bg-transparent text-[11px] sm:text-xs font-black text-text-primary focus:outline-hidden cursor-pointer border-none p-0 pe-4 ms-0.5 min-w-0 flex-1 truncate"
               >
                 {availableMuezzins.map((m) => (
-                  <option key={m.id} value={m.id} className="dark:bg-[#161d26] text-slate-800 dark:text-slate-200">
+                  <option key={m.id} value={m.id} className="bg-surface-card text-text-primary">
                     {getShortMuezzinName(m.id)}
                   </option>
                 ))}
               </select>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute left-2 pointer-events-none shrink-0" />
+              <ChevronDown className="w-3.5 h-3.5 text-text-muted absolute left-2 pointer-events-none shrink-0" />
             </div>
           </div>
         </div>
@@ -262,10 +272,10 @@ export const PrayerTimeRowItem: React.FC<PrayerTimeRowItemProps> = ({
         {/* Second sub-row: Per-Prayer Volume Slider */}
         <div 
           id={`volume_container_${pName}`}
-          className="flex items-center justify-between bg-slate-50 dark:bg-slate-900/60 px-3 py-1.5 rounded-xl border border-slate-200/80 dark:border-slate-800"
+          className="flex items-center justify-between bg-surface-raised px-3 py-2 rounded-[var(--radius-row)] border border-line gap-2"
         >
           <div className="flex items-center gap-2.5 flex-1">
-            <Volume2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+            <Volume2 className="w-3.5 h-3.5 text-accent-text shrink-0" />
             <input
               id={`volume_slider_${pName}`}
               type="range"
@@ -275,11 +285,11 @@ export const PrayerTimeRowItem: React.FC<PrayerTimeRowItemProps> = ({
               value={prayerVolume}
               onChange={(e) => onUpdateVolume(parseFloat(e.target.value))}
               aria-label={`تحديد حجم صوت ${arabicName}`}
-              className="flex-1 h-2 accent-emerald-600 bg-slate-200 dark:bg-slate-700 rounded-lg cursor-pointer"
+              className="flex-1 h-2 accent-emerald-500 bg-surface-page rounded-lg cursor-pointer"
               title="حجم الصوت لهذا التنبيه"
             />
           </div>
-          <span className="text-[11px] sm:text-xs font-mono text-slate-600 dark:text-slate-300 font-bold me-2 min-w-[34px] text-start">
+          <span className="text-[11px] sm:text-xs font-mono text-text-secondary font-bold min-w-[36px] text-start">
             {toArabicNumbers(Math.round(prayerVolume * 100))}%
           </span>
         </div>

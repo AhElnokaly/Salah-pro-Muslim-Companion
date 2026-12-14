@@ -41,15 +41,15 @@ export default function QuranTracker({
   return (
     <div id="quran-tracker-root" className="space-y-5 text-right" dir="rtl">
       {/* CENTER TOP HEADER BAR & TABS */}
-      <div className="flex items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-1">
+      <div className="flex items-center justify-between gap-2 border-b border-line pb-1">
         <div className="flex items-center gap-1 sm:gap-2">
           <button
             type="button"
             onClick={() => logic.setActiveTab('khatma')}
             className={`py-2.5 px-3 sm:px-4 text-xs sm:text-sm font-bold border-b-2 transition-all cursor-pointer ${
               logic.activeTab === 'khatma'
-                ? 'border-emerald-600 text-emerald-700 dark:text-emerald-400'
-                : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400'
+                ? 'border-accent text-accent-text'
+                : 'border-transparent text-text-muted hover:text-text-secondary'
             }`}
           >
             الختمة
@@ -60,8 +60,8 @@ export default function QuranTracker({
             onClick={() => logic.setActiveTab('memorization')}
             className={`py-2.5 px-3 sm:px-4 text-xs sm:text-sm font-bold border-b-2 transition-all cursor-pointer ${
               logic.activeTab === 'memorization'
-                ? 'border-emerald-600 text-emerald-700 dark:text-emerald-400'
-                : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400'
+                ? 'border-accent text-accent-text'
+                : 'border-transparent text-text-muted hover:text-text-secondary'
             }`}
           >
             الحفظ والمراجعة
@@ -72,8 +72,8 @@ export default function QuranTracker({
             onClick={() => logic.setActiveTab('history')}
             className={`py-2.5 px-3 sm:px-4 text-xs sm:text-sm font-bold border-b-2 transition-all cursor-pointer ${
               logic.activeTab === 'history'
-                ? 'border-emerald-600 text-emerald-700 dark:text-emerald-400'
-                : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400'
+                ? 'border-accent text-accent-text'
+                : 'border-transparent text-text-muted hover:text-text-secondary'
             }`}
           >
             السجل
@@ -84,7 +84,7 @@ export default function QuranTracker({
         <button
           type="button"
           onClick={() => logic.setShowVerseCardMaker(true)}
-          className="py-1.5 px-3 bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 rounded-xl text-xs font-bold flex items-center gap-1 transition-all cursor-pointer shrink-0"
+          className="py-1.5 px-3 bg-gold/10 hover:bg-gold/20 text-gold-text border border-gold/30 rounded-[var(--radius-row)] text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shrink-0"
         >
           <Sparkles className="w-3.5 h-3.5" />
           <span className="hidden sm:inline">صانع البطاقات</span>

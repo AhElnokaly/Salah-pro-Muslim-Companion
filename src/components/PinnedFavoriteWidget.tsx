@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Pin, SlidersHorizontal, BellOff } from 'lucide-react';
 import { AppSettings, PrayerTimes } from '../types';
 import { parseTimeToMinutes } from '../utils/prayerCalc';
 import CustomModularWidget from './widgets/CustomModularWidget';
@@ -60,7 +61,7 @@ export const PinnedFavoriteWidget: React.FC<PinnedFavoriteWidgetProps> = ({
       case 'amber':
         return 'bg-gradient-to-tr from-[#2d1706]/95 via-[#452309]/95 to-[#1c0f04]/95 border border-amber-600/30 text-amber-100 shadow-xl';
       case 'onyx':
-        return 'bg-gradient-to-b from-[#090d12]/95 via-[#111823]/95 to-[#080b0f]/95 border border-slate-700/40 text-slate-100 shadow-xl';
+        return 'bg-gradient-to-b from-[#090d12]/95 via-[#111823]/95 to-[#080b0f]/95 border border-zinc-700/40 text-zinc-100 shadow-xl';
       case 'dark-blue':
       default:
         return 'bg-gradient-to-b from-[#0c1826]/95 to-[#112236]/95 border border-blue-900/40 text-white shadow-2xl';
@@ -74,7 +75,7 @@ export const PinnedFavoriteWidget: React.FC<PinnedFavoriteWidgetProps> = ({
       Dhuhr: 'الظهر',
       Asr: 'العصر',
       Maghrib: 'المغرب',
-      Isha: 'العشاء'
+      Isha: 'العشاء',
     };
     if (p === 'Dhuhr' && now.getDay() === 5) return 'الجمعة';
     return names[p] || p;
@@ -121,33 +122,39 @@ export const PinnedFavoriteWidget: React.FC<PinnedFavoriteWidgetProps> = ({
     return Math.min(100, Math.max(0, Math.round((elapsed / total) * 100)));
   };
 
-  // Dhikr list sample
-  const dhikrSample = "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ ، سُبْحَانَ اللَّهِ الْعَظِيمِ";
+  const activeWidgetConfig: NonNullable<AppSettings['pinnedWidget']> = pinnedWidget || {
+    type: wType,
+    theme: wTheme,
+    wallpaper: 'starry',
+  };
 
   return (
-    <div className="rounded-3xl p-4 sm:p-5 border bg-white dark:bg-[#111723]/95 dark:backdrop-blur-md border-[#e2e8f0] dark:border-white/5 shadow-md dark:shadow-2xl text-slate-800 dark:text-slate-200 transition-all duration-300 relative overflow-hidden flex flex-col gap-3">
+    <div className="rounded-[var(--radius-card)] p-4 sm:p-5 border bg-surface-card border-line text-text-primary transition-colors relative overflow-hidden flex flex-col gap-3">
       {/* Header */}
-      <div className="flex justify-between items-center">
-        <div className="flex items-center gap-1.5">
-          <span className="text-xs">📌</span>
-          <span className="text-[10.5px] font-black tracking-wider uppercase text-slate-700 dark:text-slate-300">
+      <div className="flex justify-between items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-7 h-7 rounded-lg bg-accent/10 border border-accent/25 text-accent-text flex items-center justify-center shrink-0">
+            <Pin className="w-3.5 h-3.5" />
+          </div>
+          <span className="text-xs font-bold text-text-primary truncate">
             أداتك المفضلة المثبتة (شاشة الهاتف)
           </span>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-2 shrink-0">
           {isKhushuActive && (
-            <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800/40 animate-pulse">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-              الخشوع نشط
+            <span className="text-[11px] font-bold text-accent-text flex items-center gap-1 bg-accent/10 px-2.5 py-1 rounded-lg border border-accent/25 whitespace-nowrap shrink-0">
+              <BellOff className="w-3 h-3" />
+              <span>الخشوع نشط</span>
             </span>
           )}
           {onNavigateWidgets && (
             <button
               type="button"
               onClick={onNavigateWidgets}
-              className="text-[10px] font-black text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer flex items-center gap-0.5 bg-indigo-50 dark:bg-indigo-950/40 px-2.5 py-1 rounded-full border border-indigo-100 dark:border-indigo-900/40"
+              className="min-h-9 text-xs font-bold text-accent-text hover:bg-accent/15 cursor-pointer flex items-center gap-1.5 bg-accent/10 px-3 py-1.5 rounded-lg border border-accent/25 transition-colors whitespace-nowrap shrink-0"
             >
-              تخصيص الـ Widgets ⚙️
+              <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+              <span>تخصيص الـ Widgets</span>
             </button>
           )}
         </div>
@@ -155,18 +162,23 @@ export const PinnedFavoriteWidget: React.FC<PinnedFavoriteWidgetProps> = ({
 
       {/* Widget frame on wallpaper backdrop */}
       <div className="w-full flex justify-center items-center">
-        <div className={`relative w-full max-w-md rounded-2xl p-2 overflow-hidden shadow-lg flex items-center justify-center border border-white/10 ${
-          pinnedWidget.wallpaper === 'slate' ? 'bg-slate-900' :
-          pinnedWidget.wallpaper === 'desert' ? 'bg-gradient-to-tr from-[#1f1235] via-[#481d3d] to-[#99413b]' :
-          pinnedWidget.wallpaper === 'forest' ? 'bg-gradient-to-b from-[#061f18] via-[#0c2e26] to-[#143d34]' :
-          pinnedWidget.wallpaper === 'light' ? 'bg-gradient-to-br from-amber-50 via-sky-50 to-emerald-50' :
-          'bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-sky-950 via-slate-950 to-black'
-        }`}>
+        <div
+          className={`relative w-full max-w-md rounded-2xl p-2 overflow-hidden shadow-lg flex items-center justify-center border border-white/10 ${
+            activeWidgetConfig.wallpaper === 'slate'
+              ? 'bg-[#111720]'
+              : activeWidgetConfig.wallpaper === 'desert'
+              ? 'bg-gradient-to-tr from-[#1f1235] via-[#481d3d] to-[#99413b]'
+              : activeWidgetConfig.wallpaper === 'forest'
+              ? 'bg-gradient-to-b from-[#061f18] via-[#0c2e26] to-[#143d34]'
+              : activeWidgetConfig.wallpaper === 'light'
+              ? 'bg-gradient-to-br from-amber-50 via-sky-50 to-emerald-50'
+              : 'bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-sky-950 via-zinc-950 to-black'
+          }`}
+        >
           <div className="w-full">
-            {/* STYLE 0: Custom Modular Card */}
             {wType === 'custom' && (
               <CustomModularWidget
-                pinnedWidget={pinnedWidget}
+                pinnedWidget={activeWidgetConfig}
                 themeClass={themeClass}
                 dayNameArabic={dayNameArabic}
                 currentDayDigit={currentDayDigit}
@@ -190,7 +202,6 @@ export const PinnedFavoriteWidget: React.FC<PinnedFavoriteWidgetProps> = ({
               />
             )}
 
-            {/* STYLES 1, 2, 3: Timeline, Grid, Teal */}
             {(wType === 'timeline' || wType === 'grid' || wType === 'teal') && (
               <TimelineGridTealWidgets
                 wType={wType}
@@ -209,7 +220,6 @@ export const PinnedFavoriteWidget: React.FC<PinnedFavoriteWidgetProps> = ({
               />
             )}
 
-            {/* STYLES 4, 5, 6, 7, 8: Analog, Compact, Dhikr, Qibla, Calendar */}
             {(wType === 'analog' || wType === 'compact' || wType === 'dhikr' || wType === 'qibla' || wType === 'calendar') && (
               <ExtraSpecialtyWidgets
                 wType={wType}
@@ -240,4 +250,3 @@ export const PinnedFavoriteWidget: React.FC<PinnedFavoriteWidgetProps> = ({
     </div>
   );
 };
-

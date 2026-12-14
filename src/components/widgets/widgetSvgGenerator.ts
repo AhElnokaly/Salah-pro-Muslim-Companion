@@ -171,7 +171,7 @@ export function generateWidgetSvg({
       <circle cx="340" cy="115" r="4" fill="#ffffff" opacity="0.08" />
 
       <!-- Header -->
-      <text x="25" y="40" fill="#ccfbf1" font-family="system-ui, sans-serif" font-size="11" font-weight="900" text-anchor="start">📍 ${settings.cityName || 'الإسكندرية'}</text>
+      <text x="25" y="40" fill="#ccfbf1" font-family="system-ui, sans-serif" font-size="11" font-weight="900" text-anchor="start">${settings.cityName || 'الإسكندرية'}</text>
       <text x="375" y="40" fill="#ccfbf1" font-family="system-ui, sans-serif" font-size="11" font-weight="bold" text-anchor="end">${toArabicNumbers(currentDayDigit)} ${currentMonthName} ${toArabicNumbers(currentYear)}هـ</text>
       
       <line x1="25" y1="55" x2="375" y2="55" stroke="#ffffff" stroke-width="1" opacity="0.15" />
@@ -219,12 +219,12 @@ export function generateWidgetSvg({
       <text x="100" y="174" fill="${textPrimary}" font-family="system-ui, sans-serif" font-size="9" font-weight="900" text-anchor="middle" opacity="0.5">٦</text>
       <text x="37" y="113" fill="${textPrimary}" font-family="system-ui, sans-serif" font-size="9" font-weight="900" text-anchor="middle" opacity="0.5">٩</text>
 
-      <text x="210" y="55" fill="${textAccent}" font-family="system-ui, sans-serif" font-size="11" font-weight="900" text-anchor="start">ساعة الصلاة الذكية 🕰️</text>
+      <text x="210" y="55" fill="${textAccent}" font-family="system-ui, sans-serif" font-size="11" font-weight="900" text-anchor="start">ساعة الصلاة الذكية</text>
       <text x="210" y="85" fill="${textPrimary}" font-family="system-ui, sans-serif" font-size="14" font-weight="900" text-anchor="start">صلاة ${getArabicName(nextPrayer)}</text>
       <text x="210" y="110" fill="${textPrimary}" font-family="system-ui, sans-serif" font-size="11" font-weight="bold" text-anchor="start" opacity="0.5">متبقي للأذان:</text>
       <text x="210" y="145" fill="#fbbf24" font-family="monospace, system-ui" font-size="28" font-weight="900" text-anchor="start">${toArabicNumbers(timeRemainingStr)}</text>
       
-      <text x="210" y="185" fill="${textPrimary}" font-family="system-ui, sans-serif" font-size="10" font-weight="bold" text-anchor="start" opacity="0.4">📍 ${settings.cityName || 'الإسكندرية'} • هِمَّتِي</text>
+      <text x="210" y="185" fill="${textPrimary}" font-family="system-ui, sans-serif" font-size="10" font-weight="bold" text-anchor="start" opacity="0.4">${settings.cityName || 'الإسكندرية'} • هِمَّتِي</text>
     `;
   } else if (widgetType === 'grid') {
     const gTimes = [
@@ -253,7 +253,7 @@ export function generateWidgetSvg({
 
     svgContent = `
       <text x="25" y="40" fill="${textPrimary}" font-family="system-ui, sans-serif" font-size="11" font-weight="900" text-anchor="start">${dayNameArabic} • ${toArabicNumbers(currentDayDigit)} ${currentMonthName}</text>
-      <text x="375" y="40" fill="#fbbf24" font-family="system-ui, sans-serif" font-size="10" font-weight="bold" text-anchor="end">📍 ${settings.cityName || 'الإسكندرية'}</text>
+      <text x="375" y="40" fill="#fbbf24" font-family="system-ui, sans-serif" font-size="10" font-weight="bold" text-anchor="end">${settings.cityName || 'الإسكندرية'}</text>
       
       <line x1="25" y1="55" x2="375" y2="55" stroke="${textPrimary}" stroke-width="1" opacity="0.1" />
       
@@ -273,27 +273,28 @@ export function generateWidgetSvg({
       <circle cx="55" cy="110" r="5" fill="#10b981" />
       <text x="75" y="115" fill="${textPrimary}" font-family="system-ui, sans-serif" font-size="14" font-weight="900" text-anchor="start">${getArabicName(currentPrayer)} ${compactCountdown()}</text>
       
-      <text x="345" y="114" fill="#fbbf24" font-family="system-ui, sans-serif" font-size="11" font-weight="bold" text-anchor="end">📍 ${settings.cityName || 'مكة المكرمة'}</text>
+      <text x="345" y="114" fill="#fbbf24" font-family="system-ui, sans-serif" font-size="11" font-weight="bold" text-anchor="end">${settings.cityName || 'مكة المكرمة'}</text>
     `;
   } else if (widgetType === 'dhikr') {
     svgContent = `
-      <text x="25" y="40" fill="#f59e0b" font-family="system-ui, sans-serif" font-size="12" font-weight="900" text-anchor="start">✨ ذكر اليوم والبركة</text>
+      <text x="25" y="40" fill="#f59e0b" font-family="system-ui, sans-serif" font-size="12" font-weight="900" text-anchor="start">ذكر اليوم والبركة</text>
       <text x="375" y="40" fill="${textPrimary}" font-family="system-ui, sans-serif" font-size="10" font-weight="bold" text-anchor="end" opacity="0.6">${dayNameArabic}</text>
       <line x1="25" y1="55" x2="375" y2="55" stroke="${textPrimary}" stroke-width="1" opacity="0.1" />
       
       <text x="200" y="105" fill="#fef3c7" font-family="Traditional Arabic, serif" font-size="16" font-weight="bold" text-anchor="middle">«سُبْحَانَ اللَّهِ وَبِحَمْدِهِ ، سُبْحَانَ اللَّهِ الْعَظِيمِ»</text>
       
       <rect x="130" y="130" width="140" height="36" rx="18" fill="#f59e0b" />
-      <text x="200" y="152" fill="#0f172a" font-family="system-ui, sans-serif" font-size="12" font-weight="900" text-anchor="middle">📿 تسبيحة البركة</text>
+      <text x="200" y="152" fill="#0f172a" font-family="system-ui, sans-serif" font-size="12" font-weight="900" text-anchor="middle">تسبيحة البركة</text>
       
       <text x="25" y="195" fill="${textPrimary}" font-family="system-ui, sans-serif" font-size="10" font-weight="bold" text-anchor="start" opacity="0.5">الصلاة القادمة: ${getArabicName(nextPrayer)}</text>
-      <text x="375" y="195" fill="${textPrimary}" font-family="system-ui, sans-serif" font-size="10" font-weight="bold" text-anchor="end" opacity="0.5">📍 ${settings.cityName || 'مكة المكرمة'}</text>
+      <text x="375" y="195" fill="${textPrimary}" font-family="system-ui, sans-serif" font-size="10" font-weight="bold" text-anchor="end" opacity="0.5">${settings.cityName || 'مكة المكرمة'}</text>
     `;
   } else if (widgetType === 'qibla') {
     svgContent = `
       <circle cx="80" cy="110" r="50" fill="#0f172a" stroke="#f59e0b" stroke-width="2" />
-      <text x="80" y="108" fill="#f59e0b" font-family="system-ui" font-size="20" text-anchor="middle">🕌</text>
-      <text x="80" y="125" fill="#f59e0b" font-family="monospace" font-size="10" font-weight="900" text-anchor="middle">١٣٦°</text>
+      <rect x="69" y="88" width="22" height="22" rx="3" fill="#18181b" stroke="#f59e0b" stroke-width="1.5" />
+      <line x1="69" y1="95" x2="91" y2="95" stroke="#f59e0b" stroke-width="1.5" />
+      <text x="80" y="128" fill="#f59e0b" font-family="monospace" font-size="10" font-weight="900" text-anchor="middle">١٣٦°</text>
       
       <text x="150" y="80" fill="#f59e0b" font-family="system-ui, sans-serif" font-size="11" font-weight="900" text-anchor="start">بوصلة القبلة المباشرة</text>
       <text x="150" y="110" fill="${textPrimary}" font-family="system-ui, sans-serif" font-size="16" font-weight="900" text-anchor="start">اتجاه الكعبة المشرفة</text>
@@ -313,7 +314,7 @@ export function generateWidgetSvg({
       <text x="80" y="60" fill="#f59e0b" font-family="system-ui, sans-serif" font-size="11" font-weight="bold" text-anchor="start">${toArabicNumbers(currentYear)} هجرية</text>
       
       <rect x="280" y="30" width="95" height="30" rx="8" fill="#ffffff" fill-opacity="0.1" />
-      <text x="327" y="49" fill="#ffffff" font-family="system-ui, sans-serif" font-size="10" font-weight="bold" text-anchor="middle">مستحب الصيام 🌙</text>
+      <text x="327" y="49" fill="#ffffff" font-family="system-ui, sans-serif" font-size="10" font-weight="bold" text-anchor="middle">مستحب الصيام</text>
       
       <line x1="25" y1="85" x2="375" y2="85" stroke="${textPrimary}" stroke-width="1" opacity="0.1" />
       
@@ -329,7 +330,7 @@ export function generateWidgetSvg({
       <text x="350" y="120" fill="${textPrimary}" font-family="system-ui" font-size="10" text-anchor="middle">العشاء</text>
       <text x="350" y="140" fill="${textPrimary}" font-family="monospace" font-size="10" font-weight="bold" text-anchor="middle">${toArabicNumbers(prayerTimes.Isha || '٢٠:٣٥')}</text>
       
-      <text x="25" y="195" fill="${textPrimary}" font-family="system-ui, sans-serif" font-size="10" font-weight="bold" text-anchor="start" opacity="0.4">📍 ${settings.cityName || 'مصر'}</text>
+      <text x="25" y="195" fill="${textPrimary}" font-family="system-ui, sans-serif" font-size="10" font-weight="bold" text-anchor="start" opacity="0.4">${settings.cityName || 'مصر'}</text>
       <text x="375" y="195" fill="${textPrimary}" font-family="system-ui, sans-serif" font-size="10" font-weight="bold" text-anchor="end" opacity="0.4">${toArabicNumbers(gregorianStr)}</text>
     `;
   }

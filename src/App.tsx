@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
+import { MotionConfig } from 'motion/react';
 import { 
   AppSettings, 
   PrayerName,
@@ -18,7 +19,6 @@ import AthanOverlay from './components/AthanOverlay';
 import { safeGetItem } from './utils/storage';
 
 import { AppHeader } from './components/layout/AppHeader';
-import { AppSidebar } from './components/layout/AppSidebar';
 import { AppBottomNav } from './components/layout/AppBottomNav';
 import { AppTabRouter } from './components/layout/AppTabRouter';
 import { AppModalOutlets } from './components/layout/AppModalOutlets';
@@ -68,9 +68,8 @@ export default function App() {
   }, []);
 
   const [activeTab, setActiveTab] = useState<TabId>('home');
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isQuickSettingsOpen, setIsQuickSettingsOpen] = useState(false);
-  const [activeSettingsSubTab, setActiveSettingsSubTab] = useState<SettingsSubTabId>('prayer');
+  const [activeSettingsSubTab, setActiveSettingsSubTab] = useState<SettingsSubTabId>('hub');
   const [isTourModalOpen, setIsTourModalOpen] = useState(false);
   const [isVersionModalOpen, setIsVersionModalOpen] = useState(false);
   const [isDiagnosticsModalOpen, setIsDiagnosticsModalOpen] = useState(false);
@@ -219,6 +218,8 @@ export default function App() {
   const [targetAdhkarCategory, setTargetAdhkarCategory] = useState<{ id: string; seq: number } | null>(null);
   const [targetCalendarDate, setTargetCalendarDate] = useState<{ dateKey: string; seq: number } | null>(null);
   const [isSpiritualSearchOpen, setIsSpiritualSearchOpen] = useState<boolean>(false);
+  const [showHijriAdjustModal, setShowHijriAdjustModal] = useState<boolean>(false);
+  const [showBatteryModal, setShowBatteryModal] = useState<boolean>(false);
 
   // Background audio pre-cache, schedule synchronization, theme sync, and fiqh fasting validation
   useAppSync({
@@ -238,7 +239,16 @@ export default function App() {
     setActiveSettingsSubTab,
     setIsTourModalOpen,
     setIsSpiritualSearchOpen,
+    setShowHijriAdjustModal,
+    setShowBatteryModal,
     setNotificationsCount,
+    prayerLogs,
+    setPrayerLogs,
+    pendingQadaPrayers,
+    setPendingQadaPrayers,
+    gender: settings.gender,
+    hijriOffset: settings.hijriOffset,
+    hijriDateString: hijri.fullString,
     quranSessions,
     setQuranSessions,
     khatmat,
@@ -300,7 +310,6 @@ export default function App() {
       { id: 'activeRingingAlarm', isOpen: Boolean(activeRingingAlarm), close: () => setActiveRingingAlarm(null) },
       { id: 'fiqhWarning', isOpen: Boolean(fiqhWarning), close: () => setFiqhWarning(null) },
       { id: 'isFabOpen', isOpen: isFabOpen, close: () => setIsFabOpen(false) },
-      { id: 'isSidebarOpen', isOpen: isSidebarOpen, close: () => setIsSidebarOpen(false) },
       { id: 'isQuickSettingsOpen', isOpen: isQuickSettingsOpen, close: () => setIsQuickSettingsOpen(false) },
       { id: 'isTourModalOpen', isOpen: isTourModalOpen, close: () => setIsTourModalOpen(false) },
       { id: 'isDiagnosticsModalOpen', isOpen: isDiagnosticsModalOpen, close: () => setIsDiagnosticsModalOpen(false) },
@@ -308,7 +317,9 @@ export default function App() {
       { id: 'isVersionModalOpen', isOpen: isVersionModalOpen, close: () => setIsVersionModalOpen(false) },
       { id: 'showSpiritualModal', isOpen: showSpiritualModal, close: () => setShowSpiritualModal(false) },
       { id: 'showPwaInstallGuide', isOpen: showPwaInstallGuide, close: () => setShowPwaInstallGuide(false) },
-      { id: 'showWelcomeModal', isOpen: showWelcomeModal, close: () => setShowWelcomeModal(false) }
+      { id: 'showWelcomeModal', isOpen: showWelcomeModal, close: () => setShowWelcomeModal(false) },
+      { id: 'showHijriAdjustModal', isOpen: showHijriAdjustModal, close: () => setShowHijriAdjustModal(false) },
+      { id: 'showBatteryModal', isOpen: showBatteryModal, close: () => setShowBatteryModal(false) }
     ]
   });
 
@@ -413,13 +424,17 @@ export default function App() {
   }
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className="min-h-screen bg-surface-page pb-24 text-right flex flex-col items-center font-sans transition-colors duration-300 text-text-primary w-full" dir="rtl">
       
       {/* 1. Sticky Top Header Bar */}
       <AppHeader
         settings={settings}
         setSettings={setSettings}
-        setIsSidebarOpen={setIsSidebarOpen}
+        onOpenSettingsHub={() => {
+          setActiveSettingsSubTab('hub');
+          setActiveTab('settings');
+        }}
         setActiveTab={setActiveTab}
         activeTab={activeTab}
         notificationsCount={notificationsCount}
@@ -497,38 +512,33 @@ export default function App() {
           now={now}
           toArabicNumbers={toArabicNumbers}
           setToastMessage={setToastMessage}
+          onOpenQuickSettings={() => setIsQuickSettingsOpen(true)}
+          onOpenTourModal={() => setIsTourModalOpen(true)}
+          onOpenVersionModal={() => setIsVersionModalOpen(true)}
+          onShareApp={handleShareApp}
         />
       </main>
-
-      {/* 4. Slide-out Sidebar Drawer */}
-      <AppSidebar
-        isSidebarOpen={isSidebarOpen}
-        setIsSidebarOpen={setIsSidebarOpen}
-        activeTab={activeTab}
-        setActiveTab={setActiveTab}
-        activeSettingsSubTab={activeSettingsSubTab}
-        setActiveSettingsSubTab={setActiveSettingsSubTab}
-        settings={settings}
-        setSettings={setSettings}
-        setIsQuickSettingsOpen={setIsQuickSettingsOpen}
-        setIsTourModalOpen={setIsTourModalOpen}
-        setIsVersionModalOpen={setIsVersionModalOpen}
-        isInstalled={isInstalled}
-        handleInstallApp={handleInstallApp}
-        handleShareApp={handleShareApp}
-        setToastMessage={setToastMessage}
-        setIsDiagnosticsModalOpen={setIsDiagnosticsModalOpen}
-      />
 
       {/* 3. Rebalanced Fixed Bottom Navigation with Central FAB Radial Menu */}
       <AppBottomNav
         activeTab={activeTab}
-        setActiveTab={setActiveTab}
+        setActiveTab={(tab) => {
+          if (tab === 'settings') {
+            setActiveSettingsSubTab('hub');
+          }
+          setActiveTab(tab);
+        }}
         isFabOpen={isFabOpen}
         setIsFabOpen={setIsFabOpen}
         currentPrayerName={activePrayerName}
         nextPrayerName={typeof next === 'string' ? next : 'Asr'}
         prayerLogs={prayerLogs}
+        khatmat={khatmat}
+        quranSessions={quranSessions}
+        dhikrLogs={dhikrLogs}
+        gender={settings.gender}
+        prayerTimes={times}
+        onOpenAdhkarAction={handleNavigateToAdhkarCategory}
         setToastMessage={setToastMessage}
       />
 
@@ -591,6 +601,11 @@ export default function App() {
         setToastMessage={setToastMessage}
         isDiagnosticsModalOpen={isDiagnosticsModalOpen}
         setIsDiagnosticsModalOpen={setIsDiagnosticsModalOpen}
+        showHijriAdjustModal={showHijriAdjustModal}
+        setShowHijriAdjustModal={setShowHijriAdjustModal}
+        showBatteryModal={showBatteryModal}
+        setShowBatteryModal={setShowBatteryModal}
+        now={now}
       />
 
       {/* GitHub In-App Update Alert Modal */}
@@ -603,5 +618,6 @@ export default function App() {
       )}
 
     </div>
+    </MotionConfig>
   );
 }

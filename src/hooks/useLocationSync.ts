@@ -23,6 +23,14 @@ export function useLocationSync({
     setLocationToast(null);
     try {
       const res: LocationResult = await detectUserLocation();
+      if (res.source === 'fallback') {
+        setLocationToast({
+          msg: res.message || 'تعذر التحديد التلقائي. تم الإبقاء على مدينتك الحالية؛ يمكنك التغيير من قائمة المدن.',
+          type: 'error',
+        });
+        setTimeout(() => setLocationToast(null), 5000);
+        return;
+      }
       setSettings(prev => ({
         ...prev,
         latitude: res.latitude,
@@ -30,7 +38,7 @@ export function useLocationSync({
         cityName: res.cityName
       }));
       setLocationToast({
-        msg: `${res.message} — 📍 المدينة المحددة: ${res.cityName} (${res.latitude.toFixed(2)}°, ${res.longitude.toFixed(2)}°)`,
+        msg: `${res.message} — المدينة المحددة: ${res.cityName} (${res.latitude.toFixed(2)}°, ${res.longitude.toFixed(2)}°)`,
         type: 'success'
       });
       setTimeout(() => setLocationToast(null), 5000);

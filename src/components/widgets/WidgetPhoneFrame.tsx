@@ -4,10 +4,12 @@
  */
 
 import React from 'react';
+import { Wifi, Signal, Battery, Phone, MessageSquare, Globe, Compass } from 'lucide-react';
 import { WallpaperOption } from './useWidgetSimulatorLogic';
 import WidgetDisplayCard from './WidgetDisplayCard';
 import { WidgetType } from './WidgetControls';
 import { AppSettings, PrayerTimes } from '../../types';
+import { toArabicNumbers } from '../../utils/hijri';
 
 interface WidgetPhoneFrameProps {
   currentWallpaper: WallpaperOption;
@@ -46,11 +48,11 @@ interface WidgetPhoneFrameProps {
   getCompactCountdown: () => string;
 }
 
-export const WidgetPhoneFrame: React.FC<WidgetPhoneFrameProps> = ({
+export const WidgetPhoneFrame = ({
   currentWallpaper,
   internalTime,
   widgetType,
-  cardSize = 'medium' as 'compact' | 'medium' | 'large',
+  cardSize = 'medium',
   showKhushuBtn = true,
   getWidgetThemeClass,
   showDate,
@@ -81,15 +83,15 @@ export const WidgetPhoneFrame: React.FC<WidgetPhoneFrameProps> = ({
   setSubhaCount,
   gregorianStr,
   getCompactCountdown,
-}) => {
+}: WidgetPhoneFrameProps) => {
   return (
     <div className="md:col-span-5 flex justify-center items-center">
-      <div className="relative w-full max-w-[230px] rounded-[36px] border-[7px] border-slate-800 dark:border-slate-900 bg-black overflow-hidden aspect-[9/16] shadow-xl flex flex-col justify-between p-2.5 pb-4">
+      <div className="relative w-full max-w-[230px] rounded-[36px] border-[7px] border-zinc-800 dark:border-zinc-900 bg-black overflow-hidden aspect-[9/16] shadow-xl flex flex-col justify-between p-2.5 pb-4">
         {/* Dynamic Island / Notch */}
         <div className="absolute top-0 inset-x-0 h-4 flex justify-center z-20">
           <div className="w-16 h-3 bg-black rounded-b-lg flex items-center justify-center gap-1 px-2">
-            <span className="w-1 h-1 rounded-full bg-slate-950" />
-            <span className="w-7 h-1 bg-slate-950 rounded-full" />
+            <span className="w-1 h-1 rounded-full bg-zinc-900" />
+            <span className="w-7 h-1 bg-zinc-900 rounded-full" />
           </div>
         </div>
 
@@ -97,14 +99,19 @@ export const WidgetPhoneFrame: React.FC<WidgetPhoneFrameProps> = ({
         <div className={`absolute inset-0 z-0 ${currentWallpaper.style} transition-all duration-700`} />
 
         {/* Mobile Status bar */}
-        <div className="flex justify-between items-center z-10 text-[7.5px] text-white/95 font-sans font-bold px-2 pt-1">
+        <div className="flex justify-between items-center z-10 text-[8px] text-white/95 font-sans font-bold px-2 pt-1 tabular-nums">
           <span dir="ltr">
-            {internalTime.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}
+            {toArabicNumbers(
+              internalTime.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })
+            )}
           </span>
-          <div className="flex items-center gap-0.5" dir="ltr">
-            <span>📶</span>
-            <span>🛜</span>
-            <span className="text-[7px]">🔋 ٩٥٪</span>
+          <div className="flex items-center gap-1" dir="ltr">
+            <Signal className="w-2.5 h-2.5" />
+            <Wifi className="w-2.5 h-2.5" />
+            <div className="flex items-center gap-0.5 text-[7px]">
+              <Battery className="w-2.5 h-2.5" />
+              <span>٩٥٪</span>
+            </div>
           </div>
         </div>
 
@@ -146,11 +153,19 @@ export const WidgetPhoneFrame: React.FC<WidgetPhoneFrameProps> = ({
         />
 
         {/* Bottom launcher shortcuts */}
-        <div className="mt-auto flex justify-center gap-4 z-10 py-0.5 border-t border-white/5 pt-1.5">
-          <div className="w-5 h-5 rounded-full bg-white/10 flex items-center justify-center text-[9px]">📞</div>
-          <div className="w-5 h-5 rounded-full bg-white/10 flex items-center justify-center text-[9px]">💬</div>
-          <div className="w-5 h-5 rounded-full bg-white/10 flex items-center justify-center text-[9px]">🌐</div>
-          <div className="w-5 h-5 rounded-full bg-indigo-600/80 flex items-center justify-center text-[9px] border border-indigo-400/20 shadow-inner">🕌</div>
+        <div className="mt-auto flex justify-center gap-4 z-10 py-0.5 border-t border-white/5 pt-1.5 text-white/90">
+          <div className="w-5 h-5 rounded-full bg-white/10 flex items-center justify-center">
+            <Phone className="w-2.5 h-2.5" />
+          </div>
+          <div className="w-5 h-5 rounded-full bg-white/10 flex items-center justify-center">
+            <MessageSquare className="w-2.5 h-2.5" />
+          </div>
+          <div className="w-5 h-5 rounded-full bg-white/10 flex items-center justify-center">
+            <Globe className="w-2.5 h-2.5" />
+          </div>
+          <div className="w-5 h-5 rounded-full bg-accent flex items-center justify-center border border-white/20">
+            <Compass className="w-2.5 h-2.5" />
+          </div>
         </div>
 
         {/* Swipe home bar */}

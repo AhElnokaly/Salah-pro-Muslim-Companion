@@ -4,6 +4,12 @@ import {
   RotateCw,
   Play,
   Pause,
+  X,
+  Sparkles,
+  AlertTriangle,
+  CheckCircle2,
+  Lightbulb,
+  Volume2,
 } from 'lucide-react';
 import { toArabicNumbers } from '../../../utils/hijri';
 
@@ -52,45 +58,44 @@ export const AdhanAudioPlaybar: React.FC<AdhanAudioPlaybarProps> = ({
   };
 
   return (
-    <div className="p-4 bg-gradient-to-br from-indigo-50 to-slate-50 dark:from-[#131b26] dark:to-[#17212f] rounded-2xl border border-indigo-100 dark:border-indigo-950/50 space-y-3 shadow-md text-right transition-all">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-600 dark:text-indigo-400">
-          <span className="relative flex h-2 w-2">
-            <span
-              className={`animate-ping absolute inline-flex h-full w-full rounded-full bg-indigo-400 opacity-75 ${
-                audioIsPlaying ? '' : 'hidden'
-              }`}
-            ></span>
-            <span className="relative inline-flex rounded-full h-2 w-2 bg-indigo-500"></span>
-          </span>
+    <div className="p-4 sm:p-5 bg-surface-card rounded-[var(--radius-card)] border border-accent/35 space-y-3.5 text-right">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-xs font-black text-accent-text">
+          <Volume2 className="w-4 h-4 shrink-0" />
           <span>مشغل الصوت التفاعلي للتحكم والتحقق</span>
         </div>
         <button
+          type="button"
           onClick={onStopAudio}
-          className="text-xs font-black text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer p-1"
+          className="min-h-9 px-2.5 text-xs font-black text-text-muted hover:text-text-primary hover:bg-surface-raised rounded-[var(--radius-row)] cursor-pointer flex items-center gap-1 transition-colors"
           title="إغلاق المشغل"
+          aria-label="إغلاق المشغل"
         >
-          إغلاق ×
+          <span>إغلاق</span>
+          <X className="w-3.5 h-3.5" />
         </button>
       </div>
 
-      <div className="space-y-1">
-        <h4 className="text-xs font-black text-slate-800 dark:text-white leading-tight">
+      <div className="space-y-1.5">
+        <h4 className="text-sm font-black text-text-primary leading-tight">
           {playingAudio.name}
         </h4>
         {playingAudio.isFajr && (
-          <p className="text-[11px] text-indigo-600/90 dark:text-indigo-400/90 font-medium">
-            ✨ هذا الأذان مخصص لصلاة الفجر، يمكنك التقديم والتحقق من عبارة "الصلاة خير من النوم".
+          <p className="text-xs text-accent-text font-medium flex items-center gap-1.5">
+            <Sparkles className="w-3.5 h-3.5 shrink-0" />
+            <span>هذا الأذان مخصص لصلاة الفجر، يمكنك التقديم والتحقق من عبارة «الصلاة خير من النوم».</span>
           </p>
         )}
         {audioError && (
-          <p className="text-[11px] text-rose-500 font-bold bg-rose-50/50 dark:bg-rose-950/10 p-2 rounded-lg border border-rose-100 dark:border-rose-950/20">
-            ⚠️ {audioError}
+          <p className="text-xs text-danger font-bold bg-danger/10 p-2.5 rounded-[var(--radius-row)] border border-danger/25 flex items-center gap-1.5">
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+            <span>{audioError}</span>
           </p>
         )}
         {audioSuccessMessage && (
-          <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-50/50 dark:bg-emerald-950/10 p-2 rounded-lg border border-emerald-100 dark:border-emerald-950/20">
-            ✅ {audioSuccessMessage}
+          <p className="text-xs text-accent-text font-bold bg-accent/10 p-2.5 rounded-[var(--radius-row)] border border-accent/25 flex items-center gap-1.5">
+            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+            <span>{audioSuccessMessage}</span>
           </p>
         )}
       </div>
@@ -104,9 +109,9 @@ export const AdhanAudioPlaybar: React.FC<AdhanAudioPlaybarProps> = ({
           step="0.1"
           value={audioCurrentTime}
           onChange={(e) => onSeek(parseFloat(e.target.value))}
-          className="w-full accent-indigo-600 cursor-pointer h-1.5 bg-slate-200 dark:bg-slate-800 rounded-lg appearance-none"
+          className="w-full accent-accent cursor-pointer h-2 bg-surface-raised rounded-lg"
         />
-        <div className="flex items-center justify-between text-[11px] font-mono font-bold text-slate-500 dark:text-slate-400">
+        <div className="flex items-center justify-between text-[11px] font-mono font-bold tabular-nums text-text-muted">
           <span>{toArabicNumbers(formatTime(audioCurrentTime))}</span>
           <span>{toArabicNumbers(formatTime(audioDuration))}</span>
         </div>
@@ -114,13 +119,12 @@ export const AdhanAudioPlaybar: React.FC<AdhanAudioPlaybarProps> = ({
 
       {/* Controls */}
       <div className="flex items-center justify-between pt-1 flex-wrap gap-2">
-        {/* Navigation Buttons */}
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => onSkip(-10)}
             aria-label="تراجع في مقطع الأذان 10 ثوانٍ"
-            className="py-1.5 px-2.5 rounded-xl bg-white dark:bg-[#1c2635] border border-slate-150 dark:border-slate-800/80 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center gap-1 cursor-pointer transition-all active:scale-95 text-xs font-bold"
+            className="min-h-10 py-1.5 px-3 rounded-[var(--radius-row)] bg-surface-raised border border-line hover:border-accent/40 text-text-primary flex items-center gap-1 cursor-pointer transition-colors text-xs font-bold tabular-nums"
             title="تراجع ١٠ ثوانٍ"
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -131,7 +135,7 @@ export const AdhanAudioPlaybar: React.FC<AdhanAudioPlaybarProps> = ({
             type="button"
             onClick={() => onTogglePlay(playingAudio.id, playingAudio.url)}
             aria-label={audioIsPlaying ? 'إيقاف مؤقت لصوت الأذان' : 'تشغيل صوت الأذان'}
-            className="p-2.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white flex items-center justify-center cursor-pointer transition-all active:scale-95 shadow-md shadow-indigo-200 dark:shadow-none animate-pulse-slow"
+            className="w-11 h-11 rounded-full bg-accent hover:bg-accent/90 text-white flex items-center justify-center cursor-pointer transition-colors"
             title={audioIsPlaying ? 'إيقاف مؤقت' : 'تشغيل'}
           >
             {audioIsPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
@@ -141,7 +145,7 @@ export const AdhanAudioPlaybar: React.FC<AdhanAudioPlaybarProps> = ({
             type="button"
             onClick={() => onSkip(10)}
             aria-label="تقديم في مقطع الأذان 10 ثوانٍ"
-            className="py-1.5 px-2.5 rounded-xl bg-white dark:bg-[#1c2635] border border-slate-150 dark:border-slate-800/80 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center gap-1 cursor-pointer transition-all active:scale-95 text-xs font-bold"
+            className="min-h-10 py-1.5 px-3 rounded-[var(--radius-row)] bg-surface-raised border border-line hover:border-accent/40 text-text-primary flex items-center gap-1 cursor-pointer transition-colors text-xs font-bold tabular-nums"
             title="تقدم ١٠ ثوانٍ"
           >
             <span>١٠ث +</span>
@@ -150,17 +154,18 @@ export const AdhanAudioPlaybar: React.FC<AdhanAudioPlaybarProps> = ({
         </div>
 
         {/* Speed Rates */}
-        <div className="flex items-center gap-1 bg-slate-100 dark:bg-[#10161f] p-0.5 rounded-lg border border-slate-150 dark:border-slate-800/50">
+        <div className="flex items-center gap-1 bg-surface-raised p-1 rounded-[var(--radius-row)] border border-line">
           {[1.0, 1.25, 1.5, 2.0].map((speed) => {
             const isActive = playbackSpeed === speed;
             return (
               <button
                 key={speed}
+                type="button"
                 onClick={() => onSpeedChange(speed)}
-                className={`px-2 py-1 rounded text-[10px] font-bold font-mono transition-all cursor-pointer ${
+                className={`min-h-8 px-2.5 py-1 rounded-[var(--radius-row)] text-[11px] font-bold font-mono tabular-nums transition-colors cursor-pointer ${
                   isActive
-                    ? 'bg-indigo-600 text-white shadow-sm'
-                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                    ? 'bg-accent text-white shadow-xs'
+                    : 'text-text-secondary hover:text-text-primary'
                 }`}
               >
                 {speed === 1.0 ? 'طبيعي' : `${speed}x`}
@@ -170,8 +175,11 @@ export const AdhanAudioPlaybar: React.FC<AdhanAudioPlaybarProps> = ({
         </div>
       </div>
 
-      <div className="text-[10px] text-slate-400 dark:text-slate-500 leading-relaxed font-medium bg-white/40 dark:bg-black/15 p-2.5 rounded-xl border border-slate-150/40 dark:border-slate-800/20">
-        💡 **تلميح:** يمكنك السحب على شريط الوقت للتقديم والتأخير، أو زيادة السرعة (مثل 1.5x) لتسريع الفحص للتأكد من وجود جملة "الصلاة خير من النوم" في الأذان المختار.
+      <div className="text-[11px] text-text-muted leading-relaxed font-medium bg-surface-raised p-3 rounded-[var(--radius-row)] border border-line flex items-start gap-2">
+        <Lightbulb className="w-4 h-4 text-gold-text shrink-0 mt-0.5" />
+        <span>
+          <strong>تلميح:</strong> يمكنك السحب على شريط الوقت للتقديم والتأخير، أو زيادة السرعة (مثل 1.5x) لتسريع الفحص والتأكد من عبارة «الصلاة خير من النوم».
+        </span>
       </div>
     </div>
   );

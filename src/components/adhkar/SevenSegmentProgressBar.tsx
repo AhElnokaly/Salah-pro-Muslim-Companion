@@ -3,11 +3,22 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useMemo } from 'react';
-import { Award, Clock, Check } from 'lucide-react';
-import { motion } from 'motion/react';
+import React, { useMemo, useState } from 'react';
+import {
+  Award,
+  Check,
+  Sunrise,
+  Sun,
+  CloudSun,
+  Sunset,
+  Moon,
+  Landmark,
+  CircleDot,
+  ChevronDown,
+} from 'lucide-react';
 import { getSevenStationsProgress, PrayerKey, AdhkarStation } from '../../utils/adhkarCalc';
 import { toArabicNumbers } from '../../utils/hijri';
+import { safeGetItem, safeSetItem } from '../../utils/storage';
 
 export interface SevenSegmentProgressBarProps {
   dayLogs: Record<string, number>;
@@ -15,155 +26,165 @@ export interface SevenSegmentProgressBarProps {
   onStationSelect: (station: AdhkarStation) => void;
 }
 
-/**
- * Component for rendering the 7-Station Segmented Progress Bar
- */
+const renderStationIcon = (id: AdhkarStation['id'], isFilled: boolean) => {
+  const cls = `w-3.5 h-3.5 shrink-0 ${isFilled ? 'text-white' : 'text-text-secondary'}`;
+  switch (id) {
+    case 'morning':
+    case 'maghrib':
+      return <Sunrise className={cls} />;
+    case 'dhuhr':
+      return <Sun className={cls} />;
+    case 'asr':
+      return <CloudSun className={cls} />;
+    case 'evening':
+      return <Sunset className={cls} />;
+    case 'isha':
+      return <Moon className={cls} />;
+    case 'fajr':
+    default:
+      return <Landmark className={cls} />;
+  }
+};
+
 export const SevenSegmentProgressBar: React.FC<SevenSegmentProgressBarProps> = ({
   dayLogs,
   activePrayerKey,
   onStationSelect,
 }) => {
-  // Calculate completion for each of the 7 stations
+  const [isCollapsed, setIsCollapsed] = useState<boolean>(
+    () => safeGetItem('hemmaty_stations_collapsed') === 'true'
+  );
+
+  const toggleCollapse = () => {
+    setIsCollapsed((prev) => {
+      const next = !prev;
+      safeSetItem('hemmaty_stations_collapsed', next ? 'true' : 'false');
+      return next;
+    });
+  };
+
   const { stations: stationsData, completedStationsCount, overallPercentage } = useMemo(() => {
     return getSevenStationsProgress(dayLogs, activePrayerKey);
   }, [dayLogs, activePrayerKey]);
 
   return (
-    <div className="bg-white dark:bg-[#161d26] rounded-3xl p-4 sm:p-5 border border-slate-200/90 dark:border-slate-800/80 shadow-xs space-y-4 text-right transition-all">
-      {/* Top Header & Daily Completion Badge */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-400 text-white flex items-center justify-center text-lg shadow-md shadow-emerald-500/20 shrink-0">
-              📿
-            </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-base font-black text-slate-800 dark:text-white">
-                  شريط محطات الأذكار السبع اليومية
-                </h3>
-                <span className="text-xs font-black px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-900/40">
-                  {toArabicNumbers(completedStationsCount)} من ٧ محطات ({toArabicNumbers(overallPercentage)}%)
+    <div className="bg-surface-card rounded-[var(--radius-card)] p-3.5 sm:p-4 border border-line shadow-xs space-y-2.5 text-right">
+      {/* Slim Header + Collapse Toggle */}
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={toggleCollapse}
+          aria-expanded={!isCollapsed}
+          className="flex items-center gap-2.5 min-w-0 flex-1 text-right cursor-pointer"
+        >
+          <div className="w-8 h-8 rounded-[var(--radius-row)] bg-emerald-500 text-white shadow-xs flex items-center justify-center shrink-0">
+            <CircleDot className="w-4 h-4" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h3 className="text-xs sm:text-sm font-black text-text-primary">
+                محطات الأذكار السبع
+              </h3>
+              <span className="text-[11px] font-black text-emerald-700 dark:text-emerald-300 bg-emerald-500/12 border border-emerald-500/25 px-2 py-0.5 rounded-md tabular-nums">
+                {toArabicNumbers(completedStationsCount)} / ٧ ({toArabicNumbers(overallPercentage)}%)
+              </span>
+              {completedStationsCount === 7 && (
+                <span className="text-[11px] font-black text-amber-700 dark:text-amber-300 flex items-center gap-1">
+                  <Award className="w-3.5 h-3.5 shrink-0" />
+                  <span>مكتمل</span>
                 </span>
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed mt-0.5">
-                أذكار الصباح والمساء بالإضافة لأذكار الصلوات الخمس المكتوبة.
-              </p>
+              )}
             </div>
           </div>
-        </div>
+        </button>
 
-        <div className="flex items-center gap-2">
-          {completedStationsCount === 7 ? (
-            <span className="text-xs font-black text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 px-3 py-1.5 rounded-2xl border border-amber-200 dark:border-amber-800/60 flex items-center gap-1.5 shadow-sm animate-pulse">
-              <Award className="w-4 h-4 text-amber-500 shrink-0" />
-              <span>تاج الورد اليومي مكتمل! 🏆</span>
-            </span>
-          ) : (
-            <div className="hidden sm:flex items-center gap-1 text-[11px] font-bold text-slate-400 dark:text-slate-500">
-              <Clock className="w-3.5 h-3.5 text-emerald-500" />
-              <span>تتجدد محطة كل صلاة بوقتها</span>
-            </div>
-          )}
-        </div>
+        <button
+          type="button"
+          onClick={toggleCollapse}
+          aria-label={isCollapsed ? 'عرض شريط المحطات السبع' : 'طي شريط المحطات السبع'}
+          className="min-h-8 px-2.5 py-1 rounded-[var(--radius-row)] bg-surface-raised border border-line text-[11px] font-bold text-text-secondary hover:text-text-primary flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
+        >
+          <span>{isCollapsed ? 'عرض' : 'طي'}</span>
+          <ChevronDown
+            className={`w-3.5 h-3.5 transition-transform duration-200 ${
+              isCollapsed ? '' : 'rotate-180'
+            }`}
+          />
+        </button>
       </div>
 
-      {/* Overall Progress Micro-Bar */}
-      <div className="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden p-0.5 border border-slate-200/60 dark:border-slate-700/50">
-        <div 
-          className="h-full bg-gradient-to-r from-emerald-500 via-teal-400 to-indigo-500 rounded-full transition-all duration-700 shadow-sm"
+      {/* Overall Slim Progress Bar */}
+      <div className="w-full h-1.5 bg-surface-raised rounded-full overflow-hidden border border-line">
+        <div
+          className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 rounded-full transition-all duration-500"
           style={{ width: `${overallPercentage}%` }}
         />
       </div>
 
-      {/* 7-Station Cards Strip (Scrollable on Mobile, 7-Grid on Desktop) */}
-      <div className="flex md:grid md:grid-cols-7 gap-2 overflow-x-auto no-scrollbar snap-x snap-mandatory pt-1 pb-1 -mx-1 px-1">
-        {stationsData.map((st) => (
-          <motion.button
-            key={st.id}
-            type="button"
-            whileTap={{ scale: 0.95 }}
-            whileHover={{ y: -2 }}
-            onClick={() => onStationSelect(st)}
-            aria-label={`محطة ${st.title} - مكتمل ${toArabicNumbers(st.completedItems)} من ${toArabicNumbers(st.totalItems)} ذكر بنسبة ${toArabicNumbers(st.percent)}%${st.isCurrentTimeStation ? ' (المحطة الحالية)' : ''}`}
-            title={`${st.title}: ${toArabicNumbers(st.completedItems)}/${toArabicNumbers(st.totalItems)} ذكر (${toArabicNumbers(st.percent)}%)`}
-            className={`group relative flex-1 min-w-[76px] md:min-w-0 snap-center flex flex-col items-center justify-between p-2.5 rounded-2xl border transition-all duration-300 cursor-pointer overflow-hidden text-right ${
-              st.isDone
-                ? 'bg-gradient-to-b from-emerald-500 via-emerald-600 to-teal-700 text-white border-emerald-400/80 shadow-md shadow-emerald-500/20'
-                : st.isPartial
-                ? 'bg-gradient-to-b from-amber-500 via-amber-600 to-orange-600 text-white border-amber-300/80 shadow-md shadow-amber-500/20'
-                : st.isCurrentTimeStation
-                ? 'bg-gradient-to-b from-indigo-50/90 to-blue-50/90 dark:from-indigo-950/80 dark:to-slate-900 border-2 border-indigo-500 dark:border-indigo-400 text-indigo-950 dark:text-indigo-100 shadow-md shadow-indigo-500/15 ring-2 ring-indigo-400/30'
-                : 'bg-slate-50/90 dark:bg-slate-800/80 border-slate-200/80 dark:border-slate-700/80 text-slate-700 dark:text-slate-300 hover:bg-emerald-50/50 dark:hover:bg-slate-750 hover:border-emerald-300/60'
-            }`}
-          >
-            {/* Top Row: Icon + Badge Status */}
-            <div className="flex items-center justify-between w-full text-[11px] font-extrabold gap-1">
-              <span className="text-sm select-none">{st.icon}</span>
-              {st.isDone ? (
-                <span className="w-4 h-4 rounded-full bg-white/20 flex items-center justify-center shrink-0">
-                  <Check className="w-3 h-3 text-white stroke-[3]" />
-                </span>
-              ) : st.isCurrentTimeStation ? (
-                <span className="text-[9px] font-black bg-indigo-500 text-white px-1.5 py-0.2 rounded-full animate-pulse shadow-xs shrink-0">
-                  الآن
-                </span>
-              ) : st.isPartial ? (
-                <span className="text-[9px] font-black bg-white/20 text-white px-1.5 py-0.2 rounded-full shrink-0">
-                  {toArabicNumbers(st.completedItems)}/{toArabicNumbers(st.totalItems)}
-                </span>
-              ) : (
-                <span className="text-[9px] font-bold opacity-40">
-                  {toArabicNumbers(st.totalItems)}
-                </span>
-              )}
-            </div>
+      {/* Expandable 7-Station Strip */}
+      {!isCollapsed && (
+        <div className="space-y-2 pt-0.5">
+          <div className="flex md:grid md:grid-cols-7 gap-1.5 overflow-x-auto no-scrollbar snap-x snap-mandatory">
+            {stationsData.map((st) => {
+              const isFilled = st.isDone || st.isPartial;
+              return (
+                <button
+                  key={st.id}
+                  type="button"
+                  onClick={() => onStationSelect(st)}
+                  aria-label={`محطة ${st.title} - مكتمل ${toArabicNumbers(st.completedItems)} من ${toArabicNumbers(st.totalItems)} ذكر بنسبة ${toArabicNumbers(st.percent)}%${st.isCurrentTimeStation ? ' (المحطة الحالية)' : ''}`}
+                  title={`${st.title}: ${toArabicNumbers(st.completedItems)}/${toArabicNumbers(st.totalItems)} ذكر`}
+                  className={`group relative flex-1 min-w-[72px] md:min-w-0 min-h-10 snap-center flex flex-col items-center justify-between p-2 rounded-[var(--radius-row)] border transition-all cursor-pointer text-right ${
+                    st.isDone
+                      ? 'bg-gradient-to-br from-emerald-500 to-teal-600 text-white border-emerald-500 shadow-xs'
+                      : st.isPartial
+                      ? 'bg-gradient-to-br from-amber-500 to-orange-500 text-white border-amber-500 shadow-xs'
+                      : st.isCurrentTimeStation
+                      ? 'bg-indigo-500/12 border-indigo-500/50 text-indigo-800 dark:text-indigo-200'
+                      : 'bg-surface-raised border-line text-text-secondary hover:border-emerald-500/50'
+                  }`}
+                >
+                  <div className="flex items-center justify-between w-full text-[10px] font-extrabold gap-1">
+                    {renderStationIcon(st.id, isFilled)}
+                    {st.isDone ? (
+                      <span className="w-3.5 h-3.5 rounded-full bg-white/20 flex items-center justify-center shrink-0">
+                        <Check className="w-2.5 h-2.5 text-white stroke-[3]" />
+                      </span>
+                    ) : st.isCurrentTimeStation ? (
+                      <span className="text-[10px] font-black text-indigo-700 dark:text-indigo-300 shrink-0">الآن</span>
+                    ) : st.isPartial ? (
+                      <span className="text-[10px] font-black text-white/95 shrink-0 tabular-nums">
+                        {toArabicNumbers(st.completedItems)}/{toArabicNumbers(st.totalItems)}
+                      </span>
+                    ) : (
+                      <span className="text-[10px] font-bold text-text-muted tabular-nums">
+                        {toArabicNumbers(st.totalItems)}
+                      </span>
+                    )}
+                  </div>
 
-            {/* Station Label */}
-            <span className="text-[11px] font-black my-1.5 whitespace-nowrap truncate w-full text-center tracking-tight">
-              {st.shortName}
-            </span>
+                  <span className="text-[11px] font-black my-1 whitespace-nowrap truncate w-full text-center">
+                    {st.shortName}
+                  </span>
 
-            {/* Bottom Progress Line */}
-            <div className="w-full h-1.5 bg-black/15 dark:bg-white/15 rounded-full overflow-hidden mt-0.5">
-              <div 
-                className={`h-full rounded-full transition-all duration-500 ${
-                  st.isDone 
-                    ? 'bg-white' 
-                    : st.isPartial 
-                    ? 'bg-white/90' 
-                    : st.isCurrentTimeStation 
-                    ? 'bg-indigo-500 dark:bg-indigo-400' 
-                    : 'bg-emerald-500 dark:bg-emerald-400'
-                }`}
-                style={{ width: `${st.percent}%` }}
-              />
-            </div>
-          </motion.button>
-        ))}
-      </div>
-
-      {/* Segment Legend Notes */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-slate-400 dark:text-slate-500 border-t border-slate-100 dark:border-slate-800/60 pt-2.5">
-        <div className="flex items-center gap-3 flex-wrap">
-          <span className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block shadow-xs" />
-            <span>مكتملة بالكامل</span>
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block shadow-xs" />
-            <span>قيد القراءة</span>
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-indigo-500 inline-block shadow-xs" />
-            <span>المحطة الحالية</span>
-          </span>
+                  <div
+                    className={`w-full h-1 rounded-full overflow-hidden ${
+                      isFilled ? 'bg-black/20' : 'bg-surface-page'
+                    }`}
+                  >
+                    <div
+                      className={`h-full rounded-full transition-all duration-500 ${
+                        isFilled ? 'bg-white' : st.isCurrentTimeStation ? 'bg-indigo-500' : 'bg-emerald-500'
+                      }`}
+                      style={{ width: `${st.percent}%` }}
+                    />
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </div>
-        <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-extrabold flex items-center gap-1">
-          <span>اضغط على أي محطة للانتقال المباشر إليها</span>
-          <span>⚡</span>
-        </span>
-      </div>
+      )}
     </div>
   );
 };

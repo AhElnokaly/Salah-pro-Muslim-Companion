@@ -112,10 +112,10 @@ export default function GettingStartedChecklist({
               setIsDismissed(true);
               safeSetItem('salah_getting_started_dismissed', 'true');
             }}
-            className="text-[11px] font-semibold text-text-muted hover:text-text-primary cursor-pointer px-1 transition-colors"
+            className="min-h-8 text-[11px] font-semibold text-text-muted hover:text-text-primary cursor-pointer px-2 transition-colors rounded-lg hover:bg-surface-raised"
             title="إغلاق هذه القائمة"
           >
-            تجاهل ×
+            تجاهل
           </button>
         </div>
       </div>
@@ -130,7 +130,7 @@ export default function GettingStartedChecklist({
 
       {/* Task List */}
       {isExpanded && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 animate-fade-in">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
           {tasks.map((task) => {
             const Icon = task.icon;
             return (

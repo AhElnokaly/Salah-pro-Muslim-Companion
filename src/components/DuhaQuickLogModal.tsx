@@ -4,14 +4,14 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { Check, X, Sun, Volume2, VolumeX, Sparkles, Clock, BookOpen, RotateCcw } from 'lucide-react';
+import { Check, X, Sun, Sunrise, Volume2, VolumeX, Sparkles, RotateCcw, AlertTriangle } from 'lucide-react';
 import { PrayerLog, VoluntaryPrayerLog } from '../types';
 import { toArabicNumbers } from '../utils/hijri';
 import { formatDateKey } from '../utils/prayerDayBoundary';
 import { defaultMuezzins, getAudioUrlSync } from '../utils/audioStorage';
-import { safeGetItem } from '../utils/storage';
 import { resolveMuezzinId } from '../utils/muezzinResolver';
 import { updateNafilah } from '../domain/worshipLogging';
+import type { ProhibitedPrayerWindow } from '../utils/prohibitedPrayerWindows';
 
 export interface DuhaQuickLogModalProps {
   isOpen: boolean;
@@ -22,6 +22,7 @@ export interface DuhaQuickLogModalProps {
   voluntaryPrayerLogs?: VoluntaryPrayerLog[];
   setVoluntaryPrayerLogs?: React.Dispatch<React.SetStateAction<VoluntaryPrayerLog[]>>;
   onSuccess?: (msg: string) => void;
+  activeProhibitedWindow?: ProhibitedPrayerWindow | null;
 }
 
 export const DuhaQuickLogModal: React.FC<DuhaQuickLogModalProps> = ({
@@ -32,7 +33,8 @@ export const DuhaQuickLogModal: React.FC<DuhaQuickLogModalProps> = ({
   setPrayerLogs,
   voluntaryPrayerLogs = [] as VoluntaryPrayerLog[],
   setVoluntaryPrayerLogs,
-  onSuccess
+  onSuccess,
+  activeProhibitedWindow,
 }) => {
   const [duhaRakaat, setDuhaRakaat] = useState<number>(2);
   const [isPlayingAudio, setIsPlayingAudio] = useState<boolean>(false);
@@ -58,6 +60,8 @@ export const DuhaQuickLogModal: React.FC<DuhaQuickLogModalProps> = ({
   }, [isOpen, dateStr, prayerLogs, voluntaryPrayerLogs]);
 
   if (!isOpen) return null;
+
+  const isProhibited = Boolean(activeProhibitedWindow);
 
   const toggleSoundTest = () => {
     if (isPlayingAudio) {
@@ -85,6 +89,8 @@ export const DuhaQuickLogModal: React.FC<DuhaQuickLogModalProps> = ({
   };
 
   const handleSave = (rakaat: number) => {
+    if (rakaat > 0 && isProhibited) return;
+
     const todayStr = formatDateKey(new Date());
     const check = updateNafilah(
       { prayerLogs, voluntaryPrayerLogs },
@@ -114,7 +120,7 @@ export const DuhaQuickLogModal: React.FC<DuhaQuickLogModalProps> = ({
     }
 
     const msg = rakaat > 0 
-      ? `تم تسجيل صلاة الضحى (${toArabicNumbers(rakaat)} ركعات) بنجاح ✓`
+      ? `تم تسجيل صلاة الضحى (${toArabicNumbers(rakaat)} ركعات) بنجاح.`
       : `تم إلغاء تسجيل صلاة الضحى`;
     if (onSuccess) onSuccess(msg);
     onClose();
@@ -123,23 +129,23 @@ export const DuhaQuickLogModal: React.FC<DuhaQuickLogModalProps> = ({
   const isLogged = duhaRakaat > 0 && prayerLogs[dateStr]?.['Duha']?.status === 'A';
 
   return (
-    <div className="fixed inset-0 bg-black/65 dark:bg-black/85 backdrop-blur-md z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in" dir="rtl">
+    <div className="fixed inset-0 bg-black/70 backdrop-blur-md z-50 flex items-end sm:items-center justify-center p-0 sm:p-4" dir="rtl">
       <div
         role="dialog"
         aria-modal="true"
         aria-label="نافذة تسجيل صلاة الضحى والشروق"
-        className="bg-white dark:bg-[#161d26] w-full max-w-md rounded-t-[2.2rem] sm:rounded-[2.2rem] p-6 border border-slate-200/80 dark:border-slate-800 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto"
+        className="bg-surface-card w-full max-w-md rounded-t-[var(--radius-card)] sm:rounded-[var(--radius-card)] p-5 sm:p-6 border border-line shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto"
       >
-        
         {/* Header & Top Action Bar */}
-        <div className="flex items-center justify-between">
-          <span className="text-[10px] font-extrabold uppercase tracking-widest text-amber-600 dark:text-amber-400 bg-amber-500/10 px-2.5 py-1 rounded-full border border-amber-500/20">
-            ☀️ الشروق وسُنّة الضحى
-          </span>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 text-xs font-black text-gold-text">
+            <Sun className="w-4 h-4 shrink-0" />
+            <span>الشروق وسنة الضحى</span>
+          </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-2xl bg-slate-100 dark:bg-slate-800/80 text-slate-500 hover:text-slate-800 dark:hover:text-white transition-all cursor-pointer hover:scale-105 active:scale-95"
+            className="w-9 h-9 rounded-[var(--radius-row)] bg-surface-raised border border-line text-text-muted hover:text-text-primary transition-all cursor-pointer flex items-center justify-center shrink-0"
             aria-label="إغلاق نافذة تسجيل صلاة الضحى"
           >
             <X className="w-4 h-4" />
@@ -148,42 +154,54 @@ export const DuhaQuickLogModal: React.FC<DuhaQuickLogModalProps> = ({
 
         {/* Hero Badge & Title (Centered) */}
         <div className="text-center space-y-2 py-1">
-          <div className="relative w-16 h-16 bg-gradient-to-br from-amber-400/20 via-amber-500/15 to-orange-500/10 text-amber-500 dark:text-amber-400 rounded-3xl flex items-center justify-center mx-auto text-3xl shadow-inner border border-amber-500/20">
-            <Sun className="w-8 h-8 animate-spin-slow text-amber-500" />
-            <div className="absolute inset-0 rounded-3xl bg-amber-400/10 blur-md -z-10" />
+          <div className={`w-14 h-14 rounded-[var(--radius-card)] flex items-center justify-center mx-auto border ${isProhibited ? 'bg-danger/15 text-danger border-danger/30' : 'bg-gold/15 text-gold-text border-gold/25'}`}>
+            <Sun className="w-7 h-7" />
           </div>
 
           <div>
-            <h3 className="text-base sm:text-lg font-black text-slate-800 dark:text-white tracking-tight">
+            <h3 className="text-base sm:text-lg font-black text-text-primary tracking-tight">
               شروق الشمس وصلاة الضحى
             </h3>
-            <p className="text-[11px] text-amber-600 dark:text-amber-400 font-bold block mt-1">
+            <p className="text-[11px] text-gold-text font-bold block mt-1">
               صلاة الأوابين — يبدأ وقتها بعد الشروق بـ ١٥ دقيقة
             </p>
           </div>
         </div>
 
+        {/* Prohibited Window Notice */}
+        {activeProhibitedWindow && (
+          <div className="p-3 bg-danger/10 border border-danger/35 rounded-[var(--radius-row)] flex items-start gap-2.5 text-right text-danger">
+            <AlertTriangle className="w-4.5 h-4.5 shrink-0 mt-0.5" />
+            <div className="space-y-0.5 text-xs">
+              <p className="font-black">{activeProhibitedWindow.title}</p>
+              <p className="text-[11px] text-text-secondary font-semibold leading-relaxed">
+                {activeProhibitedWindow.subtitle}
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* Educational Info Card */}
-        <div className="p-4 bg-gradient-to-b from-amber-500/8 to-amber-500/3 dark:from-amber-500/15 dark:to-amber-500/5 border border-amber-500/20 dark:border-amber-500/25 rounded-2xl space-y-3 text-xs shadow-2xs">
+        <div className="p-4 bg-surface-raised border border-line rounded-[var(--radius-row)] space-y-3 text-xs">
           <div className="flex items-start gap-2.5 text-right">
-            <span className="text-base shrink-0 mt-0.5">🌅</span>
+            <Sunrise className="w-4 h-4 text-gold-text shrink-0 mt-0.5" />
             <div className="space-y-0.5">
-              <span className="font-black text-amber-900 dark:text-amber-300 block text-xs">
+              <span className="font-black text-gold-text block text-xs">
                 شروق الشمس (نهاية وقت صلاة الفجر):
               </span>
-              <p className="text-[11px] text-slate-600 dark:text-slate-300 font-semibold leading-relaxed">
+              <p className="text-[11px] text-text-secondary font-semibold leading-relaxed">
                 يمثل شروق الشمس نهاية وقت صلاة الفجر شرعاً، وتُستحب بعد الشروق بـ ١٥-٢٠ دقيقة صلاة الضحى.
               </p>
             </div>
           </div>
 
-          <div className="pt-2 border-t border-amber-500/15 flex items-start gap-2.5 text-right">
-            <span className="text-base shrink-0 mt-0.5">💡</span>
+          <div className="pt-2.5 border-t border-line flex items-start gap-2.5 text-right">
+            <Sparkles className="w-4 h-4 text-accent-text shrink-0 mt-0.5" />
             <div className="space-y-0.5">
-              <span className="font-black text-amber-900 dark:text-amber-300 block text-xs">
+              <span className="font-black text-accent-text block text-xs">
                 فضل صلاة الضحى:
               </span>
-              <p className="text-[11px] text-slate-600 dark:text-slate-300 font-semibold leading-relaxed">
+              <p className="text-[11px] text-text-secondary font-semibold leading-relaxed">
                 سنة مؤكدة مباركة تُعادل صدقة عن كل سلامى (مفصل) في جسد الإنسان (٣٦٠ صدقة يومياً)، أقلها ركعتان وأكثرها ثمان ركعات.
               </p>
             </div>
@@ -194,24 +212,24 @@ export const DuhaQuickLogModal: React.FC<DuhaQuickLogModalProps> = ({
         <button
           type="button"
           onClick={toggleSoundTest}
-          className="w-full py-2.5 px-4 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/60 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700/60 font-extrabold rounded-2xl text-xs transition-all cursor-pointer flex items-center justify-center gap-2 shadow-2xs active:scale-98"
+          className="w-full py-2.5 px-4 min-h-[40px] bg-surface-raised hover:bg-surface-page text-text-primary border border-line font-extrabold rounded-[var(--radius-row)] text-xs transition-all cursor-pointer flex items-center justify-center gap-2"
         >
           {isPlayingAudio ? (
             <>
-              <VolumeX className="w-4 h-4 text-amber-500 animate-pulse" />
+              <VolumeX className="w-4 h-4 text-danger shrink-0" />
               <span>إيقاف صوت تنبيه الشروق</span>
             </>
           ) : (
             <>
-              <Volume2 className="w-4 h-4 text-amber-500" />
-              <span>تجربة سماع صوت تنبيه الشروق 🔔</span>
+              <Volume2 className="w-4 h-4 text-gold-text shrink-0" />
+              <span>تجربة سماع صوت تنبيه الشروق</span>
             </>
           )}
         </button>
 
         {/* Interactive Rakaat Selector */}
-        <div className="space-y-2.5 pt-1">
-          <label className="text-xs font-black text-slate-700 dark:text-slate-200 block text-center sm:text-right">
+        <div className="space-y-2 pt-1">
+          <label className="text-xs font-black text-text-primary block text-right">
             اختر عدد الركعات التي صليتها:
           </label>
           <div className="grid grid-cols-4 gap-2">
@@ -221,15 +239,16 @@ export const DuhaQuickLogModal: React.FC<DuhaQuickLogModalProps> = ({
                 <button
                   key={r}
                   type="button"
+                  disabled={isProhibited}
                   onClick={() => setDuhaRakaat(r)}
-                  className={`py-3 text-xs font-black rounded-2xl border transition-all cursor-pointer flex flex-col items-center justify-center gap-1 ${
+                  className={`py-2.5 min-h-[44px] text-xs font-black rounded-[var(--radius-row)] border transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed flex flex-col items-center justify-center gap-1 whitespace-nowrap ${
                     isSelected
-                      ? 'bg-gradient-to-b from-amber-500 to-amber-600 text-white border-amber-600 shadow-md scale-105 ring-2 ring-amber-400/40 font-black'
-                      : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-amber-500/10'
+                      ? 'bg-gold text-surface-page border-gold shadow-sm'
+                      : 'bg-surface-raised border-line text-text-secondary hover:text-text-primary'
                   }`}
                 >
                   <span>{toArabicNumbers(r)} {r === 2 ? 'ركعتان' : 'ركعات'}</span>
-                  {isSelected && <Check className="w-3.5 h-3.5 text-white stroke-[3]" />}
+                  {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
                 </button>
               );
             })}
@@ -237,23 +256,28 @@ export const DuhaQuickLogModal: React.FC<DuhaQuickLogModalProps> = ({
         </div>
 
         {/* Action Buttons */}
-        <div className="pt-2 space-y-2">
+        <div className="pt-1 space-y-2">
           <button
             type="button"
+            disabled={isProhibited}
             onClick={() => handleSave(duhaRakaat)}
-            className="w-full py-3.5 bg-gradient-to-r from-amber-500 via-amber-600 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-white font-black text-xs sm:text-sm rounded-2xl cursor-pointer transition-all flex items-center justify-center gap-2 shadow-lg shadow-amber-500/25 active:scale-98"
+            className="w-full py-3 min-h-[44px] bg-gold hover:opacity-90 disabled:opacity-45 disabled:cursor-not-allowed text-surface-page font-black text-xs sm:text-sm rounded-[var(--radius-row)] cursor-pointer transition-opacity flex items-center justify-center gap-2 shadow-sm"
           >
-            <Check className="w-4.5 h-4.5" />
-            <span>تسجيل صلاة الضحى ({toArabicNumbers(duhaRakaat)} ركعات) ✓</span>
+            <Check className="w-4 h-4 shrink-0" />
+            <span>
+              {isProhibited
+                ? 'التسجيل متوقف في وقت النهي الشرعي'
+                : `تسجيل صلاة الضحى (${toArabicNumbers(duhaRakaat)} ركعات)`}
+            </span>
           </button>
 
           {isLogged && (
             <button
               type="button"
               onClick={() => handleSave(0)}
-              className="w-full py-2.5 bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/20 font-bold rounded-2xl text-xs transition-all cursor-pointer flex items-center justify-center gap-1.5"
+              className="w-full py-2.5 min-h-[40px] bg-danger/10 hover:bg-danger/20 text-danger border border-danger/25 font-bold rounded-[var(--radius-row)] text-xs transition-all cursor-pointer flex items-center justify-center gap-1.5"
             >
-              <RotateCcw className="w-3.5 h-3.5" />
+              <RotateCcw className="w-3.5 h-3.5 shrink-0" />
               <span>إلغاء تسجيل صلاة الضحى</span>
             </button>
           )}
@@ -261,14 +285,12 @@ export const DuhaQuickLogModal: React.FC<DuhaQuickLogModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-extrabold rounded-2xl text-xs transition-all cursor-pointer"
+            className="w-full py-2.5 min-h-[40px] bg-surface-raised hover:bg-surface-page border border-line text-text-secondary hover:text-text-primary font-extrabold rounded-[var(--radius-row)] text-xs transition-all cursor-pointer"
           >
-            حسناً، جزاكم الله خيراً
+            إغلاق
           </button>
         </div>
-
       </div>
     </div>
   );
 };
-

@@ -55,7 +55,7 @@ describe('AppHeader and AppBanners SSR checks', () => {
       React.createElement(AppHeader, {
         settings: SAMPLE_SETTINGS,
         setSettings: () => {},
-        setIsSidebarOpen: () => {},
+        onOpenSettingsHub: () => {},
         setActiveTab: () => {},
         activeTab: 'home',
         notificationsCount: 4,
@@ -73,7 +73,7 @@ describe('AppHeader and AppBanners SSR checks', () => {
       React.createElement(AppHeader, {
         settings: SAMPLE_SETTINGS,
         setSettings: () => {},
-        setIsSidebarOpen: () => {},
+        onOpenSettingsHub: () => {},
         setActiveTab: () => {},
         activeTab: 'home',
         notificationsCount: 12,
@@ -103,7 +103,7 @@ describe('AppHeader and AppBanners SSR checks', () => {
       assert.match(html, /gap-2/);
 
       const buttons = html.match(/<button\b[^>]*>/g) ?? [];
-      assert.ok(buttons.length >= 6, `Expected at least 6 buttons in AppHeader, found ${buttons.length}`);
+      assert.ok(buttons.length >= 7, `Expected at least 7 buttons in AppHeader, found ${buttons.length}`);
       for (const btnTag of buttons) {
         assert.match(
           btnTag,
@@ -112,12 +112,12 @@ describe('AppHeader and AppBanners SSR checks', () => {
         );
       }
 
-      // Verify transparent touch-target expansion elements exist for every header action button (6 buttons)
+      // Verify transparent touch-target expansion elements exist for every header action button (7 buttons)
       const touchTargets = html.match(/data-touch-target="true"/g) ?? [];
       assert.equal(
         touchTargets.length,
-        6,
-        `Expected 6 touch-target expanders in AppHeader (Menu, Avatar, Location, Bell, Alarms, More), got ${touchTargets.length}`
+        7,
+        `Expected 7 touch-target expanders in AppHeader (Settings, Avatar, Location, Theme, Bell, Alarms, More), got ${touchTargets.length}`
       );
     }
 
@@ -126,7 +126,7 @@ describe('AppHeader and AppBanners SSR checks', () => {
       React.createElement(AppHeader, {
         settings: { ...SAMPLE_SETTINGS, cityName: 'الجيزة' },
         setSettings: () => {},
-        setIsSidebarOpen: () => {},
+        onOpenSettingsHub: () => {},
         setActiveTab: () => {},
         activeTab: 'home',
         notificationsCount: 0,

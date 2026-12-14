@@ -24,16 +24,16 @@ export const PrayerSunnahRow: React.FC<PrayerSunnahRowProps> = ({
   const isZero = currentRakahs <= 0;
 
   return (
-    <div className="flex items-center justify-between p-3 bg-amber-500/5 dark:bg-amber-400/5 border border-amber-500/10 dark:border-amber-400/10 rounded-2xl transition-all">
-      <div className="">
-        <span className="text-xs font-bold text-slate-700 dark:text-slate-300 font-sans  block">
+    <div className="flex items-center justify-between p-3 bg-gold/8 border border-gold/20 rounded-[var(--radius-row)] transition-colors">
+      <div>
+        <span className="text-xs font-bold text-text-primary block">
           {label} ({toArabicNumbers(maxRakahs)} ركعات)
         </span>
-        <p className="text-[10px] text-amber-600 dark:text-amber-400 font-semibold mt-0.5 ">
-          {isComplete 
-            ? `✨ اكتملت ${label}` 
-            : currentRakahs > 0 
-              ? `تمت صلاة ${toArabicNumbers(currentRakahs)} ركعات` 
+        <p className="text-[11px] text-gold-text font-semibold mt-0.5 tabular-nums">
+          {isComplete
+            ? `اكتملت ${label}`
+            : currentRakahs > 0
+              ? `تمت صلاة ${toArabicNumbers(currentRakahs)} ركعات`
               : 'لم تصلَّ بعد'}
         </p>
       </div>
@@ -43,18 +43,18 @@ export const PrayerSunnahRow: React.FC<PrayerSunnahRowProps> = ({
           type="button"
           disabled={isZero}
           onClick={() => onUpdateRakahs(type, -2)}
-          className={`w-7 h-7 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 rounded-lg flex items-center justify-center font-black text-sm transition-all ${
+          className={`w-8 h-8 bg-surface-card border border-line text-text-secondary rounded-lg flex items-center justify-center font-black text-sm transition-colors ${
             isZero
-              ? 'opacity-30 cursor-not-allowed'
-              : 'cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-700 active:scale-95'
+              ? 'opacity-35 cursor-not-allowed'
+              : 'cursor-pointer hover:text-text-primary'
           }`}
           aria-label={`إنقاص ركعتين من ${label} لصلاة ${prayerDisplayName}`}
         >
           -
         </button>
 
-        <span 
-          className="w-8 text-center font-black text-slate-800 dark:text-white text-xs font-mono"
+        <span
+          className="w-8 text-center font-black text-text-primary text-xs font-mono tabular-nums"
           aria-label={`عدد الركعات المسجلة: ${currentRakahs}`}
         >
           {toArabicNumbers(currentRakahs)}
@@ -69,10 +69,10 @@ export const PrayerSunnahRow: React.FC<PrayerSunnahRowProps> = ({
               if (delta > 0) onUpdateRakahs(type, delta);
             }
           }}
-          className={`w-7 h-7 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 rounded-lg flex items-center justify-center font-black text-sm transition-all ${
+          className={`w-8 h-8 bg-surface-card border border-line text-text-secondary rounded-lg flex items-center justify-center font-black text-sm transition-colors ${
             isComplete
-              ? 'opacity-30 cursor-not-allowed'
-              : 'cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-700 active:scale-95'
+              ? 'opacity-35 cursor-not-allowed'
+              : 'cursor-pointer hover:text-text-primary'
           }`}
           aria-label={`زيادة ركعتين في ${label} لصلاة ${prayerDisplayName}`}
         >
@@ -82,10 +82,10 @@ export const PrayerSunnahRow: React.FC<PrayerSunnahRowProps> = ({
         <button
           type="button"
           onClick={() => onToggleComplete(type, isComplete ? 0 : maxRakahs)}
-          className={`px-2 py-1 text-[10px] font-black rounded-md cursor-pointer transition-all ${
+          className={`min-h-8 px-2.5 py-1 text-[11px] font-black rounded-lg cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
             isComplete
-              ? 'bg-emerald-500/25 text-emerald-700 dark:text-emerald-400'
-              : 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400'
+              ? 'bg-accent/20 text-accent-text'
+              : 'bg-gold/15 hover:bg-gold/25 text-gold-text'
           }`}
           aria-label={isComplete ? `تراجع عن تسجيل ${label}` : `تسجيل ${label} كاملة`}
         >

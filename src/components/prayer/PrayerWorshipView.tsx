@@ -2,6 +2,7 @@ import React from 'react';
 import { Calendar, Clock, BarChart3 } from 'lucide-react';
 import { AppSettings, PrayerLog, PrayerName, PrayerStatus, VoluntaryPrayerLog } from '../../types';
 import { toArabicNumbers } from '../../utils/hijri';
+import type { ProhibitedPrayerWindow } from '../../utils/prohibitedPrayerWindows';
 import { PrayerTodayWorshipView } from './PrayerTodayWorshipView';
 import { PrayerQadaView } from './PrayerQadaView';
 import { PrayerHeatmapStats } from '../PrayerHeatmapStats';
@@ -33,10 +34,15 @@ interface PrayerWorshipViewProps {
   currentPhraseIdx: number;
   athanPhrases: { text: string; duration: number; isFajrOnly?: boolean }[];
   currentPlayingPrayer: PrayerName | null;
+  activeProhibitedWindow?: ProhibitedPrayerWindow | null;
+  onNavigateTab?: (tab: string, subTab?: string) => void;
   // Qada view props
   totalQadaCount: number;
   handleAddFullDayQada: () => void;
   handleResetAllQada: () => void;
+  showResetQadaConfirm?: boolean;
+  onCancelResetQada?: () => void;
+  onConfirmResetQada?: () => void;
   qadaPace: number;
   setQadaPace: (pace: number) => void;
   qadaCounts: Record<PrayerName, number>;
@@ -67,9 +73,14 @@ export const PrayerWorshipView: React.FC<PrayerWorshipViewProps> = ({
   currentPhraseIdx,
   athanPhrases,
   currentPlayingPrayer,
+  activeProhibitedWindow = null,
+  onNavigateTab,
   totalQadaCount,
   handleAddFullDayQada,
   handleResetAllQada,
+  showResetQadaConfirm = false,
+  onCancelResetQada,
+  onConfirmResetQada,
   qadaPace,
   setQadaPace,
   qadaCounts,
@@ -79,22 +90,26 @@ export const PrayerWorshipView: React.FC<PrayerWorshipViewProps> = ({
   voluntaryPrayerLogs,
 }) => {
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Sub-Navigation for Worship */}
-      <div role="tablist" aria-label="تبويبات سجل الصلاة والعبادة" className="flex bg-[#f1f5f9] dark:bg-[#111720] p-1.5 rounded-2xl border border-slate-200/60 dark:border-slate-800/60 gap-1 text-xs font-bold">
+      <div
+        role="tablist"
+        aria-label="تبويبات سجل الصلاة والعبادة"
+        className="flex bg-surface-raised p-1.5 rounded-[var(--radius-card)] border border-line gap-1 text-xs font-bold"
+      >
         <button
           type="button"
           role="tab"
           aria-selected={worshipTab === 'today'}
           aria-label="عرض سجل اليوم والسنن"
           onClick={() => setWorshipTab('today')}
-          className={`flex-1 py-2.5 rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+          className={`flex-1 py-2.5 px-2 min-h-[40px] rounded-[var(--radius-row)] transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap border ${
             worshipTab === 'today'
-              ? 'bg-white dark:bg-[#161d26] text-indigo-600 dark:text-indigo-400 shadow-xs font-black'
-              : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+              ? 'bg-surface-card text-accent-text border-line shadow-xs font-black'
+              : 'border-transparent text-text-muted hover:text-text-primary'
           }`}
         >
-          <Calendar className="w-3.5 h-3.5" />
+          <Calendar className="w-3.5 h-3.5 shrink-0" />
           <span>اليوم والسنن</span>
         </button>
 
@@ -104,16 +119,16 @@ export const PrayerWorshipView: React.FC<PrayerWorshipViewProps> = ({
           aria-selected={worshipTab === 'qada'}
           aria-label={`عرض سجل الفوائت وقضائها${totalQadaCount > 0 ? ` (${toArabicNumbers(totalQadaCount)} صلاة متبقية)` : ''}`}
           onClick={() => setWorshipTab('qada')}
-          className={`flex-1 py-2.5 rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer relative ${
+          className={`flex-1 py-2.5 px-2 min-h-[40px] rounded-[var(--radius-row)] transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap border relative ${
             worshipTab === 'qada'
-              ? 'bg-white dark:bg-[#161d26] text-amber-600 dark:text-amber-400 shadow-xs font-black'
-              : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+              ? 'bg-surface-card text-gold-text border-line shadow-xs font-black'
+              : 'border-transparent text-text-muted hover:text-text-primary'
           }`}
         >
-          <Clock className="w-3.5 h-3.5" />
+          <Clock className="w-3.5 h-3.5 shrink-0" />
           <span>الفوائت وقضائها</span>
           {totalQadaCount > 0 && (
-            <span className="w-4 h-4 rounded-full bg-rose-500 text-white text-[9px] flex items-center justify-center font-mono font-black">
+            <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-danger text-white text-[10px] flex items-center justify-center font-mono font-black">
               {toArabicNumbers(totalQadaCount)}
             </span>
           )}
@@ -125,13 +140,13 @@ export const PrayerWorshipView: React.FC<PrayerWorshipViewProps> = ({
           aria-selected={worshipTab === 'heatmap'}
           aria-label="عرض خريطة الالتزام البيانية"
           onClick={() => setWorshipTab('heatmap')}
-          className={`flex-1 py-2.5 rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+          className={`flex-1 py-2.5 px-2 min-h-[40px] rounded-[var(--radius-row)] transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap border ${
             worshipTab === 'heatmap'
-              ? 'bg-white dark:bg-[#161d26] text-indigo-600 dark:text-indigo-400 shadow-xs font-black'
-              : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+              ? 'bg-surface-card text-accent-text border-line shadow-xs font-black'
+              : 'border-transparent text-text-muted hover:text-text-primary'
           }`}
         >
-          <BarChart3 className="w-3.5 h-3.5" />
+          <BarChart3 className="w-3.5 h-3.5 shrink-0" />
           <span>خريطة الالتزام</span>
         </button>
       </div>
@@ -156,6 +171,9 @@ export const PrayerWorshipView: React.FC<PrayerWorshipViewProps> = ({
           currentPhraseIdx={currentPhraseIdx}
           athanPhrases={athanPhrases}
           currentPlayingPrayer={currentPlayingPrayer}
+          activeProhibitedWindow={activeProhibitedWindow}
+          onNavigateTab={onNavigateTab}
+          onOpenQada={() => setWorshipTab('qada')}
         />
       )}
 
@@ -165,6 +183,9 @@ export const PrayerWorshipView: React.FC<PrayerWorshipViewProps> = ({
           totalQadaCount={totalQadaCount}
           handleAddFullDayQada={handleAddFullDayQada}
           handleResetAllQada={handleResetAllQada}
+          showResetQadaConfirm={showResetQadaConfirm}
+          onCancelResetQada={onCancelResetQada}
+          onConfirmResetQada={onConfirmResetQada}
           qadaPace={qadaPace}
           setQadaPace={setQadaPace}
           qadaCounts={qadaCounts}
@@ -175,7 +196,7 @@ export const PrayerWorshipView: React.FC<PrayerWorshipViewProps> = ({
 
       {/* SubTab 3: Prayer Heatmap & Monthly Commitment View */}
       {worshipTab === 'heatmap' && (
-        <div className="animate-fade-in space-y-4">
+        <div className="space-y-4">
           <PrayerHeatmapStats 
             prayerLogs={prayerLogs} 
             voluntaryPrayerLogs={voluntaryPrayerLogs} 

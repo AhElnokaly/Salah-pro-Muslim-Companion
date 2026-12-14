@@ -1,4 +1,5 @@
 import React from 'react';
+import { Plane } from 'lucide-react';
 import { PrayerName } from '../types';
 import { getArabicPrayerName } from '../utils/prayerCalc';
 
@@ -16,37 +17,37 @@ export const FuturePrayerWarningModal: React.FC<FuturePrayerWarningModalProps> =
   now,
 }) => {
   return (
-    <div className="fixed inset-0 bg-black/60 dark:bg-black/80 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in" dir="rtl">
-      <div 
+    <div className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 z-50" dir="rtl">
+      <div
         role="dialog"
         aria-modal="true"
         aria-label="تنبيه وقت الصلاة المستقبلي"
-        className="bg-white dark:bg-[#161d26] w-full max-w-sm rounded-3xl p-6 border border-slate-100 dark:border-slate-800 shadow-2xl text-center space-y-4"
+        className="bg-surface-card w-full max-w-sm rounded-[var(--radius-card)] p-6 border border-line shadow-2xl text-center space-y-4"
       >
-        <div className="w-14 h-14 bg-amber-500/10 text-amber-500 rounded-full flex items-center justify-center mx-auto text-2xl">
-          ✈️
+        <div className="w-14 h-14 bg-gold/15 text-gold-text border border-gold/25 rounded-2xl flex items-center justify-center mx-auto">
+          <Plane className="w-7 h-7" />
         </div>
-        <div className="space-y-1">
-          <h3 className="text-base font-black text-slate-800 dark:text-white">
+        <div className="space-y-1.5">
+          <h3 className="text-base font-black text-text-primary">
             لم يحن وقت صلاة {getArabicPrayerName(prayerName, now)} بعد
           </h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-semibold">
+          <p className="text-xs text-text-secondary leading-relaxed font-semibold">
             مواقيت الصلاة محددة شرعاً بمواعيد فلكية دقيقة لموقعك الحالي. لا يصح شرعاً أداء الصلاة أو تسجيلها قبل دخول وقتها إلا في حالات السفر (الجمع والقصر).
           </p>
         </div>
-        
+
         <div className="flex flex-col gap-2 pt-2">
           <button
             type="button"
             onClick={onClose}
-            className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-extrabold rounded-xl text-xs transition-all cursor-pointer"
+            className="w-full min-h-11 py-2.5 bg-surface-raised hover:bg-line/40 border border-line text-text-primary font-black rounded-[var(--radius-row)] text-xs transition-colors cursor-pointer"
           >
             حسناً، سأسجلها في وقتها
           </button>
           <button
             type="button"
             onClick={() => onProceedTravel(prayerName)}
-            className="w-full py-2 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/20 dark:hover:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 font-bold rounded-xl text-[11px] transition-all cursor-pointer border border-indigo-100/30 dark:border-indigo-950/50"
+            className="w-full min-h-11 py-2.5 bg-accent/12 hover:bg-accent/20 text-accent-text font-bold rounded-[var(--radius-row)] text-xs transition-colors cursor-pointer border border-accent/25"
           >
             أنا في سفر (رخصة الجمع والقصر)
           </button>

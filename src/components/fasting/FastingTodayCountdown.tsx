@@ -4,9 +4,9 @@
  */
 
 import React from 'react';
-import { Clock, Trash2, Sun, Moon } from 'lucide-react';
+import { Clock, Trash2, Sun, Moon, AlertTriangle, Info } from 'lucide-react';
 import { FastingLog } from '../../types';
-import { toArabicNumbers } from '../../utils/hijri';
+import { toArabicNumbers, FastingCautionReason } from '../../utils/hijri';
 
 interface FastingTodayCountdownProps {
   isFastingToday: boolean;
@@ -16,6 +16,8 @@ interface FastingTodayCountdownProps {
     timeStr: string;
     percent?: number;
   };
+  isForbiddenToday?: boolean;
+  cautionReasonToday?: FastingCautionReason;
   onToggleFastToday: (type: 'Ramadan' | 'Sunnah' | 'Qada' | 'Kaffarah' | 'Nazar') => void;
 }
 
@@ -23,25 +25,68 @@ export default function FastingTodayCountdown({
   isFastingToday,
   todayLog,
   countdown,
+  isForbiddenToday = false,
+  cautionReasonToday,
   onToggleFastToday
 }: FastingTodayCountdownProps) {
   return (
-    <div className="bg-white dark:bg-[#161d26] rounded-3xl p-5 border border-[#e2e8f0]/80 dark:border-slate-800/80 space-y-4 transition-colors duration-300">
-      <h3 className="text-base font-black text-slate-800 dark:text-white flex items-center gap-1.5">
-        <Clock className="w-5 h-5 text-indigo-500" />
-        حالة الصيام اليوم
+    <div
+      className={`bg-surface-card rounded-[var(--radius-card)] p-5 border space-y-4 transition-colors duration-300 shadow-xs ${
+        isForbiddenToday ? 'border-danger/45' : 'border-line'
+      }`}
+    >
+      <h3 className="text-base font-black text-text-primary flex items-center gap-2">
+        <Clock className={`w-5 h-5 shrink-0 ${isForbiddenToday ? 'text-danger' : 'text-accent-text'}`} />
+        <span>حالة الصيام اليوم</span>
       </h3>
 
+      {/* Forbidden Fast Day Banner */}
+      {isForbiddenToday && (
+        <div
+          role="status"
+          className="p-3.5 bg-danger/10 border border-danger/35 rounded-[var(--radius-row)] flex items-start gap-2.5 text-danger"
+        >
+          <AlertTriangle className="w-4.5 h-4.5 shrink-0 mt-0.5" />
+          <div className="space-y-0.5 text-xs">
+            <p className="font-black">يوم لا يُصام (العيد أو أيام التشريق)</p>
+            <p className="text-[11px] text-text-secondary font-semibold leading-relaxed">
+              يحرم الصيام شرعاً في يومي العيد وأيام التشريق؛ تم إيقاف تسجيل الصيام لهذا اليوم.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Makruh / Caution Fast Banner */}
+      {!isForbiddenToday && !isFastingToday && cautionReasonToday && (
+        <div
+          role="status"
+          className="p-3.5 bg-gold/10 border border-gold/30 rounded-[var(--radius-row)] flex items-start gap-2.5 text-gold-text"
+        >
+          <Info className="w-4.5 h-4.5 shrink-0 mt-0.5" />
+          <div className="space-y-0.5 text-xs">
+            <p className="font-black">
+              {cautionReasonToday === 'day_of_doubt'
+                ? 'تنبيه: يوم الشك (٣٠ شعبان)'
+                : 'تنبيه: إفراد يوم الجمعة بالصيام'}
+            </p>
+            <p className="text-[11px] text-text-secondary font-semibold leading-relaxed">
+              {cautionReasonToday === 'day_of_doubt'
+                ? 'يُكره التطوع بصيام يوم الشك إلا لمن وافق عادةً كان يصومها أو كان عليه قضاء.'
+                : 'يُكره إفراد الجمعة بالتطوع، ويُشرع صيامه مع الخميس أو السبت أو إذا كان قضاءً أو نافلة معتادة.'}
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Big Circular Ring for Fasting Progress */}
-      <div className="flex flex-col items-center justify-center py-4 bg-slate-50 dark:bg-slate-900/30 rounded-2xl border border-slate-100 dark:border-slate-800/50">
+      <div className="flex flex-col items-center justify-center py-4 bg-surface-raised rounded-[var(--radius-row)] border border-line">
         <div className="relative w-36 h-36 flex items-center justify-center">
-          {/* Outer Progress Tracker Ring */}
           <svg className="absolute w-full h-full transform -rotate-90" viewBox="0 0 100 100">
             <circle 
               cx="50" 
               cy="50" 
               r="44" 
-              stroke="rgba(99, 102, 241, 0.1)" 
+              stroke="rgba(163, 173, 179, 0.16)" 
               strokeWidth="4" 
               fill="transparent" 
             />
@@ -49,7 +94,7 @@ export default function FastingTodayCountdown({
               cx="50" 
               cy="50" 
               r="44" 
-              stroke="#f59e0b" 
+              stroke={isForbiddenToday ? '#f87171' : '#f59e0b'} 
               strokeWidth="4" 
               fill="transparent" 
               strokeDasharray="276.46" 
@@ -60,51 +105,57 @@ export default function FastingTodayCountdown({
           </svg>
 
           <div className="text-center space-y-1">
-            <span className="text-[10px] text-slate-400 dark:text-slate-500 font-bold block">
-              {isFastingToday ? 'أنت صائم اليوم 🤲' : 'لم تسجل صياماً اليوم'}
+            <span className="text-[10px] text-text-muted font-bold block">
+              {isForbiddenToday
+                ? 'يوم فطر وعيد'
+                : isFastingToday
+                  ? 'أنت صائم اليوم'
+                  : 'لم تسجل صياماً اليوم'}
             </span>
-            <div className="text-2xl font-black font-mono tracking-widest text-slate-800 dark:text-white leading-none">
+            <div className="text-2xl font-black font-mono tabular-nums tracking-widest text-text-primary leading-none">
               {toArabicNumbers(countdown.timeStr)}
             </div>
-            <span className="text-[9px] bg-amber-500/10 dark:bg-amber-400/10 text-amber-600 dark:text-amber-400 px-2 py-0.5 rounded-full font-bold inline-block">
+            <span className="text-[10px] text-gold-text font-bold block">
               {countdown.percent !== undefined ? `اكتمل ${toArabicNumbers(Math.round(countdown.percent))}%` : 'تتبع المسير'}
             </span>
           </div>
         </div>
 
-        <p className="text-xs text-slate-500 dark:text-slate-400 mt-3 text-center px-4 font-semibold">
+        <p className="text-xs text-text-secondary mt-3 text-center px-4 font-semibold">
           {countdown.label}
         </p>
       </div>
 
       {/* Quick Log Buttons */}
       <div className="space-y-2">
-        <p className="text-xs text-slate-400 dark:text-slate-500 font-bold">تسجيل سريع لصيام اليوم:</p>
+        <p className="text-xs text-text-muted font-bold">تسجيل سريع لصيام اليوم:</p>
         {isFastingToday ? (
           <button
             type="button"
             onClick={() => onToggleFastToday(todayLog?.fastType || 'Sunnah')}
-            className="w-full p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/20 text-rose-600 dark:text-rose-400 border border-rose-100 dark:border-rose-900/30 flex items-center justify-center gap-2 font-black cursor-pointer shadow-xs transition-transform active:scale-98"
+            className="w-full p-3.5 min-h-[44px] rounded-[var(--radius-row)] bg-danger/10 hover:bg-danger/20 text-danger border border-danger/30 flex items-center justify-center gap-2 text-xs sm:text-sm font-black cursor-pointer transition-all active:scale-98"
           >
-            <Trash2 className="w-4 h-4" />
-            إلغاء صيام اليوم
+            <Trash2 className="w-4 h-4 shrink-0" />
+            <span>إلغاء صيام اليوم</span>
           </button>
         ) : (
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
+              disabled={isForbiddenToday}
               onClick={() => onToggleFastToday('Sunnah')}
-              className="p-3 rounded-2xl bg-indigo-50 dark:bg-indigo-950/30 text-indigo-700 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-900/20 hover:bg-indigo-100/50 text-center font-extrabold flex flex-col items-center justify-center gap-1 cursor-pointer transition-all active:scale-95"
+              className="p-3 min-h-[52px] rounded-[var(--radius-row)] bg-surface-raised hover:bg-surface-page text-accent-text border border-line hover:border-accent/40 text-center font-extrabold flex flex-col items-center justify-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition-all active:scale-95"
             >
-              <Sun className="w-5 h-5 text-amber-500" />
+              <Sun className="w-4.5 h-4.5 text-gold-text shrink-0" />
               <span className="text-xs font-bold">صيام نافلة (سنة)</span>
             </button>
             <button
               type="button"
+              disabled={isForbiddenToday}
               onClick={() => onToggleFastToday('Qada')}
-              className="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border border-amber-100 dark:border-amber-900/20 hover:bg-amber-100/50 text-center font-extrabold flex flex-col items-center justify-center gap-1 cursor-pointer transition-all active:scale-95"
+              className="p-3 min-h-[52px] rounded-[var(--radius-row)] bg-surface-raised hover:bg-surface-page text-gold-text border border-line hover:border-gold/40 text-center font-extrabold flex flex-col items-center justify-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition-all active:scale-95"
             >
-              <Moon className="w-5 h-5 text-indigo-500" />
+              <Moon className="w-4.5 h-4.5 text-gold-text shrink-0" />
               <span className="text-xs font-bold">صيام قضاء رمضان</span>
             </button>
           </div>

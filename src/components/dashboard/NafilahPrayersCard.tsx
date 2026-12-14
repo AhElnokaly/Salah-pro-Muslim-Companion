@@ -46,13 +46,13 @@ export const NafilahPrayersCard: React.FC<NafilahPrayersCardProps> = ({
       <button
         type="button"
         onClick={() => setActiveTab && setActiveTab('khushu')}
-        className="w-full p-3 bg-surface-raised hover:border-accent/40 border border-line rounded-row flex items-center justify-between text-xs font-semibold text-text-primary transition-colors cursor-pointer"
+        className="w-full p-3 bg-gradient-to-l from-indigo-500/[0.08] via-surface-raised to-surface-raised hover:border-indigo-500/45 border border-indigo-500/25 rounded-row flex items-center justify-between text-xs font-semibold text-text-primary transition-colors cursor-pointer"
       >
         <div className="flex items-center gap-2">
-          <Moon className="w-4 h-4 text-accent shrink-0" />
+          <Moon className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
           <span>صفحة الخشوع وقيام الليل والتهجد</span>
         </div>
-        <span className="text-[11px] bg-gold/15 text-gold-text px-2.5 py-1 rounded-lg font-semibold flex items-center gap-1 shrink-0">
+        <span className="text-[11px] bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 px-2.5 py-1 rounded-lg font-bold flex items-center gap-1 shrink-0">
           <span>افتح الصفحة</span>
           <ChevronLeft className="w-3.5 h-3.5" />
         </span>
@@ -62,16 +62,16 @@ export const NafilahPrayersCard: React.FC<NafilahPrayersCardProps> = ({
         {/* 1. Duha Prayer */}
         <div
           id="duha-card-section"
-          className="p-3 rounded-row border border-line bg-surface-page/60 dark:bg-surface-raised/50 transition-colors"
+          className="p-3 rounded-row border border-amber-500/25 bg-amber-500/[0.05] transition-colors"
         >
           <div className="flex justify-between items-center">
             <div className="flex items-center gap-2.5">
-              <div className="w-7 h-7 rounded-lg bg-gold/15 text-gold flex items-center justify-center shrink-0">
+              <div className="w-7 h-7 rounded-lg bg-amber-500/15 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
                 <Sun className="w-4 h-4" />
               </div>
               <div>
                 <span className="text-xs font-bold text-text-primary block">صلاة الضحى</span>
-                <span className="text-[11px] text-accent-text font-semibold block">
+                <span className="text-[11px] text-amber-700 dark:text-amber-300 font-semibold block">
                   {currentDuhaRakahs > 0 ? `تمت صلاة ${toArabicNumbers(currentDuhaRakahs)} ركعات` : 'الضحى (٢، ٤، ٦، ٨)'}
                 </span>
               </div>
@@ -112,7 +112,7 @@ export const NafilahPrayersCard: React.FC<NafilahPrayersCardProps> = ({
                 onClick={() => handleUpdateNafilah('Duha', currentDuhaRakahs === r ? 0 : r)}
                 className={`py-1.5 text-[11px] font-semibold rounded-lg border transition-colors cursor-pointer ${
                   currentDuhaRakahs === r
-                    ? 'bg-gold/15 border-gold/45 text-gold-text font-bold'
+                    ? 'bg-amber-500/15 border-amber-500/50 text-amber-800 dark:text-amber-300 font-bold'
                     : 'bg-surface-card border-line text-text-secondary hover:text-text-primary'
                 }`}
               >
@@ -123,15 +123,15 @@ export const NafilahPrayersCard: React.FC<NafilahPrayersCardProps> = ({
         </div>
 
         {/* 2. Qiyam al-Layl */}
-        <div className="p-3 rounded-row border border-line bg-surface-page/60 dark:bg-surface-raised/50 transition-colors">
+        <div className="p-3 rounded-row border border-indigo-500/25 bg-indigo-500/[0.05] transition-colors">
           <div className="flex justify-between items-center">
             <div className="flex items-center gap-2.5">
-              <div className="w-7 h-7 rounded-lg bg-info/15 text-info flex items-center justify-center shrink-0">
+              <div className="w-7 h-7 rounded-lg bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 flex items-center justify-center shrink-0">
                 <Moon className="w-4 h-4" />
               </div>
               <div>
                 <span className="text-xs font-bold text-text-primary block">قيام الليل والتهجد</span>
-                <span className="text-[11px] text-accent-text font-semibold block">
+                <span className="text-[11px] text-indigo-700 dark:text-indigo-300 font-semibold block">
                   {currentQiyamRakahs > 0 ? `تمت صلاة ${toArabicNumbers(currentQiyamRakahs)} ركعة` : 'التهجد (٢، ٤، ٦، ٨+)'}
                 </span>
               </div>
@@ -172,7 +172,7 @@ export const NafilahPrayersCard: React.FC<NafilahPrayersCardProps> = ({
                 onClick={() => handleUpdateNafilah('Qiyam', currentQiyamRakahs === r ? 0 : r)}
                 className={`py-1.5 text-[11px] font-semibold rounded-lg border transition-colors cursor-pointer ${
                   currentQiyamRakahs === r
-                    ? 'bg-gold/15 border-gold/45 text-gold-text font-bold'
+                    ? 'bg-indigo-500/15 border-indigo-500/50 text-indigo-800 dark:text-indigo-300 font-bold'
                     : 'bg-surface-card border-line text-text-secondary hover:text-text-primary'
                 }`}
               >
@@ -183,15 +183,15 @@ export const NafilahPrayersCard: React.FC<NafilahPrayersCardProps> = ({
         </div>
 
         {/* 3. Witr & Shaf' */}
-        <div className="p-3 rounded-row border border-line bg-surface-page/60 dark:bg-surface-raised/50 transition-colors">
+        <div className="p-3 rounded-row border border-emerald-500/25 bg-emerald-500/[0.05] transition-colors">
           <div className="flex justify-between items-center">
             <div className="flex items-center gap-2.5">
-              <div className="w-7 h-7 rounded-lg bg-gold/15 text-gold flex items-center justify-center shrink-0">
+              <div className="w-7 h-7 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
                 <Star className="w-4 h-4" />
               </div>
               <div>
                 <span className="text-xs font-bold text-text-primary block">الشفع والوتر</span>
-                <span className="text-[11px] text-accent-text font-semibold block">
+                <span className="text-[11px] text-emerald-700 dark:text-emerald-300 font-semibold block">
                   {currentWitrRakahs > 0 ? `تمت صلاة ${toArabicNumbers(currentWitrRakahs)} ركعة` : 'الوتر (١، ٣، ٥، ٧)'}
                 </span>
               </div>
@@ -232,7 +232,7 @@ export const NafilahPrayersCard: React.FC<NafilahPrayersCardProps> = ({
                 onClick={() => handleUpdateNafilah('Witr', currentWitrRakahs === r ? 0 : r)}
                 className={`py-1.5 text-[11px] font-semibold rounded-lg border transition-colors cursor-pointer ${
                   currentWitrRakahs === r
-                    ? 'bg-gold/15 border-gold/45 text-gold-text font-bold'
+                    ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-800 dark:text-emerald-300 font-bold'
                     : 'bg-surface-card border-line text-text-secondary hover:text-text-primary'
                 }`}
               >

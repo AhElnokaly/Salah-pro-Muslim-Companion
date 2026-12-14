@@ -6,19 +6,31 @@ import {
   DashboardTab, 
   QuranSession, 
   QuranKhatma,
-  PrayerName 
+  PrayerName,
+  PrayerLog,
+  PrayerStatus,
+  PendingQadaPrayer,
 } from '../../types';
 import { safeSetItem } from '../../utils/storage';
 import { getLocalDateStr } from '../../hooks/usePrayerScheduler';
 import { cleanupNativeServiceWorkerAndCaches } from '../../utils/pushNotificationService';
-import { addQuranPages } from '../../domain/worshipLogging';
+import { addQuranPages, logPrayerStatus } from '../../domain/worshipLogging';
 
 interface UseAppGlobalEventsProps {
   setActiveTab: (tab: TabId) => void;
   setActiveSettingsSubTab: (subTab: SettingsSubTabId) => void;
   setIsTourModalOpen: (open: boolean) => void;
   setIsSpiritualSearchOpen: (open: boolean) => void;
+  setShowHijriAdjustModal?: (open: boolean) => void;
+  setShowBatteryModal?: (open: boolean) => void;
   setNotificationsCount: (count: number) => void;
+  prayerLogs?: Record<string, Record<string, PrayerLog>>;
+  setPrayerLogs?: React.Dispatch<React.SetStateAction<Record<string, Record<string, PrayerLog>>>>;
+  pendingQadaPrayers?: PendingQadaPrayer[];
+  setPendingQadaPrayers?: React.Dispatch<React.SetStateAction<PendingQadaPrayer[]>>;
+  gender?: 'male' | 'female';
+  hijriOffset?: number;
+  hijriDateString?: string;
   quranSessions: QuranSession[];
   setQuranSessions: React.Dispatch<React.SetStateAction<QuranSession[]>>;
   khatmat?: QuranKhatma[];
@@ -93,7 +105,16 @@ export function useAppGlobalEvents({
   setActiveSettingsSubTab,
   setIsTourModalOpen,
   setIsSpiritualSearchOpen,
+  setShowHijriAdjustModal,
+  setShowBatteryModal,
   setNotificationsCount,
+  prayerLogs,
+  setPrayerLogs,
+  pendingQadaPrayers,
+  setPendingQadaPrayers,
+  gender = 'male',
+  hijriOffset = 0,
+  hijriDateString,
   quranSessions,
   setQuranSessions,
   khatmat,
@@ -145,7 +166,7 @@ export function useAppGlobalEvents({
     };
   }, [setActiveTab, setActiveSettingsSubTab, setIsTourModalOpen, setIsSpiritualSearchOpen]);
 
-  // Listen to spiritual notifications count and prayer settings jump
+  // Listen to spiritual notifications count, prayer settings jump, and global Hijri/Battery modals
   useEffect(() => {
     const handleUpdateCount = (e: Event) => {
       const customEvent = e as CustomEvent<number>;
@@ -155,17 +176,75 @@ export function useAppGlobalEvents({
       setActiveTab('settings');
       setActiveSettingsSubTab('prayer');
     };
+    const handleOpenHijri = () => {
+      setShowHijriAdjustModal?.(true);
+    };
+    const handleOpenBattery = () => {
+      setShowBatteryModal?.(true);
+    };
     window.addEventListener('update-spiritual-notifications-count', handleUpdateCount);
     window.addEventListener('open-prayer-settings', handlePrayerSettings);
+    window.addEventListener('open-hijri-adjust', handleOpenHijri);
+    window.addEventListener('open-battery-guide', handleOpenBattery);
     return () => {
       window.removeEventListener('update-spiritual-notifications-count', handleUpdateCount);
       window.removeEventListener('open-prayer-settings', handlePrayerSettings);
+      window.removeEventListener('open-hijri-adjust', handleOpenHijri);
+      window.removeEventListener('open-battery-guide', handleOpenBattery);
     };
-  }, [setActiveTab, setActiveSettingsSubTab, setNotificationsCount]);
+  }, [setActiveTab, setActiveSettingsSubTab, setNotificationsCount, setShowHijriAdjustModal, setShowBatteryModal]);
 
   // Quick Log Event Handlers (Triggered by Smart FAB or Quick Actions)
   useEffect(() => {
-    const handleQuickLogPrayer = () => {
+    const PRAYER_KEY_MAP: Record<string, PrayerName> = {
+      fajr: 'Fajr',
+      dhuhr: 'Dhuhr',
+      zuhr: 'Dhuhr',
+      asr: 'Asr',
+      maghrib: 'Maghrib',
+      isha: 'Isha',
+    };
+
+    const handleQuickLogPrayer = (e: Event) => {
+      const customEv = e as CustomEvent<{ prayerKey?: string; status?: PrayerStatus }>;
+      const status = customEv?.detail?.status;
+      if (status && setPrayerLogs) {
+        const rawKey = (customEv?.detail?.prayerKey || '').toLowerCase();
+        const canonicalPrayer: PrayerName =
+          PRAYER_KEY_MAP[rawKey] ||
+          (current && current !== 'Sunrise' ? current : 'Dhuhr');
+        const today = getLocalDateStr(new Date());
+        const action = {
+          prayer: canonicalPrayer,
+          status,
+          gender,
+          hijriOffset,
+          hijriDateString,
+          todayStr: today,
+        };
+
+        setPrayerLogs((prev) => {
+          const res = logPrayerStatus(
+            { prayerLogs: prev, pendingQadaPrayers: pendingQadaPrayers || [] },
+            today,
+            action
+          );
+          return res.ok ? res.state.prayerLogs : prev;
+        });
+
+        if (setPendingQadaPrayers) {
+          setPendingQadaPrayers((prevQada) => {
+            const res = logPrayerStatus(
+              { prayerLogs: prayerLogs || {}, pendingQadaPrayers: prevQada },
+              today,
+              action
+            );
+            return res.ok ? res.state.pendingQadaPrayers : prevQada;
+          });
+        }
+        return;
+      }
+
       setActiveTab('home');
     };
 
@@ -214,7 +293,21 @@ export function useAppGlobalEvents({
       window.removeEventListener('salah_quick_log_quran', handleQuickLogQuran);
       window.removeEventListener('smart-reading-portion-completed', handleSmartReadingCompleted);
     };
-  }, [quranSessions, setQuranSessions, khatmat, setKhatmat, setActiveTab]);
+  }, [
+    quranSessions,
+    setQuranSessions,
+    khatmat,
+    setKhatmat,
+    setActiveTab,
+    prayerLogs,
+    setPrayerLogs,
+    pendingQadaPrayers,
+    setPendingQadaPrayers,
+    gender,
+    hijriOffset,
+    hijriDateString,
+    current,
+  ]);
 
   // Listen to simulation trigger globally
   useEffect(() => {

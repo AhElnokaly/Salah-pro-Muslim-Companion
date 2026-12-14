@@ -58,7 +58,6 @@ import {
   FAST_TYPE_OPTIONS,
   NAFILAH_SLOTS,
   OBLIGATORY_PRAYER_META,
-  PRAYER_STATUS_OPTIONS,
   QURAN_SESSION_TYPE_LABELS,
   QURAN_UNIT_LABELS,
   SUNNAH_SLOTS,
@@ -67,6 +66,7 @@ import {
   buildSalahArchiveEntry,
   buildSunnahNafilahArchiveEntry,
   getDayPermissionMode,
+  getPrayerStatusOptions,
   hasRestoreSlotConflict,
   readDayNafilahDraft,
   readDaySalahDraft,
@@ -727,7 +727,7 @@ export default function DayWorshipSection({
                   {OBLIGATORY_PRAYER_META.map((meta) => {
                     const st = savedSalah[meta.key];
                     const optLabel =
-                      PRAYER_STATUS_OPTIONS.find((o) => o.status === st)?.label ?? 'غير مسجل';
+                      getPrayerStatusOptions(settings.gender).find((o) => o.status === st)?.label ?? 'غير مسجل';
                     return (
                       <div key={meta.key} className="flex items-center justify-between py-1">
                         <span className="font-semibold text-text-primary">{meta.label}</span>
@@ -741,7 +741,7 @@ export default function DayWorshipSection({
                   <div className="space-y-2.5">
                     {OBLIGATORY_PRAYER_META.map((meta) => {
                       const current = salahDraft[meta.key];
-                      const options = PRAYER_STATUS_OPTIONS.filter(
+                      const options = getPrayerStatusOptions(settings.gender).filter(
                         (opt) => !opt.femaleOnly || settings.gender === 'female'
                       );
                       return (

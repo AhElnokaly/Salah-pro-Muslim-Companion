@@ -60,6 +60,24 @@ export const PRAYER_STATUS_OPTIONS: ReadonlyArray<{
   { status: 'not_yet', label: 'غير مسجل' },
 ];
 
+export function getPrayerStatusOptions(gender?: 'male' | 'female'): ReadonlyArray<{
+  status: PrayerStatus;
+  label: string;
+  femaleOnly?: boolean;
+}> {
+  if (gender === 'female') {
+    return PRAYER_STATUS_OPTIONS;
+  }
+  return [
+    { status: 'A', label: 'صليتها في الجامع' },
+    { status: 'B', label: 'صليتها لوحدي' },
+    { status: 'D', label: 'فاتتني' },
+    { status: 'C', label: 'فاتت' },
+    { status: 'E', label: 'عذر', femaleOnly: true },
+    { status: 'not_yet', label: 'غير مسجل' },
+  ];
+}
+
 export interface SunnahSlotMeta {
   id: string;
   prayer: ObligatoryPrayerKey;

@@ -4,7 +4,7 @@
  */
 
 import React from 'react';
-import { Zap, CheckCircle2 } from 'lucide-react';
+import { Zap, CheckCircle2, Lightbulb } from 'lucide-react';
 import { TourStep } from '../../data/featureTourData';
 
 interface TourStepBodyProps {
@@ -13,30 +13,30 @@ interface TourStepBodyProps {
 
 export const TourStepBody: React.FC<TourStepBodyProps> = ({ currentStep }) => {
   return (
-    <div className="p-4 sm:p-6 space-y-4 overflow-y-auto flex-1 custom-scrollbar text-right">
+    <div className="p-4 sm:p-6 space-y-4 overflow-y-auto flex-1 text-right">
       {/* Category & Subtitle */}
-      <div className="flex flex-col gap-1 border-b border-slate-100 dark:border-slate-800 pb-3 text-right">
+      <div className="flex flex-col gap-1 border-b border-line pb-3 text-right">
         <div className="flex items-center gap-2">
-          <span className="text-[11px] font-bold text-slate-400 dark:text-slate-500">
+          <span className="text-[11px] font-bold text-text-muted">
             الفئة:
           </span>
-          <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+          <span className="text-[11px] font-black px-2 py-0.5 rounded-md bg-surface-raised border border-line text-text-primary">
             {currentStep.category}
           </span>
         </div>
-        <p className="text-xs sm:text-sm font-black text-emerald-600 dark:text-emerald-400 mt-0.5">
+        <p className="text-xs sm:text-sm font-black text-accent-text mt-0.5">
           {currentStep.subtitle}
         </p>
       </div>
 
       {/* Main Description */}
-      <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed font-medium text-right">
+      <p className="text-xs sm:text-sm text-text-secondary leading-relaxed font-semibold text-right">
         {currentStep.description}
       </p>
 
       {/* Bullet Highlights */}
       <div
-        className={`p-4 rounded-2xl ${currentStep.color.bg} border ${currentStep.color.border} space-y-2.5 text-right`}
+        className={`p-4 rounded-[var(--radius-card)] ${currentStep.color.bg} border ${currentStep.color.border} space-y-2.5 text-right`}
       >
         <h4 className={`text-xs font-black ${currentStep.color.text} flex items-center gap-2 justify-start`}>
           <Zap className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -46,7 +46,7 @@ export const TourStepBody: React.FC<TourStepBodyProps> = ({ currentStep }) => {
           {currentStep.highlights.map((item, idx) => (
             <li
               key={idx}
-              className="text-[11.5px] font-bold text-slate-700 dark:text-slate-300 flex items-start gap-2.5 leading-relaxed text-right"
+              className="text-xs font-bold text-text-primary flex items-start gap-2.5 leading-relaxed text-right"
             >
               <CheckCircle2
                 className={`w-4 h-4 ${currentStep.color.text} shrink-0 mt-0.5`}
@@ -59,10 +59,10 @@ export const TourStepBody: React.FC<TourStepBodyProps> = ({ currentStep }) => {
       </div>
 
       {/* Pro Tip Box */}
-      <div className="p-3 bg-slate-50 dark:bg-slate-900/80 rounded-2xl border border-slate-200/80 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-400 flex items-start gap-2.5 font-medium text-right">
-        <span className="text-amber-500 text-base shrink-0" aria-hidden="true">💡</span>
+      <div className="p-3 bg-surface-raised rounded-[var(--radius-row)] border border-line text-xs text-text-secondary flex items-start gap-2.5 font-semibold text-right">
+        <Lightbulb className="w-4 h-4 text-gold-text shrink-0 mt-0.5" aria-hidden="true" />
         <p className="leading-relaxed">
-          <strong className="text-slate-800 dark:text-slate-200">نصيحة استكشاف:</strong> {currentStep.tips}
+          <strong className="text-text-primary">نصيحة استكشاف:</strong> {currentStep.tips}
         </p>
       </div>
     </div>

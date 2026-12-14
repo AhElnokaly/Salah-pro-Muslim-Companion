@@ -62,6 +62,7 @@ import { calculateStreaks } from './prayer/heatmap/heatmapUtils';
 import {
   canStepForward,
   navigateToWorship,
+  scheduleSalahSubtabEvent,
   stepSelectedDateKey,
 } from './weeklyProgressNavigation';
 
@@ -1478,7 +1479,8 @@ export default function WeeklyProgressCard({
       <CardShell
         isInteractive={isInteractive}
         hasChildButtons={Boolean(
-          (isSelectedRealToday && missingYesterdayCount > 0 && onLogYesterdayPrayers) ||
+          onOpenDayDetails ||
+            (isSelectedRealToday && missingYesterdayCount > 0 && onLogYesterdayPrayers) ||
             (midWindowPrayerReminder && onLogCurrentPrayer)
         )}
         onPress={() => handleCardPress('salah')}
@@ -1587,76 +1589,99 @@ export default function WeeklyProgressCard({
             const isActualTodayDay = day.dateKey === actualTodayKey;
             const isActualFutureDay = day.dateKey > actualTodayKey;
 
+            const circleNode = s.isExcusedDay ? (
+              <div
+                className="w-7 h-7 rounded-full border flex items-center justify-center shrink-0 select-none"
+                style={{
+                  backgroundColor: palette.innerBg,
+                  borderColor: isSelectedDay
+                    ? hexToRgba(palette.emerald, 0.9)
+                    : palette.border,
+                  color: palette.textSecondary,
+                  ...(isSelectedDay
+                    ? {
+                        outline: `2px solid ${hexToRgba(palette.emerald, 0.9)}`,
+                        outlineOffset: '2px',
+                      }
+                    : {}),
+                }}
+                aria-label={onOpenDayDetails ? undefined : `${day.fullLabel}: عذر شرعي`}
+              >
+                <Moon className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+              </div>
+            ) : s.isComplete ? (
+              <div
+                className="w-7 h-7 rounded-full border flex items-center justify-center shrink-0 select-none"
+                style={getHeroCircleStyle(
+                  100,
+                  isSelectedDay,
+                  isActualFutureDay,
+                  palette
+                )}
+                aria-label={onOpenDayDetails ? undefined : `${day.fullLabel}: الصلوات مكتملة`}
+              >
+                <Check className="w-3.5 h-3.5 shrink-0" strokeWidth={2.5} />
+              </div>
+            ) : (
+              <div
+                className="w-7 h-7 rounded-full border flex items-center justify-center shrink-0 tabular-nums select-none text-xs font-semibold leading-none"
+                style={getHeroCircleStyle(
+                  s.percentage,
+                  isSelectedDay,
+                  isActualFutureDay,
+                  palette
+                )}
+                aria-label={
+                  onOpenDayDetails
+                    ? undefined
+                    : `${day.fullLabel}: ${toArabicNumbers(s.performedCount)} صلوات`
+                }
+              >
+                {s.performedCount > 0 ? toArabicNumbers(s.performedCount) : ''}
+              </div>
+            );
+
+            const dayLabelNode = (
+              <span
+                className={`text-xs leading-none whitespace-nowrap ${
+                  isSelectedDay || isActualTodayDay ? 'font-semibold' : 'font-normal'
+                }`}
+                style={{
+                  color:
+                    isSelectedDay || isActualTodayDay
+                      ? palette.accentText
+                      : palette.textSecondary,
+                }}
+              >
+                {isActualTodayDay ? 'اليوم' : day.shortLabel}
+              </span>
+            );
+
+            if (onOpenDayDetails) {
+              return (
+                <button
+                  key={`hero-${day.dateKey}`}
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleSelectDay(day.dateKey);
+                  }}
+                  aria-label={`فتح تفاصيل ${day.fullLabel} في التقويم`}
+                  className="w-full min-h-11 py-0.5 rounded-xl flex flex-col items-center justify-center gap-1 cursor-pointer transition-transform duration-150 active:scale-95 hover:bg-black/5 dark:hover:bg-white/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
+                >
+                  {circleNode}
+                  {dayLabelNode}
+                </button>
+              );
+            }
+
             return (
               <div
                 key={`hero-${day.dateKey}`}
                 className="flex flex-col items-center gap-1"
               >
-                {s.isExcusedDay ? (
-                  <div
-                    className="w-7 h-7 rounded-full border flex items-center justify-center shrink-0 select-none"
-                    style={{
-                      backgroundColor: palette.innerBg,
-                      borderColor: isSelectedDay
-                        ? hexToRgba(palette.emerald, 0.9)
-                        : palette.border,
-                      color: palette.textSecondary,
-                      ...(isSelectedDay
-                        ? {
-                            outline: `2px solid ${hexToRgba(palette.emerald, 0.9)}`,
-                            outlineOffset: '2px',
-                          }
-                        : {}),
-                    }}
-                    aria-label={`${day.fullLabel}: عذر شرعي`}
-                  >
-                    <Moon className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
-                  </div>
-                ) : s.isComplete ? (
-                  <div
-                    className="w-7 h-7 rounded-full border flex items-center justify-center shrink-0 select-none"
-                    style={getHeroCircleStyle(
-                      100,
-                      isSelectedDay,
-                      isActualFutureDay,
-                      palette
-                    )}
-                    aria-label={`${day.fullLabel}: الصلوات مكتملة`}
-                  >
-                    <Check className="w-3.5 h-3.5 shrink-0" strokeWidth={2.5} />
-                  </div>
-                ) : (
-                  <div
-                    className="w-7 h-7 rounded-full border flex items-center justify-center shrink-0 tabular-nums select-none text-xs font-semibold leading-none"
-                    style={getHeroCircleStyle(
-                      s.percentage,
-                      isSelectedDay,
-                      isActualFutureDay,
-                      palette
-                    )}
-                    aria-label={`${day.fullLabel}: ${toArabicNumbers(
-                      s.performedCount
-                    )} صلوات`}
-                  >
-                    {s.performedCount > 0
-                      ? toArabicNumbers(s.performedCount)
-                      : ''}
-                  </div>
-                )}
-
-                <span
-                  className={`text-xs leading-none whitespace-nowrap ${
-                    isSelectedDay || isActualTodayDay ? 'font-semibold' : 'font-normal'
-                  }`}
-                  style={{
-                    color:
-                      isSelectedDay || isActualTodayDay
-                        ? palette.accentText
-                        : palette.textSecondary,
-                  }}
-                >
-                  {isActualTodayDay ? 'اليوم' : day.shortLabel}
-                </span>
+                {circleNode}
+                {dayLabelNode}
               </div>
             );
           })}
@@ -1804,7 +1829,12 @@ export default function WeeklyProgressCard({
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    onNavigateTab(pendingQadaCount > 0 ? 'salah' : 'adhkar');
+                    if (pendingQadaCount > 0) {
+                      onNavigateTab('salah');
+                      scheduleSalahSubtabEvent('qada');
+                    } else {
+                      onNavigateTab('adhkar');
+                    }
                   }}
                   className="w-full py-1 px-2 rounded-lg border text-[11px] font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer"
                   style={{

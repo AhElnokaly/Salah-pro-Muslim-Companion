@@ -37,7 +37,11 @@ export const DashboardDailyShortcuts: React.FC<DashboardDailyShortcutsProps> = (
   return (
     <div
       dir="rtl"
-      className="bg-surface-card border border-line rounded-card p-4 space-y-3 shadow-sm transition-colors"
+      className={`border rounded-card p-4 space-y-3 shadow-sm transition-colors ${
+        effectiveMode === 'dua'
+          ? 'bg-gradient-to-br from-amber-500/[0.06] via-surface-card to-surface-card border-amber-500/25'
+          : 'bg-gradient-to-br from-emerald-500/[0.06] via-surface-card to-surface-card border-emerald-500/25'
+      }`}
     >
       {/* Header / Compact Mode Switcher when both are active */}
       <div className="flex items-center justify-between gap-2">

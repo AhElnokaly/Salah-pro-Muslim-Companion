@@ -4,7 +4,7 @@
  */
 
 import React from 'react';
-import { Play, Square } from 'lucide-react';
+import { Play, Square, Volume2, VolumeX } from 'lucide-react';
 import type { AlarmSoundType } from '../../types';
 import { DAYS_ARABIC_ORDERED } from '../../utils/alarmUtils';
 import { SOUND_OPTIONS } from './alarmModalConstants';
@@ -41,22 +41,22 @@ export const AlarmSoundAndDaysSection: React.FC<AlarmSoundAndDaysSectionProps> =
       {/* Days Repetition */}
       <div className="space-y-2">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-black text-slate-700 dark:text-slate-300">
+          <span className="text-xs font-black text-text-primary">
             أيام التكرار:
           </span>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setDays([0, 1, 2, 3, 4, 5, 6])}
-              className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+              className="text-[11px] font-bold text-accent-text hover:underline cursor-pointer"
             >
               كل يوم
             </button>
-            <span className="text-slate-300 dark:text-slate-700">|</span>
+            <span className="text-line">|</span>
             <button
               type="button"
               onClick={() => setDays([5])}
-              className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+              className="text-[11px] font-bold text-accent-text hover:underline cursor-pointer"
             >
               الجمعة فقط
             </button>
@@ -70,10 +70,10 @@ export const AlarmSoundAndDaysSection: React.FC<AlarmSoundAndDaysSectionProps> =
                 key={item.day}
                 type="button"
                 onClick={() => handleToggleDay(item.day)}
-                className={`py-2 text-center rounded-xl text-xs font-black border transition-all cursor-pointer ${
+                className={`min-h-10 py-2 text-center rounded-[var(--radius-row)] text-xs font-black border transition-colors cursor-pointer ${
                   isSelected
-                    ? 'bg-emerald-600 border-emerald-600 text-white shadow-xs'
-                    : 'bg-white dark:bg-[#1a232e] border-slate-200 dark:border-slate-750 text-slate-600 dark:text-slate-400 hover:border-emerald-300'
+                    ? 'bg-accent border-accent text-white'
+                    : 'bg-surface-raised border-line text-text-secondary hover:border-accent/40'
                 }`}
               >
                 {item.short}
@@ -86,16 +86,16 @@ export const AlarmSoundAndDaysSection: React.FC<AlarmSoundAndDaysSectionProps> =
       {/* Sound & Alert Melody */}
       <div className="space-y-2">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-black text-slate-700 dark:text-slate-300">
+          <span className="text-xs font-black text-text-primary">
             نغمة التنبيه / الصوت:
           </span>
           <button
             type="button"
             onClick={onTestSound}
-            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-black transition-colors cursor-pointer ${
+            className={`min-h-9 inline-flex items-center gap-1.5 px-3 py-1 rounded-[var(--radius-row)] text-xs font-black transition-colors cursor-pointer ${
               testPlaying
-                ? 'bg-rose-500 text-white animate-pulse'
-                : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100'
+                ? 'bg-danger text-white'
+                : 'bg-accent/10 border border-accent/25 text-accent-text hover:bg-accent/15'
             }`}
           >
             {testPlaying ? (
@@ -115,19 +115,23 @@ export const AlarmSoundAndDaysSection: React.FC<AlarmSoundAndDaysSectionProps> =
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto pr-0.5">
           {SOUND_OPTIONS.map((opt) => {
             const isSelected = soundType === opt.type;
+            const IconComp = opt.type === 'silent' ? VolumeX : Volume2;
             return (
               <button
                 key={opt.type}
                 type="button"
                 onClick={() => setSoundType(opt.type)}
-                className={`p-2.5 rounded-xl text-right border transition-all flex flex-col justify-center cursor-pointer ${
+                className={`p-2.5 rounded-[var(--radius-row)] text-right border transition-colors flex flex-col justify-center cursor-pointer ${
                   isSelected
-                    ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-500 text-emerald-900 dark:text-emerald-200 font-black shadow-xs'
-                    : 'bg-slate-50 dark:bg-[#1a232e] border-slate-200/70 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-emerald-300'
+                    ? 'bg-accent/10 border-accent text-accent-text font-black'
+                    : 'bg-surface-raised border-line text-text-primary hover:border-accent/40'
                 }`}
               >
-                <div className="text-xs font-black">{opt.label}</div>
-                <div className="text-[10px] text-slate-400 font-normal mt-0.5">{opt.desc}</div>
+                <div className="text-xs font-black flex items-center gap-1.5">
+                  <IconComp className="w-3.5 h-3.5 shrink-0" />
+                  <span>{opt.label}</span>
+                </div>
+                <div className="text-[10px] text-text-muted font-normal mt-0.5 pr-5">{opt.desc}</div>
               </button>
             );
           })}

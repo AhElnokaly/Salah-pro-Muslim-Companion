@@ -19,10 +19,10 @@ export interface WallpaperOption {
 }
 
 export const WALLPAPERS: WallpaperOption[] = [
-  { id: 'starry', name: 'نجوم', style: 'bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-sky-950 via-slate-950 to-black border-sky-950' },
+  { id: 'starry', name: 'نجوم', style: 'bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-sky-950 via-zinc-950 to-black border-sky-950' },
   { id: 'desert', name: 'صحراء', style: 'bg-gradient-to-tr from-[#1f1235] via-[#481d3d] to-[#99413b] border-pink-900/30' },
   { id: 'forest', name: 'غابة', style: 'bg-gradient-to-b from-[#061f18] via-[#0c2e26] to-[#143d34] border-emerald-950' },
-  { id: 'slate', name: 'رمادي', style: 'bg-slate-900 border-slate-750' },
+  { id: 'slate', name: 'رمادي', style: 'bg-[#111720] border-zinc-700' },
   { id: 'light', name: 'نهار', style: 'bg-gradient-to-br from-amber-50 via-sky-50 to-emerald-50 border-amber-200' },
 ];
 
@@ -66,7 +66,6 @@ export function useWidgetSimulatorLogic({
   const [showToast, setShowToast] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
 
-  // Modular Custom Widget Toggles (Pure Hero Card Defaults)
   const [clockStyle, setClockStyle] = useState<'none' | 'digital' | 'analog'>(
     settings?.pinnedWidget?.clockStyle || 'none'
   );
@@ -117,7 +116,7 @@ export function useWidgetSimulatorLogic({
       case 'amber':
         return 'bg-gradient-to-tr from-[#2d1706]/95 via-[#452309]/95 to-[#1c0f04]/95 border border-amber-600/30 text-amber-100 shadow-xl';
       case 'onyx':
-        return 'bg-gradient-to-b from-[#090d12]/95 via-[#111823]/95 to-[#080b0f]/95 border border-slate-700/40 text-slate-100 shadow-xl';
+        return 'bg-gradient-to-b from-[#090d12]/95 via-[#111823]/95 to-[#080b0f]/95 border border-zinc-700/40 text-zinc-100 shadow-xl';
       case 'dark-blue':
       default:
         return 'bg-gradient-to-b from-[#0c1826]/95 to-[#112236]/95 border border-blue-900/40 text-white shadow-2xl';
@@ -174,7 +173,6 @@ export function useWidgetSimulatorLogic({
     return `${toArabicNumbers(h)} س ${toArabicNumbers(m)} د`;
   };
 
-  // Clock calculations
   const sec = internalTime.getSeconds();
   const min = internalTime.getMinutes();
   const hr = internalTime.getHours();
@@ -187,7 +185,6 @@ export function useWidgetSimulatorLogic({
   const currentMonthName = hijri?.monthName || 'شوال';
   const currentYear = hijri?.year || 1448;
 
-  // Auto-sync widget settings whenever options change
   useEffect(() => {
     const pinned = {
       type: widgetType,
@@ -252,7 +249,6 @@ export function useWidgetSimulatorLogic({
     showKhushuBtn,
   ]);
 
-  // Pin Widget configuration to local settings and sync to native Android Widget
   const handlePinWidget = () => {
     const pinned = {
       type: widgetType,
@@ -277,12 +273,11 @@ export function useWidgetSimulatorLogic({
         pinnedWidget: pinned,
       }));
       setIsPinned(true);
-      setToastMessage('📌 تم تثبيت الـ Widget المخصص وتحديثه على شاشتك الرئيسية بنجاح! 🥳🤍');
+      setToastMessage('تم تثبيت الـ Widget المخصص وتحديثه على شاشتك الرئيسية بنجاح.');
       setShowToast(true);
       setTimeout(() => setShowToast(false), 5000);
     }
 
-    // Immediately push new widget configuration to native Android home screen widget
     if (prayerTimes) {
       updateNativeWidgetData(prayerTimes, settings?.cityName || 'مواقيت الصلاة', {
         theme: widgetTheme,
@@ -303,7 +298,6 @@ export function useWidgetSimulatorLogic({
     }
   };
 
-  // SVG Vector Download Generator
   const handleDownloadWidgetSVG = () => {
     const fullSvg = generateWidgetSvg({
       widgetType,
@@ -334,7 +328,7 @@ export function useWidgetSimulatorLogic({
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
 
-    setToastMessage('📥 تم تحميل ملف الـ Widget كملف SVG شعاعي عالي الدقة بنجاح! يمكنك الآن استخدامه 🥳');
+    setToastMessage('تم تحميل ملف الـ Widget كملف SVG عالي الدقة بنجاح.');
     setShowToast(true);
     setTimeout(() => setShowToast(false), 5000);
   };
@@ -353,7 +347,7 @@ export function useWidgetSimulatorLogic({
       setShowSubhaBtn(false);
       setShowKhushuBtn(false);
       setWidgetTheme('glass');
-      setToastMessage('✨ تم تفعيل قالب: الهيرو كارد الأصلي بنجاح!');
+      setToastMessage('تم تفعيل قالب: الهيرو كارد الأصلي بنجاح.');
       setShowToast(true);
     } else if (presetKey === 'digital') {
       setClockStyle('digital');
@@ -368,7 +362,7 @@ export function useWidgetSimulatorLogic({
       setShowSubhaBtn(false);
       setShowKhushuBtn(false);
       setWidgetTheme('onyx');
-      setToastMessage('⏱️ تم تفعيل قالب: الساعة الكلاسيكية!');
+      setToastMessage('تم تفعيل قالب: الساعة الكلاسيكية.');
       setShowToast(true);
     } else if (presetKey === 'spiritual') {
       setClockStyle('none');
@@ -383,7 +377,7 @@ export function useWidgetSimulatorLogic({
       setShowSubhaBtn(true);
       setShowKhushuBtn(true);
       setWidgetTheme('green');
-      setToastMessage('📿 تم تفعيل قالب: الأذكار والسبحة الروحانية!');
+      setToastMessage('تم تفعيل قالب: الأذكار والسبحة الروحانية.');
       setShowToast(true);
     } else if (presetKey === 'minimal') {
       setClockStyle('none');
@@ -398,7 +392,7 @@ export function useWidgetSimulatorLogic({
       setShowSubhaBtn(false);
       setShowKhushuBtn(false);
       setWidgetTheme('glass');
-      setToastMessage('💎 تم تفعيل قالب: الزجاجي المصغر!');
+      setToastMessage('تم تفعيل قالب: الزجاجي المصغر.');
       setShowToast(true);
     }
     setTimeout(() => setShowToast(false), 3500);

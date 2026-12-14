@@ -1,9 +1,10 @@
 import React from 'react';
 import { Home, BookOpen, Compass, Calendar } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { TabId, PrayerLog, PrayerName } from '../../types';
+import { TabId, PrayerLog, PrayerName, QuranKhatma, QuranSession, PrayerTimes } from '../../types';
 import SmartFabSystem from '../SmartFabSystem';
 import { getArabicPrayerName } from '../../utils/prayerCalc';
+import type { PrayerKey } from '../../utils/adhkarCalc';
 
 export interface AppBottomNavProps {
   activeTab: TabId;
@@ -13,6 +14,12 @@ export interface AppBottomNavProps {
   currentPrayerName: PrayerName;
   nextPrayerName: PrayerName | string;
   prayerLogs: Record<string, Record<string, PrayerLog>>;
+  khatmat?: QuranKhatma[];
+  quranSessions?: QuranSession[];
+  dhikrLogs?: Record<string, Record<string, number>>;
+  gender?: 'male' | 'female';
+  prayerTimes?: PrayerTimes;
+  onOpenAdhkarAction?: (categoryId: string, prayerKey?: PrayerKey) => void;
   setToastMessage: (msg: string | null) => void;
 }
 
@@ -24,6 +31,12 @@ export const AppBottomNav: React.FC<AppBottomNavProps> = ({
   currentPrayerName,
   nextPrayerName,
   prayerLogs,
+  khatmat,
+  quranSessions,
+  dhikrLogs,
+  gender,
+  prayerTimes,
+  onOpenAdhkarAction,
   setToastMessage,
 }) => {
   const currentPrayerArabic = getArabicPrayerName(currentPrayerName);
@@ -101,6 +114,12 @@ export const AppBottomNav: React.FC<AppBottomNavProps> = ({
         nextPrayerArabic={nextPrayerArabic}
         nextPrayerKey={nextKey}
         prayerLogs={prayerLogs}
+        khatmat={khatmat}
+        quranSessions={quranSessions}
+        dhikrLogs={dhikrLogs}
+        gender={gender}
+        prayerTimes={prayerTimes}
+        onOpenAdhkarAction={onOpenAdhkarAction}
         setToastMessage={setToastMessage}
       />
 

@@ -68,7 +68,7 @@ export function generateSpiritualNotifications({
     list.push({
       id: 'qada-prayers',
       type: 'qada',
-      title: `اقتراح تذكرة: وقت مناسب لقضاء صلاة ${suggestedPrayerName}؟ 🤲`,
+      title: `اقتراح تذكرة: وقت مناسب لقضاء صلاة ${suggestedPrayerName}`,
       description: `لديك صلاة ${suggestedPrayerName} فائتة مسجلة. أسهل طريقة للقضاء هي قضاء صلاة مع كل صلاة حاضرة حتى تبرأ ذمتك.`,
       icon: '⏱️',
       actionLabel: `تسجيل قضاء صلاة ${suggestedPrayerName} الآن`,
@@ -206,7 +206,7 @@ export function generateSpiritualNotifications({
     title: 'أذكار الصباح والمساء',
     description: 'قال رسول الله ﷺ: "مثل الذي يذكر ربه والذي لا يذكر ربه، مثل الحي والميت". حظك اليومي من الأذكار ينير بصيرتك ويحفظ يومك.',
     icon: '📿',
-    actionLabel: 'تصفح الأذكار 📿',
+    actionLabel: 'تصفح الأذكار',
     action: () => {
       if (setActiveTab) setActiveTab('adhkar');
     }
@@ -218,7 +218,7 @@ export function generateSpiritualNotifications({
     title: 'وردك اليومي من القرآن',
     description: 'القرآن ربيع القلوب وجلاء الهموم والغموم، تلاوة صفحة واحدة يومياً بانتظام تنير بصيرتك وحياتك كلها ببركته.',
     icon: '📖',
-    actionLabel: 'تصفح القرآن 📖',
+    actionLabel: 'تصفح القرآن',
     action: () => {
       if (setActiveTab) setActiveTab('quran');
     }

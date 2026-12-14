@@ -218,7 +218,9 @@ describe('TASK 4: Native athan file bridge (Kotlin + JS)', () => {
   });
 
   test('TASK 4C: failed download keeps old path and returns failed item', async () => {
-    // Isha was using an existing track
+    // Isha was using an existing track; other prayers use cached defaults
+    safeSetItem('salah_fajr_muezzin', 'fajr_default');
+    safeSetItem('salah_general_muezzin', 'prayer_default');
     safeSetItem('salah_muezzin_Isha', 'broken_track');
 
     let setNativeFilesCalledWith: NativeAthanPathsMap | undefined;

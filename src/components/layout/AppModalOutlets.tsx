@@ -3,6 +3,7 @@ import { safeRemoveItem, safeSetItem } from '../../utils/storage';
 import { safeLazy } from '../../utils/safeLazy';
 import { TabId, SettingsSubTabId, AppSettings, AlarmConfig } from '../../types';
 import { stopSpiritualSound } from '../../utils/spiritualAudio';
+import { scheduleSalahSubtabEvent } from '../weeklyProgressNavigation';
 
 // Lazy Loaded Modal Dialogs
 const PwaInstallModal = safeLazy(() => import('../PwaInstallModal').then(m => ({ default: m.PwaInstallModal })));
@@ -14,6 +15,8 @@ const PostOnboardingWelcomeModal = safeLazy(() => import('../PostOnboardingWelco
 const SpiritualSearchModal = safeLazy(() => import('../SpiritualSearchModal'));
 const VersionInfoModal = safeLazy(() => import('../VersionInfoModal'));
 const AthanDiagnosticsModal = safeLazy(() => import('../AthanDiagnosticsModal').then(m => ({ default: m.AthanDiagnosticsModal })));
+const QuickHijriAdjustModal = safeLazy(() => import('../QuickHijriAdjustModal'));
+const BatteryOptimizationModal = safeLazy(() => import('../BatteryOptimizationModal'));
 
 export interface AppModalOutletsProps {
   showPwaInstallGuide: boolean;
@@ -44,6 +47,11 @@ export interface AppModalOutletsProps {
   setToastMessage: (msg: string | null) => void;
   isDiagnosticsModalOpen?: boolean;
   setIsDiagnosticsModalOpen?: (open: boolean) => void;
+  showHijriAdjustModal?: boolean;
+  setShowHijriAdjustModal?: (open: boolean) => void;
+  showBatteryModal?: boolean;
+  setShowBatteryModal?: (open: boolean) => void;
+  now?: Date;
 }
 
 export const AppModalOutlets: React.FC<AppModalOutletsProps> = ({
@@ -75,6 +83,11 @@ export const AppModalOutlets: React.FC<AppModalOutletsProps> = ({
   setToastMessage,
   isDiagnosticsModalOpen,
   setIsDiagnosticsModalOpen,
+  showHijriAdjustModal = false,
+  setShowHijriAdjustModal,
+  showBatteryModal = false,
+  setShowBatteryModal,
+  now,
 }) => {
   return (
     <Suspense fallback={null}>
@@ -154,7 +167,7 @@ export const AppModalOutlets: React.FC<AppModalOutletsProps> = ({
             });
 
             setActiveRingingAlarm(null);
-            setToastMessage("تم تأجيل المنبه لمدة ٥ دقائق ⏰");
+            setToastMessage("تم تأجيل المنبه لمدة ٥ دقائق");
           }}
           onStop={() => {
             stopSpiritualSound(globalAudioRef);
@@ -177,9 +190,12 @@ export const AppModalOutlets: React.FC<AppModalOutletsProps> = ({
           isOpen={isTourModalOpen}
           onClose={() => setIsTourModalOpen(false)}
           onSelectTab={(tab, subTab) => {
-            setActiveTab(tab as TabId);
-            if (subTab) {
+            const resolvedTab = (tab === 'more' ? 'settings' : tab) as TabId;
+            setActiveTab(resolvedTab);
+            if (subTab && resolvedTab === 'settings') {
               setActiveSettingsSubTab(subTab as SettingsSubTabId);
+            } else if (subTab && resolvedTab === 'salah') {
+              scheduleSalahSubtabEvent(subTab);
             }
           }}
         />
@@ -240,6 +256,30 @@ export const AppModalOutlets: React.FC<AppModalOutletsProps> = ({
           isOpen={isDiagnosticsModalOpen}
           onClose={() => setIsDiagnosticsModalOpen(false)}
           setToastMessage={setToastMessage}
+          onOpenFullDiagnostics={() => {
+            setIsDiagnosticsModalOpen(false);
+            setActiveTab('diagnostics');
+          }}
+        />
+      )}
+
+      {/* Global Quick Hijri Date Adjust Modal */}
+      {showHijriAdjustModal && setShowHijriAdjustModal && (
+        <QuickHijriAdjustModal
+          isOpen={showHijriAdjustModal}
+          onClose={() => setShowHijriAdjustModal(false)}
+          settings={settings}
+          setSettings={setSettings}
+          now={now}
+          setActiveTab={setActiveTab}
+        />
+      )}
+
+      {/* Global Battery Optimization Guide Modal */}
+      {showBatteryModal && setShowBatteryModal && (
+        <BatteryOptimizationModal
+          isOpen={showBatteryModal}
+          onClose={() => setShowBatteryModal(false)}
         />
       )}
     </Suspense>

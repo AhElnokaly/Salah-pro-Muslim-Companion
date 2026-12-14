@@ -4,30 +4,31 @@
  */
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { RotateCcw, ShieldCheck } from 'lucide-react';
+import { RotateCcw, ShieldCheck, X } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 import type { AppSettings, AlarmConfig, SpiritualAlerts } from '../types';
 import { DEFAULT_WORSHIP_ALARMS } from '../utils/alarmUtils';
 import { safeSetItem } from '../utils/storage';
+import { toArabicNumbers } from '../utils/hijri';
 import { applyPrayerAthanToggle } from '../domain/notifications/prayerAthanToggle';
-import AthanAlarm, { 
+import AthanAlarm, {
   requestNotificationPermission as requestNativeNotificationPermission,
-  cancelNativeAlarm
+  cancelNativeAlarm,
 } from '../services/athanAlarmPlugin';
-import { 
-  showAppNotification, 
-  getPushSettings, 
-  savePushSettings, 
+import {
+  showAppNotification,
+  getPushSettings,
+  savePushSettings,
   DEFAULT_PUSH_SETTINGS,
-  PushNotificationSettings 
+  PushNotificationSettings,
 } from '../utils/pushNotificationService';
-import { 
-  getSmartNotificationsSettings, 
-  saveSmartNotificationsSettings 
+import {
+  getSmartNotificationsSettings,
+  saveSmartNotificationsSettings,
 } from '../domain/smartNotifications/smartNotificationService';
-import { 
-  SmartNotificationsSettings, 
-  DEFAULT_SMART_NOTIFICATIONS_SETTINGS 
+import {
+  SmartNotificationsSettings,
+  DEFAULT_SMART_NOTIFICATIONS_SETTINGS,
 } from '../domain/smartNotifications/smartNotificationTypes';
 import AlarmCard from './alarms/AlarmCard';
 import AlarmEditModal from './alarms/AlarmEditModal';
@@ -68,7 +69,7 @@ export default function WorshipAlarms({
   alerts: _alerts,
   setAlerts: _setAlerts,
   audioVolume,
-  setAudioVolume
+  setAudioVolume,
 }: WorshipAlarmsProps) {
   const isNative = Capacitor.isNativePlatform();
   const [notificationPermission, setNotificationPermission] = useState<NotificationPermission>('default');
@@ -103,6 +104,7 @@ export default function WorshipAlarms({
       const detail = (e as CustomEvent<PushNotificationSettings & { changedKey?: string }>).detail;
       if (detail && typeof detail === 'object') {
         const { changedKey, ...rest } = detail;
+        void changedKey;
         setPushSettings(prev => ({ ...prev, ...rest }));
       } else {
         setPushSettings(getPushSettings());
@@ -141,10 +143,10 @@ export default function WorshipAlarms({
       const result = await Notification.requestPermission();
       setNotificationPermission(result);
       if (result === 'granted') {
-        showAppNotification('تطبيق هِمَّتِي 🔔', {
+        showAppNotification('تطبيق هِمَّتِي', {
           body: 'تم تفعيل التنبيهات بنجاح. ستصلك التذكيرات في مواقيتها المحددة بإذن الله.',
           icon: '/icon-192.png',
-          dir: 'rtl'
+          dir: 'rtl',
         }).catch(() => {});
       }
     } catch (err) {
@@ -161,7 +163,6 @@ export default function WorshipAlarms({
       return next;
     });
 
-    // Two-way sync: reflect custom alarm toggle in pushSettings
     if (id === 'alarm_before_salah') {
       const updated = { ...pushSettings, prayerPreAlert: enabled };
       setPushSettings(updated);
@@ -208,7 +209,6 @@ export default function WorshipAlarms({
       return next;
     });
 
-    // Two-way sync: reflect custom alarm edit in pushSettings
     if (savedAlarm.id === 'alarm_morning_adhkar') {
       const updated = {
         ...pushSettings,
@@ -228,12 +228,11 @@ export default function WorshipAlarms({
     }
   };
 
-  // Toggle handlers for System Alarms
   const handleToggleSystemAlarm = (key: SystemAlarmItemKey, enabled: boolean) => {
     if (key === 'ongoingPrayerBar') {
       const updated: SmartNotificationsSettings = {
         ...smartSettings,
-        ongoingPrayerBar: { ...smartSettings.ongoingPrayerBar, enabled }
+        ongoingPrayerBar: { ...smartSettings.ongoingPrayerBar, enabled },
       };
       setSmartSettings(updated);
       saveSmartNotificationsSettings(updated);
@@ -246,7 +245,7 @@ export default function WorshipAlarms({
     if (key === 'readingPortion') {
       const updated: SmartNotificationsSettings = {
         ...smartSettings,
-        readingPortion: { ...smartSettings.readingPortion, enabled }
+        readingPortion: { ...smartSettings.readingPortion, enabled },
       };
       setSmartSettings(updated);
       saveSmartNotificationsSettings(updated);
@@ -256,7 +255,7 @@ export default function WorshipAlarms({
     if (key === 'listeningPortion') {
       const updated: SmartNotificationsSettings = {
         ...smartSettings,
-        listeningPortion: { ...smartSettings.listeningPortion, enabled }
+        listeningPortion: { ...smartSettings.listeningPortion, enabled },
       };
       setSmartSettings(updated);
       saveSmartNotificationsSettings(updated);
@@ -267,16 +266,12 @@ export default function WorshipAlarms({
     setPushSettings(updated);
     savePushSettings(updated);
 
-    // If disabled, explicitly cancel any native scheduled alarms
     if (!enabled && isNative) {
-      if (key === 'prayerAthan') {
-        // Handled inside applyPrayerAthanToggle (prefs -> cancel alarms -> stop audio)
-      } else {
+      if (key !== 'prayerAthan') {
         cancelNativeAlarm({ alarmId: key }).catch(() => {});
       }
     }
 
-    // Sync prayerAthan with native prefs & AppSettings.adhanEnabled
     if (key === 'prayerAthan') {
       applyPrayerAthanToggle('prayerAthan', enabled, {
         saveAppSettings: setSettings,
@@ -285,7 +280,6 @@ export default function WorshipAlarms({
       });
     }
 
-    // Two-way sync back to custom alarms if one exists
     if (key === 'adhkarMorning') {
       setCustomAlarms(prev => {
         if (!prev.some(a => a.id === 'alarm_morning_adhkar')) return prev;
@@ -337,13 +331,11 @@ export default function WorshipAlarms({
   };
 
   const enabledCount = customAlarms.filter(a => a.enabled).length;
-
-  // De-duplication checks: if custom alarm exists, hide matching system alarm card
   const hasMorningAdhkarCustom = customAlarms.some(a => a.id === 'alarm_morning_adhkar');
   const hasEveningAdhkarCustom = customAlarms.some(a => a.id === 'alarm_evening_adhkar');
 
   return (
-    <div className="pb-16 max-w-4xl mx-auto space-y-5 sm:space-y-6 animate-fade-in text-right" dir="rtl">
+    <div className="pb-16 max-w-4xl mx-auto space-y-5 sm:space-y-6 text-right" dir="rtl">
       {/* Header Bar */}
       <AlarmHeader
         enabledCount={enabledCount}
@@ -364,15 +356,15 @@ export default function WorshipAlarms({
 
       {/* Info Message Toast */}
       {infoMessage && (
-        <div className="p-3 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold rounded-2xl flex justify-between items-center">
+        <div className="p-3.5 bg-surface-card border border-line text-text-secondary text-xs font-bold rounded-[var(--radius-row)] flex justify-between items-center gap-3">
           <span>{infoMessage}</span>
           <button
             type="button"
             onClick={() => setInfoMessage(null)}
             aria-label="إغلاق الرسالة"
-            className="text-slate-400 hover:text-slate-600 cursor-pointer"
+            className="p-1 rounded-lg text-text-muted hover:text-text-primary cursor-pointer"
           >
-            ✕
+            <X className="w-4 h-4" />
           </button>
         </div>
       )}
@@ -380,11 +372,11 @@ export default function WorshipAlarms({
       {/* SECTION 1: Custom Alarms List or Empty State */}
       <div className="space-y-3">
         <div className="flex items-center justify-between px-1">
-          <h3 className="text-sm font-black text-slate-800 dark:text-slate-200">
+          <h3 className="text-sm font-black text-text-primary">
             المنبهات المخصصة والعبادات
           </h3>
-          <span className="text-[11px] font-bold text-slate-400">
-            {visibleAlarms.length} منبه
+          <span className="text-[11px] font-bold text-text-muted tabular-nums">
+            {toArabicNumbers(visibleAlarms.length)} منبه
           </span>
         </div>
 
@@ -408,35 +400,34 @@ export default function WorshipAlarms({
 
       {/* Footer / Reset Defaults Helper for Custom Alarms */}
       {visibleAlarms.length > 0 && (
-        <div className="flex items-center justify-between pt-1 px-1 text-xs font-bold text-slate-400 flex-wrap gap-2">
+        <div className="flex items-center justify-between pt-1 px-1 text-xs font-bold text-text-muted flex-wrap gap-2">
           <span>انقر على أي منبه لتعديل موعده، نغمته، أو الصلوات المرتبطة به.</span>
           <button
             type="button"
             onClick={() => setShowRestoreConfirm(true)}
-            className="inline-flex items-center gap-1 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 hover:text-accent-text transition-colors cursor-pointer"
           >
-            <RotateCcw className="w-3 h-3" />
-            استعادة التنبيهات الافتراضية
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>استعادة التنبيهات الافتراضية</span>
           </button>
         </div>
       )}
 
-      {/* SECTION 2: System Notifications & Alarms (تنبيهات النظام الذكية) */}
-      <div className="pt-6 border-t border-slate-200/80 dark:border-slate-800/80 space-y-3">
+      {/* SECTION 2: System Notifications & Alarms */}
+      <div className="pt-6 border-t border-line space-y-3">
         <div className="flex items-center justify-between px-1">
           <div>
-            <h3 className="text-sm sm:text-base font-black text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-              تنبيهات النظام والإشعارات الذكية
+            <h3 className="text-sm sm:text-base font-black text-text-primary flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 text-accent-text" />
+              <span>تنبيهات النظام والإشعارات الذكية</span>
             </h3>
-            <p className="text-[11px] font-bold text-slate-400">
+            <p className="text-[11px] font-medium text-text-muted">
               تنبيهات وإشعارات الخلفية المدمجة مع تحكم كامل وإمكانية تخصيص المواعيد
             </p>
           </div>
         </div>
 
         <div className="space-y-3">
-          {/* 1. الأذان (prayerAthan) */}
           <SystemAlarmCard
             alarmKey="prayerAthan"
             title="أذان الصلوات الخمس"
@@ -447,12 +438,11 @@ export default function WorshipAlarms({
             onEdit={handleOpenSystemEditModal}
           />
 
-          {/* 2. أذكار الصباح (adhkarMorning) — Shown if not overridden by custom alarm */}
           {!hasMorningAdhkarCustom && (
             <SystemAlarmCard
               alarmKey="adhkarMorning"
               title="أذكار الصباح"
-              timingDesc={`يومياً الساعة ${pushSettings.morningTime || '07:00'}`}
+              timingDesc={`يومياً الساعة ${toArabicNumbers(pushSettings.morningTime || '07:00')}`}
               enabled={pushSettings.adhkarMorning}
               isDefault={
                 pushSettings.adhkarMorning === DEFAULT_PUSH_SETTINGS.adhkarMorning &&
@@ -463,12 +453,11 @@ export default function WorshipAlarms({
             />
           )}
 
-          {/* 5. أذكار المساء (adhkarEvening) — Shown if not overridden by custom alarm */}
           {!hasEveningAdhkarCustom && (
             <SystemAlarmCard
               alarmKey="adhkarEvening"
               title="أذكار المساء"
-              timingDesc={`يومياً الساعة ${pushSettings.eveningTime || '16:30'}`}
+              timingDesc={`يومياً الساعة ${toArabicNumbers(pushSettings.eveningTime || '16:30')}`}
               enabled={pushSettings.adhkarEvening}
               isDefault={
                 pushSettings.adhkarEvening === DEFAULT_PUSH_SETTINGS.adhkarEvening &&
@@ -479,11 +468,10 @@ export default function WorshipAlarms({
             />
           )}
 
-          {/* 6. أذكار دورية (adhkarPeriodic) */}
           <SystemAlarmCard
             alarmKey="adhkarPeriodic"
             title="تذكير دوري بالأذكار والتسبيح"
-            timingDesc={`كل ${pushSettings.periodicIntervalHours || 2} ساعات`}
+            timingDesc={`كل ${toArabicNumbers(pushSettings.periodicIntervalHours || 2)} ساعات`}
             enabled={pushSettings.adhkarPeriodic}
             isDefault={
               pushSettings.adhkarPeriodic === DEFAULT_PUSH_SETTINGS.adhkarPeriodic &&
@@ -493,7 +481,6 @@ export default function WorshipAlarms({
             onEdit={handleOpenSystemEditModal}
           />
 
-          {/* 7. سورة الكهف يوم الجمعة (fridayKahf) */}
           <SystemAlarmCard
             alarmKey="fridayKahf"
             title="سورة الكهف والصلاة على النبي ﷺ (الجمعة)"
@@ -504,11 +491,10 @@ export default function WorshipAlarms({
             onEdit={handleOpenSystemEditModal}
           />
 
-          {/* 8. أذكار النوم (sleepAdhkar) */}
           <SystemAlarmCard
             alarmKey="sleepAdhkar"
             title="أذكار النوم وسورة الملك"
-            timingDesc={`يومياً الساعة ${pushSettings.sleepTime || '22:30'}`}
+            timingDesc={`يومياً الساعة ${toArabicNumbers(pushSettings.sleepTime || '22:30')}`}
             enabled={pushSettings.sleepAdhkar}
             isDefault={
               pushSettings.sleepAdhkar === DEFAULT_PUSH_SETTINGS.sleepAdhkar &&
@@ -518,11 +504,10 @@ export default function WorshipAlarms({
             onEdit={handleOpenSystemEditModal}
           />
 
-          {/* 9. ساعات الهدوء (quietHours) */}
           <SystemAlarmCard
             alarmKey="quietHours"
             title="ساعات الهدوء وكتم الإشعارات"
-            timingDesc={`من ${pushSettings.quietStart || '23:00'} إلى ${pushSettings.quietEnd || '04:30'}`}
+            timingDesc={`من ${toArabicNumbers(pushSettings.quietStart || '23:00')} إلى ${toArabicNumbers(pushSettings.quietEnd || '04:30')}`}
             enabled={pushSettings.quietHours}
             isDefault={
               pushSettings.quietHours === DEFAULT_PUSH_SETTINGS.quietHours &&
@@ -533,7 +518,6 @@ export default function WorshipAlarms({
             onEdit={handleOpenSystemEditModal}
           />
 
-          {/* 10. الإشعار الدائم لموعد الصلاة (ongoingPrayerBar) */}
           <SystemAlarmCard
             alarmKey="ongoingPrayerBar"
             title="الإشعار الدائم لشريط الصلاة (Ongoing Bar)"
@@ -546,11 +530,10 @@ export default function WorshipAlarms({
             onEdit={handleOpenSystemEditModal}
           />
 
-          {/* 11. ورد قراءة القرآن (readingPortion) */}
           <SystemAlarmCard
             alarmKey="readingPortion"
             title="ورد قراءة القرآن الكريم"
-            timingDesc={`يومياً الساعة ${smartSettings.readingPortion.scheduledTime || '17:00'} (هدف ${smartSettings.readingPortion.dailyPagesGoal || 2} صفحات)`}
+            timingDesc={`يومياً الساعة ${toArabicNumbers(smartSettings.readingPortion.scheduledTime || '17:00')} (هدف ${toArabicNumbers(smartSettings.readingPortion.dailyPagesGoal || 2)} صفحات)`}
             enabled={smartSettings.readingPortion.enabled}
             isDefault={
               smartSettings.readingPortion.enabled === DEFAULT_SMART_NOTIFICATIONS_SETTINGS.readingPortion.enabled &&
@@ -560,11 +543,10 @@ export default function WorshipAlarms({
             onEdit={handleOpenSystemEditModal}
           />
 
-          {/* 12. ورد استماع القرآن (listeningPortion) */}
           <SystemAlarmCard
             alarmKey="listeningPortion"
             title="ورد استماع القرآن الكريم"
-            timingDesc={`يومياً الساعة ${smartSettings.listeningPortion.scheduledTime || '20:00'} (${smartSettings.listeningPortion.versesPerPortion || 5} آيات)`}
+            timingDesc={`يومياً الساعة ${toArabicNumbers(smartSettings.listeningPortion.scheduledTime || '20:00')} (${toArabicNumbers(smartSettings.listeningPortion.versesPerPortion || 5)} آيات)`}
             enabled={smartSettings.listeningPortion.enabled}
             isDefault={
               smartSettings.listeningPortion.enabled === DEFAULT_SMART_NOTIFICATIONS_SETTINGS.listeningPortion.enabled &&
@@ -629,4 +611,3 @@ export default function WorshipAlarms({
     </div>
   );
 }
-

@@ -29,6 +29,7 @@ import {
 } from '../../utils/audioStorage';
 import { FIVE_DAILY_PRAYERS } from './prayerUtils';
 import { logPrayerStatus, setSunnahRakahs, updateNafilah } from '../../domain/worshipLogging';
+import { getProhibitedPrayerWindows } from '../../utils/prohibitedPrayerWindows';
 
 export type SubTab = 'times' | 'worship';
 
@@ -62,6 +63,7 @@ export function usePrayerManagerLogic({
   // Voluntary Prayers BottomSheets / Modals state
   const [showDuhaModal, setShowDuhaModal] = useState<boolean>(false);
   const [showNightPrayersModal, setShowNightPrayersModal] = useState<boolean>(false);
+  const [showResetQadaConfirm, setShowResetQadaConfirm] = useState<boolean>(false);
 
   // Real-time authoritative date/time
   const currentTime = useAuthoritativeClock();
@@ -69,11 +71,14 @@ export function usePrayerManagerLogic({
   useEffect(() => {
     const handleSubtabNav = (e: Event) => {
       const customEvent = e as CustomEvent<string>;
-      if (customEvent.detail === 'worship' || customEvent.detail === 'times') {
-        setActiveSubTab(customEvent.detail as SubTab);
-        if (customEvent.detail === 'worship') {
-          setWorshipTab('today');
-        }
+      if (customEvent.detail === 'worship') {
+        setActiveSubTab('worship');
+        setWorshipTab('today');
+      } else if (customEvent.detail === 'qada' || customEvent.detail === 'heatmap') {
+        setActiveSubTab('worship');
+        setWorshipTab(customEvent.detail);
+      } else if (customEvent.detail === 'times') {
+        setActiveSubTab('times');
       }
     };
     const handleYesterdayNav = () => {
@@ -178,6 +183,19 @@ export function usePrayerManagerLogic({
   );
 
   const dayLogs = prayerLogs[dateStr] || {};
+  const todayTimes = calculatePrayerTimes(
+    now,
+    settings.latitude,
+    settings.longitude,
+    getTimezoneOffsetForLocation(now, settings.timezoneId),
+    settings.calcMethod,
+    settings.madhab,
+    settings.prayerOffsets || {}
+  );
+  const activeProhibitedWindow =
+    selectedDateOffset === 0
+      ? getProhibitedPrayerWindows(todayTimes, currentTime).activeWindow
+      : null;
 
   // Clear success message: 6 seconds for default fallback preview, 3 seconds otherwise
   useEffect(() => {
@@ -336,10 +354,13 @@ export function usePrayerManagerLogic({
   };
 
   const handleResetAllQada = () => {
-    if (window.confirm('هل أنت متأكد تماماً من تصفير وإلغاء جميع الصلوات الفائتة؟ هذا الإجراء لا يمكن التراجع عنه.')) {
-      setPendingQadaPrayers([]);
-      setLogSuccessMessage('تم تصفير سجل الصلوات الفائتة بالكامل.');
-    }
+    setShowResetQadaConfirm(true);
+  };
+
+  const confirmResetAllQada = () => {
+    setPendingQadaPrayers([]);
+    setShowResetQadaConfirm(false);
+    setLogSuccessMessage('تم تصفير سجل الصلوات الفائتة بالكامل.');
   };
 
   return {
@@ -381,9 +402,13 @@ export function usePrayerManagerLogic({
     handleUpdateNafilah,
     qadaCounts,
     totalQadaCount,
+    activeProhibitedWindow,
+    showResetQadaConfirm,
+    setShowResetQadaConfirm,
     handleAddManualQada,
     handlePerformQada,
     handleAddFullDayQada,
     handleResetAllQada,
+    confirmResetAllQada,
   };
 }

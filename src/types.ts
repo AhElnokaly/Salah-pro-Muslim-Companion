@@ -321,9 +321,9 @@ export interface MuezzinOption {
 
 export type TabId = 'home' | 'salah' | 'quran' | 'adhkar' | 'qibla' | 'fasting' | 'settings' | 'calendar' | 'widgets' | 'alarms' | 'khushu' | 'analytics' | 'moon' | 'diagnostics';
 
-export type SettingsSubTabId = 'qada' | 'prayer' | 'adhan' | 'calendar' | 'theme' | 'location' | 'backup' | 'duas' | 'dashboard' | 'smartNotifications';
+export type SettingsSubTabId = 'hub' | 'qada' | 'prayer' | 'adhan' | 'calendar' | 'theme' | 'location' | 'backup' | 'duas' | 'dashboard' | 'smartNotifications';
 
-export type ClockFace = 'classic' | 'islamic' | 'minimal' | 'hybrid';
+export type ClockFace = 'classic' | 'islamic' | 'minimal' | 'salatuk' | 'cyber' | 'hybrid';
 
 export interface PrayerTimes {
   Fajr: string;

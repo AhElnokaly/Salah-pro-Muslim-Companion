@@ -6,7 +6,7 @@
 import React, { useState } from 'react';
 import { AppSettings, PrayerTimes } from '../../types';
 import { getMoonPhaseInfo } from '../../utils/moonPhase';
-import { BellOff, Bell, Compass } from 'lucide-react';
+import { BellOff, Bell, Compass, Moon, Clock, CircleDot } from 'lucide-react';
 
 export interface CustomModularWidgetProps {
   pinnedWidget: NonNullable<AppSettings['pinnedWidget']>;
@@ -77,13 +77,13 @@ export const CustomModularWidget: React.FC<CustomModularWidgetProps> = ({
           <span className="text-white/95 flex items-center gap-1 truncate">
             <span>{dayNameArabic}</span>
             <span>•</span>
-            <span className="text-amber-300 font-mono font-black">
+            <span className="text-amber-300 tabular-nums font-black">
               {toArabicNumbers(currentDayDigit)} {currentMonthName} {toArabicNumbers(currentYear)} هـ
             </span>
           </span>
           {(pinnedWidget.showMoonPhase ?? true) && (
-            <span className="text-amber-300 bg-amber-400/15 px-1.5 py-0.5 rounded-full text-[7.5px] flex items-center gap-0.5 font-bold shrink-0 border border-amber-400/20">
-              <span>{getMoonPhaseInfo(currentDayDigit).icon}</span>
+            <span className="text-amber-300 bg-amber-400/15 px-1.5 py-0.5 rounded-full text-[7.5px] flex items-center gap-1 font-bold shrink-0 border border-amber-400/20">
+              <Moon className="w-2.5 h-2.5 shrink-0" />
               <span>{getMoonPhaseInfo(currentDayDigit).name}</span>
             </span>
           )}
@@ -93,7 +93,7 @@ export const CustomModularWidget: React.FC<CustomModularWidgetProps> = ({
       {/* CLOCK SECTION */}
       {(pinnedWidget.clockStyle || 'digital') === 'digital' && (
         <div className="text-center py-1 bg-black/25 rounded-xl border border-white/5">
-          <span className="text-[17px] font-black font-mono tracking-widest text-white leading-none block drop-shadow-xs">
+          <span className="text-[17px] font-black tabular-nums tracking-widest text-white leading-none block">
             {toArabicNumbers(
               now.toLocaleTimeString('ar-EG', {
                 hour: '2-digit',
@@ -116,9 +116,8 @@ export const CustomModularWidget: React.FC<CustomModularWidgetProps> = ({
             <span className="absolute bottom-0.5 text-[5.5px] font-black text-white/40">٦</span>
             <span className="absolute start-1 text-[5.5px] font-black text-white/40">٩</span>
 
-            {/* Hour hand */}
             <div
-              className="absolute bg-gradient-to-t from-amber-400 to-amber-200 rounded-full shadow-xs"
+              className="absolute bg-gradient-to-t from-amber-400 to-amber-200 rounded-full"
               style={{
                 width: '2px',
                 height: '13px',
@@ -128,9 +127,8 @@ export const CustomModularWidget: React.FC<CustomModularWidgetProps> = ({
                 transform: `translateX(-50%) rotate(${hrDeg}deg)`,
               }}
             />
-            {/* Minute hand */}
             <div
-              className="absolute bg-white rounded-full shadow-xs"
+              className="absolute bg-white rounded-full"
               style={{
                 width: '1.5px',
                 height: '17px',
@@ -140,7 +138,6 @@ export const CustomModularWidget: React.FC<CustomModularWidgetProps> = ({
                 transform: `translateX(-50%) rotate(${minDeg}deg)`,
               }}
             />
-            {/* Second hand */}
             <div
               className="absolute bg-red-400 rounded-full"
               style={{
@@ -152,11 +149,11 @@ export const CustomModularWidget: React.FC<CustomModularWidgetProps> = ({
                 transform: `translateX(-50%) rotate(${secDeg}deg)`,
               }}
             />
-            <div className="w-1.5 h-1.5 rounded-full bg-red-500 border border-white z-10 shadow-xs" />
+            <div className="w-1.5 h-1.5 rounded-full bg-red-500 border border-white z-10" />
           </div>
-          <div className="text-start">
+          <div className="text-right">
             <span className="text-[7px] font-bold text-amber-300/90 block">الساعة</span>
-            <span className="text-[10.5px] font-mono font-black text-white">
+            <span className="text-[10.5px] tabular-nums font-black text-white">
               {toArabicNumbers(now.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }))}
             </span>
           </div>
@@ -166,36 +163,35 @@ export const CustomModularWidget: React.FC<CustomModularWidgetProps> = ({
       {/* PRAYER DISPLAY */}
       {pinnedWidget.prayerDisplay !== 'none' && (
         <div className="bg-black/30 p-2 rounded-xl border border-white/10 space-y-1.5">
-          {/* Next Prayer Highlight */}
           <div className="flex justify-between items-center text-[9px] gap-1">
             <div className="flex items-center gap-1.5 min-w-0">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0 shadow-xs shadow-emerald-400" />
+              <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
               <span className="font-black text-white truncate">
                 الصلاة القادمة: صلاة {getArabicNameLocal(next)}
               </span>
             </div>
-            <span className="text-[8.5px] font-mono font-black text-amber-300 bg-amber-400/15 px-1.5 py-0.5 rounded-md border border-amber-400/25 shrink-0">
+            <span className="text-[8.5px] tabular-nums font-black text-amber-300 bg-amber-400/15 px-1.5 py-0.5 rounded-md border border-amber-400/25 shrink-0">
               {toArabicNumbers(times[next] || '')}
             </span>
           </div>
 
-          {/* Progress Bar & Countdown */}
           {(pinnedWidget.showProgressBar ?? true) && (
             <div className="space-y-1 pt-1 border-t border-white/5">
               <div className="flex justify-between items-center text-[7.5px] font-bold">
                 <span className="text-amber-200/90 flex items-center gap-1">
-                  <span>⏳ متبقي:</span>
-                  <span className="font-mono font-black text-amber-300">
+                  <Clock className="w-2.5 h-2.5 shrink-0" />
+                  <span>متبقي:</span>
+                  <span className="tabular-nums font-black text-amber-300">
                     {getFormattedTimeRemaining(timeRemainingStr)}
                   </span>
                 </span>
-                <span className="text-white/60 font-mono text-[7px]">
-                  ({toArabicNumbers(getPrayerProgressPercent())}%)
+                <span className="text-white/60 tabular-nums text-[7px]">
+                  ({toArabicNumbers(getPrayerProgressPercent())}٪)
                 </span>
               </div>
               <div className="w-full bg-black/50 h-1.5 rounded-full overflow-hidden p-0.5 border border-white/10">
                 <div
-                  className="bg-gradient-to-r from-emerald-400 via-teal-400 to-amber-400 h-full rounded-full transition-all duration-700 shadow-xs"
+                  className="bg-gradient-to-r from-emerald-400 via-teal-400 to-amber-400 h-full rounded-full transition-all duration-700"
                   style={{ width: `${getPrayerProgressPercent()}%` }}
                 />
               </div>
@@ -214,9 +210,9 @@ export const CustomModularWidget: React.FC<CustomModularWidgetProps> = ({
             return (
               <div
                 key={pName}
-                className={`py-1 px-0.5 rounded-lg transition-all ${
+                className={`py-1 px-0.5 rounded-lg transition-colors ${
                   isNext
-                    ? 'bg-amber-400 text-slate-950 font-black shadow-xs'
+                    ? 'bg-amber-400 text-zinc-950 font-black'
                     : isCurrent
                     ? 'bg-emerald-500/30 text-emerald-300 font-bold border border-emerald-500/40'
                     : 'text-white/80'
@@ -225,7 +221,7 @@ export const CustomModularWidget: React.FC<CustomModularWidgetProps> = ({
                 <span className="text-[6.5px] block font-bold leading-none truncate">
                   {getArabicNameLocal(pName)}
                 </span>
-                <span className="text-[7.5px] block font-black font-mono mt-0.5 leading-none">
+                <span className="text-[7.5px] block font-black tabular-nums mt-0.5 leading-none">
                   {toArabicNumbers(prayerTime)}
                 </span>
               </div>
@@ -269,9 +265,10 @@ export const CustomModularWidget: React.FC<CustomModularWidgetProps> = ({
             <button
               type="button"
               onClick={() => setSubhaCount((c) => c + 1)}
-              className="flex-1 bg-amber-400 hover:bg-amber-300 active:scale-95 text-slate-950 font-black text-[8.5px] py-1 px-2 rounded-lg shadow-sm transition-all flex items-center justify-center gap-1 cursor-pointer"
+              className="flex-1 bg-amber-400 hover:bg-amber-300 active:scale-95 text-zinc-950 font-black text-[8.5px] py-1 px-2 rounded-lg transition-all flex items-center justify-center gap-1 cursor-pointer"
             >
-              <span>📿 تسبيح ({toArabicNumbers(subhaCount)})</span>
+              <CircleDot className="w-2.5 h-2.5 shrink-0" />
+              <span>تسبيح ({toArabicNumbers(subhaCount)})</span>
             </button>
           )}
 
@@ -281,12 +278,12 @@ export const CustomModularWidget: React.FC<CustomModularWidgetProps> = ({
               onClick={() => setIsKhushuActive(!isKhushuActive)}
               className={`py-1 px-2 rounded-lg text-[8px] font-black transition-all flex items-center justify-center gap-1 cursor-pointer shrink-0 border ${
                 isKhushuActive
-                  ? 'bg-emerald-500 text-slate-950 border-emerald-400 shadow-sm animate-pulse'
+                  ? 'bg-emerald-500 text-zinc-950 border-emerald-400'
                   : 'bg-white/10 hover:bg-white/15 text-white/90 border-white/10'
               }`}
             >
               {isKhushuActive ? <BellOff className="w-2.5 h-2.5" /> : <Bell className="w-2.5 h-2.5" />}
-              <span>{isKhushuActive ? 'الخشوع نشط 🔕' : 'وضع الخشوع'}</span>
+              <span>{isKhushuActive ? 'الخشوع نشط' : 'وضع الخشوع'}</span>
             </button>
           )}
         </div>

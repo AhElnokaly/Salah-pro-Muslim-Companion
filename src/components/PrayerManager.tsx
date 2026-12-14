@@ -4,6 +4,7 @@
  */
 
 import React from 'react';
+import { AlertTriangle } from 'lucide-react';
 import { DuhaQuickLogModal } from './DuhaQuickLogModal';
 import { NightPrayersQuickLogModal } from './NightPrayersQuickLogModal';
 import { 
@@ -86,10 +87,14 @@ export default function PrayerManager({
     handleUpdateNafilah,
     qadaCounts,
     totalQadaCount,
+    activeProhibitedWindow,
+    showResetQadaConfirm,
+    setShowResetQadaConfirm,
     handleAddManualQada,
     handlePerformQada,
     handleAddFullDayQada,
     handleResetAllQada,
+    confirmResetAllQada,
   } = usePrayerManagerLogic({
     settings,
     prayerLogs,
@@ -139,6 +144,7 @@ export default function PrayerManager({
           setShowDuhaModal={setShowDuhaModal}
           setShowNightPrayersModal={setShowNightPrayersModal}
           onNavigateTab={onNavigateTab}
+          activeProhibitedWindow={activeProhibitedWindow}
         />
       )}
 
@@ -167,6 +173,9 @@ export default function PrayerManager({
           totalQadaCount={totalQadaCount}
           handleAddFullDayQada={handleAddFullDayQada}
           handleResetAllQada={handleResetAllQada}
+          showResetQadaConfirm={showResetQadaConfirm}
+          onCancelResetQada={() => setShowResetQadaConfirm(false)}
+          onConfirmResetQada={confirmResetAllQada}
           qadaPace={qadaPace}
           setQadaPace={setQadaPace}
           qadaCounts={qadaCounts}
@@ -174,6 +183,8 @@ export default function PrayerManager({
           handleAddManualQada={handleAddManualQada}
           prayerLogs={prayerLogs}
           voluntaryPrayerLogs={voluntaryPrayerLogs}
+          activeProhibitedWindow={activeProhibitedWindow}
+          onNavigateTab={onNavigateTab}
         />
       )}
 
@@ -187,6 +198,7 @@ export default function PrayerManager({
         voluntaryPrayerLogs={voluntaryPrayerLogs}
         setVoluntaryPrayerLogs={setVoluntaryPrayerLogs}
         onSuccess={(msg) => setLogSuccessMessage(msg)}
+        activeProhibitedWindow={selectedDateOffset === 0 ? activeProhibitedWindow : null}
       />
 
       {/* Night Prayers BottomSheet Modal */}
@@ -207,9 +219,9 @@ export default function PrayerManager({
           id="athan-preview-fallback-banner"
           role="status"
           aria-live="polite"
-          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-[92vw] sm:max-w-md bg-amber-950/95 dark:bg-amber-900/95 text-amber-100 border border-amber-500/60 px-4 py-3 rounded-2xl shadow-2xl backdrop-blur-md flex items-center justify-center gap-2.5 text-xs sm:text-sm font-black text-center animate-fade-in pointer-events-none"
+          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-[92vw] sm:max-w-md bg-surface-card text-gold-text border border-gold/50 px-4 py-3 rounded-[var(--radius-card)] shadow-2xl backdrop-blur-md flex items-center justify-center gap-2.5 text-xs sm:text-sm font-black text-center pointer-events-none"
         >
-          <span className="shrink-0 text-base">⚠️</span>
+          <AlertTriangle className="w-4 h-4 text-gold-text shrink-0" aria-hidden="true" />
           <span>{logSuccessMessage}</span>
         </div>
       )}

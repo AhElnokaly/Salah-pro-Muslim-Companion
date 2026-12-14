@@ -4,41 +4,35 @@
  */
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { 
-  Bell, 
-  BellRing, 
-  BellOff, 
-  CheckCircle2, 
-  XCircle, 
-  Clock, 
-  Sparkles, 
-  Volume2, 
-  VolumeX, 
-  Moon, 
-  Sun, 
-  ShieldCheck, 
+import {
+  BellRing,
+  CheckCircle2,
+  XCircle,
+  Sparkles,
+  Moon,
+  Sun,
+  ShieldCheck,
   Send,
   X,
   AlertTriangle,
-  HelpCircle,
   Settings as SettingsIcon,
-  ExternalLink,
-  Loader2
+  Loader2,
+  Landmark,
+  Zap,
 } from 'lucide-react';
-import { 
-  PushNotificationSettings, 
-  getPushSettings, 
-  savePushSettings, 
-  requestPushPermission, 
+import {
+  PushNotificationSettings,
+  getPushSettings,
+  savePushSettings,
+  requestPushPermission,
   getPushPermissionStatus,
-  sendPushNotification 
+  sendPushNotification,
 } from '../utils/pushNotificationService';
 import { openAppNotificationSettings } from '../services/athanAlarmPlugin';
 import { applyPrayerAthanToggle } from '../domain/notifications/prayerAthanToggle';
 import { safeGetJSON, safeSetJSON } from '../utils/storage';
 import { AlarmConfig } from '../types';
 import { DEFAULT_WORSHIP_ALARMS } from '../utils/alarmUtils';
-import { StorageFacade } from '../domain/storage/StorageFacade';
 import ToggleSwitch from './ui/ToggleSwitch';
 
 interface PushNotificationManagerProps {
@@ -54,13 +48,8 @@ export default function PushNotificationManager({ isOpen = true, onClose }: Push
 
   const isNative = typeof window !== 'undefined' && Boolean((window as any).Capacitor?.isNativePlatform());
 
-  // Initialize settings with sync from custom worship alarms
-  const [settings, setSettings] = useState<PushNotificationSettings>(() => {
-    const pushSet = getPushSettings();
-    return pushSet;
-  });
+  const [settings, setSettings] = useState<PushNotificationSettings>(() => getPushSettings());
 
-  // Re-check permissions on mount and when app regains focus/visibility
   const checkStatus = useCallback(async () => {
     try {
       const status = await getPushPermissionStatus();
@@ -83,6 +72,7 @@ export default function PushNotificationManager({ isOpen = true, onClose }: Push
       const detail = (e as CustomEvent<PushNotificationSettings & { changedKey?: string }>).detail;
       if (detail && typeof detail === 'object') {
         const { changedKey, ...rest } = detail;
+        void changedKey;
         setSettings(prev => ({ ...prev, ...rest }));
       } else {
         setSettings(getPushSettings());
@@ -130,24 +120,24 @@ export default function PushNotificationManager({ isOpen = true, onClose }: Push
       setPermissionStatus(result);
 
       if (result === 'granted') {
-        await sendPushNotification('تم تفعيل إشعارات تطبيق هِمَّتِي بنجاح 🕌', {
+        await sendPushNotification('تم تفعيل إشعارات تطبيق هِمَّتِي بنجاح', {
           body: 'ستصلك الآن تنبيهات الأذان والأذكار الفورية في المواعيد المحددة.',
-          soundType: 'athan'
+          soundType: 'athan',
         });
         setTestStatusMsg({
           type: 'success',
-          text: 'تم منح الإذن وتفعيل الإشعارات الفورية بنجاح!'
+          text: 'تم منح الإذن وتفعيل الإشعارات الفورية بنجاح!',
         });
       } else if (result === 'denied') {
         if (isNative) {
           setTestStatusMsg({
             type: 'error',
-            text: 'الإشعارات معطلة في الهاتف. اضغط على زر "فتح إعدادات الهاتف" أدناه للسماح بالإشعارات لتطبيق هِمَّتِي.'
+            text: 'الإشعارات معطلة في الهاتف. اضغط على زر "فتح إعدادات الهاتف" أدناه للسماح بالإشعارات لتطبيق هِمَّتِي.',
           });
         } else {
           setTestStatusMsg({
             type: 'error',
-            text: 'تم رفض الإذن من المتصفح. يمكنك تفعيله يدوياً من إعدادات الموقع بالمتصفح (أيقونة القفل 🔒).'
+            text: 'تم رفض الإذن من المتصفح. يمكنك تفعيله يدوياً من إعدادات الموقع بالمتصفح (أيقونة القفل).',
           });
         }
       }
@@ -155,7 +145,7 @@ export default function PushNotificationManager({ isOpen = true, onClose }: Push
       console.error('[PushNotificationManager] Request error:', e);
       setTestStatusMsg({
         type: 'error',
-        text: 'حدث خطأ أثناء طلب الإذن. يرجى مراجعة إعدادات الإشعارات في جهازك.'
+        text: 'حدث خطأ أثناء طلب الإذن. يرجى مراجعة إعدادات الإشعارات في جهازك.',
       });
     } finally {
       setIsRequesting(false);
@@ -168,7 +158,7 @@ export default function PushNotificationManager({ isOpen = true, onClose }: Push
     } else {
       setTestStatusMsg({
         type: 'info',
-        text: 'في المتصفح: اضغط على أيقونة القفل 🔒 أو علامة الإعدادات بجانب رابط الموقع في شريط العناوين، ثم اختر "سماح للإشعارات".'
+        text: 'في المتصفح: اضغط على أيقونة القفل أو علامة الإعدادات بجانب رابط الموقع في شريط العناوين، ثم اختر "سماح للإشعارات".',
       });
     }
   };
@@ -178,14 +168,12 @@ export default function PushNotificationManager({ isOpen = true, onClose }: Push
     setSettings(updated);
     savePushSettings(updated);
 
-    // Sync Adhan toggle with AppSettings & native preferences
     if (key === 'prayerAthan') {
       applyPrayerAthanToggle('prayerAthan', Boolean(value)).catch(err => {
         console.warn('[PushNotificationManager] applyPrayerAthanToggle failed:', err);
       });
     }
 
-    // Two-way sync with custom worship alarms
     if (key === 'prayerPreAlert' || key === 'prayerPostAlert' || key === 'adhkarMorning' || key === 'adhkarEvening') {
       try {
         const currentAlarms = safeGetJSON<AlarmConfig[] | null>('salah_custom_alarms', null) || DEFAULT_WORSHIP_ALARMS;
@@ -206,33 +194,33 @@ export default function PushNotificationManager({ isOpen = true, onClose }: Push
     setIsTesting(true);
     setTestStatusMsg(null);
     try {
-      const success = await sendPushNotification('اختبار إشعار تطبيق هِمَّتِي 🔔', {
-        body: 'هذا إشعار تجريبي لاختبار وصول التنبيهات الفورية إلى جهازك بنجاح 🕌',
-        soundType: 'athan'
+      const success = await sendPushNotification('اختبار إشعار تطبيق هِمَّتِي', {
+        body: 'هذا إشعار تجريبي لاختبار وصول التنبيهات الفورية إلى جهازك بنجاح',
+        soundType: 'athan',
       });
 
       if (success) {
         setTestStatusMsg({
           type: 'success',
-          text: 'تم إرسال الإشعار التجريبي بنجاح! تفقد أعلى الشاشة أو ستارة الإشعارات في جهازك.'
+          text: 'تم إرسال الإشعار التجريبي بنجاح! تفقد أعلى الشاشة أو ستارة الإشعارات في جهازك.',
         });
       } else {
         if (permissionStatus === 'denied') {
           setTestStatusMsg({
             type: 'error',
-            text: isNative 
+            text: isNative
               ? 'الإشعارات معطلة في الهاتف. اضغط على "فتح إعدادات الهاتف" للسماح بالإشعارات.'
-              : 'الإشعارات معطلة في المتصفح. يرجى تفعيل الإذن أولاً.'
+              : 'الإشعارات معطلة في المتصفح. يرجى تفعيل الإذن أولاً.',
           });
         } else if (!settings.enabled) {
           setTestStatusMsg({
             type: 'error',
-            text: 'نظام الإشعارات الرئيسي معطل حالياً. يرجى تفعيله من الخيار الأول أدناه.'
+            text: 'نظام الإشعارات الرئيسي معطل حالياً. يرجى تفعيله من الخيار الأول أدناه.',
           });
         } else {
           setTestStatusMsg({
             type: 'error',
-            text: 'لم نتمكن من إرسال الإشعار. تأكد من منح الإذن وعدم تفعيل وضع عدم الإزعاج (Do Not Disturb).'
+            text: 'لم نتمكن من إرسال الإشعار. تأكد من منح الإذن وعدم تفعيل وضع عدم الإزعاج (Do Not Disturb).',
           });
         }
       }
@@ -240,7 +228,7 @@ export default function PushNotificationManager({ isOpen = true, onClose }: Push
       console.error('[PushNotificationManager] Test push error:', e);
       setTestStatusMsg({
         type: 'error',
-        text: 'حدث خطأ أثناء محاولة إرسال الإشعار التجريبي.'
+        text: 'حدث خطأ أثناء محاولة إرسال الإشعار التجريبي.',
       });
     } finally {
       setIsTesting(false);
@@ -250,28 +238,30 @@ export default function PushNotificationManager({ isOpen = true, onClose }: Push
   if (!isOpen) return null;
 
   return (
-    <div 
-      id="push_notification_manager_modal" 
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/80 backdrop-blur-sm animate-fadeIn" 
+    <div
+      id="push_notification_manager_modal"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-sm"
       dir="rtl"
     >
-      <div 
+      <div
         id="push_notification_manager_card"
-        className="bg-white dark:bg-[#161d26] w-full max-w-2xl rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden max-h-[92vh] flex flex-col text-right"
+        role="dialog"
+        aria-modal="true"
+        aria-label="إدارة الإشعارات الفورية"
+        className="bg-surface-card w-full max-w-2xl rounded-[var(--radius-card)] shadow-2xl border border-line overflow-hidden max-h-[92vh] flex flex-col text-right"
       >
-        
         {/* MODAL HEADER */}
-        <div 
+        <div
           id="push_notification_header"
-          className="p-4 sm:p-5 bg-gradient-to-r from-indigo-900 via-indigo-800 to-[#111720] text-white flex items-center justify-between shrink-0"
+          className="p-4 sm:p-5 bg-surface-raised border-b border-line flex items-center justify-between gap-3 shrink-0"
         >
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-amber-500/20 rounded-2xl border border-amber-400/30 shrink-0">
-              <BellRing className="w-5 h-5 sm:w-6 sm:h-6 text-amber-300" />
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="p-2.5 bg-gold/15 rounded-[var(--radius-row)] border border-gold/25 shrink-0">
+              <BellRing className="w-5 h-5 sm:w-6 sm:h-6 text-gold-text" />
             </div>
-            <div>
-              <h2 className="text-base sm:text-lg font-black text-white">إدارة الإشعارات الفورية (Push Notifications)</h2>
-              <p className="text-[11px] sm:text-xs text-indigo-200">تخصيص تنبيهات الأذان، أذكار الصباح والمساء، والورود اليومي</p>
+            <div className="min-w-0">
+              <h2 className="text-base sm:text-lg font-black text-text-primary truncate">إدارة الإشعارات الفورية</h2>
+              <p className="text-xs text-text-muted font-medium">تخصيص تنبيهات الأذان، أذكار الصباح والمساء، والورد اليومي</p>
             </div>
           </div>
 
@@ -281,7 +271,7 @@ export default function PushNotificationManager({ isOpen = true, onClose }: Push
               type="button"
               onClick={onClose}
               aria-label="إغلاق نافذة إدارة الإشعارات الفورية"
-              className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white transition-all cursor-pointer shrink-0"
+              className="min-h-10 min-w-10 p-2 rounded-[var(--radius-row)] bg-surface-card hover:bg-line/40 border border-line text-text-secondary hover:text-text-primary transition-colors cursor-pointer shrink-0 flex items-center justify-center"
             >
               <X className="w-5 h-5" />
             </button>
@@ -289,46 +279,45 @@ export default function PushNotificationManager({ isOpen = true, onClose }: Push
         </div>
 
         {/* MODAL BODY */}
-        <div 
+        <div
           id="push_notification_body"
-          className="p-4 sm:p-5 overflow-y-auto space-y-4 sm:space-y-5 flex-1 overscroll-contain"
+          className="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1 overscroll-contain"
         >
-          
           {/* ADAPTIVE PERMISSION BANNER */}
-          <div 
+          <div
             id="push_notification_permission_banner"
-            className={`p-3.5 sm:p-4 rounded-2xl border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 ${
+            className={`p-3.5 sm:p-4 rounded-[var(--radius-row)] border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 ${
               permissionStatus === 'granted'
-                ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
+                ? 'bg-accent/10 border-accent/30 text-accent-text'
                 : permissionStatus === 'denied'
-                ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-900 dark:text-rose-200'
-                : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200'
+                ? 'bg-danger/10 border-danger/30 text-danger'
+                : 'bg-gold/10 border-gold/30 text-gold-text'
             }`}
           >
             <div className="flex items-start sm:items-center gap-3">
               {permissionStatus === 'granted' ? (
-                <CheckCircle2 className="w-5 h-5 sm:w-6 sm:h-6 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5 sm:mt-0" />
+                <CheckCircle2 className="w-5 h-5 sm:w-6 sm:h-6 text-accent-text shrink-0 mt-0.5 sm:mt-0" />
               ) : permissionStatus === 'denied' ? (
-                <XCircle className="w-5 h-5 sm:w-6 sm:h-6 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5 sm:mt-0" />
+                <XCircle className="w-5 h-5 sm:w-6 sm:h-6 text-danger shrink-0 mt-0.5 sm:mt-0" />
               ) : (
-                <AlertTriangle className="w-5 h-5 sm:w-6 sm:h-6 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5 sm:mt-0" />
+                <AlertTriangle className="w-5 h-5 sm:w-6 sm:h-6 text-gold-text shrink-0 mt-0.5 sm:mt-0" />
               )}
 
               <div className="space-y-0.5">
                 <h3 className="text-xs sm:text-sm font-black">
-                  {permissionStatus === 'granted' 
-                    ? (isNative ? 'إشعارات تطبيق هِمَّتِي مفعّلة في هاتفك ✓' : 'الإشعارات الفورية مفعّلة في متصفحك ✓')
+                  {permissionStatus === 'granted'
+                    ? (isNative ? 'إشعارات تطبيق هِمَّتِي مفعّلة في هاتفك' : 'الإشعارات الفورية مفعّلة في متصفحك')
                     : permissionStatus === 'denied'
                     ? (isNative ? 'إشعارات التطبيق غير مسموح بها في إعدادات الهاتف' : 'الإشعارات محظورة من إعدادات المتصفح')
                     : 'الإشعارات الفورية غير مفعّلة بعد'}
                 </h3>
-                <p className="text-[11px] sm:text-xs opacity-90 leading-relaxed">
+                <p className="text-xs opacity-90 leading-relaxed text-text-secondary">
                   {permissionStatus === 'granted'
                     ? 'تصلك التنبيهات والأذكار حتى عند إغلاق التطبيق أو استخدام تطبيق آخر.'
                     : permissionStatus === 'denied'
-                    ? (isNative 
+                    ? (isNative
                         ? 'يرجى فتح إعدادات الهاتف والسماح بإشعارات تطبيق هِمَّتِي لتصلك تنبيهات الأذان والأوراد.'
-                        : 'اضغط على أيقونة القفل 🔒 بجانب رابط الموقع في المتصفح ثم اختر "سماح للإشعارات".')
+                        : 'اضغط على أيقونة القفل بجانب رابط الموقع في المتصفح ثم اختر "سماح للإشعارات".')
                     : 'اضغط على الزر لمنح الإذن واستلام تنبيهات الأذان والأوراد فوراً.'}
                 </p>
               </div>
@@ -341,7 +330,7 @@ export default function PushNotificationManager({ isOpen = true, onClose }: Push
                   type="button"
                   onClick={handleRequestPermission}
                   disabled={isRequesting}
-                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs rounded-xl shadow-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  className="min-h-10 px-4 py-2 bg-accent hover:bg-accent/90 text-white font-black text-xs rounded-[var(--radius-row)] transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   {isRequesting ? (
                     <>
@@ -349,7 +338,10 @@ export default function PushNotificationManager({ isOpen = true, onClose }: Push
                       <span>جارٍ التفعيل...</span>
                     </>
                   ) : (
-                    <span>تفعيل الإشعارات الآن ⚡</span>
+                    <>
+                      <Zap className="w-3.5 h-3.5 shrink-0" />
+                      <span>تفعيل الإشعارات الآن</span>
+                    </>
                   )}
                 </button>
 
@@ -358,10 +350,10 @@ export default function PushNotificationManager({ isOpen = true, onClose }: Push
                     id="push_notification_open_settings_btn"
                     type="button"
                     onClick={handleOpenSettings}
-                    className="px-3 py-2 bg-slate-700 hover:bg-slate-800 text-white font-black text-xs rounded-xl shadow-xs transition-all flex items-center justify-center gap-1 cursor-pointer"
+                    className="min-h-10 px-3 py-2 bg-surface-card hover:bg-line/40 border border-line text-text-primary font-black text-xs rounded-[var(--radius-row)] transition-colors flex items-center justify-center gap-1 cursor-pointer"
                     title="فتح إعدادات إشعارات التطبيق في النظام"
                   >
-                    <SettingsIcon className="w-3.5 h-3.5" />
+                    <SettingsIcon className="w-3.5 h-3.5 shrink-0" />
                     <span>إعدادات الهاتف</span>
                   </button>
                 )}
@@ -371,14 +363,14 @@ export default function PushNotificationManager({ isOpen = true, onClose }: Push
 
           {/* STATUS NOTIFICATION MESSAGE */}
           {testStatusMsg && (
-            <div 
+            <div
               id="push_notification_status_msg"
-              className={`p-3 rounded-xl border text-xs font-bold flex items-center justify-between gap-2 ${
+              className={`p-3 rounded-[var(--radius-row)] border text-xs font-bold flex items-center justify-between gap-2 ${
                 testStatusMsg.type === 'success'
-                  ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200 border-emerald-200 dark:border-emerald-800'
+                  ? 'bg-accent/10 text-accent-text border-accent/30'
                   : testStatusMsg.type === 'error'
-                  ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-900 dark:text-rose-200 border-rose-200 dark:border-rose-800'
-                  : 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-900 dark:text-indigo-200 border-indigo-200 dark:border-indigo-800'
+                  ? 'bg-danger/10 text-danger border-danger/30'
+                  : 'bg-info/10 text-info border-info/30'
               }`}
             >
               <span>{testStatusMsg.text}</span>
@@ -394,61 +386,66 @@ export default function PushNotificationManager({ isOpen = true, onClose }: Push
           )}
 
           {/* MAIN TOGGLES */}
-          <div className="space-y-3.5 sm:space-y-4">
-            
+          <div className="space-y-3">
             {/* Master Toggle */}
-            <div 
+            <div
               id="push_master_toggle_card"
-              className="p-3.5 sm:p-4 bg-slate-50 dark:bg-slate-800/80 rounded-2xl border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-3"
+              className="p-3.5 sm:p-4 bg-surface-raised rounded-[var(--radius-row)] border border-line flex items-center justify-between gap-3"
             >
               <div className="flex items-center gap-2.5">
-                <ShieldCheck className="w-5 h-5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                <div className="p-2 rounded-lg bg-accent/12 text-accent-text shrink-0">
+                  <ShieldCheck className="w-4 h-4" />
+                </div>
                 <div>
-                  <h4 className="text-xs font-black text-slate-800 dark:text-white">تفعيل نظام الإشعارات الرئيسي</h4>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">إيقاف هذا الخيار يعطل جميع الإشعارات الفورية</p>
+                  <h4 className="text-xs font-black text-text-primary">تفعيل نظام الإشعارات الرئيسي</h4>
+                  <p className="text-[11px] text-text-muted">إيقاف هذا الخيار يعطل جميع الإشعارات الفورية</p>
                 </div>
               </div>
 
               <ToggleSwitch
                 checked={settings.enabled}
                 onChange={(checked) => handleSettingToggle('enabled', checked)}
-                activeColor="bg-indigo-600"
+                activeColor="bg-accent"
               />
             </div>
 
             {/* CHANNEL 1: PRAYER & PRE-ALERT */}
-            <div 
+            <div
               id="push_prayer_channel_card"
-              className="p-3.5 sm:p-4 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-3"
+              className="p-3.5 sm:p-4 bg-surface-raised rounded-[var(--radius-row)] border border-line space-y-3"
             >
               <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <span className="text-lg">🕌</span>
+                <div className="flex items-center gap-2.5">
+                  <div className="p-2 rounded-lg bg-accent/12 text-accent-text shrink-0">
+                    <Landmark className="w-4 h-4" />
+                  </div>
                   <div>
-                    <h4 className="text-xs font-black text-slate-800 dark:text-white">إشعارات الأذان ومواقيت الصلوات</h4>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">تنبيه فوري عند حان موعد الصلاة في مدينتك</p>
+                    <h4 className="text-xs font-black text-text-primary">إشعارات الأذان ومواقيت الصلوات</h4>
+                    <p className="text-[11px] text-text-muted">تنبيه فوري عند حلول موعد الصلاة في مدينتك</p>
                   </div>
                 </div>
 
                 <ToggleSwitch
                   checked={settings.prayerAthan}
                   onChange={(checked) => handleSettingToggle('prayerAthan', checked)}
-                  activeColor="bg-emerald-600"
+                  activeColor="bg-accent"
                 />
               </div>
             </div>
 
             {/* CHANNEL 2: MORNING & EVENING ADHKAR */}
-            <div 
+            <div
               id="push_adhkar_channel_card"
-              className="p-3.5 sm:p-4 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-3"
+              className="p-3.5 sm:p-4 bg-surface-raised rounded-[var(--radius-row)] border border-line space-y-3"
             >
               <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <span className="text-lg">🌅</span>
+                <div className="flex items-center gap-2.5">
+                  <div className="p-2 rounded-lg bg-gold/12 text-gold-text shrink-0">
+                    <Sun className="w-4 h-4" />
+                  </div>
                   <div>
-                    <h4 className="text-xs font-black text-slate-800 dark:text-white">أذكار الصباح والمساء</h4>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">تنبيهات مخصصة بمواعيد الأذكار اليومية</p>
+                    <h4 className="text-xs font-black text-text-primary">أذكار الصباح والمساء</h4>
+                    <p className="text-[11px] text-text-muted">تنبيهات مخصصة بمواعيد الأذكار اليومية</p>
                   </div>
                 </div>
 
@@ -458,86 +455,87 @@ export default function PushNotificationManager({ isOpen = true, onClose }: Push
                     handleSettingToggle('adhkarMorning', checked);
                     handleSettingToggle('adhkarEvening', checked);
                   }}
-                  activeColor="bg-amber-600"
+                  activeColor="bg-gold"
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-slate-200/60 dark:border-slate-700/60">
-                <div className="flex items-center justify-between p-2 rounded-xl bg-white dark:bg-slate-700/60 border border-slate-200/60 dark:border-slate-600">
-                  <span className="text-xs font-bold text-slate-700 dark:text-slate-200">موعد الصباح:</span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2.5 border-t border-line">
+                <div className="flex items-center justify-between p-2.5 rounded-[var(--radius-row)] bg-surface-card border border-line">
+                  <span className="text-xs font-bold text-text-secondary">موعد الصباح:</span>
                   <input
                     type="time"
                     value={settings.morningTime}
                     onChange={(e) => handleSettingToggle('morningTime', e.target.value)}
                     aria-label="تحديد موعد أذكار الصباح"
-                    className="text-xs font-bold bg-transparent text-slate-800 dark:text-white focus:outline-none"
+                    className="text-xs font-bold bg-transparent text-text-primary focus:outline-none tabular-nums"
                   />
                 </div>
 
-                <div className="flex items-center justify-between p-2 rounded-xl bg-white dark:bg-slate-700/60 border border-slate-200/60 dark:border-slate-600">
-                  <span className="text-xs font-bold text-slate-700 dark:text-slate-200">موعد المساء:</span>
+                <div className="flex items-center justify-between p-2.5 rounded-[var(--radius-row)] bg-surface-card border border-line">
+                  <span className="text-xs font-bold text-text-secondary">موعد المساء:</span>
                   <input
                     type="time"
                     value={settings.eveningTime}
                     onChange={(e) => handleSettingToggle('eveningTime', e.target.value)}
                     aria-label="تحديد موعد أذكار المساء"
-                    className="text-xs font-bold bg-transparent text-slate-800 dark:text-white focus:outline-none"
+                    className="text-xs font-bold bg-transparent text-text-primary focus:outline-none tabular-nums"
                   />
                 </div>
               </div>
             </div>
 
             {/* CHANNEL 3: PERIODIC ISTIGHFAR & QUIET HOURS */}
-            <div 
+            <div
               id="push_periodic_channel_card"
-              className="p-3.5 sm:p-4 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-3"
+              className="p-3.5 sm:p-4 bg-surface-raised rounded-[var(--radius-row)] border border-line space-y-3"
             >
               <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <span className="text-lg">📿</span>
+                <div className="flex items-center gap-2.5">
+                  <div className="p-2 rounded-lg bg-info/12 text-info shrink-0">
+                    <Sparkles className="w-4 h-4" />
+                  </div>
                   <div>
-                    <h4 className="text-xs font-black text-slate-800 dark:text-white">التذكير الدوري بالاستغفار والصلوات</h4>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">إشعار لطيف كل عدة ساعات لتعطير لسانك بالذكر</p>
+                    <h4 className="text-xs font-black text-text-primary">التذكير الدوري بالاستغفار والصلوات</h4>
+                    <p className="text-[11px] text-text-muted">إشعار لطيف كل عدة ساعات لتعطير لسانك بالذكر</p>
                   </div>
                 </div>
 
                 <ToggleSwitch
                   checked={settings.adhkarPeriodic}
                   onChange={(checked) => handleSettingToggle('adhkarPeriodic', checked)}
-                  activeColor="bg-indigo-600"
+                  activeColor="bg-accent"
                 />
               </div>
 
               {/* Quiet hours setting */}
-              <div className="pt-2 border-t border-slate-200/60 dark:border-slate-700/60 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-300">
-                  <Moon className="w-4 h-4 text-indigo-500 shrink-0" />
+              <div className="pt-2.5 border-t border-line flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-bold text-text-secondary">
+                  <Moon className="w-4 h-4 text-info shrink-0" />
                   <span>ساعات الهدوء (إيقاف الإشعارات ليلاً):</span>
                 </div>
 
                 <ToggleSwitch
                   checked={settings.quietHours}
                   onChange={(checked) => handleSettingToggle('quietHours', checked)}
-                  activeColor="bg-indigo-600"
+                  activeColor="bg-accent"
                   size="sm"
                 />
               </div>
             </div>
-
           </div>
         </div>
 
         {/* MODAL FOOTER */}
-        <div 
+        <div
           id="push_notification_footer"
-          className="p-3.5 sm:p-4 bg-slate-50 dark:bg-slate-800/80 border-t border-slate-200 dark:border-slate-700 flex items-center justify-between gap-3 shrink-0"
+          className="p-3.5 sm:p-4 bg-surface-raised border-t border-line flex items-center justify-between gap-3 shrink-0"
         >
           <button
             id="push_notification_send_test_btn"
             type="button"
             onClick={handleTestPush}
             disabled={isTesting}
-            className="py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-50"
+            className="min-h-10 py-2 px-4 bg-accent hover:bg-accent/90 text-white font-black text-xs rounded-[var(--radius-row)] transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             {isTesting ? (
               <>
@@ -546,8 +544,8 @@ export default function PushNotificationManager({ isOpen = true, onClose }: Push
               </>
             ) : (
               <>
-                <Send className="w-3.5 h-3.5" />
-                <span>إرسال إشعار تجريبي الآن 🔔</span>
+                <Send className="w-3.5 h-3.5 shrink-0" />
+                <span>إرسال إشعار تجريبي الآن</span>
               </>
             )}
           </button>
@@ -557,13 +555,12 @@ export default function PushNotificationManager({ isOpen = true, onClose }: Push
               id="push_notification_close_btn"
               type="button"
               onClick={onClose}
-              className="py-2.5 px-5 bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-100 font-black text-xs rounded-xl transition-all cursor-pointer"
+              className="min-h-10 py-2 px-5 bg-surface-card hover:bg-line/40 border border-line text-text-primary font-black text-xs rounded-[var(--radius-row)] transition-colors cursor-pointer"
             >
               إغلاق
             </button>
           )}
         </div>
-
       </div>
     </div>
   );

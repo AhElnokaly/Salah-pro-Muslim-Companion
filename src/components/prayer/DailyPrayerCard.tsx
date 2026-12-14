@@ -40,52 +40,49 @@ export const DailyPrayerCard: React.FC<DailyPrayerCardProps> = ({
   const currentSunnahAfter = Math.min(log.sunnahAfter || 0, sunnahAfterMax);
 
   return (
-    <div className="bg-white dark:bg-[#161d26] rounded-3xl p-5 border border-[#e2e8f0]/80 dark:border-slate-800/80 transition-colors duration-300 shadow-xs space-y-4">
-      <div className="flex justify-between items-center">
-        <div className="flex items-center gap-2">
-          <div className={`w-2.5 h-2.5 rounded-full ${isFajr ? 'bg-[#3b82f6]' : 'bg-indigo-500'}`} />
-          <h4 className="text-sm font-black text-slate-800 dark:text-white">
-            صلاة {getArabicPrayerName(prayer, targetTimestamp)}
-          </h4>
-        </div>
-        <div className="flex items-center gap-1 text-[11px] font-mono text-slate-400 dark:text-slate-500 font-bold bg-slate-50 dark:bg-slate-800/40 py-1 px-2.5 rounded-xl">
-          <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+    <div className="bg-surface-card rounded-[var(--radius-card)] p-4 sm:p-5 border border-line transition-colors duration-300 shadow-xs space-y-4">
+      <div className="flex justify-between items-center gap-2">
+        <h4 className="text-sm font-black text-text-primary">
+          صلاة {getArabicPrayerName(prayer, targetTimestamp)}
+        </h4>
+        <div className="flex items-center gap-1.5 text-[11px] font-mono text-text-muted font-bold bg-surface-raised border border-line py-1 px-2.5 rounded-[var(--radius-row)] shrink-0">
+          <Clock className="w-3.5 h-3.5 text-text-muted shrink-0" />
           <span>{toArabicNumbers(timeStr)}</span>
         </div>
       </div>
 
       {/* Fard Status */}
-      <div className="space-y-1.5">
-        <span className="text-[10px] text-slate-400 dark:text-slate-500 font-extrabold block">حالة الفريضة:</span>
-        <div className={`grid ${settings.gender === 'female' ? 'grid-cols-4' : 'grid-cols-3'} gap-2`}>
+      <div className="space-y-2">
+        <span className="text-[11px] text-text-muted font-extrabold block">حالة الفريضة:</span>
+        <div className={`grid ${settings.gender === 'female' ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'} gap-1.5 sm:gap-2`}>
           <button
             type="button"
             onClick={() => handleLogPrayerStatus(prayer, 'A')}
-            className={`py-2 px-1 text-center text-[11px] font-black rounded-2xl border cursor-pointer transition-all ${getStatusBtnClass(prayer, 'A')}`}
+            className={`py-2 px-1.5 sm:px-2 min-h-[40px] text-center text-[10px] sm:text-[11px] leading-tight font-black rounded-[var(--radius-row)] border cursor-pointer transition-all ${getStatusBtnClass(prayer, 'A')}`}
           >
-            حاضر
+            {settings.gender === 'female' ? 'حاضر' : 'صليتها في الجامع'}
           </button>
           <button
             type="button"
             onClick={() => handleLogPrayerStatus(prayer, 'B')}
-            className={`py-2 px-1 text-center text-[11px] font-black rounded-2xl border cursor-pointer transition-all ${getStatusBtnClass(prayer, 'B')}`}
+            className={`py-2 px-1.5 sm:px-2 min-h-[40px] text-center text-[10px] sm:text-[11px] leading-tight font-black rounded-[var(--radius-row)] border cursor-pointer transition-all ${getStatusBtnClass(prayer, 'B')}`}
           >
-            صليتها متأخر ⏱️
+            {settings.gender === 'female' ? 'صليتها متأخر' : 'صليتها لوحدي'}
           </button>
           <button
             type="button"
             onClick={() => handleLogPrayerStatus(prayer, 'D')}
-            className={`py-2 px-1 text-center text-[11px] font-black rounded-2xl border cursor-pointer transition-all ${getStatusBtnClass(prayer, 'D')}`}
+            className={`py-2 px-1.5 sm:px-2 min-h-[40px] text-center text-[10px] sm:text-[11px] leading-tight font-black rounded-[var(--radius-row)] border cursor-pointer transition-all ${getStatusBtnClass(prayer, 'D')}`}
           >
-            قضاء ❌
+            {settings.gender === 'female' ? 'قضاء' : 'فاتتني'}
           </button>
           {settings.gender === 'female' && (
             <button
               type="button"
               onClick={() => handleLogPrayerStatus(prayer, 'E')}
-              className={`py-2 px-1 text-center text-[11px] font-black rounded-2xl border cursor-pointer transition-all ${getStatusBtnClass(prayer, 'E')}`}
+              className={`py-2 px-1.5 sm:px-2 min-h-[40px] text-center text-[10px] sm:text-[11px] leading-tight font-black rounded-[var(--radius-row)] border cursor-pointer transition-all ${getStatusBtnClass(prayer, 'E')}`}
             >
-              عذر شرعي 🌸
+              عذر شرعي
             </button>
           )}
         </div>
@@ -93,35 +90,37 @@ export const DailyPrayerCard: React.FC<DailyPrayerCardProps> = ({
 
       {/* Sunnah Rowatib */}
       {(hasSunnahBefore || hasSunnahAfter) && (
-        <div className="pt-3 border-t border-slate-100 dark:border-slate-800/50 space-y-2.5">
-          <span className="text-[10px] text-slate-400 dark:text-slate-500 font-extrabold block">
+        <div className="pt-3 border-t border-line space-y-2.5">
+          <span className="text-[11px] text-text-muted font-extrabold block">
             {isFajr ? 'السنن التابعة:' : 'السنن والرواتب التابعة:'}
           </span>
           
           <div className="flex flex-col gap-2">
             {/* Sunnah Before */}
             {hasSunnahBefore && (
-              <div className="flex justify-between items-center bg-slate-50/50 dark:bg-[#111720]/40 p-2 rounded-2xl border border-slate-100 dark:border-slate-800/30">
-                <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
+              <div className="flex justify-between items-center bg-surface-raised p-2.5 rounded-[var(--radius-row)] border border-line gap-2">
+                <span className="text-xs font-bold text-text-secondary">
                   {isFajr ? 'سنة قبلية (ركعتان)' : 'سنة قبلية (٤ ركعات)'}
                 </span>
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2.5 shrink-0">
                   <button
                     type="button"
                     onClick={() => handleUpdateSunnah(prayer, 'before', -2)}
                     disabled={currentSunnahBefore <= 0}
-                    className="p-1.5 bg-white dark:bg-slate-800 hover:bg-slate-100 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer disabled:opacity-40"
+                    aria-label="إنقاص السنة القبلية ركعتين"
+                    className="w-8 h-8 bg-surface-card hover:bg-surface-page rounded-lg border border-line cursor-pointer disabled:opacity-40 flex items-center justify-center transition-colors"
                   >
-                    <Minus className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                    <Minus className="w-3.5 h-3.5 text-text-secondary" />
                   </button>
-                  <span className="text-xs font-extrabold text-slate-800 dark:text-white font-mono min-w-10 text-center">
+                  <span className="text-xs font-extrabold text-text-primary font-mono min-w-12 text-center whitespace-nowrap">
                     {toArabicNumbers(currentSunnahBefore)} / {toArabicNumbers(sunnahBeforeMax)} ركعات
                   </span>
                   <button
                     type="button"
                     onClick={() => handleUpdateSunnah(prayer, 'before', 2)}
                     disabled={currentSunnahBefore >= sunnahBeforeMax}
-                    className="p-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl cursor-pointer disabled:opacity-40"
+                    aria-label="إضافة ركعتين للسنة القبلية"
+                    className="w-8 h-8 bg-accent hover:opacity-90 text-white rounded-lg cursor-pointer disabled:opacity-40 flex items-center justify-center transition-opacity"
                   >
                     <Plus className="w-3.5 h-3.5" />
                   </button>
@@ -131,25 +130,27 @@ export const DailyPrayerCard: React.FC<DailyPrayerCardProps> = ({
 
             {/* Sunnah After */}
             {hasSunnahAfter && (
-              <div className="flex justify-between items-center bg-slate-50/50 dark:bg-[#111720]/40 p-2 rounded-2xl border border-slate-100 dark:border-slate-800/30">
-                <span className="text-xs font-bold text-slate-600 dark:text-slate-300">سنة بعدية</span>
-                <div className="flex items-center gap-3">
+              <div className="flex justify-between items-center bg-surface-raised p-2.5 rounded-[var(--radius-row)] border border-line gap-2">
+                <span className="text-xs font-bold text-text-secondary">سنة بعدية</span>
+                <div className="flex items-center gap-2.5 shrink-0">
                   <button
                     type="button"
                     onClick={() => handleUpdateSunnah(prayer, 'after', -2)}
                     disabled={currentSunnahAfter <= 0}
-                    className="p-1.5 bg-white dark:bg-slate-800 hover:bg-slate-100 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer disabled:opacity-40"
+                    aria-label="إنقاص السنة البعدية ركعتين"
+                    className="w-8 h-8 bg-surface-card hover:bg-surface-page rounded-lg border border-line cursor-pointer disabled:opacity-40 flex items-center justify-center transition-colors"
                   >
-                    <Minus className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                    <Minus className="w-3.5 h-3.5 text-text-secondary" />
                   </button>
-                  <span className="text-xs font-extrabold text-slate-800 dark:text-white font-mono min-w-10 text-center">
+                  <span className="text-xs font-extrabold text-text-primary font-mono min-w-12 text-center whitespace-nowrap">
                     {toArabicNumbers(currentSunnahAfter)} ركعات
                   </span>
                   <button
                     type="button"
                     onClick={() => handleUpdateSunnah(prayer, 'after', 2)}
                     disabled={currentSunnahAfter >= sunnahAfterMax}
-                    className="p-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl cursor-pointer disabled:opacity-40"
+                    aria-label="إضافة ركعتين للسنة البعدية"
+                    className="w-8 h-8 bg-accent hover:opacity-90 text-white rounded-lg cursor-pointer disabled:opacity-40 flex items-center justify-center transition-opacity"
                   >
                     <Plus className="w-3.5 h-3.5" />
                   </button>

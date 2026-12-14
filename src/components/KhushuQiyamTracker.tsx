@@ -4,10 +4,11 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { 
-  Moon, 
-  CheckCircle2, 
-  Maximize2
+import {
+  Moon,
+  CheckCircle2,
+  Maximize2,
+  Sparkles,
 } from 'lucide-react';
 import { AppSettings, PrayerLog, AlarmConfig, VoluntaryPrayerLog } from '../types';
 import { calculatePrayerTimes, parseTimeToMinutes, getTimezoneOffsetForLocation } from '../utils/prayerCalc';
@@ -19,7 +20,7 @@ import { updateNafilah } from '../domain/worshipLogging';
 import {
   QIYAM_DUAS,
   QiyamJournalEntry,
-  KhushuStepItem
+  KhushuStepItem,
 } from './khushu/khushuConstants';
 import { useKhushuAudio } from './khushu/useKhushuAudio';
 import { calculateNightThirds } from './khushu/nightCalcUtils';
@@ -111,22 +112,18 @@ export default function KhushuQiyamTracker({
   voluntaryPrayerLogs = [],
   setVoluntaryPrayerLogs,
   setCustomAlarms,
-  onNavigateTab
 }: KhushuQiyamTrackerProps) {
   const [currentTime, setCurrentTime] = useState(new Date());
   const [copiedDuaId, setCopiedDuaId] = useState<string | null>(null);
   const [logSuccessMsg, setLogSuccessMsg] = useState<string>('');
 
-  // Live Focus Mode State
   const [isFocusModeActive, setIsFocusModeActive] = useState<boolean>(false);
   const [liveRakahCounter, setLiveRakahCounter] = useState<number>(2);
   const [selectedFocusDua, setSelectedFocusDua] = useState<string>(QIYAM_DUAS[1].arabic);
 
-  // Khushu Step Category Filter & Selection
   const [stepCategoryFilter, setStepCategoryFilter] = useState<'all' | 'preparation' | 'during' | 'post'>('all');
   const [selectedStepDetail, setSelectedStepDetail] = useState<KhushuStepItem | null>(null);
 
-  // Khushu Checklist State
   const [completedKhushuSteps, setCompletedKhushuSteps] = useState<Set<string>>(() => {
     try {
       const saved = safeGetJSON<string[]>('khushu_completed_steps', []);
@@ -136,25 +133,20 @@ export default function KhushuQiyamTracker({
     }
   });
 
-  // Khushu Checklist Auto-Reset Mode ('prayer' vs 'daily')
   const [khushuResetMode, setKhushuResetMode] = useState<'prayer' | 'daily'>(() => {
     return (safeGetItem('khushu_reset_mode') as 'prayer' | 'daily') || 'prayer';
   });
 
-  // Daily Qiyam Logging Inputs
   const [qiyamRakahs, setQiyamRakahs] = useState<number>(2);
   const [witrRakahs, setWitrRakahs] = useState<number>(1);
   const [khushuRating, setKhushuRating] = useState<number>(5);
   const [surahsRead, setSurahsRead] = useState<string>('');
   const [personalNotes, setPersonalNotes] = useState<string>('');
 
-  // Duas Category Filter
   const [duaCategoryFilter, setDuaCategoryFilter] = useState<'all' | 'istiftah' | 'qunut' | 'istighfar' | 'munajat'>('all');
 
-  // Ambient Audio synthesized via custom hook
   const { activeAmbient, playAmbientAudio, stopAmbientAudio } = useKhushuAudio();
 
-  // Qiyam Journal History
   const [qiyamJournalHistory, setQiyamJournalHistory] = useState<QiyamJournalEntry[]>(() => {
     try {
       return safeGetJSON<QiyamJournalEntry[]>('qiyam_journal_history', []);
@@ -163,13 +155,11 @@ export default function KhushuQiyamTracker({
     }
   });
 
-  // Update clock every minute
   useEffect(() => {
     const timer = setInterval(() => setCurrentTime(new Date()), 60000);
     return () => clearInterval(timer);
   }, []);
 
-  // Sync completed steps to localStorage
   useEffect(() => {
     try {
       safeSetJSON('khushu_completed_steps', Array.from(completedKhushuSteps));
@@ -178,19 +168,16 @@ export default function KhushuQiyamTracker({
     }
   }, [completedKhushuSteps]);
 
-  // Handle Mode Change
   const handleModeChange = (mode: 'prayer' | 'daily') => {
     setKhushuResetMode(mode);
     safeSetItem('khushu_reset_mode', mode);
   };
 
-  // Reset steps manually
   const handleResetKhushuSteps = () => {
     setCompletedKhushuSteps(new Set());
     safeSetJSON('khushu_completed_steps', []);
   };
 
-  // Helper to calculate prayer times with current settings
   const getTimesForDate = (date: Date) => {
     const tzOffset = getTimezoneOffsetForLocation(date, settings.timezoneId);
     return calculatePrayerTimes(
@@ -204,7 +191,6 @@ export default function KhushuQiyamTracker({
     );
   };
 
-  // Check and perform auto-resets based on mode
   useEffect(() => {
     const todayKey = formatDateKey(currentTime);
     const lastResetDate = safeGetItem('khushu_last_reset_date');
@@ -218,7 +204,7 @@ export default function KhushuQiyamTracker({
     } else if (khushuResetMode === 'prayer') {
       const todayTimes = getTimesForDate(currentTime);
       const nowMinutes = currentTime.getHours() * 60 + currentTime.getMinutes();
-      
+
       const prayerOrder = [
         { name: 'Fajr', time: parseTimeToMinutes(todayTimes.Fajr) },
         { name: 'Dhuhr', time: parseTimeToMinutes(todayTimes.Dhuhr) },
@@ -249,7 +235,7 @@ export default function KhushuQiyamTracker({
   const todayStr = formatDateKey(currentTime);
 
   const toggleKhushuStep = (id: string) => {
-    setCompletedKhushuSteps(prev => {
+    setCompletedKhushuSteps((prev) => {
       const next = new Set(prev);
       if (next.has(id)) {
         next.delete(id);
@@ -287,11 +273,11 @@ export default function KhushuQiyamTracker({
       enabled: true,
       soundType: 'adhan',
       notifyMode: 'both',
-      days: [0, 1, 2, 3, 4, 5, 6]
+      days: [0, 1, 2, 3, 4, 5, 6],
     };
 
-    setCustomAlarms(prev => [...prev, newAlarm]);
-    setLogSuccessMsg(`تم ضبط منبه التهجد بنجاح في الساعة ${toArabicNumbers(alarmTime)}!`);
+    setCustomAlarms((prev) => [...prev, newAlarm]);
+    setLogSuccessMsg(`تم ضبط منبه التهجد بنجاح في الساعة ${toArabicNumbers(alarmTime)}`);
     setTimeout(() => setLogSuccessMsg(''), 4000);
   };
 
@@ -305,26 +291,17 @@ export default function KhushuQiyamTracker({
       dateStr: dStr,
     };
 
-    const check = applyQiyamLogUpdate(
-      { prayerLogs, voluntaryPrayerLogs },
-      params
-    );
+    const check = applyQiyamLogUpdate({ prayerLogs, voluntaryPrayerLogs }, params);
     if (!check.ok) return;
 
-    setPrayerLogs(prev => {
-      const updated = applyQiyamLogUpdate(
-        { prayerLogs: prev, voluntaryPrayerLogs },
-        params
-      );
+    setPrayerLogs((prev) => {
+      const updated = applyQiyamLogUpdate({ prayerLogs: prev, voluntaryPrayerLogs }, params);
       return updated.ok ? updated.prayerLogs : prev;
     });
 
     if (setVoluntaryPrayerLogs) {
-      setVoluntaryPrayerLogs(prevVol => {
-        const updated = applyQiyamLogUpdate(
-          { prayerLogs, voluntaryPrayerLogs: prevVol },
-          params
-        );
+      setVoluntaryPrayerLogs((prevVol) => {
+        const updated = applyQiyamLogUpdate({ prayerLogs, voluntaryPrayerLogs: prevVol }, params);
         return updated.ok ? updated.voluntaryPrayerLogs : prevVol;
       });
     }
@@ -336,16 +313,16 @@ export default function KhushuQiyamTracker({
       witrRakahs: wCount,
       rating: khushuRating,
       surahs: surahsRead,
-      notes: personalNotes
+      notes: personalNotes,
     };
 
-    const updatedJournal = [newEntry, ...qiyamJournalHistory.filter(e => e.date !== dStr)];
+    const updatedJournal = [newEntry, ...qiyamJournalHistory.filter((e) => e.date !== dStr)];
     setQiyamJournalHistory(updatedJournal);
 
     try {
       safeSetJSON('qiyam_journal_history', updatedJournal);
       trackFeatureCompletion('qiyam_tracker');
-      setLogSuccessMsg('تم حفظ وتوثيق قيام الليلة بنجاح! تقبل الله طاعتك 🌙');
+      setLogSuccessMsg('تم حفظ وتوثيق قيام الليلة بنجاح! تقبل الله طاعتك');
       setTimeout(() => setLogSuccessMsg(''), 4000);
     } catch (e) {
       console.error(e);
@@ -355,7 +332,7 @@ export default function KhushuQiyamTracker({
   const getQiyamStats = () => {
     let qiyamDaysCount = 0;
     let totalRakahsSum = 0;
-    
+
     for (let i = 0; i < 30; i++) {
       const d = new Date();
       d.setDate(currentTime.getDate() - i);
@@ -373,61 +350,56 @@ export default function KhushuQiyamTracker({
   const { qiyamDaysCount } = getQiyamStats();
 
   return (
-    <div className="space-y-6 text-right pb-12 animate-fade-in" dir="rtl">
-      {/* 1. HERO BANNER & LIVE FOCUS MODE TRIGGER */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0c121e] via-[#151c2d] to-[#1f1636] p-6 text-white border border-indigo-500/30 shadow-xl">
-        <div className="absolute top-0 end-0 w-64 h-64 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute bottom-0 start-0 w-48 h-48 bg-purple-500/10 rounded-full blur-2xl pointer-events-none" />
-
-        <div className="relative z-10 space-y-4">
-          <div className="flex items-center justify-between flex-wrap gap-3">
-            <div className="flex items-center gap-3">
-              <div className="p-3 rounded-2xl bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 shadow-inner">
-                <Moon className="w-7 h-7 text-indigo-400" />
-              </div>
-              <div>
-                <h2 className="text-base sm:text-lg font-black text-white flex items-center gap-2">
-                  <span>الخشوع وقيام الليل والتهجد</span>
-                  <span className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/30 px-2.5 py-0.5 rounded-full font-bold">
-                    شرف المؤمن 🌙
-                  </span>
-                </h2>
-                <p className="text-[11px] text-slate-300 font-medium">
-                  حاسبة ثلث الليل الآخر، وضع الخلوة والتركيز المباشر، ودليل الخشوع والمناجاة
-                </p>
-              </div>
+    <div className="space-y-5 text-right pb-12" dir="rtl">
+      {/* 1. HERO CARD & LIVE FOCUS MODE TRIGGER */}
+      <div className="rounded-[var(--radius-card)] bg-surface-card p-5 sm:p-6 border border-line space-y-4">
+        <div className="flex items-center justify-between flex-wrap gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-12 h-12 rounded-[var(--radius-row)] bg-info/10 text-info border border-info/25 flex items-center justify-center shrink-0">
+              <Moon className="w-6 h-6" />
             </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setIsFocusModeActive(true)}
-                className="px-4 py-2 bg-gradient-to-r from-amber-500 to-indigo-600 hover:from-amber-600 hover:to-indigo-700 text-white font-black text-xs rounded-2xl shadow-lg transition-all cursor-pointer flex items-center gap-2 active:scale-95 border border-amber-400/30"
-              >
-                <Maximize2 className="w-4 h-4 text-amber-200" />
-                <span>وضع الخلوة والتهجد الحية ✨</span>
-              </button>
-
-              <div className="text-start font-mono bg-white/5 px-3 py-1.5 rounded-2xl border border-white/10 hidden sm:block">
-                <span className="text-xs text-indigo-300 font-bold block">{hijri.fullString}</span>
-                <span className="text-[10px] text-slate-400 font-bold">{toArabicNumbers(todayStr)}</span>
-              </div>
+            <div className="min-w-0">
+              <h2 className="text-base sm:text-lg font-black text-text-primary flex items-center gap-2 flex-wrap">
+                <span>الخشوع وقيام الليل والتهجد</span>
+                <span className="text-xs text-gold-text font-bold">· شرف المؤمن</span>
+              </h2>
+              <p className="text-xs text-text-secondary font-medium">
+                حاسبة ثلث الليل الآخر، وضع الخلوة والتركيز المباشر، ودليل الخشوع والمناجاة
+              </p>
             </div>
           </div>
 
-          {/* Hadith Quote Banner */}
-          <div className="p-3.5 bg-white/5 border border-white/10 rounded-2xl space-y-1">
-            <p className="text-xs sm:text-sm font-black text-amber-200 leading-relaxed font-serif">
+          <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsFocusModeActive(true)}
+              className="min-h-11 px-4 py-2.5 bg-accent hover:bg-accent/90 text-white font-black text-xs rounded-[var(--radius-row)] transition-colors cursor-pointer flex items-center gap-2 whitespace-nowrap"
+            >
+              <Maximize2 className="w-4 h-4 shrink-0" />
+              <span>وضع الخلوة والتهجد الحية</span>
+            </button>
+
+            <div className="text-start bg-surface-raised px-3 py-2 rounded-[var(--radius-row)] border border-line hidden sm:block tabular-nums">
+              <span className="text-xs text-accent-text font-bold block">{hijri.fullString}</span>
+              <span className="text-[11px] text-text-muted font-bold">{toArabicNumbers(todayStr)}</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Hadith Quote Banner */}
+        <div className="p-4 bg-surface-raised border border-line rounded-[var(--radius-row)] space-y-1.5">
+          <p className="text-xs sm:text-sm font-black text-gold-text leading-relaxed flex items-start gap-2">
+            <Sparkles className="w-4 h-4 shrink-0 mt-1" />
+            <span>
               «عَلَيْكُمْ بِقِيَامِ اللَّيْلِ فَإِنَّهُ دَأَبُ الصَّالِحِينَ قَبْلَكُمْ، وَقُرْبَةٌ إِلَى رَبِّكُمْ، وَمَكْفَرَةٌ لِلسَّيِّئَاتِ»
-            </p>
-            <span className="text-[9.5px] text-slate-400 block font-bold">
-              [جامع الترمذي] - قيام الليل نورٌ في الوجه وسكينةٌ في القلب وطمأنينةٌ في الروح.
             </span>
-          </div>
+          </p>
+          <span className="text-[11px] text-text-muted block font-bold">
+            [جامع الترمذي] — قيام الليل نورٌ في الوجه وسكينةٌ في القلب وطمأنينةٌ في الروح.
+          </span>
         </div>
       </div>
 
-      {/* FULLSCREEN LIVE FOCUS MODE MODAL */}
       <KhushuFocusModeModal
         isOpen={isFocusModeActive}
         onClose={() => setIsFocusModeActive(false)}
@@ -441,15 +413,13 @@ export default function KhushuQiyamTracker({
         witrRakahs={witrRakahs}
       />
 
-      {/* SUCCESS TOAST NOTIFICATION */}
       {logSuccessMsg && (
-        <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 rounded-2xl text-xs font-black flex items-center gap-2 animate-bounce">
-          <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+        <div className="p-3.5 bg-accent/10 border border-accent/30 text-accent-text rounded-[var(--radius-row)] text-xs font-black flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>{logSuccessMsg}</span>
         </div>
       )}
 
-      {/* 2. NIGHT THIRD CALCULATOR & LIVE TIMER CARD */}
       <KhushuNightCalculatorCard
         nightCalc={nightCalc}
         activeAmbient={activeAmbient}
@@ -458,7 +428,6 @@ export default function KhushuQiyamTracker({
         onStopAmbientAudio={stopAmbientAudio}
       />
 
-      {/* 3. DAILY QIYAM & TAHAJJUD LOGGING CARD */}
       <KhushuDailyLogCard
         qiyamDaysCount={qiyamDaysCount}
         qiyamRakahs={qiyamRakahs}
@@ -474,7 +443,6 @@ export default function KhushuQiyamTracker({
         onSaveQiyam={handleSaveQiyam}
       />
 
-      {/* 4. KHUSHU' STEP-BY-STEP GUIDELINES & CHECKLIST */}
       <KhushuGuidelinesCard
         khushuResetMode={khushuResetMode}
         onModeChange={handleModeChange}
@@ -487,15 +455,13 @@ export default function KhushuQiyamTracker({
         setSelectedStepDetail={setSelectedStepDetail}
       />
 
-      {/* 5. RECOMMENDED SURAHS CARD */}
       <KhushuSurahsCard
         onAddSurahToReading={(surahName) => {
-          setSurahsRead(prev => prev ? `${prev}، ${surahName}` : surahName);
-          setLogSuccessMsg(`تم إدراج ${surahName} في قائمة تلاوتك لليوم!`);
+          setSurahsRead((prev) => (prev ? `${prev}، ${surahName}` : surahName));
+          setLogSuccessMsg(`تم إدراج ${surahName} في قائمة تلاوتك لليوم`);
         }}
       />
 
-      {/* 6. DUAS & SUPPLICATIONS CARD */}
       <KhushuDuasCard
         duaCategoryFilter={duaCategoryFilter}
         setDuaCategoryFilter={setDuaCategoryFilter}
@@ -503,7 +469,6 @@ export default function KhushuQiyamTracker({
         onCopyDua={handleCopyDua}
       />
 
-      {/* 7-10. PLANS, JOURNAL, HADITHS, AND TARGETS */}
       <KhushuGuidesAndJournal
         onSelectPlan={(planTitle) => {
           setLogSuccessMsg(`تم اختيار ${planTitle}! استعن بالله وتبتل في محرابك.`);

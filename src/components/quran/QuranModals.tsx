@@ -6,7 +6,7 @@
 import React from 'react';
 import { Target, X, Sliders } from 'lucide-react';
 import { QuranKhatma } from '../../types';
-import { toArabicNumbers } from '../../utils/hijri';
+import { toArabicNumbers, formatArabicDayCount } from '../../utils/hijri';
 
 export interface AnnualGoalModalProps {
   isOpen: boolean;
@@ -23,31 +23,34 @@ export function AnnualGoalModal({
   currentHijriYear,
   goalInput,
   setGoalInput,
-  onSaveGoal
+  onSaveGoal,
 }: AnnualGoalModalProps) {
   if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <form onSubmit={onSaveGoal} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl w-full max-w-sm p-5 space-y-4 shadow-xl animate-fadeIn">
-        <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
-          <h3 className="font-bold text-base text-slate-800 dark:text-slate-100 flex items-center gap-2">
-            <Target className="w-5 h-5 text-amber-600" />
-            تحديد الهدف السنوي للختمات
+      <form
+        onSubmit={onSaveGoal}
+        className="bg-surface-card border border-line rounded-[var(--radius-card)] w-full max-w-sm p-5 space-y-4 shadow-xl"
+      >
+        <div className="flex items-center justify-between pb-2 border-b border-line">
+          <h3 className="font-bold text-base text-text-primary flex items-center gap-2">
+            <Target className="w-5 h-5 text-gold-text" />
+            <span>تحديد الهدف السنوي للختمات</span>
           </h3>
           <button
             type="button"
             onClick={onClose}
             aria-label="إغلاق نافذة تحديد الهدف السنوي"
-            className="p-1 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+            className="p-1 rounded-full text-text-muted hover:text-text-primary cursor-pointer transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         <div className="space-y-2">
-          <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
-            كام ختمة ناوي تخلصها لسنة {toArabicNumbers(currentHijriYear)}هـ؟
+          <label className="block text-xs font-semibold text-text-secondary">
+            كم ختمة تنوي إتمامها في سنة {toArabicNumbers(currentHijriYear)}هـ؟
           </label>
           <input
             type="number"
@@ -55,7 +58,7 @@ export function AnnualGoalModal({
             max="100"
             value={goalInput}
             onChange={(e) => setGoalInput(Number(e.target.value))}
-            className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-800 dark:text-slate-100 text-center"
+            className="w-full px-3 py-2.5 rounded-[var(--radius-row)] bg-surface-raised border border-line text-sm font-bold text-text-primary text-center focus:outline-none focus:border-accent"
           />
         </div>
 
@@ -63,13 +66,13 @@ export function AnnualGoalModal({
           <button
             type="button"
             onClick={onClose}
-            className="flex-1 py-2.5 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold rounded-2xl text-xs cursor-pointer"
+            className="flex-1 py-2.5 bg-surface-raised hover:bg-surface-page text-text-secondary border border-line font-bold rounded-[var(--radius-row)] text-xs cursor-pointer transition-colors"
           >
             إلغاء
           </button>
           <button
             type="submit"
-            className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-2xl text-xs cursor-pointer shadow-sm"
+            className="flex-1 py-2.5 bg-accent hover:bg-accent/90 text-white font-bold rounded-[var(--radius-row)] text-xs cursor-pointer shadow-sm transition-colors"
           >
             حفظ الهدف
           </button>
@@ -96,22 +99,25 @@ export function CreateKhatmaModal({
   setKhatmaName,
   durationDays,
   setDurationDays,
-  onCreateKhatma
+  onCreateKhatma,
 }: CreateKhatmaModalProps) {
   if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <form onSubmit={onCreateKhatma} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl w-full max-w-md p-5 space-y-4 shadow-xl animate-fadeIn">
-        <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
-          <h3 className="font-bold text-base text-slate-800 dark:text-slate-100">
+      <form
+        onSubmit={onCreateKhatma}
+        className="bg-surface-card border border-line rounded-[var(--radius-card)] w-full max-w-md p-5 space-y-4 shadow-xl"
+      >
+        <div className="flex items-center justify-between pb-2 border-b border-line">
+          <h3 className="font-bold text-base text-text-primary">
             تخطيط وبدء ختمة جديدة
           </h3>
           <button
             type="button"
             onClick={onClose}
             aria-label="إغلاق نافذة بدء ختمة جديدة"
-            className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer"
+            className="p-1 text-text-muted hover:text-text-primary cursor-pointer transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -119,18 +125,18 @@ export function CreateKhatmaModal({
 
         <div className="space-y-3 text-xs">
           <div>
-            <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">اسم الختمة:</label>
+            <label className="block font-semibold text-text-secondary mb-1">اسم الختمة:</label>
             <input
               type="text"
               required
               value={khatmaName}
               onChange={(e) => setKhatmaName(e.target.value)}
-              className="w-full p-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl font-bold text-slate-800 dark:text-white"
+              className="w-full p-2.5 bg-surface-raised border border-line rounded-[var(--radius-row)] font-bold text-text-primary focus:outline-none focus:border-accent"
             />
           </div>
 
           <div>
-            <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">المدة المقترحة (يوم):</label>
+            <label className="block font-semibold text-text-secondary mb-1">المدة المقترحة (يوم):</label>
             <input
               type="number"
               required
@@ -138,7 +144,7 @@ export function CreateKhatmaModal({
               max={365}
               value={isNaN(durationDays) ? '' : durationDays}
               onChange={(e) => setDurationDays(parseInt(e.target.value))}
-              className="w-full p-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl font-bold text-slate-800 dark:text-white"
+              className="w-full p-2.5 bg-surface-raised border border-line rounded-[var(--radius-row)] font-bold text-text-primary focus:outline-none focus:border-accent"
             />
           </div>
         </div>
@@ -147,13 +153,13 @@ export function CreateKhatmaModal({
           <button
             type="button"
             onClick={onClose}
-            className="flex-1 py-2.5 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold rounded-2xl text-xs cursor-pointer"
+            className="flex-1 py-2.5 bg-surface-raised hover:bg-surface-page text-text-secondary border border-line font-bold rounded-[var(--radius-row)] text-xs cursor-pointer transition-colors"
           >
             إلغاء
           </button>
           <button
             type="submit"
-            className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-2xl text-xs cursor-pointer shadow-sm"
+            className="flex-1 py-2.5 bg-accent hover:bg-accent/90 text-white font-bold rounded-[var(--radius-row)] text-xs cursor-pointer shadow-sm transition-colors"
           >
             بدء الختمة المباركة
           </button>
@@ -176,19 +182,22 @@ export function UpdatePageModal({
   onClose,
   newPageVal,
   setNewPageVal,
-  onUpdatePage
+  onUpdatePage,
 }: UpdatePageModalProps) {
   if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <form onSubmit={onUpdatePage} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl w-full max-w-sm p-5 space-y-4 shadow-xl animate-fadeIn">
-        <h3 className="font-bold text-base text-slate-800 dark:text-slate-100 text-center">
+      <form
+        onSubmit={onUpdatePage}
+        className="bg-surface-card border border-line rounded-[var(--radius-card)] w-full max-w-sm p-5 space-y-4 shadow-xl"
+      >
+        <h3 className="font-bold text-base text-text-primary text-center">
           تحديث الصفحة الحالية
         </h3>
-        
+
         <div className="text-center space-y-2">
-          <label className="text-xs font-semibold text-slate-500 dark:text-slate-400 block">
+          <label className="text-xs font-semibold text-text-secondary block">
             أدخل رقم الصفحة الأخيرة التي قرأتها (من ١ إلى ٦٠٤):
           </label>
           <input
@@ -198,7 +207,7 @@ export function UpdatePageModal({
             max={604}
             value={isNaN(newPageVal) ? '' : newPageVal}
             onChange={(e) => setNewPageVal(parseInt(e.target.value))}
-            className="w-24 text-center mx-auto p-2.5 bg-slate-50 dark:bg-slate-800 border border-emerald-300 dark:border-emerald-800 rounded-2xl text-xl font-extrabold text-slate-800 dark:text-white"
+            className="w-24 text-center mx-auto p-2.5 bg-surface-raised border border-accent/50 rounded-[var(--radius-row)] text-xl font-extrabold text-text-primary focus:outline-none focus:border-accent"
           />
         </div>
 
@@ -206,13 +215,13 @@ export function UpdatePageModal({
           <button
             type="button"
             onClick={onClose}
-            className="flex-1 py-2.5 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold rounded-2xl text-xs cursor-pointer"
+            className="flex-1 py-2.5 bg-surface-raised hover:bg-surface-page text-text-secondary border border-line font-bold rounded-[var(--radius-row)] text-xs cursor-pointer transition-colors"
           >
             إلغاء
           </button>
           <button
             type="submit"
-            className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-2xl text-xs cursor-pointer shadow-sm"
+            className="flex-1 py-2.5 bg-accent hover:bg-accent/90 text-white font-bold rounded-[var(--radius-row)] text-xs cursor-pointer shadow-sm transition-colors"
           >
             حفظ الورد
           </button>
@@ -233,7 +242,7 @@ export function CatchUpModal({
   isOpen,
   onClose,
   activeKhatma,
-  onApplyExtendDays
+  onApplyExtendDays,
 }: CatchUpModalProps) {
   if (!isOpen || !activeKhatma) return null;
 
@@ -250,38 +259,38 @@ export function CatchUpModal({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl w-full max-w-md p-5 space-y-4 shadow-xl animate-fadeIn">
-        <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+      <div className="bg-surface-card border border-line rounded-[var(--radius-card)] w-full max-w-md p-5 space-y-4 shadow-xl">
+        <div className="flex items-center justify-between pb-2 border-b border-line">
           <div className="flex items-center gap-2">
-            <Sliders className="w-5 h-5 text-emerald-600" />
-            <h3 className="font-bold text-base text-slate-800 dark:text-slate-100">
-              تعديل الجدول والورد المرن 🌸
+            <Sliders className="w-5 h-5 text-accent-text" />
+            <h3 className="font-bold text-base text-text-primary">
+              تعديل الجدول والورد المرن
             </h3>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="إغلاق نافذة تعديل الجدول والورد"
-            className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer"
+            className="p-1 text-text-muted hover:text-text-primary cursor-pointer transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         <div className="space-y-3 text-xs">
-          <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 rounded-2xl space-y-2 border border-emerald-200/80">
-            <span className="font-bold text-emerald-950 dark:text-emerald-200 block">
+          <div className="p-3.5 bg-surface-raised rounded-[var(--radius-row)] space-y-2.5 border border-accent/25">
+            <span className="font-bold text-text-primary block">
               العودة للهدف المريح الأصلي ({toArabicNumbers(originalDailyGoal)} صفحة/يوم)
             </span>
-            <p className="text-slate-600 dark:text-slate-300">
-              إضافة +{toArabicNumbers(extraDaysNeededForOriginal)} أيام لجدول الختمة للعودة لمعدل مريح.
+            <p className="text-text-secondary">
+              إضافة +{formatArabicDayCount(extraDaysNeededForOriginal)} لجدول الختمة للعودة إلى معدل مريح.
             </p>
             <button
               type="button"
               onClick={() => onApplyExtendDays(extraDaysNeededForOriginal)}
-              className="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl cursor-pointer"
+              className="w-full py-2.5 bg-accent hover:bg-accent/90 text-white font-bold rounded-[var(--radius-row)] cursor-pointer transition-colors"
             >
-              تطبيق التمديد المريح ✨
+              تطبيق التمديد المريح
             </button>
           </div>
         </div>
@@ -289,7 +298,7 @@ export function CatchUpModal({
         <button
           type="button"
           onClick={onClose}
-          className="w-full py-2.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold rounded-2xl text-xs cursor-pointer"
+          className="w-full py-2.5 bg-surface-raised hover:bg-surface-page text-text-secondary border border-line font-bold rounded-[var(--radius-row)] text-xs cursor-pointer transition-colors"
         >
           إغلاق
         </button>
@@ -308,18 +317,18 @@ export interface AttributionChoiceModalProps {
 
 export function AttributionChoiceModal({
   pendingChoice,
-  onChooseYear
+  onChooseYear,
 }: AttributionChoiceModalProps) {
   if (!pendingChoice) return null;
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl w-full max-w-sm p-5 space-y-4 shadow-xl text-center">
-        <h3 className="font-bold text-base text-slate-800 dark:text-slate-100">
+      <div className="bg-surface-card border border-line rounded-[var(--radius-card)] w-full max-w-sm p-5 space-y-4 shadow-xl text-center">
+        <h3 className="font-bold text-base text-text-primary">
           نسب السنة الهجرية للختمة
         </h3>
-        <p className="text-xs text-slate-600 dark:text-slate-300">
-          تم إنجاز جهد هذه الختمة مناصفة بين سنتين هجريتين. تحب تحسبها على أي سنة؟
+        <p className="text-xs text-text-secondary">
+          تم إنجاز جهد هذه الختمة مناصفة بين سنتين هجريتين. على أي سنة تفضل احتسابها؟
         </p>
         <div className="grid grid-cols-2 gap-2 pt-2">
           {pendingChoice.years.map(yr => (
@@ -327,7 +336,7 @@ export function AttributionChoiceModal({
               key={yr}
               type="button"
               onClick={() => onChooseYear(yr)}
-              className="py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-2xl text-xs cursor-pointer shadow-sm"
+              className="py-2.5 bg-accent hover:bg-accent/90 text-white font-bold rounded-[var(--radius-row)] text-xs cursor-pointer shadow-sm transition-colors"
             >
               سنة {toArabicNumbers(yr)}هـ
             </button>

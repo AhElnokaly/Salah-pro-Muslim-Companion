@@ -11,11 +11,11 @@ interface AppFeedbackOverlaysProps {
 export const AppFeedbackOverlays: React.FC<AppFeedbackOverlaysProps> = ({
   toastMessage,
   fiqhWarning,
-  onDismissFiqhWarning
+  onDismissFiqhWarning,
 }) => {
   return (
     <>
-      {/* Premium Glassmorphic In-App Toast Notification */}
+      {/* In-App Toast Notification */}
       <AnimatePresence>
         {toastMessage && (
           <motion.div
@@ -23,15 +23,15 @@ export const AppFeedbackOverlays: React.FC<AppFeedbackOverlaysProps> = ({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 30, scale: 0.95 }}
             transition={{ type: 'spring', damping: 25, stiffness: 350 }}
-            className="fixed bottom-24 start-4 end-4 md:start-auto md:end-4 md:max-w-md bg-slate-900/95 dark:bg-[#161d26]/98 backdrop-blur-md text-white px-5 py-4 rounded-2xl border border-slate-700/50 shadow-2xl z-50 flex items-start gap-3.5 text-right font-sans"
+            className="fixed bottom-24 start-4 end-4 md:start-auto md:end-4 md:max-w-md bg-surface-card/98 backdrop-blur-md text-text-primary px-5 py-4 rounded-[var(--radius-card)] border border-line shadow-2xl z-50 flex items-start gap-3.5 text-right font-sans"
             dir="rtl"
           >
-            <div className="p-2.5 bg-indigo-500/10 text-indigo-400 rounded-xl shrink-0 mt-0.5">
-              <Sparkles className="w-4 h-4 animate-pulse text-amber-400" />
+            <div className="p-2.5 bg-gold/15 text-gold-text rounded-[var(--radius-row)] shrink-0 mt-0.5 border border-gold/25">
+              <Sparkles className="w-4 h-4" />
             </div>
             <div className="space-y-1">
-              <h5 className="text-[10px] font-black tracking-wider text-indigo-300 uppercase">مساعد التخصيص الذكي</h5>
-              <p className="text-xs text-slate-100 font-extrabold leading-relaxed">{toastMessage}</p>
+              <h5 className="text-[11px] font-black tracking-wide text-gold-text">إشعار التخصيص</h5>
+              <p className="text-xs text-text-primary font-extrabold leading-relaxed">{toastMessage}</p>
             </div>
           </motion.div>
         )}
@@ -39,29 +39,35 @@ export const AppFeedbackOverlays: React.FC<AppFeedbackOverlaysProps> = ({
 
       {/* Fiqh Warning Modal for prohibited fasting days */}
       {fiqhWarning && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 animate-fadeIn" dir="rtl">
-          <div className="bg-white dark:bg-[#18202c] border border-amber-500/30 rounded-3xl max-w-sm w-full p-5 space-y-4 shadow-2xl text-right">
-            <div className="flex items-center gap-2.5 text-amber-600 dark:text-amber-400 font-black text-base">
-              <AlertTriangle className="w-5 h-5 text-amber-500 shrink-0" />
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-xs z-50 flex items-center justify-center p-4" dir="rtl">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={fiqhWarning.title}
+            className="bg-surface-card border border-gold/30 rounded-[var(--radius-card)] max-w-sm w-full p-5 space-y-4 shadow-2xl text-right"
+          >
+            <div className="flex items-center gap-2.5 text-gold-text font-black text-base">
+              <AlertTriangle className="w-5 h-5 shrink-0" />
               <h3>{fiqhWarning.title}</h3>
             </div>
-            <p className="text-xs text-slate-600 dark:text-slate-300 font-bold leading-relaxed">
+            <p className="text-xs text-text-secondary font-bold leading-relaxed">
               يَحْرُم صيام أيام العيدين وأيام التشريق شرعاً. تم إلغاء صيام الأيام التالية تلقائياً من جدولك:
             </p>
-            <div className="bg-amber-50/50 dark:bg-amber-950/20 p-3 rounded-2xl border border-amber-500/20 text-xs text-amber-800 dark:text-amber-300 font-bold space-y-1">
+            <div className="bg-gold/10 p-3 rounded-[var(--radius-row)] border border-gold/25 text-xs text-gold-text font-bold space-y-1.5">
               {fiqhWarning.removedReasons.map((reason, idx) => (
                 <div key={idx} className="flex items-center gap-1.5">
-                  <span>•</span>
+                  <span className="w-1.5 h-1.5 rounded-full bg-gold shrink-0" />
                   <span>{reason}</span>
                 </div>
               ))}
             </div>
-            <p className="text-xs text-emerald-600 dark:text-emerald-400 font-black text-center">
-              نسأل الله أن يتقبل طاعتكم وفرحكم بالعيد! 🤲🌸
+            <p className="text-xs text-accent-text font-black text-center">
+              نسأل الله أن يتقبل طاعتكم وفرحكم بالعيد.
             </p>
             <button
+              type="button"
               onClick={onDismissFiqhWarning}
-              className="w-full py-2.5 bg-amber-600 hover:bg-amber-700 active:scale-95 text-white font-black text-xs rounded-xl transition-all shadow-md cursor-pointer"
+              className="w-full min-h-11 py-2.5 bg-gold hover:bg-gold/90 text-white font-black text-xs rounded-[var(--radius-row)] transition-colors cursor-pointer"
             >
               فهمت
             </button>
