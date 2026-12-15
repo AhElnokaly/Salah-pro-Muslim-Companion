@@ -68,7 +68,6 @@ export default function App() {
   }, []);
 
   const [activeTab, setActiveTab] = useState<TabId>('home');
-  const [isQuickSettingsOpen, setIsQuickSettingsOpen] = useState(false);
   const [activeSettingsSubTab, setActiveSettingsSubTab] = useState<SettingsSubTabId>('hub');
   const [isTourModalOpen, setIsTourModalOpen] = useState(false);
   const [isVersionModalOpen, setIsVersionModalOpen] = useState(false);
@@ -310,7 +309,6 @@ export default function App() {
       { id: 'activeRingingAlarm', isOpen: Boolean(activeRingingAlarm), close: () => setActiveRingingAlarm(null) },
       { id: 'fiqhWarning', isOpen: Boolean(fiqhWarning), close: () => setFiqhWarning(null) },
       { id: 'isFabOpen', isOpen: isFabOpen, close: () => setIsFabOpen(false) },
-      { id: 'isQuickSettingsOpen', isOpen: isQuickSettingsOpen, close: () => setIsQuickSettingsOpen(false) },
       { id: 'isTourModalOpen', isOpen: isTourModalOpen, close: () => setIsTourModalOpen(false) },
       { id: 'isDiagnosticsModalOpen', isOpen: isDiagnosticsModalOpen, close: () => setIsDiagnosticsModalOpen(false) },
       { id: 'availableUpdate', isOpen: Boolean(availableUpdate), close: () => setAvailableUpdate(null) },
@@ -512,7 +510,6 @@ export default function App() {
           now={now}
           toArabicNumbers={toArabicNumbers}
           setToastMessage={setToastMessage}
-          onOpenQuickSettings={() => setIsQuickSettingsOpen(true)}
           onOpenTourModal={() => setIsTourModalOpen(true)}
           onOpenVersionModal={() => setIsVersionModalOpen(true)}
           onShareApp={handleShareApp}
@@ -586,8 +583,6 @@ export default function App() {
         globalAudioRef={globalAudioRef}
         isTourModalOpen={isTourModalOpen}
         setIsTourModalOpen={setIsTourModalOpen}
-        isQuickSettingsOpen={isQuickSettingsOpen}
-        setIsQuickSettingsOpen={setIsQuickSettingsOpen}
         settings={settings}
         setSettings={setSettings}
         showWelcomeModal={showWelcomeModal}

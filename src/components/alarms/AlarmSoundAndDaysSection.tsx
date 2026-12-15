@@ -131,7 +131,7 @@ export const AlarmSoundAndDaysSection: React.FC<AlarmSoundAndDaysSectionProps> =
                   <IconComp className="w-3.5 h-3.5 shrink-0" />
                   <span>{opt.label}</span>
                 </div>
-                <div className="text-[10px] text-text-muted font-normal mt-0.5 pr-5">{opt.desc}</div>
+                <div className="text-[11px] text-text-muted font-normal mt-0.5 pr-5">{opt.desc}</div>
               </button>
             );
           })}

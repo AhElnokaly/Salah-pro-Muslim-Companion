@@ -18,7 +18,7 @@ export default function FastingHistoryLog({
   onDeleteLog
 }: FastingHistoryLogProps) {
   return (
-    <div className="bg-surface-card rounded-[var(--radius-card)] p-5 border border-line space-y-4 transition-colors duration-300 shadow-xs">
+    <div className="bg-surface-card rounded-[var(--radius-card)] p-4 border border-line space-y-3.5 transition-colors duration-300 shadow-xs">
       <h3 className="text-base font-black text-text-primary flex items-center gap-2">
         <History className="w-5 h-5 text-accent-text shrink-0" />
         <span>سجل صيامك التاريخي</span>
@@ -46,7 +46,7 @@ export default function FastingHistoryLog({
                     {log.fastType === 'Kaffarah' && 'صيام كفارة'}
                     {log.fastType === 'Nazar' && 'صيام نذر'}
                   </span>
-                  <span className="text-[10px] font-bold text-text-muted font-mono">
+                  <span className="text-[11px] font-bold text-text-muted font-mono">
                     ({toArabicNumbers(log.date)})
                   </span>
                 </div>
@@ -54,7 +54,7 @@ export default function FastingHistoryLog({
                   الموافق للهجري: {toArabicNumbers(log.hijriDate || '')}
                 </p>
                 {log.reason && (
-                  <p className="text-[10px] text-gold-text font-medium">
+                  <p className="text-[11px] text-gold-text font-medium">
                     ملاحظة: {log.reason}
                   </p>
                 )}

@@ -350,9 +350,9 @@ export default function KhushuQiyamTracker({
   const { qiyamDaysCount } = getQiyamStats();
 
   return (
-    <div className="space-y-5 text-right pb-12" dir="rtl">
+    <div className="space-y-4 text-right pb-12" dir="rtl">
       {/* 1. HERO CARD & LIVE FOCUS MODE TRIGGER */}
-      <div className="rounded-[var(--radius-card)] bg-surface-card p-5 sm:p-6 border border-line space-y-4">
+      <div className="rounded-[var(--radius-card)] bg-surface-card p-4 sm:p-5 border border-line space-y-3.5">
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-12 h-12 rounded-[var(--radius-row)] bg-info/10 text-info border border-info/25 flex items-center justify-center shrink-0">

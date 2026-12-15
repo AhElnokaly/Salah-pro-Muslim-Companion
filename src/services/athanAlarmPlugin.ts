@@ -93,6 +93,19 @@ export interface AthanAlarmPlugin {
   requestIgnoreBatteryOptimization(): Promise<{ requested: boolean }>;
   checkNotificationPermission(): Promise<{ granted: boolean; status: string }>;
   requestNotificationPermission(): Promise<{ granted: boolean; status: string }>;
+  checkLocationPermission?(): Promise<{ granted: boolean; fineGranted?: boolean; coarseGranted?: boolean; status: string }>;
+  requestAndGetLocation?(): Promise<{
+    granted: boolean;
+    available: boolean;
+    latitude?: number;
+    longitude?: number;
+    accuracy?: number;
+    provider?: string;
+    gpsDisabled?: boolean;
+    errorReason?: 'permission_denied' | 'gps_disabled' | 'unavailable';
+    webFallback?: boolean;
+  }>;
+  openLocationSettings?(options?: { appPermissions?: boolean }): Promise<{ opened: boolean }>;
   openNotificationSettings?(): Promise<{ opened: boolean }>;
   sendNotification?(options: { title: string; body: string; soundType?: string }): Promise<{ success: boolean; notificationId?: number }>;
   updateOngoingPrayerNotification?(options: { enabled: boolean; title?: string; body?: string; targetTimestamp?: number }): Promise<{ success: boolean; posted?: boolean; cleared?: boolean }>;
@@ -131,6 +144,8 @@ export interface AthanAlarmPlugin {
   recordDndProbeVerdict?(options: { state: DndProbeTargetState; heard: boolean }): Promise<{ recorded: boolean; state: string; heard: boolean }>;
   logRingDiagnosticEvent?(options: RingDiagnosticEvent): Promise<{ logged: boolean }>;
   getRingDiagnosticLog?(options?: { limit?: number }): Promise<RingDiagnosticLogResult>;
+  setRingCoordinatorEnabled?(options: { enabled: boolean }): Promise<{ enabled: boolean }>;
+  getRingCoordinatorEnabled?(): Promise<{ enabled: boolean }>;
   addListener?(eventName: string, listenerFunc: (data: any) => void): Promise<any>;
 }
 
@@ -385,6 +400,12 @@ const AthanAlarm = registerPlugin<AthanAlarmPlugin>('AthanAlarm', {
     getRingDiagnosticLog: async () => {
       return { events: [], total: 0 };
     },
+    setRingCoordinatorEnabled: async () => {
+      return { enabled: false };
+    },
+    getRingCoordinatorEnabled: async () => {
+      return { enabled: false };
+    },
     updateWidgetData: async (options) => {
       console.log('[AthanAlarm Plugin]: Web fallback for updating widget data:', options);
       return { updated: true };
@@ -411,6 +432,15 @@ const AthanAlarm = registerPlugin<AthanAlarmPlugin>('AthanAlarm', {
         return { granted: res === 'granted', status: res };
       }
       return { granted: false, status: 'denied' };
+    },
+    checkLocationPermission: async () => {
+      return { granted: false, status: 'prompt' };
+    },
+    requestAndGetLocation: async () => {
+      return { granted: false, available: false, webFallback: true };
+    },
+    openLocationSettings: async () => {
+      return { opened: false };
     },
     openNotificationSettings: async () => {
       return { opened: true };
@@ -476,6 +506,39 @@ export async function openAppNotificationSettings(): Promise<boolean> {
     return false;
   } catch (err) {
     console.warn('[AthanAlarm]: Failed to open notification settings:', err);
+    return false;
+  }
+}
+
+export async function getNativeDeviceLocation(): Promise<{
+  granted: boolean;
+  available: boolean;
+  latitude?: number;
+  longitude?: number;
+  gpsDisabled?: boolean;
+  errorReason?: 'permission_denied' | 'gps_disabled' | 'unavailable';
+  webFallback?: boolean;
+} | null> {
+  try {
+    if (Capacitor.isNativePlatform() && AthanAlarm.requestAndGetLocation) {
+      return await AthanAlarm.requestAndGetLocation();
+    }
+    return null;
+  } catch (err) {
+    console.warn('[AthanAlarm]: Failed to get native device location:', err);
+    return null;
+  }
+}
+
+export async function openNativeLocationSettings(appPermissions = false): Promise<boolean> {
+  try {
+    if (Capacitor.isNativePlatform() && AthanAlarm.openLocationSettings) {
+      const res = await AthanAlarm.openLocationSettings({ appPermissions });
+      return res.opened ?? false;
+    }
+    return false;
+  } catch (err) {
+    console.warn('[AthanAlarm]: Failed to open location settings:', err);
     return false;
   }
 }
@@ -1446,6 +1509,32 @@ export async function getRingDiagnosticLog(limit: number = 200): Promise<RingDia
   } catch (err) {
     console.warn('[ATHAN] SOURCE=DIAGNOSTICS [AthanAlarmPlugin] getRingDiagnosticLog error:', err);
     return [];
+  }
+}
+
+export async function getRingCoordinatorEnabled(): Promise<boolean> {
+  const plugin = athanPluginBridgeForTesting || AthanAlarm;
+  if (!Capacitor.isNativePlatform() && !athanPluginBridgeForTesting) return false;
+  if (!plugin.getRingCoordinatorEnabled) return false;
+  try {
+    const res = await plugin.getRingCoordinatorEnabled();
+    return Boolean(res?.enabled);
+  } catch (err) {
+    console.warn('[AthanAlarmPlugin] getRingCoordinatorEnabled error:', err);
+    return false;
+  }
+}
+
+export async function setRingCoordinatorEnabled(enabled: boolean): Promise<boolean> {
+  const plugin = athanPluginBridgeForTesting || AthanAlarm;
+  if (!Capacitor.isNativePlatform() && !athanPluginBridgeForTesting) return false;
+  if (!plugin.setRingCoordinatorEnabled) return false;
+  try {
+    const res = await plugin.setRingCoordinatorEnabled({ enabled });
+    return Boolean(res?.enabled);
+  } catch (err) {
+    console.warn('[AthanAlarmPlugin] setRingCoordinatorEnabled error:', err);
+    return false;
   }
 }
 

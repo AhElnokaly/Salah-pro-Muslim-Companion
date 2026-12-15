@@ -54,7 +54,7 @@ export const SystemAlarmCard: React.FC<SystemAlarmCardProps> = ({
     <div
       id={`system-alarm-card-${alarmKey}`}
       onClick={() => onEdit(alarmKey)}
-      className={`group relative flex items-center justify-between p-4 rounded-[var(--radius-card)] border transition-colors cursor-pointer select-none gap-3 ${
+      className={`group relative flex items-center justify-between p-3 sm:p-3.5 rounded-[var(--radius-card)] border transition-colors cursor-pointer select-none gap-3 ${
         enabled
           ? 'bg-surface-card border-line hover:border-accent/50'
           : 'bg-surface-raised border-line opacity-75 hover:opacity-95'
@@ -80,7 +80,7 @@ export const SystemAlarmCard: React.FC<SystemAlarmCardProps> = ({
             {title}
           </h3>
           {isDefault && enabled && (
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-[var(--radius-row)] bg-gold/10 text-gold-text border border-gold/25 whitespace-nowrap">
+            <span className="text-[11px] font-bold px-2 py-0.5 rounded-[var(--radius-row)] bg-gold/10 text-gold-text border border-gold/25 whitespace-nowrap">
               مفعّل تلقائياً
             </span>
           )}

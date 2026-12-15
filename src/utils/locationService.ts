@@ -3,7 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { Capacitor } from '@capacitor/core';
 import { POPULAR_CITIES, CityData } from './prayerCalc';
+import { getNativeDeviceLocation } from '../services/athanAlarmPlugin';
 
 export interface LocationResult {
   latitude: number;
@@ -11,7 +13,36 @@ export interface LocationResult {
   cityName: string;
   source: 'gps' | 'ip' | 'fallback';
   message?: string;
-  errorReason?: 'permission_denied' | 'unavailable';
+  errorReason?: 'permission_denied' | 'gps_disabled' | 'unavailable';
+  isNative?: boolean;
+}
+
+// Cross-WebView safe fetch with AbortController timeout (avoids AbortSignal.timeout failures on older Android WebViews)
+async function fetchWithTimeout(
+  url: string,
+  options: RequestInit = {},
+  timeoutMs = 4500
+): Promise<Response> {
+  if (typeof AbortController === 'undefined') {
+    return fetch(url, options);
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+    try {
+      controller.abort();
+    } catch {
+      // ignore
+    }
+  }, timeoutMs);
+
+  try {
+    return await fetch(url, {
+      ...options,
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 // Calculate distance between two coordinates in km (Haversine formula)
@@ -48,12 +79,10 @@ export function findClosestCity(lat: number, lng: number): CityData {
 // Attempt reverse geocoding to get human readable Arabic city name
 export async function reverseGeocodeArabic(lat: number, lng: number): Promise<string> {
   try {
-    const res = await fetch(
+    const res = await fetchWithTimeout(
       `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&accept-language=ar`,
-      {
-        headers: { 'User-Agent': 'HemmatyApp/1.0' },
-        signal: AbortSignal.timeout(3500),
-      }
+      { headers: { 'User-Agent': 'HemmatyApp/1.0' } },
+      3800
     );
     if (res.ok) {
       const data = await res.json();
@@ -65,11 +94,26 @@ export async function reverseGeocodeArabic(lat: number, lng: number): Promise<st
         data.address?.country;
       if (city) return city;
     }
-  } catch (e) {
-    console.warn('Reverse geocoding failed:', e);
+  } catch {
+    // try fast secondary reverse geocoder
   }
 
-  // Fallback to nearest city in POPULAR_CITIES
+  try {
+    const res = await fetchWithTimeout(
+      `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=ar`,
+      {},
+      3200
+    );
+    if (res.ok) {
+      const data = await res.json();
+      const city = data.city || data.locality || data.principalSubdivision || data.countryName;
+      if (city) return city;
+    }
+  } catch {
+    // ignore and use local city table
+  }
+
+  // Fallback to nearest city in POPULAR_CITIES (works 100% offline)
   const closest = findClosestCity(lat, lng);
   return closest.arabicName;
 }
@@ -124,7 +168,7 @@ function firstSuccessfulCandidate(
 async function getLocationFromIP(): Promise<IpCoordCandidate | null> {
   const tryIpWhoIs = async (): Promise<IpCoordCandidate | null> => {
     try {
-      const res = await fetch('https://ipwho.is/', { signal: AbortSignal.timeout(3500) });
+      const res = await fetchWithTimeout('https://ipwho.is/', {}, 4000);
       if (!res.ok) return null;
       const data = await res.json();
       const lat = Number(data.latitude);
@@ -140,9 +184,7 @@ async function getLocationFromIP(): Promise<IpCoordCandidate | null> {
 
   const tryGeoJs = async (): Promise<IpCoordCandidate | null> => {
     try {
-      const res = await fetch('https://get.geojs.io/v1/ip/geo.json', {
-        signal: AbortSignal.timeout(3500),
-      });
+      const res = await fetchWithTimeout('https://get.geojs.io/v1/ip/geo.json', {}, 4000);
       if (!res.ok) return null;
       const data = await res.json();
       const lat = parseFloat(data.latitude);
@@ -158,9 +200,7 @@ async function getLocationFromIP(): Promise<IpCoordCandidate | null> {
 
   const tryFreeIpApi = async (): Promise<IpCoordCandidate | null> => {
     try {
-      const res = await fetch('https://freeipapi.com/api/json', {
-        signal: AbortSignal.timeout(3500),
-      });
+      const res = await fetchWithTimeout('https://freeipapi.com/api/json', {}, 4000);
       if (!res.ok) return null;
       const data = await res.json();
       const lat = Number(data.latitude);
@@ -176,7 +216,7 @@ async function getLocationFromIP(): Promise<IpCoordCandidate | null> {
 
   const tryIpApiCo = async (): Promise<IpCoordCandidate | null> => {
     try {
-      const res = await fetch('https://ipapi.co/json/', { signal: AbortSignal.timeout(3500) });
+      const res = await fetchWithTimeout('https://ipapi.co/json/', {}, 4000);
       if (!res.ok) return null;
       const data = await res.json();
       const lat = Number(data.latitude);
@@ -190,18 +230,15 @@ async function getLocationFromIP(): Promise<IpCoordCandidate | null> {
     return null;
   };
 
-  const tryWttr = async (): Promise<IpCoordCandidate | null> => {
+  const tryBigDataCloud = async (): Promise<IpCoordCandidate | null> => {
     try {
-      const res = await fetch('https://wttr.in/?format=j1', { signal: AbortSignal.timeout(3500) });
+      const res = await fetchWithTimeout('https://api.bigdatacloud.net/data/reverse-geocode-client?localityLanguage=ar', {}, 4000);
       if (!res.ok) return null;
       const data = await res.json();
-      const area = data.nearest_area?.[0];
-      if (!area) return null;
-      const lat = parseFloat(area.latitude);
-      const lng = parseFloat(area.longitude);
-      const city = area.areaName?.[0]?.value || 'موقعي';
+      const lat = Number(data.latitude);
+      const lng = Number(data.longitude);
       if (isValidCoord(lat, lng)) {
-        return { lat, lng, city };
+        return { lat, lng, city: data.city || data.locality || data.principalSubdivision || 'موقعي' };
       }
     } catch {
       // ignore provider failure
@@ -214,20 +251,51 @@ async function getLocationFromIP(): Promise<IpCoordCandidate | null> {
   if (primary) return primary;
 
   // Secondary fallback race
-  return firstSuccessfulCandidate([tryIpApiCo(), tryWttr()]);
+  return firstSuccessfulCandidate([tryIpApiCo(), tryBigDataCloud()]);
 }
 
 /**
  * Smart hybrid location detector:
- * 1. Tries Browser GPS (navigator.geolocation) with high-accuracy, skipping redundant retries if denied.
- * 2. If GPS fails or is denied or times out, falls back to fast IP Geolocation providers.
- * 3. Resolves city name in Arabic, and never masks failure as success.
+ * 1. On Android Capacitor native app: requests runtime permission and queries Android LocationManager directly in Kotlin.
+ * 2. On Web (or if native bridge didn't resolve): tries navigator.geolocation with high-accuracy -> coarse fallback.
+ * 3. Falls back to fast WebView-safe IP Geolocation providers if GPS fails or is denied.
+ * 4. Resolves city name in Arabic, and never masks failure as success.
  */
 export async function detectUserLocation(): Promise<LocationResult> {
+  const isNative = Capacitor.isNativePlatform();
   let permissionDenied = false;
+  let gpsDisabled = false;
 
-  // Try GPS first with high accuracy
-  if (typeof navigator !== 'undefined' && navigator.geolocation) {
+  // 1. Native Android Kotlin LocationManager path
+  if (isNative) {
+    const nativeRes = await getNativeDeviceLocation();
+    if (nativeRes && !nativeRes.webFallback) {
+      if (
+        nativeRes.available &&
+        typeof nativeRes.latitude === 'number' &&
+        typeof nativeRes.longitude === 'number' &&
+        isValidCoord(nativeRes.latitude, nativeRes.longitude)
+      ) {
+        const cityName = await reverseGeocodeArabic(nativeRes.latitude, nativeRes.longitude);
+        return {
+          latitude: nativeRes.latitude,
+          longitude: nativeRes.longitude,
+          cityName,
+          source: 'gps',
+          isNative: true,
+          message: 'تم تحديد موقعك بدقة عالية عبر مستشعر الـ GPS في الجهاز',
+        };
+      }
+      if (nativeRes.errorReason === 'permission_denied' || !nativeRes.granted) {
+        permissionDenied = true;
+      } else if (nativeRes.gpsDisabled || nativeRes.errorReason === 'gps_disabled') {
+        gpsDisabled = true;
+      }
+    }
+  }
+
+  // 2. Web / WebView navigator.geolocation fallback (skip if native explicitly denied permission)
+  if (!permissionDenied && typeof navigator !== 'undefined' && navigator.geolocation) {
     try {
       const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
         navigator.geolocation.getCurrentPosition(resolve, reject, {
@@ -246,6 +314,7 @@ export async function detectUserLocation(): Promise<LocationResult> {
         longitude: lng,
         cityName,
         source: 'gps',
+        isNative,
         message: 'تم تحديد موقعك بدقة عالية عبر الـ GPS',
       };
     } catch (gpsError: unknown) {
@@ -272,6 +341,7 @@ export async function detectUserLocation(): Promise<LocationResult> {
             longitude: lng,
             cityName,
             source: 'gps',
+            isNative,
             message: 'تم تحديد موقعك عبر خدمة الموقع',
           };
         } catch (err: unknown) {
@@ -284,7 +354,7 @@ export async function detectUserLocation(): Promise<LocationResult> {
     }
   }
 
-  // Fallback to IP Geolocation
+  // 3. Fallback to IP Geolocation
   const ipLoc = await getLocationFromIP();
   if (ipLoc) {
     const closest = findClosestCity(ipLoc.lat, ipLoc.lng);
@@ -296,22 +366,46 @@ export async function detectUserLocation(): Promise<LocationResult> {
       longitude: ipLoc.lng,
       cityName: resolvedCity,
       source: 'ip',
+      isNative,
       message: permissionDenied
-        ? `تم تحديد أقرب موقع عبر الشبكة (${resolvedCity}) لعدم منح إذن الـ GPS`
-        : `تم تحديد موقعك التلقائي عبر عنوان الشبكة (${resolvedCity}) بنجاح`,
+        ? `تم تحديد أقرب موقع عبر الشبكة (${resolvedCity}) لعدم تفعيل إذن الـ GPS`
+        : `تم تحديد موقعك التلقائي عبر الشبكة (${resolvedCity}) بنجاح`,
     };
   }
 
-  // Final fallback when GPS and IP geolocation are both blocked/unavailable
+  // 4. Final fallback when GPS and IP geolocation are both blocked/unavailable
+  const errorReason: LocationResult['errorReason'] = permissionDenied
+    ? 'permission_denied'
+    : gpsDisabled
+    ? 'gps_disabled'
+    : 'unavailable';
+
+  let message: string;
+  if (isNative) {
+    if (permissionDenied) {
+      message =
+        'لم يتم منح إذن الموقع للتطبيق وتعذر تحديد الشبكة. اضغط على «فتح إعدادات الإذن» أو اختر مدينتك من القائمة.';
+    } else if (gpsDisabled) {
+      message =
+        'خدمة الموقع (GPS) مغلقة في هاتفك وتعذر تحديد الشبكة. فعّل الموقع من إعدادات الهاتف أو اختر مدينتك من القائمة.';
+    } else {
+      message =
+        'تعذر تحديد الموقع عبر الـ GPS أو الشبكة حالياً. تأكد من تفعيل الموقع بالهاتف أو اختر مدينتك من القائمة.';
+    }
+  } else {
+    message = permissionDenied
+      ? 'تم رفض إذن الموقع في المتصفح وتعذر تحديد الشبكة. تم الإبقاء على مدينتك الحالية، ويمكنك الاختيار من القائمة أو تفعيل الإذن.'
+      : 'تعذر التحديد التلقائي حالياً بسبب قيود المتصفح أو الشبكة. تم الإبقاء على موقعك الحالي؛ يمكنك اختيار مدينتك من القائمة.';
+  }
+
   return {
     latitude: 30.0444,
     longitude: 31.2357,
     cityName: 'القاهرة',
     source: 'fallback',
-    errorReason: permissionDenied ? 'permission_denied' : 'unavailable',
-    message: permissionDenied
-      ? 'تم رفض إذن الموقع في المتصفح وتعذر تحديد الشبكة. تم الإبقاء على مدينتك الحالية، ويمكنك الاختيار من القائمة أو تفعيل الإذن.'
-      : 'تعذر التحديد التلقائي حالياً بسبب قيود المتصفح أو الشبكة. تم الإبقاء على موقعك الحالي؛ يمكنك اختيار مدينتك من القائمة.',
+    errorReason,
+    isNative,
+    message,
   };
 }
 

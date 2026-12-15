@@ -1,6 +1,7 @@
 package com.salahpro.app.plugins
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.AlarmManager
 import android.app.DownloadManager
 import android.app.NotificationChannel
@@ -11,6 +12,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaMetadataRetriever
@@ -18,6 +22,7 @@ import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
@@ -35,6 +40,9 @@ import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.getcapacitor.annotation.Permission
+import com.salahpro.app.ring.RingCoordinator
+import com.salahpro.app.ring.RingFlags
+import com.salahpro.app.ring.RingPlaybackService
 import com.salahpro.app.widget.SalahWidgetProvider
 import org.json.JSONArray
 import org.json.JSONObject
@@ -50,6 +58,13 @@ import kotlin.concurrent.thread
         Permission(
             strings = [Manifest.permission.POST_NOTIFICATIONS],
             alias = "notifications"
+        ),
+        Permission(
+            strings = [
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            ],
+            alias = "location"
         )
     ]
 )
@@ -863,6 +878,240 @@ class AthanAlarmPlugin : Plugin() {
         call.resolve(ret)
     }
 
+    private fun hasLocationPermission(): Boolean {
+        val fine = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val coarse = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        return fine || coarse
+    }
+
+    @PluginMethod
+    fun checkLocationPermission(call: PluginCall) {
+        val fine = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val coarse = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val granted = fine || coarse
+        val ret = JSObject().apply {
+            put("granted", granted)
+            put("fineGranted", fine)
+            put("coarseGranted", coarse)
+            put("status", if (granted) "granted" else "denied")
+        }
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun requestAndGetLocation(call: PluginCall) {
+        if (!hasLocationPermission()) {
+            requestPermissionForAlias("location", call, "locationPermsCallback")
+            return
+        }
+        fetchSingleNativeLocation(call)
+    }
+
+    @com.getcapacitor.annotation.PermissionCallback
+    private fun locationPermsCallback(call: PluginCall) {
+        if (!hasLocationPermission()) {
+            val ret = JSObject().apply {
+                put("granted", false)
+                put("available", false)
+                put("errorReason", "permission_denied")
+            }
+            call.resolve(ret)
+            return
+        }
+        fetchSingleNativeLocation(call)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun fetchSingleNativeLocation(call: PluginCall) {
+        val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+        if (lm == null) {
+            call.resolve(JSObject().apply {
+                put("granted", true)
+                put("available", false)
+                put("errorReason", "unavailable")
+            })
+            return
+        }
+
+        val gpsEnabled = try { lm.isProviderEnabled(LocationManager.GPS_PROVIDER) } catch (_: Exception) { false }
+        val networkEnabled = try { lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) } catch (_: Exception) { false }
+        val locationSystemEnabled = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            try { lm.isLocationEnabled } catch (_: Exception) { gpsEnabled || networkEnabled }
+        } else {
+            gpsEnabled || networkEnabled
+        }
+
+        // Check cached last known location across providers (prefer fresher / more accurate fix)
+        val candidates = listOf(
+            LocationManager.GPS_PROVIDER,
+            LocationManager.NETWORK_PROVIDER,
+            LocationManager.PASSIVE_PROVIDER
+        ).mapNotNull { provider ->
+            try {
+                lm.getLastKnownLocation(provider)
+            } catch (_: Exception) {
+                null
+            }
+        }
+        val nowMs = System.currentTimeMillis()
+        val freshCached = candidates
+            .filter { loc -> (nowMs - loc.time) in 0..180_000L }
+            .minByOrNull { it.accuracy }
+
+        if (freshCached != null) {
+            call.resolve(JSObject().apply {
+                put("granted", true)
+                put("available", true)
+                put("latitude", freshCached.latitude)
+                put("longitude", freshCached.longitude)
+                put("accuracy", freshCached.accuracy.toDouble())
+                put("provider", freshCached.provider ?: "cached")
+            })
+            return
+        }
+
+        if (!locationSystemEnabled && !gpsEnabled && !networkEnabled) {
+            val bestOlder = candidates.maxByOrNull { it.time }
+            if (bestOlder != null) {
+                call.resolve(JSObject().apply {
+                    put("granted", true)
+                    put("available", true)
+                    put("latitude", bestOlder.latitude)
+                    put("longitude", bestOlder.longitude)
+                    put("accuracy", bestOlder.accuracy.toDouble())
+                    put("provider", bestOlder.provider ?: "last_known")
+                })
+                return
+            }
+            call.resolve(JSObject().apply {
+                put("granted", true)
+                put("available", false)
+                put("gpsDisabled", true)
+                put("errorReason", "gps_disabled")
+            })
+            return
+        }
+
+        val mainHandler = Handler(Looper.getMainLooper())
+        mainHandler.post {
+            var settled = false
+            lateinit var listener: LocationListener
+
+            fun cleanup() {
+                try {
+                    lm.removeUpdates(listener)
+                } catch (_: Exception) {
+                }
+            }
+
+            listener = object : LocationListener {
+                override fun onLocationChanged(location: Location) {
+                    if (settled) return
+                    settled = true
+                    cleanup()
+                    call.resolve(JSObject().apply {
+                        put("granted", true)
+                        put("available", true)
+                        put("latitude", location.latitude)
+                        put("longitude", location.longitude)
+                        put("accuracy", location.accuracy.toDouble())
+                        put("provider", location.provider ?: "gps")
+                    })
+                }
+
+                @Deprecated("Deprecated in Java")
+                override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+                override fun onProviderEnabled(provider: String) {}
+                override fun onProviderDisabled(provider: String) {}
+            }
+
+            try {
+                if (networkEnabled) {
+                    lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 0L, 0f, listener, Looper.getMainLooper())
+                }
+                if (gpsEnabled) {
+                    lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 0L, 0f, listener, Looper.getMainLooper())
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed requesting native location updates", e)
+            }
+
+            mainHandler.postDelayed({
+                if (settled) return@postDelayed
+                settled = true
+                cleanup()
+
+                val fallbackLoc = listOf(
+                    LocationManager.GPS_PROVIDER,
+                    LocationManager.NETWORK_PROVIDER,
+                    LocationManager.PASSIVE_PROVIDER
+                ).mapNotNull { provider ->
+                    try { lm.getLastKnownLocation(provider) } catch (_: Exception) { null }
+                }.maxByOrNull { it.time }
+
+                if (fallbackLoc != null) {
+                    call.resolve(JSObject().apply {
+                        put("granted", true)
+                        put("available", true)
+                        put("latitude", fallbackLoc.latitude)
+                        put("longitude", fallbackLoc.longitude)
+                        put("accuracy", fallbackLoc.accuracy.toDouble())
+                        put("provider", fallbackLoc.provider ?: "fallback")
+                    })
+                } else {
+                    call.resolve(JSObject().apply {
+                        put("granted", true)
+                        put("available", false)
+                        put("gpsDisabled", !locationSystemEnabled)
+                        put("errorReason", if (!locationSystemEnabled) "gps_disabled" else "unavailable")
+                    })
+                }
+            }, 6500L)
+        }
+    }
+
+    @PluginMethod
+    fun openLocationSettings(call: PluginCall) {
+        try {
+            val openAppPerms = call.getBoolean("appPermissions", false) == true
+            val intent = if (openAppPerms) {
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.parse("package:${context.packageName}")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            } else {
+                Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            }
+            context.startActivity(intent)
+            call.resolve(JSObject().apply { put("opened", true) })
+        } catch (e: Exception) {
+            try {
+                val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.parse("package:${context.packageName}")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(fallback)
+                call.resolve(JSObject().apply { put("opened", true) })
+            } catch (_: Exception) {
+                call.resolve(JSObject().apply { put("opened", false) })
+            }
+        }
+    }
+
     @PluginMethod
     fun openNotificationSettings(call: PluginCall) {
         val context = context
@@ -1313,6 +1562,12 @@ class AthanAlarmPlugin : Plugin() {
     fun stopAthan(call: PluginCall) {
         try {
             AthanForegroundService.stopService(context)
+            if (RingFlags.isCoordinatorEnabled(context) ||
+                RingCoordinator.isAudioActive() ||
+                RingPlaybackService.isServiceRunning
+            ) {
+                RingCoordinator.stopCurrent(context, "user_stop")
+            }
             val ret = JSObject()
             ret.put("stopped", true)
             call.resolve(ret)
@@ -1324,7 +1579,10 @@ class AthanAlarmPlugin : Plugin() {
     @PluginMethod
     fun isNativeAthanRunning(call: PluginCall) {
         val ret = JSObject()
-        ret.put("isRunning", AthanForegroundService.isServiceRunning)
+        val isRunning = AthanForegroundService.isServiceRunning ||
+            RingCoordinator.isAudioActive() ||
+            RingPlaybackService.isServiceRunning
+        ret.put("isRunning", isRunning)
         call.resolve(ret)
     }
 
@@ -2394,6 +2652,22 @@ class AthanAlarmPlugin : Plugin() {
             ret.put("total", 0)
             call.resolve(ret)
         }
+    }
+
+    @PluginMethod
+    fun setRingCoordinatorEnabled(call: PluginCall) {
+        val enabled = call.getBoolean("enabled") ?: false
+        RingFlags.setCoordinatorEnabled(context, enabled)
+        val ret = JSObject()
+        ret.put("enabled", RingFlags.isCoordinatorEnabled(context))
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun getRingCoordinatorEnabled(call: PluginCall) {
+        val ret = JSObject()
+        ret.put("enabled", RingFlags.isCoordinatorEnabled(context))
+        call.resolve(ret)
     }
 
     private fun processAndScheduleTimes(

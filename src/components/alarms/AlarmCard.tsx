@@ -33,7 +33,7 @@ export const AlarmCard: React.FC<AlarmCardProps> = ({
     <div
       id={`alarm-card-${alarm.id}`}
       onClick={() => onEdit(alarm)}
-      className={`group relative flex items-center justify-between p-4 rounded-[var(--radius-card)] border transition-colors cursor-pointer select-none gap-3 ${
+      className={`group relative flex items-center justify-between p-3 sm:p-3.5 rounded-[var(--radius-card)] border transition-colors cursor-pointer select-none gap-3 ${
         alarm.enabled
           ? 'bg-surface-card border-line hover:border-accent/50'
           : 'bg-surface-raised border-line opacity-75 hover:opacity-95'

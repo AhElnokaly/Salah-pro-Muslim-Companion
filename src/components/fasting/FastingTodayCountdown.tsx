@@ -31,7 +31,7 @@ export default function FastingTodayCountdown({
 }: FastingTodayCountdownProps) {
   return (
     <div
-      className={`bg-surface-card rounded-[var(--radius-card)] p-5 border space-y-4 transition-colors duration-300 shadow-xs ${
+      className={`bg-surface-card rounded-[var(--radius-card)] p-4 border space-y-3.5 transition-colors duration-300 shadow-xs ${
         isForbiddenToday ? 'border-danger/45' : 'border-line'
       }`}
     >
@@ -105,7 +105,7 @@ export default function FastingTodayCountdown({
           </svg>
 
           <div className="text-center space-y-1">
-            <span className="text-[10px] text-text-muted font-bold block">
+            <span className="text-[11px] text-text-muted font-bold block">
               {isForbiddenToday
                 ? 'يوم فطر وعيد'
                 : isFastingToday
@@ -115,7 +115,7 @@ export default function FastingTodayCountdown({
             <div className="text-2xl font-black font-mono tabular-nums tracking-widest text-text-primary leading-none">
               {toArabicNumbers(countdown.timeStr)}
             </div>
-            <span className="text-[10px] text-gold-text font-bold block">
+            <span className="text-[11px] text-gold-text font-bold block">
               {countdown.percent !== undefined ? `اكتمل ${toArabicNumbers(Math.round(countdown.percent))}%` : 'تتبع المسير'}
             </span>
           </div>

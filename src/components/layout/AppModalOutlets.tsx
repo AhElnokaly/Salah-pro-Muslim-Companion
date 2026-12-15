@@ -10,7 +10,6 @@ const PwaInstallModal = safeLazy(() => import('../PwaInstallModal').then(m => ({
 const SpiritualPortalModal = safeLazy(() => import('../SpiritualPortalModal').then(m => ({ default: m.SpiritualPortalModal })));
 const CustomAlarmOverlay = safeLazy(() => import('../CustomAlarmOverlay').then(m => ({ default: m.CustomAlarmOverlay })));
 const FeatureTourModal = safeLazy(() => import('../FeatureTourModal'));
-const QuickSettingsModal = safeLazy(() => import('../QuickSettingsModal').then(m => ({ default: m.QuickSettingsModal })));
 const PostOnboardingWelcomeModal = safeLazy(() => import('../PostOnboardingWelcomeModal'));
 const SpiritualSearchModal = safeLazy(() => import('../SpiritualSearchModal'));
 const VersionInfoModal = safeLazy(() => import('../VersionInfoModal'));
@@ -32,8 +31,6 @@ export interface AppModalOutletsProps {
   globalAudioRef: RefObject<HTMLAudioElement | null>;
   isTourModalOpen: boolean;
   setIsTourModalOpen: (open: boolean) => void;
-  isQuickSettingsOpen: boolean;
-  setIsQuickSettingsOpen: (open: boolean) => void;
   settings: AppSettings;
   setSettings: React.Dispatch<React.SetStateAction<AppSettings>>;
   showWelcomeModal: boolean;
@@ -68,8 +65,6 @@ export const AppModalOutlets: React.FC<AppModalOutletsProps> = ({
   globalAudioRef,
   isTourModalOpen,
   setIsTourModalOpen,
-  isQuickSettingsOpen,
-  setIsQuickSettingsOpen,
   settings,
   setSettings,
   showWelcomeModal,
@@ -197,21 +192,6 @@ export const AppModalOutlets: React.FC<AppModalOutletsProps> = ({
             } else if (subTab && resolvedTab === 'salah') {
               scheduleSalahSubtabEvent(subTab);
             }
-          }}
-        />
-      )}
-
-      {/* Quick Interactive Settings Modal */}
-      {isQuickSettingsOpen && (
-        <QuickSettingsModal
-          isOpen={isQuickSettingsOpen}
-          onClose={() => setIsQuickSettingsOpen(false)}
-          settings={settings}
-          setSettings={setSettings}
-          setToastMessage={setToastMessage}
-          onOpenFullSettings={() => {
-            setActiveTab('settings');
-            setActiveSettingsSubTab('prayer');
           }}
         />
       )}

@@ -66,7 +66,7 @@ export default function FastingRecommendations({
   };
 
   return (
-    <div className="bg-surface-card rounded-[var(--radius-card)] p-5 border border-line space-y-4 transition-colors duration-300 shadow-xs">
+    <div className="bg-surface-card rounded-[var(--radius-card)] p-4 border border-line space-y-3.5 transition-colors duration-300 shadow-xs">
       <div className="space-y-1">
         <h3 className="text-base font-black text-text-primary flex items-center gap-2">
           <Sparkles className="w-5 h-5 text-gold-text shrink-0" />
@@ -93,14 +93,14 @@ export default function FastingRecommendations({
               <div className="space-y-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-xs font-black text-text-primary">{item.name}</span>
-                  <span className="text-[10px] text-accent-text font-bold shrink-0">
+                  <span className="text-[11px] text-accent-text font-bold shrink-0">
                     · مستحب
                   </span>
                 </div>
                 <p className="text-[11px] text-text-muted font-medium leading-relaxed">
                   {item.desc}
                 </p>
-                <p className="text-[10px] text-gold-text font-bold">
+                <p className="text-[11px] text-gold-text font-bold">
                   الموافق: {toArabicNumbers(item.date.toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' }))}
                 </p>
               </div>
@@ -113,7 +113,7 @@ export default function FastingRecommendations({
                 <button
                   type="button"
                   onClick={() => handleToggleRecommended(item)}
-                  className={`px-3 py-2 min-h-[38px] rounded-[var(--radius-row)] text-xs font-black transition-all cursor-pointer flex items-center gap-1 whitespace-nowrap shrink-0 ${
+                  className={`px-3 py-2 min-h-10 rounded-[var(--radius-row)] text-xs font-black transition-all cursor-pointer flex items-center gap-1 whitespace-nowrap shrink-0 ${
                     isLogged 
                       ? 'bg-accent text-white hover:opacity-90' 
                       : 'bg-surface-card text-accent-text border border-accent/30 hover:bg-accent/10'

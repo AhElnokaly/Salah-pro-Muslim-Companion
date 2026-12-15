@@ -33,7 +33,7 @@ export const NafilahWorshipCards: React.FC<NafilahWorshipCardsProps> = ({
 
     return (
       <div
-        className={`bg-surface-card rounded-[var(--radius-card)] p-4 sm:p-5 shadow-xs space-y-4 border transition-colors ${
+        className={`bg-surface-card rounded-[var(--radius-card)] p-4 shadow-xs space-y-3.5 border transition-colors ${
           isDuhaProhibited ? 'border-danger/45' : 'border-gold/30'
         }`}
       >
@@ -50,7 +50,7 @@ export const NafilahWorshipCards: React.FC<NafilahWorshipCardsProps> = ({
               <h4 className={`text-sm font-black ${isDuhaProhibited ? 'text-danger' : 'text-gold-text'}`}>
                 صلاة الضحى (سنة مؤكدة)
               </h4>
-              <span className="text-[10px] text-text-muted font-bold block">
+              <span className="text-[11px] text-text-muted font-bold block">
                 {currentDuhaRakahs > 0
                   ? `تمت صلاة ${toArabicNumbers(currentDuhaRakahs)} ركعات الحمد لله`
                   : 'صلاة الأوابين - من ركعتين إلى ثمان ركعات'}
@@ -97,7 +97,7 @@ export const NafilahWorshipCards: React.FC<NafilahWorshipCardsProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigateTab('adhkar')}
-                className="px-2.5 py-1 bg-danger/15 hover:bg-danger/25 rounded-lg text-[10px] font-black whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                className="min-h-9 px-2.5 py-1 bg-danger/15 hover:bg-danger/25 rounded-lg text-[11px] font-black whitespace-nowrap shrink-0 cursor-pointer transition-colors"
               >
                 الأذكار
               </button>
@@ -146,7 +146,7 @@ export const NafilahWorshipCards: React.FC<NafilahWorshipCardsProps> = ({
     const currentQiyamRakahs = qiyamLog.status === 'A' ? (qiyamLog.extraRakahs || 0) : 0;
 
     return (
-      <div className="bg-surface-card border border-info/30 rounded-[var(--radius-card)] p-4 sm:p-5 shadow-xs space-y-4">
+      <div className="bg-surface-card border border-info/30 rounded-[var(--radius-card)] p-4 shadow-xs space-y-3.5">
         <div className="flex justify-between items-center gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-[var(--radius-row)] bg-info/15 text-info flex items-center justify-center shrink-0">
@@ -156,7 +156,7 @@ export const NafilahWorshipCards: React.FC<NafilahWorshipCardsProps> = ({
               <h4 className="text-sm font-black text-info">
                 صلاة قيام الليل والتهجد
               </h4>
-              <span className="text-[10px] text-text-muted font-bold block">
+              <span className="text-[11px] text-text-muted font-bold block">
                 {currentQiyamRakahs > 0
                   ? `تم تسجيل صلاة قيام الليل ${toArabicNumbers(currentQiyamRakahs)} ركعة`
                   : 'صلاة الليل والتهجد - مثنى مثنى'}
@@ -216,7 +216,7 @@ export const NafilahWorshipCards: React.FC<NafilahWorshipCardsProps> = ({
     const currentWitrRakahs = witrLog.status === 'A' ? (witrLog.extraRakahs || 0) : 0;
 
     return (
-      <div className="bg-surface-card border border-accent/30 rounded-[var(--radius-card)] p-4 sm:p-5 shadow-xs space-y-4">
+      <div className="bg-surface-card border border-accent/30 rounded-[var(--radius-card)] p-4 shadow-xs space-y-3.5">
         <div className="flex justify-between items-center gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-[var(--radius-row)] bg-accent/15 text-accent-text flex items-center justify-center shrink-0">
@@ -226,7 +226,7 @@ export const NafilahWorshipCards: React.FC<NafilahWorshipCardsProps> = ({
               <h4 className="text-sm font-black text-accent-text">
                 صلاة الشفع والوتر
               </h4>
-              <span className="text-[10px] text-text-muted font-bold block">
+              <span className="text-[11px] text-text-muted font-bold block">
                 {currentWitrRakahs > 0
                   ? `تم تسجيل الوتر ${toArabicNumbers(currentWitrRakahs)} ركعة الحمد لله`
                   : 'خاتمة صلاة الليل والتهجد - ركعات وترية'}

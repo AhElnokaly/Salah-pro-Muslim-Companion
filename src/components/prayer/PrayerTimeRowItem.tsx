@@ -122,7 +122,7 @@ export const PrayerTimeRowItem: React.FC<PrayerTimeRowItemProps> = ({
           <span className={`text-xs sm:text-sm font-black flex items-center gap-2 ${isNext ? 'text-accent-text' : 'text-text-primary'}`}>
             <span>{arabicName}</span>
             {isNext && (
-              <span className="text-[10px] bg-accent/15 text-accent-text border border-accent/25 px-2 py-0.5 rounded-md font-black whitespace-nowrap">
+              <span className="text-[11px] bg-accent/15 text-accent-text border border-accent/25 px-2 py-0.5 rounded-md font-black whitespace-nowrap">
                 القادمة
               </span>
             )}
@@ -140,12 +140,12 @@ export const PrayerTimeRowItem: React.FC<PrayerTimeRowItemProps> = ({
             id={`sound_mode_btn_${pName}`}
             type="button"
             onClick={onCycleSoundMode}
-            className="py-1.5 px-2.5 min-h-[34px] bg-surface-raised hover:bg-surface-page rounded-[var(--radius-row)] transition-all border border-line cursor-pointer flex items-center gap-1.5 justify-center min-w-[80px] sm:min-w-[90px] active:scale-95"
+            className="py-1.5 px-2.5 min-h-9 bg-surface-raised hover:bg-surface-page rounded-[var(--radius-row)] transition-all border border-line cursor-pointer flex items-center gap-1.5 justify-center min-w-[80px] sm:min-w-[90px] active:scale-95"
             title="اضغط لتغيير وضع الصوت والتنبيه"
             aria-label={`تغيير وضع تنبيه ${arabicName}`}
           >
             {getSoundIcon()}
-            <span className="text-[10px] font-black text-text-secondary whitespace-nowrap">{getSoundText()}</span>
+            <span className="text-[11px] font-black text-text-secondary whitespace-nowrap">{getSoundText()}</span>
           </button>
 
           {/* Play Test Button for Adhan / Sunrise Sound */}

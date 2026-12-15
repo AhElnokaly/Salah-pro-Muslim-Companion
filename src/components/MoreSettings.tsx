@@ -87,7 +87,6 @@ interface MoreSettingsProps {
   customDuas: CustomDua[];
   setCustomDuas: React.Dispatch<React.SetStateAction<CustomDua[]>>;
   onNavigateTab?: (tab: TabId) => void;
-  onOpenQuickSettings?: () => void;
   onOpenTourModal?: () => void;
   onOpenVersionModal?: () => void;
   onShareApp?: () => void;

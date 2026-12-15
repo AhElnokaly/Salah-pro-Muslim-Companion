@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import {
   MapPin,
   Globe,
@@ -16,7 +17,8 @@ import {
 import { AppSettings } from '../../types';
 import { AppModalVariant } from '../shared/AppModal';
 import { POPULAR_CITIES } from '../../utils/prayerCalc';
-import { detectUserLocation } from '../../utils/locationService';
+import { detectUserLocation, LocationResult } from '../../utils/locationService';
+import { openNativeLocationSettings } from '../../services/athanAlarmPlugin';
 import { calculateQiblaBearing, bearingToCompassLabel } from '../../utils/qibla';
 import { toArabicNumbers } from '../../utils/hijri';
 
@@ -31,9 +33,11 @@ export default function LocationSettingsTab({
   setSettings,
   setAppModal,
 }: LocationSettingsTabProps) {
+  const isNative = Capacitor.isNativePlatform();
   const [isAutoLocating, setIsAutoLocating] = useState(false);
   const [citySearchFilter, setCitySearchFilter] = useState('');
   const [locationStatusMsg, setLocationStatusMsg] = useState('');
+  const [locationErrorReason, setLocationErrorReason] = useState<LocationResult['errorReason']>();
   const [customLat, setCustomLat] = useState<string>('');
   const [customLng, setCustomLng] = useState<string>('');
   const [showManualCoords, setShowManualCoords] = useState(false);
@@ -43,7 +47,7 @@ export default function LocationSettingsTab({
   const qiblaCompass = bearingToCompassLabel(calculateQiblaBearing(settings.latitude, settings.longitude));
 
   return (
-    <div className="space-y-5" dir="rtl">
+    <div className="space-y-4" dir="rtl">
       <div className="flex items-center gap-2.5">
         <div className="w-9 h-9 rounded-[var(--radius-row)] bg-accent/10 border border-accent/20 flex items-center justify-center shrink-0">
           <MapPin className="w-4.5 h-4.5 text-accent-text" />
@@ -55,7 +59,7 @@ export default function LocationSettingsTab({
       </div>
 
       {/* Current Active Location Card & Qibla Bearing */}
-      <div className="bg-surface-card rounded-[var(--radius-card)] p-4 sm:p-5 border border-line space-y-4">
+      <div className="bg-surface-card rounded-[var(--radius-card)] p-4 border border-line space-y-3.5">
         <div className="flex items-center justify-between gap-2 border-b border-line pb-3 flex-wrap">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-10 h-10 bg-accent text-white rounded-[var(--radius-row)] flex items-center justify-center shrink-0">
@@ -65,7 +69,7 @@ export default function LocationSettingsTab({
               <span className="text-[11px] text-text-muted font-bold block">الموقع والمدينة الحالية</span>
               <h3 className="text-base font-black text-text-primary flex items-center gap-2 flex-wrap">
                 <span>{settings.cityName || 'غير محدد'}</span>
-                <span className="text-[10px] bg-accent/10 text-accent-text font-extrabold px-2 py-0.5 rounded-[var(--radius-row)] border border-accent/25 whitespace-nowrap">
+                <span className="text-[11px] bg-accent/10 text-accent-text font-extrabold px-2 py-0.5 rounded-[var(--radius-row)] border border-accent/25 whitespace-nowrap">
                   نشط
                 </span>
               </h3>
@@ -89,21 +93,21 @@ export default function LocationSettingsTab({
         </p>
 
         {/* Geographical Coordinates Grid */}
-        <div className="grid grid-cols-3 gap-2.5 pt-1">
-          <div className="p-3 bg-surface-raised rounded-[var(--radius-row)] text-center space-y-1 border border-line">
-            <span className="text-[10px] text-text-muted font-bold block">خط العرض (Lat)</span>
+        <div className="grid grid-cols-3 gap-2 pt-0.5">
+          <div className="p-2.5 bg-surface-raised rounded-[var(--radius-row)] text-center space-y-1 border border-line">
+            <span className="text-[11px] text-text-muted font-bold block">خط العرض (Lat)</span>
             <span className="text-xs font-black text-accent-text font-mono tabular-nums">
               {settings.latitude.toFixed(4)}°
             </span>
           </div>
-          <div className="p-3 bg-surface-raised rounded-[var(--radius-row)] text-center space-y-1 border border-line">
-            <span className="text-[10px] text-text-muted font-bold block">خط الطول (Lng)</span>
+          <div className="p-2.5 bg-surface-raised rounded-[var(--radius-row)] text-center space-y-1 border border-line">
+            <span className="text-[11px] text-text-muted font-bold block">خط الطول (Lng)</span>
             <span className="text-xs font-black text-accent-text font-mono tabular-nums">
               {settings.longitude.toFixed(4)}°
             </span>
           </div>
-          <div className="p-3 bg-surface-raised rounded-[var(--radius-row)] text-center space-y-1 border border-line">
-            <span className="text-[10px] text-text-muted font-bold block">زاوية القبلة</span>
+          <div className="p-2.5 bg-surface-raised rounded-[var(--radius-row)] text-center space-y-1 border border-line">
+            <span className="text-[11px] text-text-muted font-bold block">زاوية القبلة</span>
             <span className="text-xs font-black text-gold-text tabular-nums">
               {toArabicNumbers(qiblaBearing)}° ({qiblaCompass})
             </span>
@@ -112,14 +116,14 @@ export default function LocationSettingsTab({
       </div>
 
       {/* GPS Automatic Location Detector */}
-      <div className="bg-surface-card rounded-[var(--radius-card)] p-4 sm:p-5 border border-line space-y-4">
+      <div className="bg-surface-card rounded-[var(--radius-card)] p-4 border border-line space-y-3.5">
         <div className="flex items-center gap-2">
           <Navigation className="w-4 h-4 text-accent-text shrink-0" />
           <h3 className="text-sm font-black text-text-primary">التحديد التلقائي للموقع (GPS / شبكة الاتصال)</h3>
         </div>
 
         <p className="text-xs text-text-muted leading-relaxed font-medium">
-          اضغط على الزر التالي ليقوم التطبيق بالاستعلام التلقائي من حساس الـ GPS في جهازك أو عبر شبكة المزود لتحديد أقرب مدينة بدقة.
+          اضغط على الزر التالي ليقوم التطبيق بالاستعلام التلقائي من حساس الـ GPS في جهازك أو عبر الشبكة لتحديد أقرب مدينة بدقة.
         </p>
 
         <button
@@ -128,9 +132,11 @@ export default function LocationSettingsTab({
           onClick={async () => {
             setIsAutoLocating(true);
             setLocationStatusMsg('');
+            setLocationErrorReason(undefined);
             try {
               const res = await detectUserLocation();
               if (res.source === 'fallback') {
+                setLocationErrorReason(res.errorReason);
                 setLocationStatusMsg(
                   res.message || 'تعذر التحديد التلقائي. تم الإبقاء على مدينتك الحالية؛ يمكنك الاختيار يدوياً من القائمة.'
                 );
@@ -145,7 +151,12 @@ export default function LocationSettingsTab({
               setLocationStatusMsg(res.message || `تم تحديث الموقع إلى ${res.cityName}`);
             } catch (e) {
               console.error(e);
-              setLocationStatusMsg('فشل تحديد الموقع تلقائياً. يرجى التأكد من سماح المتصفح بإذن الموقع الجغرافي أو اختيار مدينتك من القائمة أسفله.');
+              setLocationErrorReason('unavailable');
+              setLocationStatusMsg(
+                isNative
+                  ? 'تعذر تحديد الموقع عبر التطبيق حالياً. تأكد من منح إذن الموقع وتفعيل الـ GPS في الهاتف.'
+                  : 'فشل تحديد الموقع تلقائياً. يرجى التأكد من سماح المتصفح بإذن الموقع الجغرافي أو اختيار مدينتك من القائمة أسفله.'
+              );
             } finally {
               setIsAutoLocating(false);
             }
@@ -166,15 +177,32 @@ export default function LocationSettingsTab({
         </button>
 
         {locationStatusMsg && (
-          <div
-            className={`p-3 rounded-[var(--radius-row)] text-xs font-bold flex items-center justify-center gap-2 text-center border ${
-              locationStatusMsg.includes('تعذر') || locationStatusMsg.includes('فشل') || locationStatusMsg.includes('رفض')
-                ? 'bg-gold/10 border-gold/30 text-gold-text'
-                : 'bg-accent/10 border-accent/25 text-accent-text'
-            }`}
-          >
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
-            <span>{locationStatusMsg}</span>
+          <div className="space-y-2.5">
+            <div
+              className={`p-3 rounded-[var(--radius-row)] text-xs font-bold flex items-center justify-center gap-2 text-center border ${
+                locationErrorReason || locationStatusMsg.includes('تعذر') || locationStatusMsg.includes('فشل') || locationStatusMsg.includes('رفض')
+                  ? 'bg-gold/10 border-gold/30 text-gold-text'
+                  : 'bg-accent/10 border-accent/25 text-accent-text'
+              }`}
+            >
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>{locationStatusMsg}</span>
+            </div>
+
+            {isNative && (locationErrorReason === 'permission_denied' || locationErrorReason === 'gps_disabled') && (
+              <button
+                type="button"
+                onClick={() => openNativeLocationSettings(locationErrorReason === 'permission_denied')}
+                className="w-full min-h-10 py-2 px-3 rounded-[var(--radius-row)] bg-surface-raised border border-accent/40 text-accent-text text-xs font-black flex items-center justify-center gap-1.5 hover:bg-accent/10 transition-colors cursor-pointer"
+              >
+                <Settings2 className="w-4 h-4 shrink-0" />
+                <span>
+                  {locationErrorReason === 'permission_denied'
+                    ? 'فتح إعدادات أذونات تطبيق همّتي'
+                    : 'فتح إعدادات تفعيل الـ GPS في الهاتف'}
+                </span>
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -366,7 +394,7 @@ export default function LocationSettingsTab({
       </div>
 
       {/* GPS Help & Permissions Guide */}
-      <div className="bg-surface-card rounded-[var(--radius-card)] p-4 sm:p-5 border border-line space-y-3">
+      <div className="bg-surface-card rounded-[var(--radius-card)] p-4 border border-line space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <HelpCircle className="w-4 h-4 text-text-muted shrink-0" />
@@ -383,24 +411,24 @@ export default function LocationSettingsTab({
 
         {showGpsGuide && (
           <div className="text-xs text-text-secondary space-y-2.5 pt-3 border-t border-line font-medium leading-relaxed">
-            <p>إذا ظهرت لك رسالة خطأ عند الضغط على زر تحديد الموقع التلقائي:</p>
+            <p>إذا تعذر التحديد التلقائي عند الضغط على زر الـ GPS:</p>
             <ul className="space-y-2 pe-1">
-              <li className="flex items-start gap-2">
-                <Lock className="w-3.5 h-3.5 text-accent-text shrink-0 mt-1" />
-                <span>
-                  <strong>على هواتف أندرويد (Chrome / Brave / Samsung):</strong> اضغط على أيقونة القفل بجوار عنوان الموقع في أعلى المتصفح، ثم اختر «إعدادات الموقع» واسمح بـ (Location / الموقع الجغرافي).
-                </span>
-              </li>
               <li className="flex items-start gap-2">
                 <Settings2 className="w-3.5 h-3.5 text-accent-text shrink-0 mt-1" />
                 <span>
-                  <strong>على آيفون (Safari):</strong> اذهب لإعدادات الآيفون ← الخصوصية والأمان ← خدمات الموقع ← Safari ← اختر «أثناء استخدام التطبيق».
+                  <strong>في تطبيق أندرويد (همّتي):</strong> فعّل خدمة الموقع (GPS) من شريط الإشعارات، ثم افتح إعدادات الهاتف ← التطبيقات ← همّتي ← الأذونات ← الموقع الجغرافي ← اختر «السماح عند استخدام التطبيق».
+                </span>
+              </li>
+              <li className="flex items-start gap-2">
+                <Lock className="w-3.5 h-3.5 text-accent-text shrink-0 mt-1" />
+                <span>
+                  <strong>في متصفح الجوال (Chrome / Samsung):</strong> اضغط على أيقونة القفل بجوار عنوان الموقع في الأعلى، ثم اختر «الأذونات / إعدادات الموقع» واسمح بـ (Location).
                 </span>
               </li>
               <li className="flex items-start gap-2">
                 <Globe className="w-3.5 h-3.5 text-accent-text shrink-0 mt-1" />
                 <span>
-                  <strong>على الكمبيوتر / اللابتوب:</strong> يرجى السماح بالنافذة المنبثقة (Permission Prompt) التي تظهر بأعلى المتصفح عند الضغط على زر تحديد الموقع.
+                  <strong>على آيفون (Safari):</strong> الإعدادات ← الخصوصية والأمان ← خدمات الموقع ← Safari ← اختر «أثناء استخدام التطبيق».
                 </span>
               </li>
             </ul>

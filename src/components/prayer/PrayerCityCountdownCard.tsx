@@ -37,7 +37,7 @@ export const PrayerCityCountdownCard: React.FC<PrayerCityCountdownCardProps> = (
   nextPrayerTimeStr,
 }) => {
   return (
-    <div className="flex flex-col items-center bg-surface-card rounded-[var(--radius-card)] p-4 sm:p-5 border border-line transition-colors duration-300 shadow-xs space-y-3.5">
+    <div className="flex flex-col items-center bg-surface-card rounded-[var(--radius-card)] p-3.5 sm:p-4 border border-line transition-colors duration-300 shadow-xs space-y-3">
       {/* City & Date Info */}
       <div className="text-center space-y-1">
         <div className="flex items-center justify-center gap-1.5">
@@ -46,7 +46,7 @@ export const PrayerCityCountdownCard: React.FC<PrayerCityCountdownCardProps> = (
             {cityName || 'سان ستيفانو'}
           </span>
         </div>
-        <p className="text-[10px] text-text-muted font-bold">
+        <p className="text-[11px] text-text-muted font-bold">
           {currentTime.toLocaleDateString('ar-EG', { weekday: 'long' })}، {toArabicNumbers(activeHijri.day)} {activeHijri.monthName} {toArabicNumbers(activeHijri.year)} هـ - {toArabicNumbers(currentTime.toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' }))}
         </p>
       </div>
@@ -60,14 +60,14 @@ export const PrayerCityCountdownCard: React.FC<PrayerCityCountdownCardProps> = (
 
       {/* Countdown Ticker Card */}
       <div className="w-full bg-surface-raised border border-line rounded-[var(--radius-row)] p-3 text-center space-y-1">
-        <span className="text-[10px] text-text-muted font-black block">
+        <span className="text-[11px] text-text-muted font-black block">
           الوقت المتبقي لـ {arabicNextName}
         </span>
         <div className="flex items-center justify-center gap-1.5 text-base sm:text-lg font-black text-accent-text font-mono tracking-widest" dir="ltr">
           <Clock className="w-4 h-4 text-accent-text shrink-0" />
-          <span>{countdownStr}</span>
+          <span>{toArabicNumbers(countdownStr)}</span>
         </div>
-        <p className="text-[10px] text-text-secondary font-bold">
+        <p className="text-[11px] text-text-secondary font-bold">
           الأذان القادم في تمام الساعة {toArabicNumbers(nextPrayerTimeStr)}
         </p>
       </div>

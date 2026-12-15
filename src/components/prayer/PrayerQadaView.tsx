@@ -33,9 +33,9 @@ export const PrayerQadaView: React.FC<PrayerQadaViewProps> = ({
   handleAddManualQada,
 }) => {
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {/* Header Card */}
-      <div className="bg-surface-card p-5 rounded-[var(--radius-card)] border border-line transition-colors duration-300 space-y-4 shadow-xs">
+      <div className="bg-surface-card p-4 rounded-[var(--radius-card)] border border-line transition-colors duration-300 space-y-3.5 shadow-xs">
         <div className="flex items-start gap-3">
           <div className="w-11 h-11 bg-gold/15 text-gold-text border border-gold/25 rounded-[var(--radius-row)] flex items-center justify-center shrink-0">
             <Clock className="w-5 h-5" />
@@ -118,7 +118,7 @@ export const PrayerQadaView: React.FC<PrayerQadaViewProps> = ({
         const formattedTargetDate = formatGregorianFullDateArabic(targetDate);
 
         return (
-          <div className="p-4 sm:p-5 bg-surface-card border border-line rounded-[var(--radius-card)] space-y-3.5 shadow-xs">
+          <div className="p-4 bg-surface-card border border-line rounded-[var(--radius-card)] space-y-3.5 shadow-xs">
             <div className="flex items-center justify-between flex-wrap gap-2">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-[var(--radius-row)] bg-accent/15 text-accent-text flex items-center justify-center shrink-0">
@@ -126,7 +126,7 @@ export const PrayerQadaView: React.FC<PrayerQadaViewProps> = ({
                 </div>
                 <div className="text-right">
                   <h4 className="text-xs font-black text-text-primary">خطة قضاء الفوائت الحية</h4>
-                  <p className="text-[10px] text-text-muted font-bold">توقع موعد إتمام كافة الفوائت حسب معدل إنجازك اليومي</p>
+                  <p className="text-[11px] text-text-muted font-bold">توقع موعد إتمام كافة الفوائت حسب معدل إنجازك اليومي</p>
                 </div>
               </div>
               <span className="text-[11px] font-black text-accent-text bg-accent/15 px-3 py-1 rounded-[var(--radius-row)] border border-accent/25 whitespace-nowrap">
@@ -191,7 +191,7 @@ export const PrayerQadaView: React.FC<PrayerQadaViewProps> = ({
           return (
             <div 
               key={prayer}
-              className="bg-surface-card rounded-[var(--radius-card)] p-4 sm:p-5 border border-line transition-colors duration-300 shadow-xs flex justify-between items-center gap-3"
+              className="bg-surface-card rounded-[var(--radius-card)] p-4 border border-line transition-colors duration-300 shadow-xs flex justify-between items-center gap-3"
             >
               <div className="space-y-0.5 min-w-0">
                 <h4 className="text-sm font-black text-text-primary">

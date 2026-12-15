@@ -36,6 +36,8 @@ import {
   getAlarmDiagnostics,
   getNativeEventLog,
   getRingDiagnosticLog,
+  getRingCoordinatorEnabled,
+  setRingCoordinatorEnabled,
   // TEMP: remove after Commit 0a result
   runDndAudioProbe,
   // TEMP: remove after Commit 0a result
@@ -113,17 +115,20 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
   const [dndProbeResults, setDndProbeResults] = useState<
     Partial<Record<DndProbeTargetState, { probe?: DndProbeResult; heard?: boolean | null }>>
   >({});
+  const [ringCoordinatorEnabled, setRingCoordinatorEnabledState] = useState<boolean>(false);
+  const [ringCoordinatorBusy, setRingCoordinatorBusy] = useState<boolean>(false);
 
   const fetchDiagnostics = useCallback(async () => {
     setLoading(true);
     try {
-      const [files, playRecord, diag, logs, ringLogs, dndPerm] = await Promise.all([
+      const [files, playRecord, diag, logs, ringLogs, dndPerm, coordinatorEnabled] = await Promise.all([
         getNativeAthanFiles(),
         getLastAthanPlay(),
         getAlarmDiagnostics(),
         getNativeEventLog(100),
         getRingDiagnosticLog(RING_DIAG_LOG_FETCH_LIMIT),
         KhushuMode.checkPermission().catch(() => null),
+        getRingCoordinatorEnabled(),
       ]);
 
       const dndStatus = (dndPerm && typeof dndPerm.granted === 'boolean') ? dndPerm.granted : null;
@@ -133,6 +138,7 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
       }
       setLastPlay(playRecord);
       setIsDndGranted(dndStatus);
+      setRingCoordinatorEnabledState(Boolean(coordinatorEnabled));
       if (ringLogs) {
         setRingDiagLogs(ringLogs);
       }
@@ -315,6 +321,19 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
     }));
     await recordDndProbeVerdict(targetState, heard);
     await fetchDiagnostics();
+  };
+
+  const handleToggleRingCoordinator = async () => {
+    setRingCoordinatorBusy(true);
+    try {
+      const next = await setRingCoordinatorEnabled(!ringCoordinatorEnabled);
+      setRingCoordinatorEnabledState(next);
+      setToastMessage?.(
+        next ? 'تم تفعيل Ring Coordinator للأذان' : 'تم إيقاف Ring Coordinator (الوضع الكلاسيكي)'
+      );
+    } finally {
+      setRingCoordinatorBusy(false);
+    }
   };
 
   const formatSize = (bytes: number): string => {
@@ -980,6 +999,40 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
                   );
                 })}
               </div>
+            </div>
+
+            {/* Ring Coordinator Feature Flag Toggle (Task 10 / Commit 4a-1) */}
+            <div className="p-3 rounded-[var(--radius-row)] border border-line bg-surface-card space-y-2 md:col-span-2">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <span className="font-bold text-xs text-text-primary">
+                  Ring Coordinator: {ringCoordinatorEnabled ? 'مفعّل' : 'متوقف'}
+                </span>
+                <span
+                  className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded ${
+                    ringCoordinatorEnabled
+                      ? 'bg-accent/15 text-accent-text'
+                      : 'bg-surface-raised text-text-muted'
+                  }`}
+                >
+                  {ringCoordinatorEnabled ? 'ON' : 'OFF'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleToggleRingCoordinator}
+                disabled={ringCoordinatorBusy}
+                className={`w-full min-h-9 py-1.5 px-3 disabled:opacity-40 text-white font-bold text-xs rounded-[var(--radius-row)] transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                  ringCoordinatorEnabled
+                    ? 'bg-danger hover:bg-danger/90'
+                    : 'bg-accent hover:bg-accent/90'
+                }`}
+              >
+                <span>
+                  {ringCoordinatorEnabled
+                    ? 'إيقاف Ring Coordinator'
+                    : 'تفعيل Ring Coordinator'}
+                </span>
+              </button>
             </div>
           </div>
 

@@ -92,7 +92,6 @@ export interface AppTabRouterProps {
   now: Date;
   toArabicNumbers: (n: number | string) => string;
   setToastMessage?: (msg: string | null) => void;
-  onOpenQuickSettings?: () => void;
   onOpenTourModal?: () => void;
   onOpenVersionModal?: () => void;
   onShareApp?: () => void;
@@ -147,7 +146,6 @@ export const AppTabRouter: React.FC<AppTabRouterProps> = ({
   now,
   toArabicNumbers,
   setToastMessage,
-  onOpenQuickSettings,
   onOpenTourModal,
   onOpenVersionModal,
   onShareApp,
@@ -331,7 +329,6 @@ export const AppTabRouter: React.FC<AppTabRouterProps> = ({
             customDuas={customDuas}
             setCustomDuas={setCustomDuas}
             onNavigateTab={(tab) => setActiveTab(tab as TabId)}
-            onOpenQuickSettings={onOpenQuickSettings}
             onOpenTourModal={onOpenTourModal}
             onOpenVersionModal={onOpenVersionModal}
             onShareApp={onShareApp}

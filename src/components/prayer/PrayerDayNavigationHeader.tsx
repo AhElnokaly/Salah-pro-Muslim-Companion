@@ -58,7 +58,7 @@ export const PrayerDayNavigationHeader: React.FC<PrayerDayNavigationHeaderProps>
             </span>
           </div>
           {selectedDateOffset !== 0 && (
-            <span className="inline-block text-[10px] font-black bg-gold/15 text-gold-text px-2.5 py-0.5 rounded-[var(--radius-row)] border border-gold/25">
+            <span className="inline-block text-[11px] font-black bg-gold/15 text-gold-text px-2.5 py-0.5 rounded-[var(--radius-row)] border border-gold/25">
               سجل سابق
             </span>
           )}
@@ -91,7 +91,7 @@ export const PrayerDayNavigationHeader: React.FC<PrayerDayNavigationHeaderProps>
           <button
             type="button"
             onClick={() => setSelectedDateOffset(0)}
-            className="px-3 py-1.5 bg-gold hover:opacity-90 text-surface-page rounded-lg text-[11px] font-black cursor-pointer transition-all shrink-0 whitespace-nowrap"
+            className="min-h-9 px-3 py-1.5 bg-gold hover:opacity-90 text-surface-page rounded-lg text-[11px] font-black cursor-pointer transition-all shrink-0 whitespace-nowrap"
           >
             ارجع للنهاردة
           </button>

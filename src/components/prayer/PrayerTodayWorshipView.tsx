@@ -97,7 +97,7 @@ export const PrayerTodayWorshipView: React.FC<PrayerTodayWorshipViewProps> = ({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {/* Day Navigation Header (أسهم التنقل بين الأيام) */}
       <PrayerDayNavigationHeader
         selectedDateOffset={selectedDateOffset}
@@ -123,7 +123,7 @@ export const PrayerTodayWorshipView: React.FC<PrayerTodayWorshipViewProps> = ({
                   <h4 className="text-xs sm:text-sm font-black text-danger">
                     {activeProhibitedWindow.title}
                   </h4>
-                  <span className="text-[10px] font-black text-danger bg-danger/15 border border-danger/25 px-2 py-0.5 rounded-md whitespace-nowrap">
+                  <span className="text-[11px] font-black text-danger bg-danger/15 border border-danger/25 px-2 py-0.5 rounded-md whitespace-nowrap">
                     {activeProhibitedWindow.badgeText}
                   </span>
                 </div>
@@ -180,7 +180,7 @@ export const PrayerTodayWorshipView: React.FC<PrayerTodayWorshipViewProps> = ({
       {/* Interactive Player Live Subtitles Lyric Subcard */}
       {isPlaying && currentPhraseIdx !== -1 && (
         <div className="bg-surface-raised p-4 rounded-[var(--radius-card)] border border-dashed border-accent/35 text-center space-y-1">
-          <span className="text-[10px] font-black text-text-muted block">يردد المذياع الآن:</span>
+          <span className="text-[11px] font-black text-text-muted block">يردد المذياع الآن:</span>
           <p className="text-sm font-black text-accent-text">
             {athanPhrases.filter(p => !p.isFajrOnly || currentPlayingPrayer === 'Fajr')[currentPhraseIdx]?.text}
           </p>

@@ -4,6 +4,7 @@
  */
 
 import React from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { AlertTriangle } from 'lucide-react';
 import { DuhaQuickLogModal } from './DuhaQuickLogModal';
 import { NightPrayersQuickLogModal } from './NightPrayersQuickLogModal';
@@ -115,78 +116,88 @@ export default function PrayerManager({
         logSuccessMessage={logSuccessMessage}
       />
 
-      {/* --- SubTab: Times View --- */}
-      {activeSubTab === 'times' && (
-        <PrayerTimesView
-          times={times}
-          currentTime={currentTime}
-          targetDate={targetDate}
-          hijri={hijri}
-          clockFace={clockFace}
-          setClockFace={setClockFace}
-          dayLogs={dayLogs}
-          prayerMuezzins={prayerMuezzins}
-          setPrayerMuezzins={setPrayerMuezzins}
-          currentMuezzin={currentMuezzin}
-          setCurrentMuezzin={setCurrentMuezzin}
-          fajrMuezzin={fajrMuezzin}
-          setFajrMuezzin={setFajrMuezzin}
-          muezzins={muezzins}
-          downloadedTrackIds={downloadedTrackIds}
-          isPlaying={isPlaying}
-          currentPlayingPrayer={null}
-          togglePlayAthan={togglePlayAthan}
-          targetTimestamp={targetTimestamp.getTime()}
-          handleLogPrayerStatus={handleLogPrayerStatus}
-          settings={settings}
-          setSettings={setSettings}
-          setLogSuccessMessage={setLogSuccessMessage}
-          setShowDuhaModal={setShowDuhaModal}
-          setShowNightPrayersModal={setShowNightPrayersModal}
-          onNavigateTab={onNavigateTab}
-          activeProhibitedWindow={activeProhibitedWindow}
-        />
-      )}
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={activeSubTab}
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -4 }}
+          transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+        >
+          {/* --- SubTab: Times View --- */}
+          {activeSubTab === 'times' && (
+            <PrayerTimesView
+              times={times}
+              currentTime={currentTime}
+              targetDate={targetDate}
+              hijri={hijri}
+              clockFace={clockFace}
+              setClockFace={setClockFace}
+              dayLogs={dayLogs}
+              prayerMuezzins={prayerMuezzins}
+              setPrayerMuezzins={setPrayerMuezzins}
+              currentMuezzin={currentMuezzin}
+              setCurrentMuezzin={setCurrentMuezzin}
+              fajrMuezzin={fajrMuezzin}
+              setFajrMuezzin={setFajrMuezzin}
+              muezzins={muezzins}
+              downloadedTrackIds={downloadedTrackIds}
+              isPlaying={isPlaying}
+              currentPlayingPrayer={null}
+              togglePlayAthan={togglePlayAthan}
+              targetTimestamp={targetTimestamp.getTime()}
+              handleLogPrayerStatus={handleLogPrayerStatus}
+              settings={settings}
+              setSettings={setSettings}
+              setLogSuccessMessage={setLogSuccessMessage}
+              setShowDuhaModal={setShowDuhaModal}
+              setShowNightPrayersModal={setShowNightPrayersModal}
+              onNavigateTab={onNavigateTab}
+              activeProhibitedWindow={activeProhibitedWindow}
+            />
+          )}
 
-      {/* --- SubTab: Worship & Missed Prayers View --- */}
-      {activeSubTab === 'worship' && (
-        <PrayerWorshipView
-          worshipTab={worshipTab}
-          setWorshipTab={setWorshipTab}
-          selectedDateOffset={selectedDateOffset}
-          setSelectedDateOffset={setSelectedDateOffset}
-          targetDate={targetDate}
-          hijri={hijri}
-          targetTimestamp={targetTimestamp.getTime()}
-          dayLogs={dayLogs}
-          times={times}
-          settings={settings}
-          handleLogPrayerStatus={handleLogPrayerStatus}
-          handleUpdateSunnah={handleUpdateSunnah}
-          handleUpdateNafilah={handleUpdateNafilah}
-          setShowDuhaModal={setShowDuhaModal}
-          setLogSuccessMessage={setLogSuccessMessage}
-          isPlaying={isPlaying}
-          currentPhraseIdx={-1}
-          athanPhrases={athanPhrases}
-          currentPlayingPrayer={null}
-          totalQadaCount={totalQadaCount}
-          handleAddFullDayQada={handleAddFullDayQada}
-          handleResetAllQada={handleResetAllQada}
-          showResetQadaConfirm={showResetQadaConfirm}
-          onCancelResetQada={() => setShowResetQadaConfirm(false)}
-          onConfirmResetQada={confirmResetAllQada}
-          qadaPace={qadaPace}
-          setQadaPace={setQadaPace}
-          qadaCounts={qadaCounts}
-          handlePerformQada={handlePerformQada}
-          handleAddManualQada={handleAddManualQada}
-          prayerLogs={prayerLogs}
-          voluntaryPrayerLogs={voluntaryPrayerLogs}
-          activeProhibitedWindow={activeProhibitedWindow}
-          onNavigateTab={onNavigateTab}
-        />
-      )}
+          {/* --- SubTab: Worship & Missed Prayers View --- */}
+          {activeSubTab === 'worship' && (
+            <PrayerWorshipView
+              worshipTab={worshipTab}
+              setWorshipTab={setWorshipTab}
+              selectedDateOffset={selectedDateOffset}
+              setSelectedDateOffset={setSelectedDateOffset}
+              targetDate={targetDate}
+              hijri={hijri}
+              targetTimestamp={targetTimestamp.getTime()}
+              dayLogs={dayLogs}
+              times={times}
+              settings={settings}
+              handleLogPrayerStatus={handleLogPrayerStatus}
+              handleUpdateSunnah={handleUpdateSunnah}
+              handleUpdateNafilah={handleUpdateNafilah}
+              setShowDuhaModal={setShowDuhaModal}
+              setLogSuccessMessage={setLogSuccessMessage}
+              isPlaying={isPlaying}
+              currentPhraseIdx={-1}
+              athanPhrases={athanPhrases}
+              currentPlayingPrayer={null}
+              totalQadaCount={totalQadaCount}
+              handleAddFullDayQada={handleAddFullDayQada}
+              handleResetAllQada={handleResetAllQada}
+              showResetQadaConfirm={showResetQadaConfirm}
+              onCancelResetQada={() => setShowResetQadaConfirm(false)}
+              onConfirmResetQada={confirmResetAllQada}
+              qadaPace={qadaPace}
+              setQadaPace={setQadaPace}
+              qadaCounts={qadaCounts}
+              handlePerformQada={handlePerformQada}
+              handleAddManualQada={handleAddManualQada}
+              prayerLogs={prayerLogs}
+              voluntaryPrayerLogs={voluntaryPrayerLogs}
+              activeProhibitedWindow={activeProhibitedWindow}
+              onNavigateTab={onNavigateTab}
+            />
+          )}
+        </motion.div>
+      </AnimatePresence>
 
       {/* Duha Prayer BottomSheet Modal */}
       <DuhaQuickLogModal

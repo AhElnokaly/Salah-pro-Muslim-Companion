@@ -4,7 +4,8 @@
  */
 
 import React, { useState } from 'react';
-import { Moon, Star, Sparkles, BookOpen } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { Moon, Star } from 'lucide-react';
 import { LUNAR_MANSIONS, getMoonPhaseDetails } from './moon/lunarMansionsData';
 import MoonHeroVisual from './moon/MoonHeroVisual';
 import MoonQuickStats from './moon/MoonQuickStats';
@@ -24,10 +25,8 @@ interface MoonPhasesProps {
 }
 
 const SUBTABS = [
-  { id: 'overview' as const, label: 'الأطوار والتحليل', icon: Moon },
-  { id: 'mansions' as const, label: 'منازل القمر الـ ٢٨', icon: Star },
-  { id: 'islamic' as const, label: 'الشعائر والعبادات القمرية', icon: Sparkles },
-  { id: 'phenomena' as const, label: 'الظواهر والتراث العربي', icon: BookOpen },
+  { id: 'worship' as const, label: 'الطور والعبادة', icon: Moon },
+  { id: 'mansions' as const, label: 'المنازل القمرية (٢٨)', icon: Star },
 ];
 
 export const MoonPhases: React.FC<MoonPhasesProps> = ({
@@ -40,7 +39,7 @@ export const MoonPhases: React.FC<MoonPhasesProps> = ({
   onNavigateTab,
 }) => {
   const [selectedDayOffset, setSelectedDayOffset] = useState<number>(0);
-  const [activeSubTab, setActiveSubTab] = useState<'overview' | 'mansions' | 'islamic' | 'phenomena'>('overview');
+  const [activeSubTab, setActiveSubTab] = useState<'worship' | 'mansions'>('worship');
 
   void now;
 
@@ -50,12 +49,17 @@ export const MoonPhases: React.FC<MoonPhasesProps> = ({
   const currentPhase = getMoonPhaseDetails(targetHijriDay);
   const currentMansionIndex = Math.min(27, Math.max(0, targetHijriDay - 1));
   const currentMansion = LUNAR_MANSIONS[currentMansionIndex];
-
-  const estimatedDistance = (363300 + Math.sin(targetHijriDay * 0.2) * 21000).toFixed(0);
   const isAyyamBeed = targetHijriDay >= 13 && targetHijriDay <= 15;
 
+  const handleJumpToHijriDay = (desiredDay: number) => {
+    let diff = desiredDay - hijriDay;
+    if (diff > 15) diff -= 30;
+    if (diff < -15) diff += 30;
+    setSelectedDayOffset(diff);
+  };
+
   return (
-    <div className="w-full max-w-4xl mx-auto space-y-5 text-text-primary pb-12" dir="rtl">
+    <div className="w-full max-w-4xl mx-auto space-y-4 text-text-primary pb-10" dir="rtl">
       {/* TOP HERO CANVAS */}
       <MoonHeroVisual
         hijriMonthName={hijriMonthName}
@@ -75,12 +79,15 @@ export const MoonPhases: React.FC<MoonPhasesProps> = ({
         currentMansionIndex={currentMansionIndex}
         isAyyamBeed={isAyyamBeed}
         targetHijriDay={targetHijriDay}
-        estimatedDistance={estimatedDistance}
         toArabicNumbers={toArabicNumbers}
       />
 
-      {/* NAVIGATION TABS */}
-      <div className="bg-surface-card p-1.5 rounded-[var(--radius-card)] border border-line flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+      {/* SEGMENTED NAVIGATION TABS */}
+      <div
+        role="tablist"
+        aria-label="أقسام أطوار القمر"
+        className="flex items-center gap-1 p-1 bg-surface-raised border border-line rounded-[var(--radius-row)]"
+      >
         {SUBTABS.map((tab) => {
           const Icon = tab.icon;
           const active = activeSubTab === tab.id;
@@ -88,11 +95,13 @@ export const MoonPhases: React.FC<MoonPhasesProps> = ({
             <button
               key={tab.id}
               type="button"
+              role="tab"
+              aria-selected={active}
               onClick={() => setActiveSubTab(tab.id)}
-              className={`min-h-10 px-4 py-2 rounded-[var(--radius-row)] text-xs font-black transition-colors cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1.5 ${
+              className={`flex-1 min-h-10 px-3 py-2 rounded-lg text-xs font-black transition-all cursor-pointer whitespace-nowrap flex items-center justify-center gap-1.5 border ${
                 active
-                  ? 'bg-accent text-text-on-accent'
-                  : 'text-text-secondary hover:text-text-primary hover:bg-surface-raised'
+                  ? 'bg-surface-card text-accent-text border-line shadow-xs'
+                  : 'border-transparent text-text-muted hover:text-text-primary'
               }`}
             >
               <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -102,15 +111,26 @@ export const MoonPhases: React.FC<MoonPhasesProps> = ({
         })}
       </div>
 
-      {/* SUBTABS CONTENT */}
-      <MoonSubTabs
-        activeSubTab={activeSubTab}
-        currentPhase={currentPhase}
-        targetHijriDay={targetHijriDay}
-        currentMansion={currentMansion}
-        toArabicNumbers={toArabicNumbers}
-        onNavigateTab={onNavigateTab}
-      />
+      {/* SMOOTH SUBTABS CONTENT */}
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={activeSubTab}
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -4 }}
+          transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+        >
+          <MoonSubTabs
+            activeSubTab={activeSubTab}
+            currentPhase={currentPhase}
+            targetHijriDay={targetHijriDay}
+            currentMansion={currentMansion}
+            toArabicNumbers={toArabicNumbers}
+            onNavigateTab={onNavigateTab}
+            onJumpToHijriDay={handleJumpToHijriDay}
+          />
+        </motion.div>
+      </AnimatePresence>
     </div>
   );
 };

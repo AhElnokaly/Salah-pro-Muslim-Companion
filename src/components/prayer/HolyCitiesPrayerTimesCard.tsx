@@ -31,18 +31,18 @@ export const HolyCitiesPrayerTimesCard: React.FC<HolyCitiesPrayerTimesCardProps>
   madhab,
 }) => {
   return (
-    <div className="bg-surface-card rounded-[var(--radius-card)] border border-line shadow-xs p-5 transition-all duration-300 space-y-4">
+    <div className="bg-surface-card rounded-[var(--radius-card)] border border-line shadow-xs p-4 transition-all duration-300 space-y-3.5">
       <div className="flex items-center gap-2.5 border-b border-line pb-3">
         <div className="w-9 h-9 rounded-[var(--radius-row)] bg-accent/15 text-accent-text flex items-center justify-center shrink-0">
           <Compass className="w-4.5 h-4.5" />
         </div>
         <div className="text-right">
           <h4 className="text-sm font-black text-text-primary">مواقيت الحرمين الشريفين والمسجد الأقصى</h4>
-          <p className="text-[10px] text-text-muted font-extrabold">مواقيت الصلاة والعد التنازلي المباشر لأقدس بقاع الأرض</p>
+          <p className="text-[11px] text-text-muted font-extrabold">مواقيت الصلاة والعد التنازلي المباشر لأقدس بقاع الأرض</p>
         </div>
       </div>
       
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {HOLY_CITIES.map((city) => {
           const cityTimes = calculatePrayerTimes(
             activeTargetDate,
@@ -62,13 +62,13 @@ export const HolyCitiesPrayerTimesCard: React.FC<HolyCitiesPrayerTimesCardProps>
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <MapPin className="w-3.5 h-3.5 text-accent-text shrink-0" />
                     <span className="text-xs font-black text-text-primary">{city.arabicName}</span>
-                    <span className="text-[9px] bg-accent/15 text-accent-text py-0.5 px-1.5 rounded-md font-bold whitespace-nowrap">{city.country}</span>
+                    <span className="text-[11px] bg-accent/15 text-accent-text py-0.5 px-1.5 rounded-md font-bold whitespace-nowrap">{city.country}</span>
                   </div>
-                  <p className="text-[10px] text-text-muted font-medium leading-snug">{city.desc}</p>
+                  <p className="text-[11px] text-text-muted font-medium leading-snug">{city.desc}</p>
                 </div>
                 <div className="text-start leading-tight shrink-0">
-                  <span className="text-[9px] text-text-muted font-bold block">القادم: {countdownInfo.arabicNextName}</span>
-                  <span className="text-[10px] font-black text-accent-text font-mono tracking-wider">+ {countdownInfo.countdownStr}</span>
+                  <span className="text-[11px] text-text-muted font-bold block">القادم: {countdownInfo.arabicNextName}</span>
+                  <span className="text-[11px] font-black text-accent-text font-mono tracking-wider">+ {toArabicNumbers(countdownInfo.countdownStr)}</span>
                 </div>
               </div>
 
@@ -81,8 +81,8 @@ export const HolyCitiesPrayerTimesCard: React.FC<HolyCitiesPrayerTimesCardProps>
                   { key: 'Isha', label: 'العشاء' }
                 ].map((p) => (
                   <div key={p.key} className="bg-surface-card rounded-lg py-1 border border-line">
-                    <span className="text-[9px] text-text-muted block font-bold">{p.label}</span>
-                    <span className="text-[10px] text-text-primary font-mono font-black">{toArabicNumbers(cityTimes[p.key as PrayerName] || '')}</span>
+                    <span className="text-[11px] text-text-muted block font-bold">{p.label}</span>
+                    <span className="text-[11px] text-text-primary font-mono font-black">{toArabicNumbers(cityTimes[p.key as PrayerName] || '')}</span>
                   </div>
                 ))}
               </div>

@@ -101,7 +101,7 @@ export default function WorshipProgressHub({
     prayersDone === 0 && quranPages === 0 && totalDhikr === 0 && fastingDays === 0;
 
   return (
-    <div className="bg-surface-card rounded-[var(--radius-card)] p-5 border border-line space-y-5 transition-colors duration-300 shadow-sm">
+    <div className="bg-surface-card rounded-[var(--radius-card)] p-4 border border-line space-y-4 transition-colors duration-300 shadow-sm">
       {/* Header */}
       <div className="flex justify-between items-center gap-2 border-b border-line pb-3">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -123,7 +123,7 @@ export default function WorshipProgressHub({
           <button
             type="button"
             onClick={() => setStatsPeriod('weekly')}
-            className={`py-1 px-3 rounded-[var(--radius-row)] text-[11px] font-black transition-all cursor-pointer ${
+            className={`min-h-9 py-1 px-3 rounded-[var(--radius-row)] text-[11px] font-black transition-all cursor-pointer ${
               statsPeriod === 'weekly'
                 ? 'bg-accent text-white shadow-xs'
                 : 'text-text-muted hover:text-text-primary'
@@ -134,7 +134,7 @@ export default function WorshipProgressHub({
           <button
             type="button"
             onClick={() => setStatsPeriod('monthly')}
-            className={`py-1 px-3 rounded-[var(--radius-row)] text-[11px] font-black transition-all cursor-pointer ${
+            className={`min-h-9 py-1 px-3 rounded-[var(--radius-row)] text-[11px] font-black transition-all cursor-pointer ${
               statsPeriod === 'monthly'
                 ? 'bg-accent text-white shadow-xs'
                 : 'text-text-muted hover:text-text-primary'
@@ -157,7 +157,7 @@ export default function WorshipProgressHub({
             <div className="text-lg font-black text-text-primary font-mono">
               {toArabicNumbers(prayersDone)} / {toArabicNumbers(totalPrayersPossible)}
             </div>
-            <div className="text-[10px] font-bold text-accent-text mt-1">
+            <div className="text-[11px] font-bold text-accent-text mt-1">
               معدل الالتزام: {toArabicNumbers(prayerPercent)}%
             </div>
           </div>
@@ -173,7 +173,7 @@ export default function WorshipProgressHub({
             <div className="text-lg font-black text-text-primary font-mono">
               {toArabicNumbers(quranPages)} <span className="text-xs font-bold font-sans">صفحة</span>
             </div>
-            <div className="text-[10px] font-bold text-gold-text mt-1">
+            <div className="text-[11px] font-bold text-gold-text mt-1">
               خلال آخر {statsPeriod === 'weekly' ? '٧ أيام' : '٣٠ يوماً'}
             </div>
           </div>
@@ -189,7 +189,7 @@ export default function WorshipProgressHub({
             <div className="text-lg font-black text-text-primary font-mono">
               {toArabicNumbers(totalDhikr)} <span className="text-xs font-bold font-sans">ذكر</span>
             </div>
-            <div className="text-[10px] font-bold text-info mt-1">
+            <div className="text-[11px] font-bold text-info mt-1">
               إجمالي تكرارات الذكر
             </div>
           </div>
@@ -208,7 +208,7 @@ export default function WorshipProgressHub({
                 {fastingDays === 1 ? 'يوم' : fastingDays === 2 ? 'يومان' : 'أيام'}
               </span>
             </div>
-            <div className="text-[10px] font-bold text-text-muted mt-1">
+            <div className="text-[11px] font-bold text-text-muted mt-1">
               تقبل الله طاعاتكم
             </div>
           </div>

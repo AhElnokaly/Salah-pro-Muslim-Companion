@@ -335,7 +335,7 @@ export default function WorshipAlarms({
   const hasEveningAdhkarCustom = customAlarms.some(a => a.id === 'alarm_evening_adhkar');
 
   return (
-    <div className="pb-16 max-w-4xl mx-auto space-y-5 sm:space-y-6 text-right" dir="rtl">
+    <div className="pb-16 max-w-4xl mx-auto space-y-4 text-right" dir="rtl">
       {/* Header Bar */}
       <AlarmHeader
         enabledCount={enabledCount}
@@ -370,7 +370,7 @@ export default function WorshipAlarms({
       )}
 
       {/* SECTION 1: Custom Alarms List or Empty State */}
-      <div className="space-y-3">
+      <div className="space-y-2.5">
         <div className="flex items-center justify-between px-1">
           <h3 className="text-sm font-black text-text-primary">
             المنبهات المخصصة والعبادات
@@ -414,7 +414,7 @@ export default function WorshipAlarms({
       )}
 
       {/* SECTION 2: System Notifications & Alarms */}
-      <div className="pt-6 border-t border-line space-y-3">
+      <div className="pt-4 border-t border-line space-y-2.5">
         <div className="flex items-center justify-between px-1">
           <div>
             <h3 className="text-sm sm:text-base font-black text-text-primary flex items-center gap-1.5">
@@ -427,7 +427,7 @@ export default function WorshipAlarms({
           </div>
         </div>
 
-        <div className="space-y-3">
+        <div className="space-y-2.5">
           <SystemAlarmCard
             alarmKey="prayerAthan"
             title="أذان الصلوات الخمس"

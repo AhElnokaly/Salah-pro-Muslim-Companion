@@ -10,6 +10,7 @@ import {
   getHijriDate,
   getFastingDayClassification,
   getFastingCautionReason,
+  toArabicNumbers,
 } from '../utils/hijri';
 import { calculatePrayerTimes, parseTimeToMinutes, getTimezoneOffsetForLocation } from '../utils/prayerCalc';
 import { formatDateKey } from '../utils/prayerDayBoundary';
@@ -109,13 +110,13 @@ export default function FastingTracker({
         const secs = Math.floor((diffMs % (60 * 1000)) / 1000);
         return {
           label: 'الوقت المتبقي للإفطار (صلاة المغرب)',
-          timeStr: `${hrs.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`,
+          timeStr: toArabicNumbers(`${hrs.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`),
           percent: Math.max(0, Math.min(100, 100 - (diffMs / (iftarTime.getTime() - imsakLimit.getTime())) * 100))
         };
       } else if (now >= iftarTime) {
         return {
           label: 'تقبل الله صيامكم! ذهب الظمأ وابتلت العروق',
-          timeStr: '00:00:00',
+          timeStr: toArabicNumbers('00:00:00'),
           percent: 100
         };
       } else {
@@ -125,7 +126,7 @@ export default function FastingTracker({
         const secs = Math.floor((diffMs % (60 * 1000)) / 1000);
         return {
           label: 'الوقت المتبقي لبدء الصيام (الإمساك)',
-          timeStr: `${hrs.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`,
+          timeStr: toArabicNumbers(`${hrs.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`),
           percent: 0
         };
       }
@@ -140,7 +141,7 @@ export default function FastingTracker({
       const secs = Math.floor((diffMs % (60 * 1000)) / 1000);
       return {
         label: 'الوقت المتبقي للإمساك التالي',
-        timeStr: `${hrs.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`,
+        timeStr: toArabicNumbers(`${hrs.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`),
         percent: 0
       };
     }
@@ -223,7 +224,7 @@ export default function FastingTracker({
   const qadaFasted = fastingLogsList.filter(l => l.fastType === 'Qada').length;
 
   return (
-    <div id="fasting-tracker-root" className="space-y-5 text-right pb-10" dir="rtl">
+    <div id="fasting-tracker-root" className="space-y-4 text-right pb-10" dir="rtl">
       {/* 1. Ramadan / Qada Summary & Main Tracker Banner */}
       <FastingHeroBanner
         hijriToday={hijriToday}

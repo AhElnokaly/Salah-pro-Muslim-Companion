@@ -12,6 +12,8 @@ import AthanAlarm, {
   getNativeEventLog,
   reconcileNativeAthanAlarms,
   getAlarmDiagnostics,
+  getRingCoordinatorEnabled,
+  setRingCoordinatorEnabled,
 } from './athanAlarmPlugin';
 import { safeSetItem, safeRemoveItem } from '../utils/storage';
 
@@ -931,6 +933,32 @@ describe('Native Event Log (Ring Buffer) diagnostics', () => {
       { requestCode: 9001, errorType: 'IllegalStateException' },
     ]);
     assert.equal(bridgeDiag?.lastReconcileAtMs, 1735689600000);
+  });
+
+  test('getRingCoordinatorEnabled and setRingCoordinatorEnabled return false on web without throwing and delegate when bridge is set', async () => {
+    setAthanPluginBridgeForTesting(null);
+
+    assert.equal(await getRingCoordinatorEnabled(), false);
+    assert.equal(await setRingCoordinatorEnabled(true), false);
+
+    const webGet = await AthanAlarm.getRingCoordinatorEnabled!();
+    const webSet = await AthanAlarm.setRingCoordinatorEnabled!({ enabled: true });
+    assert.equal(webGet.enabled, false);
+    assert.equal(webSet.enabled, false);
+
+    let flagState = false;
+    setAthanPluginBridgeForTesting({
+      getRingCoordinatorEnabled: async () => ({ enabled: flagState }),
+      setRingCoordinatorEnabled: async ({ enabled }) => {
+        flagState = enabled;
+        return { enabled: flagState };
+      },
+    });
+
+    assert.equal(await getRingCoordinatorEnabled(), false);
+    assert.equal(await setRingCoordinatorEnabled(true), true);
+    assert.equal(await getRingCoordinatorEnabled(), true);
+    assert.equal(await setRingCoordinatorEnabled(false), false);
   });
 });
 
