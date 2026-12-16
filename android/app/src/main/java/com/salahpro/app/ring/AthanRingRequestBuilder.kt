@@ -25,6 +25,8 @@ object AthanRingRequestBuilder {
         }
     }
 
+    // Note: Resolution order is copied directly from AthanForegroundService.playLocalAthanAudio;
+    // any change to path precedence in one place must be applied to the other.
     fun resolveAthanSoundSource(
         prayerKey: String,
         isFajr: Boolean,

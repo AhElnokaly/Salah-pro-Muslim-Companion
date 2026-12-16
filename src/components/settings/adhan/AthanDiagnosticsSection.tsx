@@ -89,6 +89,49 @@ const PRAYERS_LIST = [
   { key: 'general', label: 'العام (الافتراضي)', prayerName: 'general' },
 ];
 
+export type FireEventIconKind = 'check' | 'warning' | 'error';
+
+export interface FireEventPresentation {
+  label: string;
+  exportLabel: string;
+  badgeClass: string;
+  icon: FireEventIconKind;
+}
+
+export function getFireEventPresentation(decision?: string): FireEventPresentation {
+  switch (decision) {
+    case 'played':
+      return {
+        label: 'تم التشغيل',
+        exportLabel: 'تم التشغيل (PLAYED)',
+        badgeClass: 'text-accent-text bg-accent/10',
+        icon: 'check',
+      };
+    case 'ring_enqueued':
+      return {
+        label: 'تم التمرير للمنسق',
+        exportLabel: 'تم التمرير للمنسق (RING_ENQUEUED)',
+        badgeClass: 'text-info bg-info/10',
+        icon: 'check',
+      };
+    case 'ring_enqueue_failed':
+      return {
+        label: 'فشل المنسق، رجع للمسار القديم',
+        exportLabel: 'فشل المنسق، رجع للمسار القديم (RING_ENQUEUE_FAILED)',
+        badgeClass: 'text-gold-text bg-gold/10',
+        icon: 'warning',
+      };
+    case 'skipped':
+    default:
+      return {
+        label: 'تم التخطي',
+        exportLabel: 'تم التخطي (SKIPPED)',
+        badgeClass: 'text-danger bg-danger/10',
+        icon: 'error',
+      };
+  }
+}
+
 export interface AthanDiagnosticsSectionProps {
   setToastMessage?: (msg: string | null) => void;
   showDoubleRingDetector?: boolean;
@@ -534,7 +577,7 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
     ];
     diagnostics.fireEvents.forEach((evt, idx) => {
       const timeStr = formatTimestamp(evt.timestampMs);
-      const decisionArabic = evt.decision === 'played' ? 'تم التشغيل (PLAYED)' : 'تم التخطي (SKIPPED)';
+      const decisionArabic = getFireEventPresentation(evt.decision).exportLabel;
       lines.push(
         `[${idx + 1}] ${timeStr} | صلاة: ${evt.prayerName || evt.prayerKey} (النوع: ${evt.alarmType})`,
         `   القرار: ${decisionArabic}`,
@@ -1519,7 +1562,7 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
           {diagnostics.fireEvents.length > 0 ? (
             <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
               {diagnostics.fireEvents.map((evt, idx) => {
-                const isPlayed = evt.decision === 'played';
+                const presentation = getFireEventPresentation(evt.decision);
                 return (
                   <div
                     key={`${evt.timestampMs}_${idx}`}
@@ -1534,22 +1577,15 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
                           {evt.alarmType}
                         </span>
                       </div>
-                      <span className={`inline-flex items-center gap-1 text-[11px] font-black px-2 py-0.5 rounded-md ${
-                        isPlayed
-                          ? 'text-accent-text bg-accent/10'
-                          : 'text-danger bg-danger/10'
-                      }`}>
-                        {isPlayed ? (
-                          <>
-                            <Check className="w-3 h-3" />
-                            <span>تم التشغيل</span>
-                          </>
+                      <span className={`inline-flex items-center gap-1 text-[11px] font-black px-2 py-0.5 rounded-md ${presentation.badgeClass}`}>
+                        {presentation.icon === 'check' ? (
+                          <Check className="w-3 h-3" />
+                        ) : presentation.icon === 'warning' ? (
+                          <AlertTriangle className="w-3 h-3" />
                         ) : (
-                          <>
-                            <XCircle className="w-3 h-3" />
-                            <span>تم التخطي</span>
-                          </>
+                          <XCircle className="w-3 h-3" />
                         )}
+                        <span>{presentation.label}</span>
                       </span>
                     </div>
 

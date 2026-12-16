@@ -18,6 +18,11 @@ import android.os.VibratorManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import com.salahpro.app.ring.AthanRingRequestBuilder
+import com.salahpro.app.ring.AthanRoute
+import com.salahpro.app.ring.AthanRouteDecision
+import com.salahpro.app.ring.RingCoordinator
+import com.salahpro.app.ring.RingFlags
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -722,6 +727,48 @@ class AthanAlarmReceiver : BroadcastReceiver() {
             return
         }
 
+        val ringCoordinatorEnabled = RingFlags.isCoordinatorEnabled(context)
+        var enqueuedTriggerId = ""
+        val routeResult = AthanRouteDecision.executeAthanRoute(ringCoordinatorEnabled) {
+            val scheduledTimeMs = intent.getLongExtra(EXTRA_PRAYER_TIME, 0L)
+            val normalizedPrayer = AthanRingRequestBuilder.normalizePrayerKey(prayerKey, isFajr)
+            val athanFileBySlot = mutableMapOf<String, String?>()
+            if (normalizedPrayer.isNotEmpty()) {
+                athanFileBySlot[normalizedPrayer] = prefs.getString("athan_file_$normalizedPrayer", null)
+            }
+            if (isFajr || normalizedPrayer == "fajr") {
+                athanFileBySlot["fajr"] = prefs.getString("athan_file_fajr", null)
+            }
+            athanFileBySlot["general"] = prefs.getString("athan_file_general", null)
+
+            val ringRequest = AthanRingRequestBuilder.buildAthanRingRequest(
+                prayerKey = prayerKey,
+                prayerName = prayerName,
+                isFajr = isFajr,
+                scheduledTimeMs = scheduledTimeMs,
+                athanFileBySlot = athanFileBySlot
+            )
+            enqueuedTriggerId = ringRequest.triggerId
+            RingCoordinator.enqueue(context, ringRequest)
+        }
+
+        when (routeResult.route) {
+            AthanRoute.RING -> {
+                logFireEvent(context, prayerName, prayerKey, "athan", "ring_enqueued", "triggerId=$enqueuedTriggerId")
+                return
+            }
+            AthanRoute.LEGACY_FALLBACK -> {
+                val err = routeResult.error
+                val errDesc = "${err?.javaClass?.simpleName ?: "Exception"}: ${err?.message ?: "unknown"}"
+                Log.e(TAG, "RingCoordinator enqueue failed; falling back to AthanForegroundService", err)
+                logFireEvent(context, prayerName, prayerKey, "athan", "ring_enqueue_failed", errDesc)
+            }
+            AthanRoute.LEGACY -> {
+                // Flag disabled: proceed identically to the legacy AthanForegroundService path below.
+            }
+        }
+
+        // Legacy and LEGACY_FALLBACK path -> AthanForegroundService
         val serviceIntent = Intent(context, AthanForegroundService::class.java).apply {
             putExtra(EXTRA_PRAYER_NAME, prayerName)
             putExtra(EXTRA_IS_FAJR, isFajr)

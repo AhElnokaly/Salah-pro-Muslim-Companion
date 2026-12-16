@@ -43,6 +43,8 @@ class RingPlaybackService : Service() {
         const val TAG = "RingPlaybackService"
         const val CHANNEL_ID = "ring_playback_service_channel_v1"
         const val CHANNEL_NAME = "مشغّل صوت المنبهات والأذان"
+        const val ATHAN_CHANNEL_ID = "ring_athan_channel_v1"
+        const val ATHAN_CHANNEL_NAME = "أذان الصلاة - Salah Athan"
         const val NOTIFICATION_ID = 786020
 
         const val ACTION_START_PLAYBACK = "com.salahpro.app.ring.ACTION_START_PLAYBACK"
@@ -148,6 +150,11 @@ class RingPlaybackService : Service() {
     private var activePlayId: Long = 0L
     private var activeStartedAtMs: Long = 0L
     private var activeTerminalLogged: Boolean = false
+    private var activePlaybackStarted: Boolean = false
+    private var activeAthanSource: String = ""
+    private var activeAthanTrack: String = ""
+    private var activeNotificationTitle: String = ""
+    private var activeNotificationBody: String = ""
 
     private val audioFocusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
         if (focusChange == AudioManager.AUDIOFOCUS_LOSS ||
@@ -176,12 +183,33 @@ class RingPlaybackService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         isServiceRunning = true
-        createNotificationChannel()
 
+        val incomingAlarmType = intent?.getStringExtra(EXTRA_ALARM_TYPE)
+        val effectiveAlarmType = incomingAlarmType ?: activeAlarmType
+        val isAthan = RingPriority.fromAlarmType(effectiveAlarmType) == RingPriority.ATHAN
+
+        if (isAthan) {
+            createAthanNotificationChannel()
+        } else {
+            createNotificationChannel()
+        }
+
+        val fallbackTitle = if (isAthan) {
+            activeNotificationTitle.ifBlank { "الصلاة" }
+        } else {
+            activeNotificationTitle.ifBlank { "هِمَّتِي — تنبيه العبادة" }
+        }
         val initialTitle = intent?.getStringExtra(EXTRA_TITLE)?.takeIf { it.isNotBlank() }
-            ?: "هِمَّتِي — تنبيه العبادة"
-        val initialBody = intent?.getStringExtra(EXTRA_BODY).orEmpty()
-        val notification = buildNotification(initialTitle, initialBody)
+            ?: fallbackTitle
+        val initialBody = intent?.getStringExtra(EXTRA_BODY) ?: activeNotificationBody
+        activeNotificationTitle = initialTitle
+        activeNotificationBody = initialBody
+
+        val notification = if (isAthan) {
+            buildAthanNotification(initialTitle, initialBody)
+        } else {
+            buildNotification(initialTitle, initialBody)
+        }
         startForegroundCompat(notification)
 
         when (intent?.action) {
@@ -247,6 +275,9 @@ class RingPlaybackService : Service() {
         activePlayId = playId
         activeStartedAtMs = System.currentTimeMillis()
         activeTerminalLogged = false
+        activePlaybackStarted = false
+        activeAthanSource = ""
+        activeAthanTrack = ""
 
         acquireWakeLock(safetyTimeoutMs + WAKE_LOCK_PADDING_MS)
         requestAlarmAudioFocus()
@@ -264,6 +295,16 @@ class RingPlaybackService : Service() {
 
             val resolvedTrack = configureDataSource(mp, sourceKind, sourceValue, alarmType, isFajr, prayerLogKey)
             activeTrackLabel = resolvedTrack
+            if (RingPriority.fromAlarmType(alarmType) == RingPriority.ATHAN) {
+                val (athanSrc, athanTrk) = resolveAthanLastPlayFields(
+                    resolvedTrack = resolvedTrack,
+                    sourceValue = sourceValue,
+                    prayerLogKey = prayerLogKey,
+                    isFajr = isFajr
+                )
+                activeAthanSource = athanSrc
+                activeAthanTrack = athanTrk
+            }
 
             mp.prepare()
 
@@ -298,8 +339,21 @@ class RingPlaybackService : Service() {
                             )
                         )
                     } catch (_: Exception) {}
+                    val endedAthanSource = activeAthanSource
+                    val endedAthanTrack = activeAthanTrack
+                    activePlaybackStarted = false
+                    activeAlarmType = ""
+                    activeAthanSource = ""
+                    activeAthanTrack = ""
                     activeRequestId = ""
                     activePlayId = 0L
+                    writeAthanLastPlayIfAthan(
+                        alarmType = alarmType,
+                        prayerLogKey = prayerLogKey,
+                        source = endedAthanSource,
+                        track = endedAthanTrack,
+                        timestampMs = nowMs
+                    )
                     playbackListener?.onPlaybackCompleted(requestId, playId, "completed")
                 }
             }
@@ -332,8 +386,24 @@ class RingPlaybackService : Service() {
                             )
                         )
                     } catch (_: Exception) {}
+                    val errAthanSource = activeAthanSource
+                    val errAthanTrack = activeAthanTrack
+                    val wasStartedBeforeError = activePlaybackStarted
+                    activePlaybackStarted = false
+                    activeAlarmType = ""
+                    activeAthanSource = ""
+                    activeAthanTrack = ""
                     activeRequestId = ""
                     activePlayId = 0L
+                    if (wasStartedBeforeError) {
+                        writeAthanLastPlayIfAthan(
+                            alarmType = alarmType,
+                            prayerLogKey = prayerLogKey,
+                            source = errAthanSource,
+                            track = errAthanTrack,
+                            timestampMs = nowMs
+                        )
+                    }
                     playbackListener?.onPlaybackError(requestId, playId, "mp_error_${what}_${extra}")
                 }
                 true
@@ -342,6 +412,14 @@ class RingPlaybackService : Service() {
             mediaPlayer = mp
             mp.start()
             activeStartedAtMs = System.currentTimeMillis()
+            activePlaybackStarted = true
+            writeAthanLastPlayIfAthan(
+                alarmType = alarmType,
+                prayerLogKey = prayerLogKey,
+                source = activeAthanSource,
+                track = activeAthanTrack,
+                timestampMs = activeStartedAtMs
+            )
 
             if (fadeInMs > 0L) {
                 startLinearFadeIn(mp, playId, fadeInMs)
@@ -525,6 +603,15 @@ class RingPlaybackService : Service() {
                     )
                 )
             } catch (_: Exception) {}
+            if (activePlaybackStarted) {
+                writeAthanLastPlayIfAthan(
+                    alarmType = activeAlarmType,
+                    prayerLogKey = activePrayerLogKey,
+                    source = activeAthanSource,
+                    track = activeAthanTrack,
+                    timestampMs = nowMs
+                )
+            }
         }
 
         releaseMediaPlayerOnly()
@@ -539,6 +626,9 @@ class RingPlaybackService : Service() {
         activeTrackLabel = ""
         activePlayId = 0L
         activeStartedAtMs = 0L
+        activePlaybackStarted = false
+        activeAthanSource = ""
+        activeAthanTrack = ""
     }
 
     private fun releaseMediaPlayerOnly() {
@@ -651,6 +741,8 @@ class RingPlaybackService : Service() {
         releaseMediaPlayerOnly()
         abandonAlarmAudioFocus()
         releaseWakeLock()
+        activeNotificationTitle = ""
+        activeNotificationBody = ""
         isServiceRunning = false
         stopForegroundCompat()
         stopSelf()
@@ -667,6 +759,24 @@ class RingPlaybackService : Service() {
                 setSound(null, null)
                 enableVibration(false)
                 setShowBadge(false)
+            }
+            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            manager?.createNotificationChannel(channel)
+        }
+    }
+
+    private fun createAthanNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                ATHAN_CHANNEL_ID,
+                ATHAN_CHANNEL_NAME,
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "تنبيهات أذان الصلاة في الوقت المحدد"
+                setBypassDnd(true)
+                setSound(null, null)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                enableVibration(true)
             }
             val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             manager?.createNotificationChannel(channel)
@@ -704,6 +814,92 @@ class RingPlaybackService : Service() {
                 stopPendingIntent
             )
             .build()
+    }
+
+    private fun buildAthanNotification(title: String, body: String): Notification {
+        val openAppIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val pendingFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        } else {
+            PendingIntent.FLAG_UPDATE_CURRENT
+        }
+        val openAppPendingIntent = PendingIntent.getActivity(this, 0, openAppIntent, pendingFlags)
+
+        val stopIntent = buildStopIntent(this, reason = "user_stop", fromUser = true)
+        val stopPendingIntent = PendingIntent.getService(this, 1, stopIntent, pendingFlags)
+
+        val contentTitle = if (title.startsWith("حان الآن وقت صلاة")) {
+            title
+        } else {
+            "حان الآن وقت صلاة $title"
+        }
+
+        return NotificationCompat.Builder(this, ATHAN_CHANNEL_ID)
+            .setContentTitle(contentTitle)
+            .setContentText(body.ifBlank { "الله أكبر - الله أكبر" })
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOnlyAlertOnce(true)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setContentIntent(openAppPendingIntent)
+            .setFullScreenIntent(openAppPendingIntent, true)
+            .addAction(
+                android.R.drawable.ic_menu_close_clear_cancel,
+                "إيقاف الأذان",
+                stopPendingIntent
+            )
+            .build()
+    }
+
+    private fun resolveAthanLastPlayFields(
+        resolvedTrack: String,
+        sourceValue: String,
+        prayerLogKey: String,
+        isFajr: Boolean
+    ): Pair<String, String> {
+        val prefs = getSharedPreferences(AthanAlarmPlugin.PREFS_NAME, Context.MODE_PRIVATE)
+        val athanFileBySlot = mutableMapOf<String, String?>()
+        if (prayerLogKey.isNotEmpty() && prayerLogKey != "general") {
+            athanFileBySlot[prayerLogKey] = prefs.getString("athan_file_$prayerLogKey", null)
+        }
+        if (isFajr || prayerLogKey == "fajr") {
+            athanFileBySlot["fajr"] = prefs.getString("athan_file_fajr", null)
+        }
+        athanFileBySlot["general"] = prefs.getString("athan_file_general", null)
+        return AthanLastPlayRecorder.resolveSourceAndTrack(
+            resolvedTrack = resolvedTrack,
+            sourceValue = sourceValue,
+            prayerLogKey = prayerLogKey,
+            isFajr = isFajr,
+            athanFileBySlot = athanFileBySlot
+        )
+    }
+
+    private fun writeAthanLastPlayIfAthan(
+        alarmType: String,
+        prayerLogKey: String,
+        source: String,
+        track: String,
+        timestampMs: Long
+    ) {
+        if (RingPriority.fromAlarmType(alarmType) != RingPriority.ATHAN) return
+        try {
+            val prefs = getSharedPreferences(AthanAlarmPlugin.PREFS_NAME, Context.MODE_PRIVATE)
+            val json = AthanLastPlayRecorder.buildJson(
+                prayerLogKey = prayerLogKey,
+                source = source,
+                track = track,
+                timestampMs = timestampMs
+            )
+            prefs.edit().putString(AthanLastPlayRecorder.PREF_KEY, json).apply()
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to write athan_last_play pref", e)
+        }
     }
 
     override fun onDestroy() {
