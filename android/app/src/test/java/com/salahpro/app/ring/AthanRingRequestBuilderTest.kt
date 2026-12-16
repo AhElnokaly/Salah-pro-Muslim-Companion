@@ -181,4 +181,68 @@ class AthanRingRequestBuilderTest {
         assertEquals(RingAudioSource.RawResource("athan_fajr"), fajrByKey.soundSource)
         assertEquals(RingAudioSource.RawResource("athan_default"), asr.soundSource)
     }
+
+    @Test
+    fun soundSourceSlot_resolvesExactTierNameAcrossAllFallbacks() {
+        val perPrayerAsr = AthanRingRequestBuilder.buildAthanRingRequest(
+            prayerKey = "Asr",
+            prayerName = "العصر",
+            isFajr = false,
+            scheduledTimeMs = 1_700_000_000_000L,
+            athanFileBySlot = mapOf(
+                "asr" to "/data/athan/asr.mp3",
+                "general" to "/data/athan/general.mp3"
+            ),
+            nowMs = 1_700_000_000_000L,
+            isValidAudioFile = { true }
+        )
+        assertEquals("per-prayer", perPrayerAsr.soundSourceSlot)
+
+        val perPrayerFajr = AthanRingRequestBuilder.buildAthanRingRequest(
+            prayerKey = "Fajr",
+            prayerName = "الفجر",
+            isFajr = true,
+            scheduledTimeMs = 1_700_000_000_000L,
+            athanFileBySlot = mapOf("fajr" to "/data/athan/fajr.mp3"),
+            nowMs = 1_700_000_000_000L,
+            isValidAudioFile = { true }
+        )
+        assertEquals("per-prayer", perPrayerFajr.soundSourceSlot)
+
+        val fajrSlotFallback = AthanRingRequestBuilder.buildAthanRingRequest(
+            prayerKey = "",
+            prayerName = "الفجر",
+            isFajr = true,
+            scheduledTimeMs = 1_700_000_000_000L,
+            athanFileBySlot = mapOf(
+                "fajr" to "/data/athan/fajr.mp3",
+                "general" to "/data/athan/general.mp3"
+            ),
+            nowMs = 1_700_000_000_000L,
+            isValidAudioFile = { true }
+        )
+        assertEquals("fajr", fajrSlotFallback.soundSourceSlot)
+
+        val generalFallback = AthanRingRequestBuilder.buildAthanRingRequest(
+            prayerKey = "Dhuhr",
+            prayerName = "الظهر",
+            isFajr = false,
+            scheduledTimeMs = 1_700_000_000_000L,
+            athanFileBySlot = mapOf("general" to "/data/athan/general.mp3"),
+            nowMs = 1_700_000_000_000L,
+            isValidAudioFile = { true }
+        )
+        assertEquals("general", generalFallback.soundSourceSlot)
+
+        val rawFallback = AthanRingRequestBuilder.buildAthanRingRequest(
+            prayerKey = "Isha",
+            prayerName = "العشاء",
+            isFajr = false,
+            scheduledTimeMs = 1_700_000_000_000L,
+            athanFileBySlot = emptyMap(),
+            nowMs = 1_700_000_000_000L,
+            isValidAudioFile = { false }
+        )
+        assertEquals("raw", rawFallback.soundSourceSlot)
+    }
 }

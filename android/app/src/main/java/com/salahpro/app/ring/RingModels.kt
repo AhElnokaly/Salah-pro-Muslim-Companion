@@ -79,7 +79,8 @@ data class RingRequest(
     val prayerKey: String = "",
     val soundType: String = "",
     val scheduledTimeMs: Long = scheduledMinuteBucket * 60_000L,
-    val enqueuedAtMs: Long? = null
+    val enqueuedAtMs: Long? = null,
+    val soundSourceSlot: String = ""
 ) {
     val priority: RingPriority?
         get() = RingPriority.fromAlarmType(alarmType)

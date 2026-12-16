@@ -39,18 +39,24 @@ object AthanLastPlayRecorder {
      * - `file:<fileName>` -> matches [sourceValue] against `athan_file_<slot>` map in exact
      *   `AthanForegroundService` precedence (`per-prayer`, `fajr`, `general`); empty string if unmatched.
      */
+    @JvmOverloads
     fun resolveSourceAndTrack(
         resolvedTrack: String,
         sourceValue: String,
         prayerLogKey: String,
         isFajr: Boolean,
-        athanFileBySlot: Map<String, String?>
+        athanFileBySlot: Map<String, String?>,
+        soundSourceSlot: String = ""
     ): Pair<String, String> {
         if (resolvedTrack.startsWith("raw:")) {
             return "raw" to resolvedTrack.removePrefix("raw:")
         }
         if (resolvedTrack.startsWith("file:")) {
             val fileName = resolvedTrack.removePrefix("file:")
+            val explicitSlot = soundSourceSlot.trim()
+            if (explicitSlot.isNotEmpty() && explicitSlot != "raw") {
+                return explicitSlot to fileName
+            }
             val normalizedSourcePath = sourceValue.trim()
             val slotSource = if (normalizedSourcePath.isNotEmpty()) {
                 when {

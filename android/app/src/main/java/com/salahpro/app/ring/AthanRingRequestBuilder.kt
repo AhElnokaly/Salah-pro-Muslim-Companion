@@ -25,14 +25,19 @@ object AthanRingRequestBuilder {
         }
     }
 
+    data class ResolvedAthanSound(
+        val source: RingAudioSource,
+        val slot: String
+    )
+
     // Note: Resolution order is copied directly from AthanForegroundService.playLocalAthanAudio;
     // any change to path precedence in one place must be applied to the other.
-    fun resolveAthanSoundSource(
+    fun resolveAthanSoundWithSlot(
         prayerKey: String,
         isFajr: Boolean,
         athanFileBySlot: Map<String, String?>,
         isValidAudioFile: (String) -> Boolean = ::defaultIsValidAudioFile
-    ): RingAudioSource {
+    ): ResolvedAthanSound {
         val normalizedPrayer = normalizePrayerKey(prayerKey, isFajr)
 
         val candidateSlots = mutableListOf<String>()
@@ -50,14 +55,32 @@ object AthanRingRequestBuilder {
             val rawPath = athanFileBySlot[slot]?.trim()
             if (rawPath.isNullOrEmpty()) continue
             if (isValidAudioFile(rawPath)) {
-                return RingAudioSource.LocalFile(rawPath)
+                val resolvedSlotName = when {
+                    normalizedPrayer.isNotEmpty() && slot == normalizedPrayer -> "per-prayer"
+                    slot == "fajr" -> "fajr"
+                    slot == "general" -> "general"
+                    else -> "general"
+                }
+                return ResolvedAthanSound(RingAudioSource.LocalFile(rawPath), resolvedSlotName)
             }
         }
 
         val isFajrPrayer = isFajr || normalizedPrayer == "fajr"
         val rawResName = if (isFajrPrayer) "athan_fajr" else "athan_default"
-        return RingAudioSource.RawResource(rawResName)
+        return ResolvedAthanSound(RingAudioSource.RawResource(rawResName), "raw")
     }
+
+    fun resolveAthanSoundSource(
+        prayerKey: String,
+        isFajr: Boolean,
+        athanFileBySlot: Map<String, String?>,
+        isValidAudioFile: (String) -> Boolean = ::defaultIsValidAudioFile
+    ): RingAudioSource = resolveAthanSoundWithSlot(
+        prayerKey = prayerKey,
+        isFajr = isFajr,
+        athanFileBySlot = athanFileBySlot,
+        isValidAudioFile = isValidAudioFile
+    ).source
 
     @JvmOverloads
     fun buildAthanRingRequest(
@@ -86,7 +109,7 @@ object AthanRingRequestBuilder {
         val requestId = "${triggerId}_$nowMs"
         val resolvedIsFajr = isFajr || normalizedPrayer == "fajr"
 
-        val soundSource = resolveAthanSoundSource(
+        val resolvedSound = resolveAthanSoundWithSlot(
             prayerKey = prayerKey,
             isFajr = resolvedIsFajr,
             athanFileBySlot = athanFileBySlot,
@@ -100,7 +123,7 @@ object AthanRingRequestBuilder {
             listOrder = 0,
             scheduledMinuteBucket = scheduledMinuteBucket,
             createdAtMs = nowMs,
-            soundSource = soundSource,
+            soundSource = resolvedSound.source,
             notifyMode = "both",
             fadeInMs = RingConstants.DEFAULT_ATHAN_FADE_IN_MS,
             measuredDurationMs = null,
@@ -109,7 +132,8 @@ object AthanRingRequestBuilder {
             isFajr = resolvedIsFajr,
             prayerKey = prayerKey.trim(),
             soundType = "athan",
-            scheduledTimeMs = effectiveScheduledMs
+            scheduledTimeMs = effectiveScheduledMs,
+            soundSourceSlot = resolvedSound.slot
         )
     }
 

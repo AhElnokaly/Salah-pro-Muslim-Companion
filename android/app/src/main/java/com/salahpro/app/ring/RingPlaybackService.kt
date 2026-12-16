@@ -36,7 +36,7 @@ class RingPlaybackService : Service() {
     interface PlaybackListener {
         fun onPlaybackStarted(requestId: String, playId: Long)
         fun onPlaybackCompleted(requestId: String, playId: Long, reason: String)
-        fun onPlaybackError(requestId: String, playId: Long, reason: String)
+        fun onPlaybackError(requestId: String, playId: Long, reason: String, playbackStarted: Boolean = false)
     }
 
     companion object {
@@ -65,6 +65,7 @@ class RingPlaybackService : Service() {
         const val EXTRA_SAFETY_TIMEOUT_MS = "extra_ring_safety_timeout_ms"
         const val EXTRA_SOUND_SOURCE_KIND = "extra_ring_sound_source_kind"
         const val EXTRA_SOUND_SOURCE_VALUE = "extra_ring_sound_source_value"
+        const val EXTRA_SOUND_SOURCE_SLOT = "extra_ring_sound_source_slot"
         const val EXTRA_STOP_REASON = "extra_ring_stop_reason"
         const val EXTRA_FROM_USER = "extra_ring_from_user"
 
@@ -117,6 +118,7 @@ class RingPlaybackService : Service() {
                 putExtra(EXTRA_SAFETY_TIMEOUT_MS, safetyTimeoutMs)
                 putExtra(EXTRA_SOUND_SOURCE_KIND, kind)
                 putExtra(EXTRA_SOUND_SOURCE_VALUE, value)
+                putExtra(EXTRA_SOUND_SOURCE_SLOT, request.soundSourceSlot)
             }
         }
 
@@ -259,6 +261,7 @@ class RingPlaybackService : Service() {
         ).coerceAtLeast(1_000L)
         val sourceKind = intent.getStringExtra(EXTRA_SOUND_SOURCE_KIND) ?: SOURCE_KIND_SYSTEM_ALARM
         val sourceValue = intent.getStringExtra(EXTRA_SOUND_SOURCE_VALUE) ?: ""
+        val soundSourceSlot = intent.getStringExtra(EXTRA_SOUND_SOURCE_SLOT) ?: ""
 
         // Stop any previous player cleanly without terminating the foreground service
         stopActivePlayer("preempted_restart")
@@ -300,7 +303,8 @@ class RingPlaybackService : Service() {
                     resolvedTrack = resolvedTrack,
                     sourceValue = sourceValue,
                     prayerLogKey = prayerLogKey,
-                    isFajr = isFajr
+                    isFajr = isFajr,
+                    soundSourceSlot = soundSourceSlot
                 )
                 activeAthanSource = athanSrc
                 activeAthanTrack = athanTrk
@@ -404,7 +408,7 @@ class RingPlaybackService : Service() {
                             timestampMs = nowMs
                         )
                     }
-                    playbackListener?.onPlaybackError(requestId, playId, "mp_error_${what}_${extra}")
+                    playbackListener?.onPlaybackError(requestId, playId, "mp_error_${what}_${extra}", wasStartedBeforeError)
                 }
                 true
             }
@@ -447,6 +451,8 @@ class RingPlaybackService : Service() {
             playbackListener?.onPlaybackStarted(requestId, playId)
         } catch (e: Exception) {
             Log.e(TAG, "Playback failed for req=$requestId playId=$playId", e)
+            val wasStartedBeforeError = activePlaybackStarted
+            activePlaybackStarted = false
             try {
                 mp?.release()
             } catch (_: Exception) {}
@@ -480,7 +486,7 @@ class RingPlaybackService : Service() {
                 } catch (_: Exception) {}
                 activeRequestId = ""
                 activePlayId = 0L
-                playbackListener?.onPlaybackError(requestId, playId, errReason)
+                playbackListener?.onPlaybackError(requestId, playId, errReason, wasStartedBeforeError)
             }
         }
     }
@@ -860,23 +866,32 @@ class RingPlaybackService : Service() {
         resolvedTrack: String,
         sourceValue: String,
         prayerLogKey: String,
-        isFajr: Boolean
+        isFajr: Boolean,
+        soundSourceSlot: String = ""
     ): Pair<String, String> {
-        val prefs = getSharedPreferences(AthanAlarmPlugin.PREFS_NAME, Context.MODE_PRIVATE)
-        val athanFileBySlot = mutableMapOf<String, String?>()
-        if (prayerLogKey.isNotEmpty() && prayerLogKey != "general") {
-            athanFileBySlot[prayerLogKey] = prefs.getString("athan_file_$prayerLogKey", null)
+        val cleanSlot = soundSourceSlot.trim()
+        val hasExplicitFileSlot = resolvedTrack.startsWith("file:") && cleanSlot.isNotEmpty() && cleanSlot != "raw"
+        val athanFileBySlot = if (hasExplicitFileSlot || !resolvedTrack.startsWith("file:")) {
+            emptyMap()
+        } else {
+            val prefs = getSharedPreferences(AthanAlarmPlugin.PREFS_NAME, Context.MODE_PRIVATE)
+            val slots = mutableMapOf<String, String?>()
+            if (prayerLogKey.isNotEmpty() && prayerLogKey != "general") {
+                slots[prayerLogKey] = prefs.getString("athan_file_$prayerLogKey", null)
+            }
+            if (isFajr || prayerLogKey == "fajr") {
+                slots["fajr"] = prefs.getString("athan_file_fajr", null)
+            }
+            slots["general"] = prefs.getString("athan_file_general", null)
+            slots
         }
-        if (isFajr || prayerLogKey == "fajr") {
-            athanFileBySlot["fajr"] = prefs.getString("athan_file_fajr", null)
-        }
-        athanFileBySlot["general"] = prefs.getString("athan_file_general", null)
         return AthanLastPlayRecorder.resolveSourceAndTrack(
             resolvedTrack = resolvedTrack,
             sourceValue = sourceValue,
             prayerLogKey = prayerLogKey,
             isFajr = isFajr,
-            athanFileBySlot = athanFileBySlot
+            athanFileBySlot = athanFileBySlot,
+            soundSourceSlot = soundSourceSlot
         )
     }
 
@@ -906,9 +921,10 @@ class RingPlaybackService : Service() {
         val reqId = activeRequestId
         val playId = activePlayId
         val wasUnexpected = reqId.isNotEmpty() && !activeTerminalLogged && playId > 0L
+        val wasStartedBeforeDestroy = activePlaybackStarted
         stopActivePlayer("service_destroyed")
         if (wasUnexpected) {
-            playbackListener?.onPlaybackError(reqId, playId, "service_destroyed")
+            playbackListener?.onPlaybackError(reqId, playId, "service_destroyed", wasStartedBeforeDestroy)
         }
         isServiceRunning = false
         super.onDestroy()

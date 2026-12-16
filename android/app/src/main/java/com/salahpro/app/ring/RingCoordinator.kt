@@ -1,11 +1,14 @@
 package com.salahpro.app.ring
 
 import android.content.Context
+import android.content.Intent
 import android.os.Handler
 import android.os.HandlerThread
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.salahpro.app.plugins.AthanAlarmPlugin
+import com.salahpro.app.plugins.AthanAlarmReceiver
+import com.salahpro.app.plugins.AthanForegroundService
 import com.salahpro.app.ring.RingCoordinatorEngine.CoordinatorCommand
 import java.util.concurrent.CopyOnWriteArraySet
 
@@ -41,6 +44,7 @@ object RingCoordinator {
     private var coalesceRunnable: Runnable? = null
     private var gapRunnable: Runnable? = null
     private val safetyRunnables = mutableMapOf<String, Runnable>()
+    private val fallbackAttemptedRequestIds = mutableSetOf<String>()
     private var serviceStarted = false
     private var listenerRegistered = false
 
@@ -66,12 +70,21 @@ object RingCoordinator {
             }
         }
 
-        override fun onPlaybackError(requestId: String, playId: Long, reason: String) {
+        override fun onPlaybackError(requestId: String, playId: Long, reason: String, playbackStarted: Boolean) {
             val ctx = appContext ?: return
             ensureHandler().post {
+                val failedRequest = engine.getActiveRequest()?.takeIf { it.requestId == requestId }
                 val cmds = engine.onPlaybackError(requestId, reason, System.currentTimeMillis())
                 audioActiveSnapshot = engine.isAudioActive()
                 executeCommands(ctx, cmds)
+                if (failedRequest != null) {
+                    maybeLaunchAthanFallback(
+                        context = ctx,
+                        request = failedRequest,
+                        playbackStarted = playbackStarted,
+                        reason = reason
+                    )
+                }
                 stopServiceIfIdle(ctx)
             }
         }
@@ -219,13 +232,20 @@ object RingCoordinator {
                         serviceStarted = true
                     } catch (e: Exception) {
                         Log.e(TAG, "Failed starting RingPlaybackService for ${cmd.request.requestId}", e)
+                        val errReason = "start_service_failed:${e.javaClass.simpleName}"
                         val errCmds = engine.onPlaybackError(
                             requestId = cmd.request.requestId,
-                            reason = "start_service_failed:${e.javaClass.simpleName}",
+                            reason = errReason,
                             nowMs = System.currentTimeMillis()
                         )
                         audioActiveSnapshot = engine.isAudioActive()
                         executeCommands(context, errCmds)
+                        maybeLaunchAthanFallback(
+                            context = context,
+                            request = cmd.request,
+                            playbackStarted = false,
+                            reason = errReason
+                        )
                     }
                 }
 
@@ -355,6 +375,63 @@ object RingCoordinator {
     private fun cancelCoalesceTimer(handler: Handler) {
         coalesceRunnable?.let { handler.removeCallbacks(it) }
         coalesceRunnable = null
+    }
+
+    private fun maybeLaunchAthanFallback(
+        context: Context,
+        request: RingRequest,
+        playbackStarted: Boolean,
+        reason: String
+    ) {
+        if (!AthanFallbackPolicy.tryClaimFallback(request, playbackStarted, fallbackAttemptedRequestIds)) {
+            return
+        }
+        val alarmId = RingDiagLogFormatter.resolveAlarmId(
+            request.prayerKey,
+            request.triggerId,
+            request.requestId
+        )
+        val legacyIntent = Intent(context, AthanForegroundService::class.java).apply {
+            putExtra(AthanAlarmReceiver.EXTRA_PRAYER_NAME, request.title)
+            putExtra(AthanAlarmReceiver.EXTRA_IS_FAJR, request.isFajr)
+            putExtra(AthanAlarmReceiver.EXTRA_PRAYER_KEY, request.prayerKey)
+        }
+        try {
+            ContextCompat.startForegroundService(context, legacyIntent)
+            try {
+                AthanAlarmPlugin.logRingDiagEvent(
+                    context = context,
+                    source = "NATIVE",
+                    alarmType = request.alarmType,
+                    alarmId = alarmId,
+                    stage = "ring_fallback_to_legacy",
+                    timeMs = System.currentTimeMillis(),
+                    details = AthanFallbackPolicy.formatFallbackToLegacyDetails(
+                        requestId = request.requestId,
+                        triggerId = request.triggerId,
+                        reason = reason
+                    )
+                )
+            } catch (_: Exception) {}
+        } catch (fallbackEx: Exception) {
+            Log.e(TAG, "Fallback to AthanForegroundService failed for ${request.requestId}", fallbackEx)
+            try {
+                AthanAlarmPlugin.logRingDiagEvent(
+                    context = context,
+                    source = "NATIVE",
+                    alarmType = request.alarmType,
+                    alarmId = alarmId,
+                    stage = "ring_fallback_failed",
+                    timeMs = System.currentTimeMillis(),
+                    details = AthanFallbackPolicy.formatFallbackFailedDetails(
+                        requestId = request.requestId,
+                        triggerId = request.triggerId,
+                        reason = reason,
+                        error = fallbackEx
+                    )
+                )
+            } catch (_: Exception) {}
+        }
     }
 
     private fun cancelSafetyTimer(handler: Handler, requestId: String) {

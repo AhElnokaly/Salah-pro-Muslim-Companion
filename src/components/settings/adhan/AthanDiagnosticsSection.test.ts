@@ -1,6 +1,10 @@
-import { describe, test } from 'node:test';
+import { describe, test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { getFireEventPresentation } from './AthanDiagnosticsSection';
+import {
+  getFireEventPresentation,
+  toggleRingCoordinatorAndReschedule,
+} from './AthanDiagnosticsSection';
+import { setAthanPluginBridgeForTesting } from '../../../services/athanAlarmPlugin';
 
 describe('getFireEventPresentation (Commit 4a-3)', () => {
   test('played renders success green badge and تم التشغيل', () => {
@@ -43,5 +47,54 @@ describe('getFireEventPresentation (Commit 4a-3)', () => {
     assert.equal(res.exportLabel, 'تم التخطي (SKIPPED)');
     assert.equal(res.badgeClass, 'text-danger bg-danger/10');
     assert.equal(res.icon, 'error');
+  });
+});
+
+describe('toggleRingCoordinatorAndReschedule (Commit 5a-1)', () => {
+  const g = globalThis as any;
+  const prevWindow = g.window;
+
+  afterEach(() => {
+    setAthanPluginBridgeForTesting(null);
+    g.window = prevWindow;
+  });
+
+  test('dispatches khushu-settings-changed when flag flips false -> true and true -> false', async () => {
+    const dispatched: string[] = [];
+    const target = new EventTarget();
+    target.addEventListener('khushu-settings-changed', (e) => {
+      dispatched.push(e.type);
+    });
+    g.window = target;
+
+    let stored = false;
+    setAthanPluginBridgeForTesting({
+      setRingCoordinatorEnabled: async ({ enabled }) => {
+        stored = enabled;
+        return { enabled: stored };
+      },
+    });
+
+    const nextTrue = await toggleRingCoordinatorAndReschedule(false);
+    assert.equal(nextTrue, true);
+    assert.deepEqual(dispatched, ['khushu-settings-changed']);
+
+    const nextFalse = await toggleRingCoordinatorAndReschedule(true);
+    assert.equal(nextFalse, false);
+    assert.deepEqual(dispatched, ['khushu-settings-changed', 'khushu-settings-changed']);
+  });
+
+  test('does not dispatch reschedule when web fallback keeps flag unchanged at false', async () => {
+    const dispatched: string[] = [];
+    const target = new EventTarget();
+    target.addEventListener('khushu-settings-changed', (e) => {
+      dispatched.push(e.type);
+    });
+    g.window = target;
+    setAthanPluginBridgeForTesting(null);
+
+    const next = await toggleRingCoordinatorAndReschedule(false);
+    assert.equal(next, false);
+    assert.deepEqual(dispatched, []);
   });
 });

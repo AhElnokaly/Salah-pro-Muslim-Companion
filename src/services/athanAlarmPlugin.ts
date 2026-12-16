@@ -625,6 +625,7 @@ export type NativeAlarmCalcParams = {
   khushuSettings?: KhushuSettings;
   customAlarms?: AlarmConfig[];
   athanEnabledMap?: Record<string, boolean>;
+  ringCoordinatorEnabled?: boolean;
 };
 
 export function buildCustomAlarmNativeKey(params: {
@@ -652,6 +653,7 @@ export function buildNativePrayerTimeAlarms(
 ): PrayerTimeAlarm[] {
   const times: PrayerTimeAlarm[] = [];
   const now = Date.now();
+  const skipCollisionShifts = Boolean(calcParams?.ringCoordinatorEnabled);
 
     const prayerArabicNames: Record<string, string> = {
       fajr: 'الفجر',
@@ -758,7 +760,8 @@ export function buildNativePrayerTimeAlarms(
             let timeMs = targetDate.getTime();
 
             // Task 6: Khushu collision check for custom post-prayer alarms
-            if (khushuEnabled && lowerTarget !== 'sunrise' && alarm.relation === 'after') {
+            // When RingCoordinator is enabled, do not shift timestamps in TS; native RingCoordinator handles deferral at ring time.
+            if (!skipCollisionShifts && khushuEnabled && lowerTarget !== 'sunrise' && alarm.relation === 'after') {
               const isFriday = dayDate.getDay() === 5;
               const iqamaOffset = resolveKhushuIqamaOffset(ks, lowerTarget, isFriday);
               let duration = (ks?.prayerDurations as any)?.[lowerTarget] ?? 15;
@@ -981,40 +984,42 @@ export function buildNativePrayerTimeAlarms(
       }
     }
 
-  // Same-minute priority resolution: athan > prealert > postalert > khushu > custom
-  const ALARM_PRIORITY: Record<string, number> = {
-    athan: 1,
-    prealert: 2,
-    postalert: 3,
-    khushu: 4,
-    custom: 5,
-  };
-  const getPrio = (item: PrayerTimeAlarm) => ALARM_PRIORITY[item.alarmType || ''] || 5;
+  if (!skipCollisionShifts) {
+    // Same-minute priority resolution: athan > prealert > postalert > khushu > custom
+    const ALARM_PRIORITY: Record<string, number> = {
+      athan: 1,
+      prealert: 2,
+      postalert: 3,
+      khushu: 4,
+      custom: 5,
+    };
+    const getPrio = (item: PrayerTimeAlarm) => ALARM_PRIORITY[item.alarmType || ''] || 5;
 
-  let hasCollision = true;
-  let iterations = 0;
-  while (hasCollision && iterations < 500) {
-    hasCollision = false;
-    iterations++;
+    let hasCollision = true;
+    let iterations = 0;
+    while (hasCollision && iterations < 500) {
+      hasCollision = false;
+      iterations++;
 
-    times.sort((a, b) => {
-      const minA = Math.floor(a.timeMs / 60000);
-      const minB = Math.floor(b.timeMs / 60000);
-      if (minA !== minB) return minA - minB;
-      const prioDiff = getPrio(a) - getPrio(b);
-      if (prioDiff !== 0) return prioDiff;
-      return a.timeMs - b.timeMs;
-    });
+      times.sort((a, b) => {
+        const minA = Math.floor(a.timeMs / 60000);
+        const minB = Math.floor(b.timeMs / 60000);
+        if (minA !== minB) return minA - minB;
+        const prioDiff = getPrio(a) - getPrio(b);
+        if (prioDiff !== 0) return prioDiff;
+        return a.timeMs - b.timeMs;
+      });
 
-    for (let i = 1; i < times.length; i++) {
-      const prev = times[i - 1];
-      const curr = times[i];
-      if (Math.floor(prev.timeMs / 60000) === Math.floor(curr.timeMs / 60000)) {
-        const oldTime = curr.timeMs;
-        curr.timeMs = (Math.floor(curr.timeMs / 60000) + 1) * 60000 + (curr.timeMs % 60000);
-        console.log(`[ALARM] kind=${curr.alarmType || 'custom'} shifted from=${new Date(oldTime).toISOString()} to=${new Date(curr.timeMs).toISOString()} reason=same_minute_priority`);
-        hasCollision = true;
-        break;
+      for (let i = 1; i < times.length; i++) {
+        const prev = times[i - 1];
+        const curr = times[i];
+        if (Math.floor(prev.timeMs / 60000) === Math.floor(curr.timeMs / 60000)) {
+          const oldTime = curr.timeMs;
+          curr.timeMs = (Math.floor(curr.timeMs / 60000) + 1) * 60000 + (curr.timeMs % 60000);
+          console.log(`[ALARM] kind=${curr.alarmType || 'custom'} shifted from=${new Date(oldTime).toISOString()} to=${new Date(curr.timeMs).toISOString()} reason=same_minute_priority`);
+          hasCollision = true;
+          break;
+        }
       }
     }
   }
@@ -1034,7 +1039,21 @@ export async function scheduleNativeAthanAlarms(
   calcParams?: NativeAlarmCalcParams
 ): Promise<number> {
   try {
-    const times = buildNativePrayerTimeAlarms(daysListOrTodayMap, tomorrowPrayerTimesMap, calcParams);
+    let ringCoordinatorEnabled = false;
+    if (typeof calcParams?.ringCoordinatorEnabled === 'boolean') {
+      ringCoordinatorEnabled = calcParams.ringCoordinatorEnabled;
+    } else {
+      try {
+        ringCoordinatorEnabled = await getRingCoordinatorEnabled();
+      } catch {
+        ringCoordinatorEnabled = false;
+      }
+    }
+    const effectiveCalcParams: NativeAlarmCalcParams = {
+      ...calcParams,
+      ringCoordinatorEnabled,
+    };
+    const times = buildNativePrayerTimeAlarms(daysListOrTodayMap, tomorrowPrayerTimesMap, effectiveCalcParams);
     if (times.length === 0) {
       console.log('[AthanAlarm]: No upcoming prayer times to schedule on native alarm.');
       return 0;

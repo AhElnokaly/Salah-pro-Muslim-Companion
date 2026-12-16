@@ -14,6 +14,9 @@ import AthanAlarm, {
   getAlarmDiagnostics,
   getRingCoordinatorEnabled,
   setRingCoordinatorEnabled,
+  scheduleNativeAthanAlarms,
+  getLastScheduledOptions,
+  NativeAlarmCalcParams,
 } from './athanAlarmPlugin';
 import { safeSetItem, safeRemoveItem } from '../utils/storage';
 
@@ -959,6 +962,171 @@ describe('Native Event Log (Ring Buffer) diagnostics', () => {
     assert.equal(await setRingCoordinatorEnabled(true), true);
     assert.equal(await getRingCoordinatorEnabled(), true);
     assert.equal(await setRingCoordinatorEnabled(false), false);
+  });
+});
+
+describe('Commit 5a-1: RingCoordinator TS time-shift bypass behind flag', () => {
+  const futureDate = new Date(Date.now() + 86400000 * 3);
+  while (futureDate.getDay() === 5) futureDate.setDate(futureDate.getDate() + 1);
+  futureDate.setHours(0, 0, 0, 0);
+
+  const entry: DailyPrayerTimesEntry = {
+    date: futureDate,
+    timesMap: {
+      fajr: '05:00',
+      dhuhr: '12:00',
+      asr: '15:30',
+      maghrib: '18:00',
+      isha: '19:30',
+    },
+  };
+
+  const khushuSettings = {
+    autoWithIqama: true,
+    defaultDurationMinutes: 15,
+    iqamaOffsets: { fajr: 15, dhuhr: 15, asr: 15, maghrib: 15, isha: 15, friday: 25 },
+    prayerDurations: { fajr: 15, dhuhr: 15, asr: 15, maghrib: 15, isha: 15, friday: 45 },
+    preferredMode: 'silent' as const,
+    enableGentleHapticPulse: true,
+    enableDistractionShield: true,
+    enableEmergencyCallBypass: true,
+    enablePostPrayerAthkar: true,
+    enableFridaySpecial: true,
+  };
+
+  const baseParams: NativeAlarmCalcParams = {
+    khushuAutoWithIqama: true,
+    khushuSettings,
+    customAlarms: [
+      {
+        id: 'after_dhuhr_inside_khushu',
+        title: 'Post Dhuhr Reminder',
+        enabled: true,
+        type: 'prayer_relative',
+        relation: 'after',
+        prayers: ['Dhuhr'],
+        offsetMinutes: 20, // 12:20 -> inside Dhuhr khushu window [12:15, 12:30)
+        days: [0, 1, 2, 3, 4, 5, 6],
+        soundType: 'reminder',
+      },
+      {
+        id: 'fixed_at_dhuhr_minute',
+        title: 'Lunch Collision',
+        enabled: true,
+        type: 'fixed',
+        time: '12:00', // same minute as Dhuhr athan (12:00)
+        days: [0, 1, 2, 3, 4, 5, 6],
+        soundType: 'beep',
+      },
+    ],
+  };
+
+  afterEach(() => {
+    setAthanPluginBridgeForTesting(null);
+  });
+
+  test('when ringCoordinatorEnabled is false or omitted, output and shift logs are 100% identical', () => {
+    const captureLogs = (fn: () => ReturnType<typeof buildNativePrayerTimeAlarms>) => {
+      const logs: string[] = [];
+      const origLog = console.log;
+      console.log = (...args: any[]) => {
+        logs.push(args.map(String).join(' '));
+      };
+      try {
+        return { alarms: fn(), logs };
+      } finally {
+        console.log = origLog;
+      }
+    };
+
+    const withOmitted = captureLogs(() => buildNativePrayerTimeAlarms([entry], undefined, baseParams));
+    const withFalse = captureLogs(() =>
+      buildNativePrayerTimeAlarms([entry], undefined, { ...baseParams, ringCoordinatorEnabled: false })
+    );
+
+    assert.deepEqual(withFalse.alarms, withOmitted.alarms, 'ringCoordinatorEnabled=false must match omitted flag identically');
+    assert.deepEqual(withFalse.logs, withOmitted.logs, 'console.log output must match identically when flag is false');
+    assert.ok(withFalse.logs.some(l => l.includes('reason=khushu_window_collision')));
+    assert.ok(withFalse.logs.some(l => l.includes('reason=same_minute_priority')));
+
+    const dhuhrAthan = withFalse.alarms.find(a => a.prayerKey === 'Dhuhr' && a.alarmType === 'athan')!;
+    const afterDhuhr = withFalse.alarms.find(a => a.prayerKey.includes('after_dhuhr_inside_khushu'))!;
+    const sameMinCustom = withFalse.alarms.find(a => a.prayerKey.includes('fixed_at_dhuhr_minute'))!;
+
+    assert.equal(afterDhuhr.timeMs, dhuhrAthan.timeMs + 30 * 60000, 'Classic mode shifts custom post-prayer alarm to khushu end (+30m)');
+    assert.equal(sameMinCustom.timeMs, dhuhrAthan.timeMs + 60000, 'Classic mode shifts same-minute custom alarm by +1m');
+  });
+
+  test('when ringCoordinatorEnabled is true, skips both khushu_window_collision and same_minute_priority shifts', () => {
+    const logs: string[] = [];
+    const origLog = console.log;
+    console.log = (...args: any[]) => {
+      logs.push(args.map(String).join(' '));
+    };
+    let alarms: ReturnType<typeof buildNativePrayerTimeAlarms>;
+    try {
+      alarms = buildNativePrayerTimeAlarms([entry], undefined, {
+        ...baseParams,
+        ringCoordinatorEnabled: true,
+      });
+    } finally {
+      console.log = origLog;
+    }
+
+    assert.equal(logs.some(l => l.includes('khushu_window_collision')), false, 'Must not log khushu_window_collision when flag is true');
+    assert.equal(logs.some(l => l.includes('same_minute_priority')), false, 'Must not log same_minute_priority when flag is true');
+
+    const dhuhrAthan = alarms.find(a => a.prayerKey === 'Dhuhr' && a.alarmType === 'athan')!;
+    const afterDhuhr = alarms.find(a => a.prayerKey.includes('after_dhuhr_inside_khushu'))!;
+    const sameMinCustom = alarms.find(a => a.prayerKey.includes('fixed_at_dhuhr_minute'))!;
+
+    assert.equal(afterDhuhr.timeMs, dhuhrAthan.timeMs + 20 * 60000, 'Post-prayer alarm keeps exact +20m offset without Khushu window shift');
+    assert.equal(sameMinCustom.timeMs, dhuhrAthan.timeMs, 'Same-minute custom alarm keeps exact 12:00 timestamp without +1m shift');
+  });
+
+  test('scheduleNativeAthanAlarms reads getRingCoordinatorEnabled once and fail-safes to false on web or error', async () => {
+    // 1) Bridge returns enabled=true -> read once, unshifted times scheduled
+    let getFlagCalls = 0;
+    setAthanPluginBridgeForTesting({
+      getRingCoordinatorEnabled: async () => {
+        getFlagCalls++;
+        return { enabled: true };
+      },
+    });
+
+    await scheduleNativeAthanAlarms([entry], undefined, baseParams);
+    assert.equal(getFlagCalls, 1, 'getRingCoordinatorEnabled must be read once per scheduleNativeAthanAlarms call');
+
+    let scheduled = (getLastScheduledOptions()?.times || []) as any[];
+    let dhuhrAthan = scheduled.find(a => a.prayerKey === 'Dhuhr' && a.alarmType === 'athan');
+    let afterDhuhr = scheduled.find(a => a.prayerKey.includes('after_dhuhr_inside_khushu'));
+    let sameMinCustom = scheduled.find(a => a.prayerKey.includes('fixed_at_dhuhr_minute'));
+    assert.equal(afterDhuhr.timeMs, dhuhrAthan.timeMs + 20 * 60000);
+    assert.equal(sameMinCustom.timeMs, dhuhrAthan.timeMs);
+
+    // 2) Bridge throws -> fail-safe to false (shifts still applied)
+    setAthanPluginBridgeForTesting({
+      getRingCoordinatorEnabled: async () => {
+        throw new Error('bridge failure');
+      },
+    });
+    await scheduleNativeAthanAlarms([entry], undefined, baseParams);
+    scheduled = (getLastScheduledOptions()?.times || []) as any[];
+    dhuhrAthan = scheduled.find(a => a.prayerKey === 'Dhuhr' && a.alarmType === 'athan');
+    afterDhuhr = scheduled.find(a => a.prayerKey.includes('after_dhuhr_inside_khushu'));
+    sameMinCustom = scheduled.find(a => a.prayerKey.includes('fixed_at_dhuhr_minute'));
+    assert.equal(afterDhuhr.timeMs, dhuhrAthan.timeMs + 30 * 60000);
+    assert.equal(sameMinCustom.timeMs, dhuhrAthan.timeMs + 60000);
+
+    // 3) Web fallback (no bridge) -> fail-safe to false (shifts still applied)
+    setAthanPluginBridgeForTesting(null);
+    await scheduleNativeAthanAlarms([entry], undefined, baseParams);
+    scheduled = (getLastScheduledOptions()?.times || []) as any[];
+    dhuhrAthan = scheduled.find(a => a.prayerKey === 'Dhuhr' && a.alarmType === 'athan');
+    afterDhuhr = scheduled.find(a => a.prayerKey.includes('after_dhuhr_inside_khushu'));
+    sameMinCustom = scheduled.find(a => a.prayerKey.includes('fixed_at_dhuhr_minute'));
+    assert.equal(afterDhuhr.timeMs, dhuhrAthan.timeMs + 30 * 60000);
+    assert.equal(sameMinCustom.timeMs, dhuhrAthan.timeMs + 60000);
   });
 });
 

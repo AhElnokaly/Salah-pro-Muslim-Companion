@@ -132,6 +132,24 @@ export function getFireEventPresentation(decision?: string): FireEventPresentati
   }
 }
 
+export async function toggleRingCoordinatorAndReschedule(
+  currentEnabled: boolean
+): Promise<boolean> {
+  const next = await setRingCoordinatorEnabled(!currentEnabled);
+  if (
+    next !== currentEnabled &&
+    typeof window !== 'undefined' &&
+    typeof window.dispatchEvent === 'function'
+  ) {
+    const evt =
+      typeof CustomEvent === 'function'
+        ? new CustomEvent('khushu-settings-changed')
+        : new Event('khushu-settings-changed');
+    window.dispatchEvent(evt);
+  }
+  return next;
+}
+
 export interface AthanDiagnosticsSectionProps {
   setToastMessage?: (msg: string | null) => void;
   showDoubleRingDetector?: boolean;
@@ -369,7 +387,7 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
   const handleToggleRingCoordinator = async () => {
     setRingCoordinatorBusy(true);
     try {
-      const next = await setRingCoordinatorEnabled(!ringCoordinatorEnabled);
+      const next = await toggleRingCoordinatorAndReschedule(ringCoordinatorEnabled);
       setRingCoordinatorEnabledState(next);
       setToastMessage?.(
         next ? 'تم تفعيل Ring Coordinator للأذان' : 'تم إيقاف Ring Coordinator (الوضع الكلاسيكي)'
