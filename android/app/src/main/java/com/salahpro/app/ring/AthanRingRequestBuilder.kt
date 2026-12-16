@@ -39,6 +39,7 @@ object AthanRingRequestBuilder {
         isValidAudioFile: (String) -> Boolean = ::defaultIsValidAudioFile
     ): ResolvedAthanSound {
         val normalizedPrayer = normalizePrayerKey(prayerKey, isFajr)
+        val explicitPrayer = normalizePrayerKey(prayerKey, isFajr = false)
 
         val candidateSlots = mutableListOf<String>()
         if (normalizedPrayer.isNotEmpty()) {
@@ -56,7 +57,7 @@ object AthanRingRequestBuilder {
             if (rawPath.isNullOrEmpty()) continue
             if (isValidAudioFile(rawPath)) {
                 val resolvedSlotName = when {
-                    normalizedPrayer.isNotEmpty() && slot == normalizedPrayer -> "per-prayer"
+                    explicitPrayer.isNotEmpty() && slot == explicitPrayer -> "per-prayer"
                     slot == "fajr" -> "fajr"
                     slot == "general" -> "general"
                     else -> "general"
