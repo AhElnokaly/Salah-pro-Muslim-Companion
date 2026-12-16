@@ -79,15 +79,25 @@ class AthanLastPlayRecorderTest {
         assertEquals("raw", rawSource)
         assertEquals("athan_fajr", rawTrack)
 
-        val (fajrSource, fajrTrack) = AthanLastPlayRecorder.resolveSourceAndTrack(
+        val (fajrAsPerPrayerSource, fajrAsPerPrayerTrack) = AthanLastPlayRecorder.resolveSourceAndTrack(
             resolvedTrack = "file:fajr_custom.mp3",
             sourceValue = "/data/athan/fajr_custom.mp3",
             prayerLogKey = "fajr",
             isFajr = true,
             athanFileBySlot = mapOf("fajr" to "/data/athan/fajr_custom.mp3")
         )
-        assertEquals("fajr", fajrSource)
-        assertEquals("fajr_custom.mp3", fajrTrack)
+        assertEquals("per-prayer", fajrAsPerPrayerSource)
+        assertEquals("fajr_custom.mp3", fajrAsPerPrayerTrack)
+
+        val (fajrFallbackSource, fajrFallbackTrack) = AthanLastPlayRecorder.resolveSourceAndTrack(
+            resolvedTrack = "file:fajr_custom.mp3",
+            sourceValue = "/data/athan/fajr_custom.mp3",
+            prayerLogKey = "dhuhr",
+            isFajr = true,
+            athanFileBySlot = mapOf("fajr" to "/data/athan/fajr_custom.mp3")
+        )
+        assertEquals("fajr", fajrFallbackSource)
+        assertEquals("fajr_custom.mp3", fajrFallbackTrack)
 
         val (generalSource, generalTrack) = AthanLastPlayRecorder.resolveSourceAndTrack(
             resolvedTrack = "file:gen.mp3",
