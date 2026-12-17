@@ -19,13 +19,42 @@ object AlertDuringKhushuPolicy {
     const val PREALERT_SILENT_CHANNEL_ID = "athan_prealert_silent_channel_v3"
     const val PREALERT_CHANNEL_ID = "athan_prealert_channel_v3"
 
+    val AUTO_OR_ALARM_LINKED_KHUSHU_ORIGINS: Set<String> = setOf(
+        "native_alarm_action",
+        "native_deferred_custom_alarm",
+        "native_immediate_custom_alarm",
+        "native_fallback_notify_failed",
+        "native_fallback_scheduling_failed"
+    )
+
+    fun isAutoOrAlarmLinkedKhushuOrigin(origin: String?): Boolean {
+        val clean = origin?.trim()?.lowercase() ?: return false
+        return clean in AUTO_OR_ALARM_LINKED_KHUSHU_ORIGINS
+    }
+
+    fun shouldCustomAlarmPlayDuringKhushu(
+        alarmType: String,
+        isOriginallySilent: Boolean,
+        isKhushuActive: Boolean,
+        ringCoordinatorEnabled: Boolean,
+        khushuOrigin: String?
+    ): Boolean {
+        if (!ringCoordinatorEnabled) return false
+        if (!isKhushuActive) return false
+        if (isOriginallySilent) return false
+        if (alarmType.lowercase().trim() != "custom") return false
+        return isAutoOrAlarmLinkedKhushuOrigin(khushuOrigin)
+    }
+
     data class AlertPolicyInput(
         val alarmType: String, // "postalert", "custom", "prealert"
         val soundType: String, // "reminder", "silent", "takbeer", etc.
         val notifyMode: String = "both", // "both", "sound", "notification", "silent"
         val isKhushuActive: Boolean,
         val autoKhushu: Boolean = false,
-        val ringerMode: Int = 2 // 0 = RINGER_MODE_SILENT, 1 = RINGER_MODE_VIBRATE, 2 = RINGER_MODE_NORMAL
+        val ringerMode: Int = 2, // 0 = RINGER_MODE_SILENT, 1 = RINGER_MODE_VIBRATE, 2 = RINGER_MODE_NORMAL
+        val ringCoordinatorEnabled: Boolean = false,
+        val khushuOrigin: String? = null
     )
 
     data class AlertPolicyResult(
@@ -40,22 +69,33 @@ object AlertDuringKhushuPolicy {
 
     fun evaluate(input: AlertPolicyInput): AlertPolicyResult {
         val cleanSound = input.soundType.lowercase().trim().replace("-", "_")
-        val isOriginallySilent = cleanSound == "silent" || cleanSound == "vibrate" || input.notifyMode.lowercase().trim() == "notification"
+        val cleanNotify = input.notifyMode.lowercase().trim()
+        val isOriginallySilent = cleanSound == "silent" || cleanSound == "vibrate" || cleanNotify == "notification" || cleanNotify == "silent"
         val isOriginallyAudible = !isOriginallySilent
 
+        val bypassKhushuMute = shouldCustomAlarmPlayDuringKhushu(
+            alarmType = input.alarmType,
+            isOriginallySilent = isOriginallySilent,
+            isKhushuActive = input.isKhushuActive,
+            ringCoordinatorEnabled = input.ringCoordinatorEnabled,
+            khushuOrigin = input.khushuOrigin
+        )
+
         val effectiveIsSilent = if (input.isKhushuActive) {
-            true // During active Khushu, any alert is silenced
+            !bypassKhushuMute // Silenced during Khushu unless flag ON + audible custom alarm + auto/alarm-linked origin
         } else {
             isOriginallySilent
         }
 
         val reason = when {
+            bypassKhushuMute -> "khushu_overridden_by_custom_alarm"
             input.isKhushuActive && !isOriginallySilent -> "muted_for_khushu"
             isOriginallySilent -> "configured_silent"
             else -> "normal_playback"
         }
 
         val logDescription = when (reason) {
+            "khushu_overridden_by_custom_alarm" -> "sound: $cleanSound (priority over auto/alarm khushu)"
             "muted_for_khushu" -> "sound muted for khushu"
             "configured_silent" -> "sound configured silent"
             else -> "sound: $cleanSound"

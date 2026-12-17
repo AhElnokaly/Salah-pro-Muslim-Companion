@@ -1,9 +1,46 @@
 import React, { Suspense, RefObject } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { safeRemoveItem, safeSetItem } from '../../utils/storage';
 import { safeLazy } from '../../utils/safeLazy';
 import { TabId, SettingsSubTabId, AppSettings, AlarmConfig } from '../../types';
 import { stopSpiritualSound } from '../../utils/spiritualAudio';
+import { getRingCoordinatorEnabled, stopNativeCustomAlarm } from '../../services/athanAlarmPlugin';
 import { scheduleSalahSubtabEvent } from '../weeklyProgressNavigation';
+
+export async function dismissCustomAlarmPlayback(
+  alarm: Pick<AlarmConfig, 'id' | 'snoozeOf'>,
+  globalAudioRef: RefObject<HTMLAudioElement | null>,
+  deps: {
+    stopSpiritualSoundImpl?: typeof stopSpiritualSound;
+    getRingCoordinatorEnabledImpl?: typeof getRingCoordinatorEnabled;
+    stopNativeCustomAlarmImpl?: typeof stopNativeCustomAlarm;
+  } = {}
+): Promise<void> {
+  const {
+    stopSpiritualSoundImpl = stopSpiritualSound,
+    getRingCoordinatorEnabledImpl = getRingCoordinatorEnabled,
+    stopNativeCustomAlarmImpl = stopNativeCustomAlarm,
+  } = deps;
+
+  stopSpiritualSoundImpl(globalAudioRef);
+
+  if (!Capacitor.isNativePlatform()) {
+    return;
+  }
+
+  try {
+    const enabled = await getRingCoordinatorEnabledImpl();
+    if (!enabled) {
+      return;
+    }
+    await stopNativeCustomAlarmImpl({
+      alarmId: alarm.id,
+      snoozeOf: alarm.snoozeOf,
+    });
+  } catch {
+    // Non-fatal: reading flag or stopping native custom alarm must not block Snooze/Stop UI
+  }
+}
 
 // Lazy Loaded Modal Dialogs
 const PwaInstallModal = safeLazy(() => import('../PwaInstallModal').then(m => ({ default: m.PwaInstallModal })));
@@ -111,7 +148,7 @@ export const AppModalOutlets: React.FC<AppModalOutletsProps> = ({
         <CustomAlarmOverlay
           activeRingingAlarm={activeRingingAlarm}
           onSnooze={() => {
-            stopSpiritualSound(globalAudioRef);
+            void dismissCustomAlarmPlayback(activeRingingAlarm, globalAudioRef);
             const now = new Date();
             const targetDate = new Date(now.getTime() + 5 * 60 * 1000);
             const snoozeHours = targetDate.getHours().toString().padStart(2, '0');
@@ -165,7 +202,7 @@ export const AppModalOutlets: React.FC<AppModalOutletsProps> = ({
             setToastMessage("تم تأجيل المنبه لمدة ٥ دقائق");
           }}
           onStop={() => {
-            stopSpiritualSound(globalAudioRef);
+            void dismissCustomAlarmPlayback(activeRingingAlarm, globalAudioRef);
             if (activeRingingAlarm.oneShot || activeRingingAlarm.snoozeOf || activeRingingAlarm.id.startsWith('snooze_')) {
               setCustomAlarms((prev: AlarmConfig[]) => {
                 const nextAlarms = prev.filter(a => a.id !== activeRingingAlarm.id);

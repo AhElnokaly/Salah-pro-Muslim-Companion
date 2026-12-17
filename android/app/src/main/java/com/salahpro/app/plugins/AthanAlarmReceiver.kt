@@ -21,8 +21,10 @@ import androidx.core.content.ContextCompat
 import com.salahpro.app.ring.AthanRingRequestBuilder
 import com.salahpro.app.ring.AthanRoute
 import com.salahpro.app.ring.AthanRouteDecision
+import com.salahpro.app.ring.CustomRingRequestBuilder
 import com.salahpro.app.ring.RingCoordinator
 import com.salahpro.app.ring.RingFlags
+import com.salahpro.app.ring.RingRequest
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -77,22 +79,7 @@ class AthanAlarmReceiver : BroadcastReceiver() {
             }
         }
 
-        fun getRawName(soundType: String): String {
-            val clean = soundType.lowercase().trim().replace("-", "_")
-            return when {
-                clean == "ayat_kursi" || clean == "ayatkursi" || clean.contains("kursi") -> "ayat_kursi"
-                clean == "takbeer" -> "takbeer"
-                clean.contains("khayr") || clean == "alsalatu_khayr" -> "alsalatu_khayr"
-                clean == "hayya" -> "hayya"
-                clean == "salawat" -> "salawat"
-                clean == "istighfar" -> "istighfar"
-                clean == "duaa" -> "duaa"
-                clean == "beep" -> "beep"
-                clean == "athan" || clean == "adhan" -> "athan_default"
-                clean == "fajr" -> "athan_fajr"
-                else -> "reminder"
-            }
-        }
+        fun getRawName(soundType: String): String = CustomRingRequestBuilder.getRawName(soundType)
 
         fun getSoundResId(context: Context, soundType: String): Int {
             val rawName = getRawName(soundType)
@@ -190,7 +177,11 @@ class AthanAlarmReceiver : BroadcastReceiver() {
             alarmKey: String,
             soundType: String,
             notifyMode: String,
-            isKhushuActive: Boolean = false
+            isKhushuActive: Boolean = false,
+            ringCoordinatorEnabled: Boolean = false,
+            khushuOrigin: String? = null,
+            forceSilentForCoordinator: Boolean = false,
+            forceLegacySound: Boolean = false
         ): Boolean {
             val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return false
 
@@ -199,15 +190,18 @@ class AthanAlarmReceiver : BroadcastReceiver() {
                     alarmType = "custom",
                     soundType = soundType,
                     notifyMode = notifyMode,
-                    isKhushuActive = isKhushuActive
+                    isKhushuActive = isKhushuActive,
+                    ringCoordinatorEnabled = ringCoordinatorEnabled,
+                    khushuOrigin = khushuOrigin
                 )
             )
 
-            val isSilent = policy.effectiveIsSilent
-            val rawName = getRawName(soundType)
-            val soundUri = if (policy.soundUriRequired) Uri.parse("android.resource://${context.packageName}/raw/$rawName") else null
+            val isSilent = (forceSilentForCoordinator && !forceLegacySound) || policy.effectiveIsSilent
+            val soundUriRequired = !isSilent
+            val rawName = CustomRingRequestBuilder.getRawName(soundType)
+            val soundUri = if (soundUriRequired) Uri.parse("android.resource://${context.packageName}/raw/$rawName") else null
             val cleanSound = soundType.lowercase().trim().replace("-", "_")
-            val channelId = policy.channelId
+            val channelId = if (isSilent) AlertDuringKhushuPolicy.CUSTOM_ALARM_SILENT_CHANNEL_ID else policy.channelId
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 try {
@@ -268,6 +262,11 @@ class AthanAlarmReceiver : BroadcastReceiver() {
 
             val notifId = (alarmKey.hashCode() and 0x7FFFFFFF) % 10000 + 7000
             return try {
+                if (forceLegacySound && !isSilent) {
+                    try {
+                        notificationManager.cancel(notifId)
+                    } catch (_: Exception) {}
+                }
                 notificationManager.notify(notifId, notifBuilder.build())
                 Log.d(TAG, "Custom alarm notification displayed for $alarmTitle (id=$notifId)")
                 true
@@ -335,6 +334,8 @@ class AthanAlarmReceiver : BroadcastReceiver() {
             }
 
             val isKhushuActiveEarly = KhushuRestoreReceiver.isKhushuActive(context)
+            val earlyRingCoordinatorEnabled = RingFlags.isCoordinatorEnabled(context)
+            val earlyKhushuOrigin = if (isKhushuActiveEarly) KhushuRestoreReceiver.getActiveKhushuOrigin(context) else null
             val earlyPolicy = AlertDuringKhushuPolicy.evaluate(
                 AlertDuringKhushuPolicy.AlertPolicyInput(
                     alarmType = if (prayerKey.startsWith("custom_")) "custom" else alarmType,
@@ -342,7 +343,9 @@ class AthanAlarmReceiver : BroadcastReceiver() {
                     notifyMode = notifyMode,
                     isKhushuActive = isKhushuActiveEarly,
                     autoKhushu = autoKhushu,
-                    ringerMode = currentRingerMode
+                    ringerMode = currentRingerMode,
+                    ringCoordinatorEnabled = earlyRingCoordinatorEnabled,
+                    khushuOrigin = earlyKhushuOrigin
                 )
             )
             targetChannelId = earlyPolicy.channelId
@@ -451,6 +454,11 @@ class AthanAlarmReceiver : BroadcastReceiver() {
                 Log.w(TAG, "Failed logging AUDIO_START_REQUESTED", e)
             }
 
+            val ringCoordinatorEnabled = RingFlags.isCoordinatorEnabled(context)
+            val khushuOrigin = if (isKhushuActive) KhushuRestoreReceiver.getActiveKhushuOrigin(context) else null
+            val listOrder = intent.getIntExtra(AthanAlarmPlugin.EXTRA_LIST_ORDER, 0)
+            val scheduledTimeMs = intent.getLongExtra(EXTRA_PRAYER_TIME, 0L)
+
             val customPolicy = AlertDuringKhushuPolicy.evaluate(
                 AlertDuringKhushuPolicy.AlertPolicyInput(
                     alarmType = "custom",
@@ -458,10 +466,51 @@ class AthanAlarmReceiver : BroadcastReceiver() {
                     notifyMode = notifyMode,
                     isKhushuActive = isKhushuActive,
                     autoKhushu = autoKhushu,
-                    ringerMode = currentRingerMode
+                    ringerMode = currentRingerMode,
+                    ringCoordinatorEnabled = ringCoordinatorEnabled,
+                    khushuOrigin = khushuOrigin
                 )
             )
-            val channelId = customPolicy.channelId
+
+            val shouldRouteAudioToCoordinator = ringCoordinatorEnabled && !customPolicy.effectiveIsSilent
+            var enqueueSucceeded = false
+            var fallbackClaimed = false
+            if (shouldRouteAudioToCoordinator) {
+                var builtRequest: RingRequest? = null
+                try {
+                    builtRequest = CustomRingRequestBuilder.buildCustomRingRequest(
+                        prayerKey = prayerKey,
+                        prayerName = prayerName,
+                        scheduledTimeMs = scheduledTimeMs,
+                        soundType = soundType,
+                        notifyMode = notifyMode,
+                        listOrder = listOrder,
+                        isFajr = isFajr
+                    )
+                    RingCoordinator.enqueue(context, builtRequest)
+                    enqueueSucceeded = true
+                } catch (enqueueEx: Throwable) {
+                    enqueueSucceeded = false
+                    val req = builtRequest
+                    fallbackClaimed = if (req != null) RingCoordinator.tryClaimCustomEnqueueFallback(req) else true
+                    Log.e(TAG, "Custom RingCoordinator enqueue failed (fallbackClaimed=$fallbackClaimed); falling back to legacy notification", enqueueEx)
+                    try {
+                        AthanAlarmPlugin.logRingDiagEvent(
+                            context = context,
+                            source = "NATIVE",
+                            alarmType = "custom",
+                            alarmId = prayerKey,
+                            stage = "ring_enqueue_fallback",
+                            details = "claimed=$fallbackClaimed, error=${enqueueEx.javaClass.simpleName}:${enqueueEx.message ?: "unknown"}"
+                        )
+                    } catch (_: Exception) {}
+                }
+            }
+
+            val postSilentForCoordinator = enqueueSucceeded
+            val forceLegacySoundOnEnqueueError = shouldRouteAudioToCoordinator && !enqueueSucceeded && fallbackClaimed
+            val effectiveSilentNotification = (postSilentForCoordinator && !forceLegacySoundOnEnqueueError) || customPolicy.effectiveIsSilent
+            val channelId = if (effectiveSilentNotification) AlertDuringKhushuPolicy.CUSTOM_ALARM_SILENT_CHANNEL_ID else customPolicy.channelId
 
             try {
                 AthanAlarmPlugin.logRingDiagEvent(
@@ -470,11 +519,22 @@ class AthanAlarmReceiver : BroadcastReceiver() {
                     alarmType = "custom",
                     alarmId = prayerKey,
                     stage = "custom_notif_post",
-                    details = "soundType=$soundType, notifyMode=$notifyMode, channelId=$channelId, isKhushuActive=$isKhushuActive, silent=${customPolicy.effectiveIsSilent}"
+                    details = "soundType=$soundType, notifyMode=$notifyMode, channelId=$channelId, isKhushuActive=$isKhushuActive, silent=$effectiveSilentNotification, coordinator=$enqueueSucceeded"
                 )
             } catch (_: Exception) {}
 
-            val notifPosted = showCustomAlarmNotification(context, prayerName, prayerKey, soundType, notifyMode, isKhushuActive)
+            val notifPosted = showCustomAlarmNotification(
+                context = context,
+                alarmTitle = prayerName,
+                alarmKey = prayerKey,
+                soundType = soundType,
+                notifyMode = notifyMode,
+                isKhushuActive = isKhushuActive,
+                ringCoordinatorEnabled = ringCoordinatorEnabled,
+                khushuOrigin = khushuOrigin,
+                forceSilentForCoordinator = postSilentForCoordinator || (shouldRouteAudioToCoordinator && !enqueueSucceeded && !fallbackClaimed),
+                forceLegacySound = forceLegacySoundOnEnqueueError
+            )
             if (customPolicy.shouldTriggerDirectVibrate) {
                 vibrateDirectlyForKhushu(context)
             }

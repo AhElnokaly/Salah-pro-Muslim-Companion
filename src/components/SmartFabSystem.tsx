@@ -438,7 +438,7 @@ export const SmartFabSystem: React.FC<SmartFabSystemProps> = ({
     { id: 'home', label: 'الرئيسية', icon: Home, color: 'emerald' },
     { id: 'quran', label: 'القرآن الكريم', icon: BookOpen, color: 'emerald', badge: 'الورد' },
     { id: 'adhkar', label: 'الأذكار والورد', icon: Sparkles, color: 'info' },
-    { id: 'calendar', label: 'التقويم الهجري', icon: Calendar, color: 'gold', badge: 'جديد' },
+    { id: 'calendar', label: 'التقويم الهجري', icon: Calendar, color: 'gold' },
     { id: 'salah', label: 'المواقيت', icon: MosqueIcon, color: 'amber' },
     { id: 'fasting', label: 'الصيام والنوافل', icon: Moon, color: 'cyan' },
     { id: 'khushu', label: 'السنن والتهجد', icon: Flame, color: 'gold' },

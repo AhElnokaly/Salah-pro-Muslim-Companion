@@ -3,32 +3,113 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { Clock, Trash2, Sun, Moon, AlertTriangle, Info } from 'lucide-react';
 import { FastingLog } from '../../types';
 import { toArabicNumbers, FastingCautionReason } from '../../utils/hijri';
+import { parseTimeToMinutes } from '../../utils/prayerCalc';
+
+interface CountdownData {
+  label: string;
+  timeStr: string;
+  percent?: number;
+}
 
 interface FastingTodayCountdownProps {
   isFastingToday: boolean;
   todayLog?: FastingLog;
-  countdown: {
-    label: string;
-    timeStr: string;
-    percent?: number;
-  };
+  fajrTime?: string;
+  maghribTime?: string;
+  countdown?: CountdownData;
   isForbiddenToday?: boolean;
   cautionReasonToday?: FastingCautionReason;
   onToggleFastToday: (type: 'Ramadan' | 'Sunnah' | 'Qada' | 'Kaffarah' | 'Nazar') => void;
 }
 
+function computeCountdown(
+  now: Date,
+  isFastingToday: boolean,
+  fajrTime?: string,
+  maghribTime?: string
+): CountdownData {
+  if (!fajrTime || !maghribTime) return { label: '', timeStr: '' };
+
+  const parseTimeToDate = (timeStr: string) => {
+    const totalMins = parseTimeToMinutes(timeStr);
+    const d = new Date(now);
+    d.setHours(Math.floor(totalMins / 60), totalMins % 60, 0, 0);
+    return d;
+  };
+
+  const imsakTime = parseTimeToDate(fajrTime);
+  const iftarTime = parseTimeToDate(maghribTime);
+  const imsakLimit = new Date(imsakTime.getTime() - 10 * 60 * 1000);
+
+  const formatDiff = (diffMs: number) => {
+    const hrs = Math.floor(diffMs / (3600 * 1000));
+    const mins = Math.floor((diffMs % (3600 * 1000)) / (60 * 1000));
+    const secs = Math.floor((diffMs % (60 * 1000)) / 1000);
+    return toArabicNumbers(
+      `${hrs.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`
+    );
+  };
+
+  if (isFastingToday) {
+    if (now < iftarTime && now >= imsakLimit) {
+      const diffMs = iftarTime.getTime() - now.getTime();
+      return {
+        label: 'الوقت المتبقي للإفطار (صلاة المغرب)',
+        timeStr: formatDiff(diffMs),
+        percent: Math.max(0, Math.min(100, 100 - (diffMs / (iftarTime.getTime() - imsakLimit.getTime())) * 100)),
+      };
+    }
+    if (now >= iftarTime) {
+      return {
+        label: 'تقبل الله صيامكم! ذهب الظمأ وابتلت العروق',
+        timeStr: toArabicNumbers('00:00:00'),
+        percent: 100,
+      };
+    }
+    return {
+      label: 'الوقت المتبقي لبدء الصيام (الإمساك)',
+      timeStr: formatDiff(imsakLimit.getTime() - now.getTime()),
+      percent: 0,
+    };
+  }
+
+  const nextImsak = new Date(imsakLimit);
+  if (now >= imsakLimit) {
+    nextImsak.setDate(nextImsak.getDate() + 1);
+  }
+  return {
+    label: 'الوقت المتبقي للإمساك التالي',
+    timeStr: formatDiff(nextImsak.getTime() - now.getTime()),
+    percent: 0,
+  };
+}
+
 export default function FastingTodayCountdown({
   isFastingToday,
   todayLog,
-  countdown,
+  fajrTime,
+  maghribTime,
+  countdown: externalCountdown,
   isForbiddenToday = false,
   cautionReasonToday,
   onToggleFastToday
 }: FastingTodayCountdownProps) {
+  const [tickNow, setTickNow] = useState(() => new Date());
+
+  useEffect(() => {
+    if (externalCountdown) return;
+    const timer = setInterval(() => {
+      setTickNow(new Date());
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [externalCountdown]);
+
+  const countdown = externalCountdown ?? computeCountdown(tickNow, isFastingToday, fajrTime, maghribTime);
+
   return (
     <div
       className={`bg-surface-card rounded-[var(--radius-card)] p-4 border space-y-3.5 transition-colors duration-300 shadow-xs ${

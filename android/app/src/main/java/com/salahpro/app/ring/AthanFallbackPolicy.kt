@@ -10,10 +10,14 @@ object AthanFallbackPolicy {
     fun shouldFallbackToLegacy(
         alarmType: String,
         playbackStarted: Boolean,
-        alreadyFallenBack: Boolean
+        alreadyFallenBack: Boolean,
+        isSilentOrNotificationOnly: Boolean = false
     ): Boolean {
-        if (playbackStarted || alreadyFallenBack) return false
-        return RingPriority.fromAlarmType(alarmType) == RingPriority.ATHAN
+        if (playbackStarted || alreadyFallenBack || isSilentOrNotificationOnly) return false
+        return when (RingPriority.fromAlarmType(alarmType)) {
+            RingPriority.ATHAN, RingPriority.CUSTOM_ALARM -> true
+            else -> false
+        }
     }
 
     fun tryClaimFallback(
@@ -23,8 +27,9 @@ object AthanFallbackPolicy {
     ): Boolean {
         val reqId = request.requestId.trim()
         if (reqId.isEmpty()) return false
+        val isSilent = RingQueuePolicy.isSilentOrNotificationOnly(request)
         val alreadyAttempted = reqId in attemptedRequestIds
-        if (!shouldFallbackToLegacy(request.alarmType, playbackStarted, alreadyAttempted)) {
+        if (!shouldFallbackToLegacy(request.alarmType, playbackStarted, alreadyAttempted, isSilent)) {
             return false
         }
         attemptedRequestIds.add(reqId)

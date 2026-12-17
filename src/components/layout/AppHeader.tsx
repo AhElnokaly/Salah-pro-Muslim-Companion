@@ -44,8 +44,8 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   headerRippleActive,
   setHeaderRippleActive,
   playSpiritualChime,
-  isSyncing,
-  isOnline,
+  isSyncing: _isSyncing,
+  isOnline: _isOnline,
 }) => {
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
   const moreMenuRef = useRef<HTMLDivElement>(null);
@@ -82,7 +82,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   }, [isMoreMenuOpen]);
 
   return (
-    <header className="w-full max-w-md md:max-w-xl bg-surface-card border-b border-line px-3 md:px-4 py-2 flex items-center justify-between gap-2 sticky top-0 z-30 shadow-xs transition-colors duration-300 rounded-b-card">
+    <header className="w-full max-w-md md:max-w-xl lg:max-w-2xl bg-surface-card border-b border-line px-3 md:px-4 py-2 flex items-center justify-between gap-1.5 sm:gap-2 sticky top-0 z-30 shadow-xs transition-colors duration-300 rounded-b-card">
       {/* Right side: Settings Hub + App Brand & Location */}
       <div className="flex items-center gap-2 min-w-0 flex-1">
         <button
@@ -156,24 +156,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                   referrerPolicy="no-referrer"
                 />
               </span>
-
-              {/* Dynamic Smart Network & Sync Status Indicator Dot */}
-              {isSyncing ? (
-                <span
-                  className="absolute bottom-0 end-0 w-3 h-3 bg-gold border-2 border-surface-card rounded-full z-10"
-                  title="جاري التحديث ومزامنة المواقيت أونلاين..."
-                />
-              ) : isOnline ? (
-                <span
-                  className="absolute bottom-0 end-0 w-3 h-3 bg-worship-prayer border-2 border-surface-card rounded-full z-10"
-                  title="متصل بالشبكة - الخدمة أونلاين"
-                />
-              ) : (
-                <span
-                  className="absolute bottom-0 end-0 w-3 h-3 bg-danger border-2 border-surface-card rounded-full z-10"
-                  title="غير متصل بالشبكة - يعمل أوفلاين بالكامل"
-                />
-              )}
             </motion.button>
           </div>
 
@@ -206,7 +188,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
       </div>
 
       {/* Left side: Compact Direct Action Bar (Theme Toggle + Bell + Alarms + Quick Menu) */}
-      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
         {/* Direct Light / Dark Toggle Button */}
         <button
           type="button"

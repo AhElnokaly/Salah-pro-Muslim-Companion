@@ -491,19 +491,22 @@ export default function Dashboard({
       {/* Quick Nafilah & Night Prayers Modal (Opened from Sunnah Bento Card) */}
       {showNafilahModal && (
         <div
-          className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="السنن والنوافل اليومية"
+          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setShowNafilahModal(false)}
           dir="rtl"
         >
           <div
-            className="w-full max-w-md max-h-[85vh] overflow-y-auto relative"
+            className="w-full max-w-md max-h-[85vh] overflow-y-auto relative rounded-[var(--radius-card)] shadow-2xl hemmaty-page-enter-up"
             onClick={(e) => e.stopPropagation()}
           >
             <button
               type="button"
               onClick={() => setShowNafilahModal(false)}
               aria-label="إغلاق نافذة السنن الإضافية"
-              className="absolute top-3.5 left-3.5 z-10 w-8 h-8 rounded-xl bg-surface-raised border border-line text-text-secondary hover:text-text-primary flex items-center justify-center cursor-pointer transition-colors"
+              className="absolute top-3.5 left-3.5 z-10 w-8 h-8 rounded-[var(--radius-row)] bg-surface-raised border border-line text-text-secondary hover:text-text-primary flex items-center justify-center cursor-pointer transition-colors"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>

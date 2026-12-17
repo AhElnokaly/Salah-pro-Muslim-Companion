@@ -6,23 +6,27 @@ import { safeUUID } from '../../utils/uuid';
 interface DuasSettingsTabProps {
   customDuas: CustomDua[];
   setCustomDuas: React.Dispatch<React.SetStateAction<CustomDua[]>>;
+  embedded?: boolean;
 }
 
 export default function DuasSettingsTab({
   customDuas,
   setCustomDuas,
+  embedded = false,
 }: DuasSettingsTabProps) {
   return (
-    <div className="space-y-5" dir="rtl">
-      <div className="flex items-center gap-2.5">
-        <div className="w-9 h-9 rounded-[var(--radius-row)] bg-accent/10 border border-accent/20 flex items-center justify-center shrink-0">
-          <Heart className="w-4.5 h-4.5 text-accent-text" />
+    <div id="settings-custom-duas" className="space-y-4" dir="rtl">
+      {!embedded && (
+        <div className="flex items-center gap-2.5">
+          <div className="w-9 h-9 rounded-[var(--radius-row)] bg-accent/10 border border-accent/20 flex items-center justify-center shrink-0">
+            <Heart className="w-4.5 h-4.5 text-accent-text" />
+          </div>
+          <div>
+            <h2 className="text-base sm:text-lg font-black text-text-primary">الأدعية المخصصة المحفوظة</h2>
+            <p className="text-xs text-text-muted font-medium">إضافة وإدارة أدعيتك الشخصية لعرضها في الواجهة الرئيسية</p>
+          </div>
         </div>
-        <div>
-          <h2 className="text-base sm:text-lg font-black text-text-primary">الأدعية المخصصة المحفوظة</h2>
-          <p className="text-xs text-text-muted font-medium">إضافة وإدارة أدعيتك الشخصية لعرضها في الواجهة الرئيسية</p>
-        </div>
-      </div>
+      )}
 
       {/* Add Custom Dua Form */}
       <div className="bg-surface-card rounded-[var(--radius-card)] p-4 sm:p-5 border border-line space-y-4">

@@ -295,4 +295,58 @@ class RingCoordinatorEngineTest {
         assertNull(engine.getActiveRequest())
         assertTrue(engine.isInGap())
     }
+
+    @Test
+    fun stopOrDropCustomAlarm_whileAthanRinging_dropsOnlyDeferredCustomWithoutKillingAthan() {
+        val engine = RingCoordinatorEngine()
+        val t0 = 60_000_000L
+        val athan = makeRequest("dhuhr", "athan", createdAtMs = t0, scheduledTimeMs = t0, prayerKey = "Dhuhr")
+        val targetCustom = makeRequest("c_drop", "custom", createdAtMs = t0 + 1_000L, prayerKey = "custom_c_drop_1735689600000")
+        val otherCustom = makeRequest("c_keep", "custom", createdAtMs = t0 + 2_000L, prayerKey = "custom_c_keep_1735689600000")
+
+        engine.enqueue(athan, nowMs = t0)
+        engine.onPlaybackStarted(athan.requestId, nowMs = t0 + 20L)
+        engine.enqueue(targetCustom, nowMs = t0 + 1_000L)
+        engine.enqueue(otherCustom, nowMs = t0 + 2_000L)
+
+        val dropCmds = engine.stopOrDropCustomAlarm(alarmId = "c_drop", reason = "user_stop_custom", nowMs = t0 + 3_000L)
+
+        assertTrue("Must NOT emit StopPlayback while Athan is active", dropCmds.filterIsInstance<CoordinatorCommand.StopPlayback>().isEmpty())
+        assertEquals(athan.requestId, engine.getActiveRequest()?.requestId)
+        assertEquals(listOf(otherCustom.requestId), engine.getQueuedRequests().map { it.requestId })
+        val skipLog = dropCmds.filterIsInstance<CoordinatorCommand.RecordLog>().single()
+        assertEquals("ring_coord_skip", skipLog.stage)
+        assertEquals("user_dismissed_custom", skipLog.reason)
+
+        // When Athan finishes and 2s gap elapses, only otherCustom plays
+        engine.onPlaybackCompleted(athan.requestId, "completed", nowMs = t0 + 180_000L)
+        val afterGap = engine.onGapTimeout(nowMs = t0 + 182_000L)
+        assertEquals(otherCustom.requestId, afterGap.filterIsInstance<CoordinatorCommand.StartPlayback>().single().request.requestId)
+    }
+
+    @Test
+    fun stopOrDropCustomAlarm_whenCustomIsActiveOrInCoalesceWindow_stopsOrCancelsCleanly() {
+        val engine = RingCoordinatorEngine()
+        val t0 = 60_000_000L
+
+        // Case 1: Inside 200ms coalesce window -> cancels coalesce timer and prevents playback
+        val coalesced = makeRequest("c_coal", "custom", createdAtMs = t0, prayerKey = "custom_c_coal_1735689600000")
+        engine.enqueue(coalesced, nowMs = t0)
+        val cancelCoalCmds = engine.stopOrDropCustomAlarm(alarmId = "c_coal", nowMs = t0 + 50L)
+        assertTrue(cancelCoalCmds.any { it is CoordinatorCommand.CancelCoalesceTimer })
+        assertTrue(engine.onCoalesceTimeout(nowMs = t0 + 200L).isEmpty())
+
+        // Case 2: Actively playing custom alarm -> emits StopPlayback and starts 2000ms gap
+        val activeCustom = makeRequest("c_active", "custom", createdAtMs = t0 + 1_000L, prayerKey = "custom_c_active_1735689600000")
+        engine.enqueue(activeCustom, nowMs = t0 + 1_000L)
+        engine.onCoalesceTimeout(nowMs = t0 + 1_200L)
+        engine.onPlaybackStarted(activeCustom.requestId, nowMs = t0 + 1_220L)
+
+        val stopCmds = engine.stopOrDropCustomAlarm(alarmId = "c_active", reason = "user_stop_custom", nowMs = t0 + 3_000L)
+        val stopCmd = stopCmds.filterIsInstance<CoordinatorCommand.StopPlayback>().single()
+        assertEquals(activeCustom.requestId, stopCmd.requestId)
+        assertEquals("user_stop_custom", stopCmd.reason)
+        assertNull(engine.getActiveRequest())
+        assertTrue(engine.isInGap())
+    }
 }

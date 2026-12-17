@@ -29,7 +29,11 @@ import { requestPushPermission } from '../../utils/pushNotificationService';
 import { toArabicNumbers } from '../../utils/hijri';
 import ToggleSwitch from '../ui/ToggleSwitch';
 
-export default function SmartNotificationsSettingsTab() {
+interface SmartNotificationsSettingsTabProps {
+  embedded?: boolean;
+}
+
+export default function SmartNotificationsSettingsTab({ embedded = false }: SmartNotificationsSettingsTabProps) {
   const [settings, setSettings] = useState<SmartNotificationsSettings>(() => getSmartNotificationsSettings());
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [permissionStatus, setPermissionStatus] = useState<NotificationPermission>(() => {
@@ -82,30 +86,51 @@ export default function SmartNotificationsSettingsTab() {
   return (
     <div
       id="smart-notifications-settings-tab-root"
-      className="space-y-5 text-right"
+      className="space-y-4 text-right"
       dir="rtl"
     >
       {/* Title & Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 sm:p-5 rounded-[var(--radius-card)] bg-surface-card border border-line">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-[var(--radius-row)] bg-accent/10 border border-accent/20 text-accent-text flex items-center justify-center shrink-0">
-            <Bell className="w-5 h-5" />
+      {!embedded ? (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 sm:p-5 rounded-[var(--radius-card)] bg-surface-card border border-line">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-[var(--radius-row)] bg-accent/10 border border-accent/20 text-accent-text flex items-center justify-center shrink-0">
+              <Bell className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-base sm:text-lg font-black text-text-primary flex items-center gap-2 flex-wrap">
+                <span>الإشعارات الذكية والورد اليومي</span>
+              </h2>
+              <p className="text-xs text-text-muted mt-0.5 font-medium">
+                تخصيص شريط الصلاة الحي الدائم، ورد القراءة اليومي، ورد الاستماع الصوتي، وأذكار اليوم
+              </p>
+            </div>
           </div>
-          <div className="min-w-0">
-            <h2 className="text-base sm:text-lg font-black text-text-primary flex items-center gap-2 flex-wrap">
-              <span>الإشعارات الذكية والورد اليومي</span>
-            </h2>
-            <p className="text-xs text-text-muted mt-0.5 font-medium">
-              تخصيص شريط الصلاة الحي الدائم، ورد القراءة اليومي، ورد الاستماع الصوتي، وأذكار اليوم
-            </p>
+
+          <div className="flex items-center gap-2 self-start sm:self-center shrink-0">
+            {permissionStatus === 'granted' ? (
+              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-row)] bg-accent/10 text-accent-text border border-accent/25 text-xs font-bold whitespace-nowrap">
+                <ShieldCheck className="w-4 h-4 shrink-0" />
+                <span>الإشعارات مفعلة</span>
+              </div>
+            ) : (
+              <button
+                type="button"
+                id="btn-request-notif-perm-settings"
+                onClick={handleRequestPermission}
+                className="min-h-10 flex items-center gap-1.5 px-3.5 py-1.5 rounded-[var(--radius-row)] bg-accent hover:bg-accent/90 text-white text-xs font-black transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Bell className="w-3.5 h-3.5" />
+                <span>طلب إذن التنبيهات</span>
+              </button>
+            )}
           </div>
         </div>
-
-        {/* Permission Status Pill */}
-        <div className="flex items-center gap-2 self-start sm:self-center shrink-0">
+      ) : (
+        <div className="flex items-center justify-between gap-2 px-1 flex-wrap">
+          <span className="text-xs font-bold text-text-muted">شريط الصلاة الدائم، الأوراد اليومية، وأذكار الصباح والمساء</span>
           {permissionStatus === 'granted' ? (
-            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-row)] bg-accent/10 text-accent-text border border-accent/25 text-xs font-bold whitespace-nowrap">
-              <ShieldCheck className="w-4 h-4 shrink-0" />
+            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-[var(--radius-row)] bg-accent/10 text-accent-text border border-accent/25 text-xs font-bold whitespace-nowrap">
+              <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
               <span>الإشعارات مفعلة</span>
             </div>
           ) : (
@@ -113,14 +138,14 @@ export default function SmartNotificationsSettingsTab() {
               type="button"
               id="btn-request-notif-perm-settings"
               onClick={handleRequestPermission}
-              className="min-h-10 flex items-center gap-1.5 px-3.5 py-1.5 rounded-[var(--radius-row)] bg-accent hover:bg-accent/90 text-white text-xs font-black transition-colors cursor-pointer whitespace-nowrap"
+              className="min-h-9 flex items-center gap-1.5 px-3 py-1 rounded-[var(--radius-row)] bg-accent hover:bg-accent/90 text-white text-xs font-black transition-colors cursor-pointer whitespace-nowrap"
             >
               <Bell className="w-3.5 h-3.5" />
               <span>طلب إذن التنبيهات</span>
             </button>
           )}
         </div>
-      </div>
+      )}
 
       {/* Feedback Alert */}
       {testStatus && (

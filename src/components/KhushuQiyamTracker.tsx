@@ -9,6 +9,8 @@ import {
   CheckCircle2,
   Maximize2,
   Sparkles,
+  BookHeart,
+  NotebookPen,
 } from 'lucide-react';
 import { AppSettings, PrayerLog, AlarmConfig, VoluntaryPrayerLog } from '../types';
 import { calculatePrayerTimes, parseTimeToMinutes, getTimezoneOffsetForLocation } from '../utils/prayerCalc';
@@ -114,6 +116,7 @@ export default function KhushuQiyamTracker({
   setCustomAlarms,
 }: KhushuQiyamTrackerProps) {
   const [currentTime, setCurrentTime] = useState(new Date());
+  const [activeSubTab, setActiveSubTab] = useState<'night' | 'khushu' | 'journal'>('night');
   const [copiedDuaId, setCopiedDuaId] = useState<string | null>(null);
   const [logSuccessMsg, setLogSuccessMsg] = useState<string>('');
 
@@ -420,61 +423,128 @@ export default function KhushuQiyamTracker({
         </div>
       )}
 
-      <KhushuNightCalculatorCard
-        nightCalc={nightCalc}
-        activeAmbient={activeAmbient}
-        onAddTahajjudAlarm={handleAddTahajjudAlarm}
-        onPlayAmbientAudio={playAmbientAudio}
-        onStopAmbientAudio={stopAmbientAudio}
-      />
+      {/* Segmented Navigation Tabs */}
+      <div
+        role="tablist"
+        aria-label="أقسام الخشوع وقيام الليل"
+        className="flex items-center gap-1 p-1 bg-surface-raised border border-line rounded-[var(--radius-row)]"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSubTab === 'night'}
+          onClick={() => setActiveSubTab('night')}
+          className={`flex-1 min-h-10 py-2 px-2 rounded-lg text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap border ${
+            activeSubTab === 'night'
+              ? 'bg-surface-card text-accent-text border-line shadow-xs'
+              : 'border-transparent text-text-muted hover:text-text-primary'
+          }`}
+        >
+          <Moon className="w-3.5 h-3.5 shrink-0" />
+          <span>الليل والتسجيل</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSubTab === 'khushu'}
+          onClick={() => setActiveSubTab('khushu')}
+          className={`flex-1 min-h-10 py-2 px-2 rounded-lg text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap border ${
+            activeSubTab === 'khushu'
+              ? 'bg-surface-card text-accent-text border-line shadow-xs'
+              : 'border-transparent text-text-muted hover:text-text-primary'
+          }`}
+        >
+          <BookHeart className="w-3.5 h-3.5 shrink-0" />
+          <span>الخشوع والأدعية</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSubTab === 'journal'}
+          onClick={() => setActiveSubTab('journal')}
+          className={`flex-1 min-h-10 py-2 px-2 rounded-lg text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap border ${
+            activeSubTab === 'journal'
+              ? 'bg-surface-card text-accent-text border-line shadow-xs'
+              : 'border-transparent text-text-muted hover:text-text-primary'
+          }`}
+        >
+          <NotebookPen className="w-3.5 h-3.5 shrink-0" />
+          <span>الخطط والمفكرة</span>
+          {qiyamJournalHistory.length > 0 && (
+            <span className="px-1.5 py-0.5 rounded-md bg-accent/15 text-accent-text text-[10px] font-black tabular-nums">
+              {toArabicNumbers(qiyamJournalHistory.length)}
+            </span>
+          )}
+        </button>
+      </div>
 
-      <KhushuDailyLogCard
-        qiyamDaysCount={qiyamDaysCount}
-        qiyamRakahs={qiyamRakahs}
-        setQiyamRakahs={setQiyamRakahs}
-        witrRakahs={witrRakahs}
-        setWitrRakahs={setWitrRakahs}
-        khushuRating={khushuRating}
-        setKhushuRating={setKhushuRating}
-        surahsRead={surahsRead}
-        setSurahsRead={setSurahsRead}
-        personalNotes={personalNotes}
-        setPersonalNotes={setPersonalNotes}
-        onSaveQiyam={handleSaveQiyam}
-      />
+      <div key={activeSubTab} className="space-y-4 hemmaty-page-enter-up">
+        {activeSubTab === 'night' && (
+          <>
+            <KhushuNightCalculatorCard
+              nightCalc={nightCalc}
+              activeAmbient={activeAmbient}
+              onAddTahajjudAlarm={handleAddTahajjudAlarm}
+              onPlayAmbientAudio={playAmbientAudio}
+              onStopAmbientAudio={stopAmbientAudio}
+            />
 
-      <KhushuGuidelinesCard
-        khushuResetMode={khushuResetMode}
-        onModeChange={handleModeChange}
-        completedKhushuSteps={completedKhushuSteps}
-        onResetKhushuSteps={handleResetKhushuSteps}
-        stepCategoryFilter={stepCategoryFilter}
-        setStepCategoryFilter={setStepCategoryFilter}
-        onToggleKhushuStep={toggleKhushuStep}
-        selectedStepDetail={selectedStepDetail}
-        setSelectedStepDetail={setSelectedStepDetail}
-      />
+            <KhushuDailyLogCard
+              qiyamDaysCount={qiyamDaysCount}
+              qiyamRakahs={qiyamRakahs}
+              setQiyamRakahs={setQiyamRakahs}
+              witrRakahs={witrRakahs}
+              setWitrRakahs={setWitrRakahs}
+              khushuRating={khushuRating}
+              setKhushuRating={setKhushuRating}
+              surahsRead={surahsRead}
+              setSurahsRead={setSurahsRead}
+              personalNotes={personalNotes}
+              setPersonalNotes={setPersonalNotes}
+              onSaveQiyam={handleSaveQiyam}
+            />
+          </>
+        )}
 
-      <KhushuSurahsCard
-        onAddSurahToReading={(surahName) => {
-          setSurahsRead((prev) => (prev ? `${prev}، ${surahName}` : surahName));
-          setLogSuccessMsg(`تم إدراج ${surahName} في قائمة تلاوتك لليوم`);
-        }}
-      />
+        {activeSubTab === 'khushu' && (
+          <>
+            <KhushuGuidelinesCard
+              khushuResetMode={khushuResetMode}
+              onModeChange={handleModeChange}
+              completedKhushuSteps={completedKhushuSteps}
+              onResetKhushuSteps={handleResetKhushuSteps}
+              stepCategoryFilter={stepCategoryFilter}
+              setStepCategoryFilter={setStepCategoryFilter}
+              onToggleKhushuStep={toggleKhushuStep}
+              selectedStepDetail={selectedStepDetail}
+              setSelectedStepDetail={setSelectedStepDetail}
+            />
 
-      <KhushuDuasCard
-        duaCategoryFilter={duaCategoryFilter}
-        setDuaCategoryFilter={setDuaCategoryFilter}
-        copiedDuaId={copiedDuaId}
-        onCopyDua={handleCopyDua}
-      />
+            <KhushuSurahsCard
+              onAddSurahToReading={(surahName) => {
+                setSurahsRead((prev) => (prev ? `${prev}، ${surahName}` : surahName));
+                setLogSuccessMsg(`تم إدراج ${surahName} في قائمة تلاوتك لليوم`);
+              }}
+            />
 
-      <KhushuGuidesAndJournal
-        onSelectPlan={(planTitle) => {
-          setLogSuccessMsg(`تم اختيار ${planTitle}! استعن بالله وتبتل في محرابك.`);
-        }}
-        qiyamJournalHistory={qiyamJournalHistory}
-      />
+            <KhushuDuasCard
+              duaCategoryFilter={duaCategoryFilter}
+              setDuaCategoryFilter={setDuaCategoryFilter}
+              copiedDuaId={copiedDuaId}
+              onCopyDua={handleCopyDua}
+            />
+          </>
+        )}
+
+        {activeSubTab === 'journal' && (
+          <KhushuGuidesAndJournal
+            onSelectPlan={(planTitle) => {
+              setLogSuccessMsg(`تم اختيار ${planTitle}! استعن بالله وتبتل في محرابك.`);
+            }}
+            qiyamJournalHistory={qiyamJournalHistory}
+          />
+        )}
+      </div>
     </div>
   );
 }

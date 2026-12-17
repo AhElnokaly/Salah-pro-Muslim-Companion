@@ -371,4 +371,24 @@ class RingQueuePolicyTest {
         assertEquals(dhikr.triggerId, rePopped.nextRequest?.triggerId)
         assertNull(rePopped.nextRequest?.enqueuedAtMs)
     }
+
+    @Test
+    fun matchesCustomAlarmId_matchesExactCustomKeysAndRejectsAthanOrSubstringCollisions() {
+        val fixed = makeRequest("c1", "custom").copy(prayerKey = "custom_101_1735689600000")
+        val relative = makeRequest("c2", "custom").copy(prayerKey = "custom_101_dhuhr_1735689600000")
+        val snooze = makeRequest("c3", "custom").copy(prayerKey = "custom_snooze_101_snooze_999_1735689600000")
+        val otherPrefix = makeRequest("c4", "custom").copy(prayerKey = "custom_101_extra_fajr_1735689600000")
+        val athan = makeRequest("f1", "athan").copy(prayerKey = "Fajr")
+
+        assertTrue(RingQueuePolicy.matchesCustomAlarmId(fixed, "101"))
+        assertTrue(RingQueuePolicy.matchesCustomAlarmId(relative, "101"))
+        assertTrue(RingQueuePolicy.matchesCustomAlarmId(snooze, "snooze_999", snoozeOf = "101"))
+        assertTrue(RingQueuePolicy.matchesCustomAlarmId(snooze, "snooze_999"))
+
+        assertFalse("Substring prefix '10' must not match '101'", RingQueuePolicy.matchesCustomAlarmId(fixed, "10"))
+        assertFalse("Prefix '101' must not match '101_extra'", RingQueuePolicy.matchesCustomAlarmId(otherPrefix, "101"))
+        assertFalse("Snooze 'snooze_999' must not match original '101' directly", RingQueuePolicy.matchesCustomAlarmId(snooze, "101"))
+        assertFalse("Never match athan requests", RingQueuePolicy.matchesCustomAlarmId(athan, "Fajr"))
+        assertFalse(RingQueuePolicy.matchesCustomAlarmId(fixed, ""))
+    }
 }

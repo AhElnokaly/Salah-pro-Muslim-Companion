@@ -63,12 +63,48 @@ class AthanFallbackPolicyTest {
     }
 
     @Test
-    fun shouldFallbackToLegacy_falseForNonAthanTypes() {
-        for (nonAthan in listOf("custom", "prealert", "postalert", "dhikr", "unknown", "")) {
+    fun shouldFallbackToLegacy_trueForAudibleCustomAlarmBeforeStartAndFalsePostStartOrSilent() {
+        assertTrue(
+            AthanFallbackPolicy.shouldFallbackToLegacy(
+                alarmType = "custom",
+                playbackStarted = false,
+                alreadyFallenBack = false,
+                isSilentOrNotificationOnly = false
+            )
+        )
+        assertFalse(
+            AthanFallbackPolicy.shouldFallbackToLegacy(
+                alarmType = "custom",
+                playbackStarted = true,
+                alreadyFallenBack = false,
+                isSilentOrNotificationOnly = false
+            )
+        )
+        assertFalse(
+            AthanFallbackPolicy.shouldFallbackToLegacy(
+                alarmType = "custom",
+                playbackStarted = false,
+                alreadyFallenBack = true,
+                isSilentOrNotificationOnly = false
+            )
+        )
+        assertFalse(
+            AthanFallbackPolicy.shouldFallbackToLegacy(
+                alarmType = "custom",
+                playbackStarted = false,
+                alreadyFallenBack = false,
+                isSilentOrNotificationOnly = true
+            )
+        )
+    }
+
+    @Test
+    fun shouldFallbackToLegacy_falseForPrealertPostalertDhikrAndUnknownTypes() {
+        for (nonFallback in listOf("prealert", "postalert", "dhikr", "unknown", "")) {
             assertFalse(
-                "Expected false for alarmType=$nonAthan",
+                "Expected false for alarmType=$nonFallback",
                 AthanFallbackPolicy.shouldFallbackToLegacy(
-                    alarmType = nonAthan,
+                    alarmType = nonFallback,
                     playbackStarted = false,
                     alreadyFallenBack = false
                 )
@@ -88,6 +124,29 @@ class AthanFallbackPolicyTest {
 
         // Different requestId can still claim fallback
         assertTrue(AthanFallbackPolicy.tryClaimFallback(req2, playbackStarted = false, attemptedRequestIds = attempted))
+
+        // Custom audible request claims fallback once only
+        val customReq = CustomRingRequestBuilder.buildCustomRingRequest(
+            prayerKey = "custom_1_1735689600000",
+            prayerName = "قيام",
+            scheduledTimeMs = 1_735_689_600_000L,
+            soundType = "takbeer",
+            notifyMode = "both",
+            nowMs = 1_735_689_600_001L
+        )
+        assertTrue(AthanFallbackPolicy.tryClaimFallback(customReq, playbackStarted = false, attemptedRequestIds = attempted))
+        assertFalse(AthanFallbackPolicy.tryClaimFallback(customReq, playbackStarted = false, attemptedRequestIds = attempted))
+
+        // Silent custom request never claims fallback
+        val silentCustomReq = CustomRingRequestBuilder.buildCustomRingRequest(
+            prayerKey = "custom_silent_1735689600000",
+            prayerName = "صامت",
+            scheduledTimeMs = 1_735_689_600_000L,
+            soundType = "silent",
+            notifyMode = "both",
+            nowMs = 1_735_689_600_002L
+        )
+        assertFalse(AthanFallbackPolicy.tryClaimFallback(silentCustomReq, playbackStarted = false, attemptedRequestIds = attempted))
 
         // Already-started playback never claims fallback
         val req3 = buildTestRequest(requestId = "Maghrib_100_3")

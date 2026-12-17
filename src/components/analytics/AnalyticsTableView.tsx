@@ -33,7 +33,61 @@ export default function AnalyticsTableView({ filteredCards, onSelectTab }: Analy
         </span>
       </div>
 
-      <div className="overflow-x-auto">
+      {/* Mobile Compact Cards (< md) */}
+      <div className="md:hidden divide-y divide-line">
+        {filteredCards.map((item) => {
+          const Icon = ICON_MAP[item.feature.iconName] || Clock;
+          return (
+            <div key={item.feature.id} className="p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className={`p-2 rounded-[var(--radius-row)] border ${item.feature.color.bg} ${item.feature.color.border} shrink-0`}>
+                    <Icon className={`w-4 h-4 ${item.feature.color.text}`} />
+                  </div>
+                  <div className="min-w-0">
+                    <h4 className="text-xs font-black text-text-primary truncate">{item.feature.name}</h4>
+                    <span className="text-[11px] text-text-muted block truncate">{item.feature.category}</span>
+                  </div>
+                </div>
+                <span className={`text-[10px] font-black px-2 py-1 rounded-[var(--radius-row)] whitespace-nowrap shrink-0 ${item.badgeTier.colorClasses.badgeBg}`}>
+                  {item.badgeTier.title}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-4 gap-1.5 bg-surface-raised rounded-[var(--radius-row)] p-2 text-center border border-line/60">
+                <div>
+                  <span className="text-[10px] text-text-muted block">اليوم</span>
+                  <span className="text-xs font-black text-text-primary tabular-nums">{toArabicNumbers(item.todayCount)}</span>
+                </div>
+                <div>
+                  <span className="text-[10px] text-text-muted block">الأسبوع</span>
+                  <span className="text-xs font-black text-text-primary tabular-nums">{toArabicNumbers(item.weeklyCount)}</span>
+                </div>
+                <div>
+                  <span className="text-[10px] text-text-muted block">الإجمالي</span>
+                  <span className="text-xs font-black text-text-primary tabular-nums">{toArabicNumbers(item.lifetimeCount)}</span>
+                </div>
+                <div>
+                  <span className="text-[10px] text-text-muted block">١٠٠٪</span>
+                  <span className="text-xs font-black text-accent-text tabular-nums">{toArabicNumbers(item.lifetime100Completion)}</span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onSelectTab(item.feature.id)}
+                className="w-full min-h-9 py-1.5 px-3 bg-surface-raised hover:bg-accent hover:text-text-on-accent text-accent-text border border-line font-black text-xs rounded-[var(--radius-row)] transition-colors cursor-pointer inline-flex items-center justify-center gap-1"
+              >
+                <span>فتح {item.feature.name}</span>
+                <ChevronLeft className="w-3.5 h-3.5 shrink-0" />
+              </button>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Desktop Data Table (>= md) */}
+      <div className="hidden md:block overflow-x-auto">
         <table className="w-full text-right border-collapse">
           <thead>
             <tr className="bg-surface-raised text-text-muted text-[11px] font-black border-b border-line">

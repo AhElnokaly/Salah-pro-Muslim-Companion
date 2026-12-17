@@ -4,6 +4,7 @@
  */
 
 import React, { useEffect, useState } from 'react';
+import { CalendarDays, BarChart3 } from 'lucide-react';
 import {
   AppSettings,
   FastingLog,
@@ -84,6 +85,17 @@ export default function IslamicCalendar({
     return new Date();
   });
   const [statsPeriod, setStatsPeriod] = useState<'weekly' | 'monthly'>('weekly');
+  const [calendarBottomTab, setCalendarBottomTab] = useState<'details' | 'progress'>('details');
+
+  const scrollToDayDetails = () => {
+    if (typeof document === 'undefined') return;
+    window.requestAnimationFrame(() => {
+      const el = document.getElementById('selected-day-details');
+      if (el && typeof el.scrollIntoView === 'function') {
+        el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    });
+  };
 
   useEffect(() => {
     if (!targetCalendarDate || !isValidDateKey(targetCalendarDate.dateKey)) {
@@ -92,17 +104,15 @@ export default function IslamicCalendar({
     const target = getDateFromPrayerDay(targetCalendarDate.dateKey);
     setSelectedDate(target);
     setViewDate(target);
-
-    if (typeof document !== 'undefined') {
-      const raf = window.requestAnimationFrame(() => {
-        const el = document.getElementById('selected-day-details');
-        if (el && typeof el.scrollIntoView === 'function') {
-          el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        }
-      });
-      return () => window.cancelAnimationFrame(raf);
-    }
+    setCalendarBottomTab('details');
+    scrollToDayDetails();
   }, [targetCalendarDate?.dateKey, targetCalendarDate?.seq]);
+
+  const handleSelectDay = (date: Date) => {
+    setSelectedDate(date);
+    setCalendarBottomTab('details');
+    scrollToDayDetails();
+  };
 
   const year = viewDate.getFullYear();
   const month = viewDate.getMonth();
@@ -199,7 +209,9 @@ export default function IslamicCalendar({
     }
 
     const nextHijriDays: CalendarGridCell[] = [];
-    const remainingCells = 42 - (prevHijriDays.length + currentHijriDays.length);
+    const filledCount = prevHijriDays.length + currentHijriDays.length;
+    const targetCells = filledCount <= 35 ? 35 : 42;
+    const remainingCells = targetCells - filledCount;
     const nextIter = new Date(dIter.getTime());
     for (let i = 0; i < remainingCells; i++) {
       nextHijriDays.push({
@@ -232,7 +244,8 @@ export default function IslamicCalendar({
       });
     }
 
-    const remainingCells = 42 - gridCells.length;
+    const targetCells = gridCells.length <= 35 ? 35 : 42;
+    const remainingCells = targetCells - gridCells.length;
     for (let d = 1; d <= remainingCells; d++) {
       const dateObj = new Date(year, month + 1, d);
       gridCells.push({
@@ -244,13 +257,13 @@ export default function IslamicCalendar({
   }
 
   return (
-    <div className="space-y-4" id="islamic-calendar-widget">
+    <div className="space-y-4 pb-8" id="islamic-calendar-widget">
       <CalendarGridCard
         settings={settings}
         setSettings={setSettings}
         viewDate={viewDate}
         selectedDate={selectedDate}
-        setSelectedDate={setSelectedDate}
+        setSelectedDate={handleSelectDay}
         onPrevMonth={handlePrevMonth}
         onNextMonth={handleNextMonth}
         onGoToToday={handleGoToToday}
@@ -260,37 +273,77 @@ export default function IslamicCalendar({
         year={year}
       />
 
-      <SelectedDayDetails
-        selectedDate={selectedDate}
-        settings={settings}
-        setSettings={setSettings}
-        prayerLogs={prayerLogs}
-        setPrayerLogs={setPrayerLogs}
-        pendingQadaPrayers={pendingQadaPrayers}
-        setPendingQadaPrayers={setPendingQadaPrayers}
-        voluntaryPrayerLogs={voluntaryPrayerLogs}
-        setVoluntaryPrayerLogs={setVoluntaryPrayerLogs}
-        fastingLogs={fastingLogs}
-        setFastingLogs={setFastingLogs}
-        ramadanQada={ramadanQada}
-        setRamadanQada={setRamadanQada}
-        dhikrLogs={dhikrLogs}
-        setDhikrLogs={setDhikrLogs}
-        quranSessions={quranSessions}
-        setQuranSessions={setQuranSessions}
-        khatmat={khatmat}
-        setKhatmat={setKhatmat}
-        onNavigateTab={onNavigateTab}
-      />
+      {/* Segmented Switcher for Day Details vs Monthly/Weekly Progress */}
+      <div
+        role="tablist"
+        aria-label="تفاصيل التقويم والإنجاز"
+        className="flex items-center gap-1 p-1 bg-surface-raised border border-line rounded-[var(--radius-row)]"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={calendarBottomTab === 'details'}
+          onClick={() => setCalendarBottomTab('details')}
+          className={`flex-1 min-h-10 py-2 px-3 rounded-lg text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-1.5 border ${
+            calendarBottomTab === 'details'
+              ? 'bg-surface-card text-accent-text border-line shadow-xs'
+              : 'border-transparent text-text-muted hover:text-text-primary'
+          }`}
+        >
+          <CalendarDays className="w-3.5 h-3.5 shrink-0" />
+          <span>تفاصيل اليوم المحدد</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={calendarBottomTab === 'progress'}
+          onClick={() => setCalendarBottomTab('progress')}
+          className={`flex-1 min-h-10 py-2 px-3 rounded-lg text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-1.5 border ${
+            calendarBottomTab === 'progress'
+              ? 'bg-surface-card text-accent-text border-line shadow-xs'
+              : 'border-transparent text-text-muted hover:text-text-primary'
+          }`}
+        >
+          <BarChart3 className="w-3.5 h-3.5 shrink-0" />
+          <span>مؤشر الإنجاز الدوري</span>
+        </button>
+      </div>
 
-      <WorshipProgressHub
-        statsPeriod={statsPeriod}
-        setStatsPeriod={setStatsPeriod}
-        prayerLogs={prayerLogs}
-        fastingLogs={fastingLogs}
-        dhikrLogs={dhikrLogs}
-        quranSessions={quranSessions}
-      />
+      <div key={calendarBottomTab} className="hemmaty-page-enter-up">
+        {calendarBottomTab === 'details' ? (
+          <SelectedDayDetails
+            selectedDate={selectedDate}
+            settings={settings}
+            setSettings={setSettings}
+            prayerLogs={prayerLogs}
+            setPrayerLogs={setPrayerLogs}
+            pendingQadaPrayers={pendingQadaPrayers}
+            setPendingQadaPrayers={setPendingQadaPrayers}
+            voluntaryPrayerLogs={voluntaryPrayerLogs}
+            setVoluntaryPrayerLogs={setVoluntaryPrayerLogs}
+            fastingLogs={fastingLogs}
+            setFastingLogs={setFastingLogs}
+            ramadanQada={ramadanQada}
+            setRamadanQada={setRamadanQada}
+            dhikrLogs={dhikrLogs}
+            setDhikrLogs={setDhikrLogs}
+            quranSessions={quranSessions}
+            setQuranSessions={setQuranSessions}
+            khatmat={khatmat}
+            setKhatmat={setKhatmat}
+            onNavigateTab={onNavigateTab}
+          />
+        ) : (
+          <WorshipProgressHub
+            statsPeriod={statsPeriod}
+            setStatsPeriod={setStatsPeriod}
+            prayerLogs={prayerLogs}
+            fastingLogs={fastingLogs}
+            dhikrLogs={dhikrLogs}
+            quranSessions={quranSessions}
+          />
+        )}
+      </div>
     </div>
   );
 }

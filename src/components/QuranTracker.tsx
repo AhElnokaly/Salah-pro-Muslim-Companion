@@ -4,7 +4,6 @@
  */
 
 import React from 'react';
-import { AnimatePresence, motion } from 'motion/react';
 import { Sparkles } from 'lucide-react';
 import { QuranKhatma, QuranSession } from '../types';
 import MemorizationTab from './quran/MemorizationTab';
@@ -77,23 +76,17 @@ export default function QuranTracker({
         <button
           type="button"
           onClick={() => logic.setShowVerseCardMaker(true)}
-          className="min-h-11 py-2 px-3 bg-gold/10 hover:bg-gold/20 text-gold-text border border-gold/30 rounded-[var(--radius-row)] text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer shrink-0"
+          className="min-h-11 py-2 px-2.5 sm:px-3 bg-gold/10 hover:bg-gold/20 text-gold-text border border-gold/30 rounded-[var(--radius-row)] text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer shrink-0 whitespace-nowrap"
           aria-label="صانع البطاقات"
         >
           <Sparkles className="w-4 h-4 shrink-0" />
+          <span className="sm:hidden">بطاقات</span>
           <span className="hidden sm:inline">صانع البطاقات</span>
         </button>
       </div>
 
       {/* ==================== TAB CONTENT WITH SMOOTH TRANSITIONS ==================== */}
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.div
-          key={logic.activeTab}
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -4 }}
-          transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-        >
+      <div key={logic.activeTab} className="hemmaty-page-enter-up">
           {logic.activeTab === 'khatma' && (
             <KhatmaMainTab
               currentHijriYear={logic.currentHijriYear}
@@ -139,8 +132,7 @@ export default function QuranTracker({
               setQuranSessions={setQuranSessions}
             />
           )}
-        </motion.div>
-      </AnimatePresence>
+      </div>
 
       {/* ALL MODALS & CELEBRATIONS */}
       <QuranModalsContainer

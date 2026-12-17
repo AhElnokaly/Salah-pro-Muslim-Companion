@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
-import { Grid, Trophy, Table, Target, Search } from 'lucide-react';
+import React, { useState } from 'react';
+import { Grid, Trophy, Table, Target, Search, SlidersHorizontal } from 'lucide-react';
 
 interface AnalyticsToolbarProps {
   viewMode: 'cards' | 'badges' | 'table' | 'nudges';
@@ -38,6 +38,8 @@ export default function AnalyticsToolbar({
   searchQuery,
   setSearchQuery,
 }: AnalyticsToolbarProps) {
+  const [showFilters, setShowFilters] = useState(false);
+
   return (
     <div className="bg-surface-card rounded-[var(--radius-card)] p-3.5 sm:p-4 border border-line space-y-3">
       {/* View Switcher Tabs */}
@@ -63,9 +65,37 @@ export default function AnalyticsToolbar({
         })}
       </div>
 
-      {/* Filter & Search Row */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+      {/* Compact Search + Category Toggle Row */}
+      <div className="flex items-center gap-2">
+        <div className="relative flex-1 min-w-0">
+          <Search className="w-4 h-4 text-text-muted absolute end-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            placeholder="بحث عن ميزة..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full min-h-10 bg-surface-raised border border-line text-text-primary placeholder:text-text-muted rounded-[var(--radius-row)] pe-9 ps-3 py-2 text-xs font-bold outline-hidden focus:ring-2 focus:ring-accent/40"
+          />
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setShowFilters((prev) => !prev)}
+          aria-expanded={showFilters}
+          className={`min-h-10 px-3 py-2 rounded-[var(--radius-row)] border text-xs font-black flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer ${
+            showFilters || selectedCategory !== 'all'
+              ? 'bg-accent/10 border-accent/40 text-accent-text'
+              : 'bg-surface-raised border-line text-text-secondary hover:text-text-primary'
+          }`}
+        >
+          <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+          <span>{selectedCategory === 'all' ? 'تصفية' : selectedCategory}</span>
+        </button>
+      </div>
+
+      {/* Collapsible Category Chips */}
+      {showFilters && (
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar pt-1 border-t border-line/60">
           {CATEGORIES.map((cat) => {
             const active = selectedCategory === cat.id;
             return (
@@ -84,18 +114,7 @@ export default function AnalyticsToolbar({
             );
           })}
         </div>
-
-        <div className="relative shrink-0 sm:w-56">
-          <Search className="w-4 h-4 text-text-muted absolute end-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            placeholder="بحث عن ميزة..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full min-h-10 bg-surface-raised border border-line text-text-primary placeholder:text-text-muted rounded-[var(--radius-row)] pe-9 ps-3 py-2 text-xs font-bold outline-hidden focus:ring-2 focus:ring-accent/40"
-          />
-        </div>
-      </div>
+      )}
     </div>
   );
 }

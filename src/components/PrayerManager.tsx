@@ -4,7 +4,6 @@
  */
 
 import React from 'react';
-import { AnimatePresence, motion } from 'motion/react';
 import { AlertTriangle } from 'lucide-react';
 import { DuhaQuickLogModal } from './DuhaQuickLogModal';
 import { NightPrayersQuickLogModal } from './NightPrayersQuickLogModal';
@@ -116,14 +115,7 @@ export default function PrayerManager({
         logSuccessMessage={logSuccessMessage}
       />
 
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.div
-          key={activeSubTab}
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -4 }}
-          transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-        >
+      <div key={activeSubTab} className="hemmaty-page-enter-up">
           {/* --- SubTab: Times View --- */}
           {activeSubTab === 'times' && (
             <PrayerTimesView
@@ -196,8 +188,7 @@ export default function PrayerManager({
               onNavigateTab={onNavigateTab}
             />
           )}
-        </motion.div>
-      </AnimatePresence>
+      </div>
 
       {/* Duha Prayer BottomSheet Modal */}
       <DuhaQuickLogModal
@@ -230,7 +221,7 @@ export default function PrayerManager({
           id="athan-preview-fallback-banner"
           role="status"
           aria-live="polite"
-          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-[92vw] sm:max-w-md bg-surface-card text-gold-text border border-gold/50 px-4 py-3 rounded-[var(--radius-card)] shadow-2xl backdrop-blur-md flex items-center justify-center gap-2.5 text-xs sm:text-sm font-black text-center pointer-events-none"
+          className="fixed bottom-24 left-1/2 -translate-x-1/2 z-40 max-w-[92vw] sm:max-w-md bg-surface-card text-gold-text border border-gold/50 px-4 py-3 rounded-[var(--radius-card)] shadow-2xl backdrop-blur-md flex items-center justify-center gap-2.5 text-xs sm:text-sm font-black text-center pointer-events-none"
         >
           <AlertTriangle className="w-4 h-4 text-gold-text shrink-0" aria-hidden="true" />
           <span>{logSuccessMessage}</span>

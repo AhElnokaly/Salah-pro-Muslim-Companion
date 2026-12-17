@@ -4,15 +4,15 @@
  */
 
 import React, { useState, useEffect } from 'react';
+import { Sun, CalendarCheck } from 'lucide-react';
 import AppModal, { AppModalVariant } from './shared/AppModal';
 import { AppSettings, RamadanQadaTracker, FastingLog } from '../types';
 import {
   getHijriDate,
   getFastingDayClassification,
   getFastingCautionReason,
-  toArabicNumbers,
 } from '../utils/hijri';
-import { calculatePrayerTimes, parseTimeToMinutes, getTimezoneOffsetForLocation } from '../utils/prayerCalc';
+import { calculatePrayerTimes, getTimezoneOffsetForLocation } from '../utils/prayerCalc';
 import { formatDateKey } from '../utils/prayerDayBoundary';
 import { setFasting } from '../domain/worshipLogging';
 import FastingHeroBanner from './fasting/FastingHeroBanner';
@@ -41,16 +41,17 @@ export default function FastingTracker({
   onNavigateTab
 }: FastingTrackerProps) {
   const [now, setNow] = useState(new Date());
+  const [activeSubTab, setActiveSubTab] = useState<'today' | 'log'>('today');
   const [fastType, setFastType] = useState<'Ramadan' | 'Sunnah' | 'Qada' | 'Kaffarah' | 'Nazar'>('Sunnah');
   const [customDate, setCustomDate] = useState(formatDateKey(new Date()));
   const [note, setNote] = useState('');
   const [appModal, setAppModal] = useState<{ message: string; variant: AppModalVariant } | null>(null);
 
-  // Keep clock updated
+  // Refresh day boundary once per minute (the 1s countdown lives inside FastingTodayCountdown)
   useEffect(() => {
     const timer = setInterval(() => {
       setNow(new Date());
-    }, 1000);
+    }, 60000);
     return () => clearInterval(timer);
   }, []);
 
@@ -83,71 +84,6 @@ export default function FastingTracker({
   // Fasting Status for Today
   const todayLog = fastingLogs[todayStr];
   const isFastingToday = todayLog?.fasted || false;
-
-  // Countdown calculations
-  const getFastingCountdown = () => {
-    if (!times.Fajr || !times.Maghrib) return { label: '', timeStr: '' };
-
-    const parseTimeToDate = (timeStr: string) => {
-      if (!timeStr) return new Date(now);
-      const totalMins = parseTimeToMinutes(timeStr);
-      const d = new Date(now);
-      d.setHours(Math.floor(totalMins / 60), totalMins % 60, 0, 0);
-      return d;
-    };
-
-    const imsakTime = parseTimeToDate(times.Fajr);
-    const iftarTime = parseTimeToDate(times.Maghrib);
-
-    // Subtract 10 mins for safe Imsak from Fajr
-    const imsakLimit = new Date(imsakTime.getTime() - 10 * 60 * 1000);
-
-    if (isFastingToday) {
-      if (now < iftarTime && now >= imsakLimit) {
-        const diffMs = iftarTime.getTime() - now.getTime();
-        const hrs = Math.floor(diffMs / (3600 * 1000));
-        const mins = Math.floor((diffMs % (3600 * 1000)) / (60 * 1000));
-        const secs = Math.floor((diffMs % (60 * 1000)) / 1000);
-        return {
-          label: 'الوقت المتبقي للإفطار (صلاة المغرب)',
-          timeStr: toArabicNumbers(`${hrs.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`),
-          percent: Math.max(0, Math.min(100, 100 - (diffMs / (iftarTime.getTime() - imsakLimit.getTime())) * 100))
-        };
-      } else if (now >= iftarTime) {
-        return {
-          label: 'تقبل الله صيامكم! ذهب الظمأ وابتلت العروق',
-          timeStr: toArabicNumbers('00:00:00'),
-          percent: 100
-        };
-      } else {
-        const diffMs = imsakLimit.getTime() - now.getTime();
-        const hrs = Math.floor(diffMs / (3600 * 1000));
-        const mins = Math.floor((diffMs % (3600 * 1000)) / (60 * 1000));
-        const secs = Math.floor((diffMs % (60 * 1000)) / 1000);
-        return {
-          label: 'الوقت المتبقي لبدء الصيام (الإمساك)',
-          timeStr: toArabicNumbers(`${hrs.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`),
-          percent: 0
-        };
-      }
-    } else {
-      let nextImsak = new Date(imsakLimit);
-      if (now >= imsakLimit) {
-        nextImsak.setDate(nextImsak.getDate() + 1);
-      }
-      const diffMs = nextImsak.getTime() - now.getTime();
-      const hrs = Math.floor(diffMs / (3600 * 1000));
-      const mins = Math.floor((diffMs % (3600 * 1000)) / (60 * 1000));
-      const secs = Math.floor((diffMs % (60 * 1000)) / 1000);
-      return {
-        label: 'الوقت المتبقي للإمساك التالي',
-        timeStr: toArabicNumbers(`${hrs.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`),
-        percent: 0
-      };
-    }
-  };
-
-  const countdown = getFastingCountdown();
 
   // Handle Fasting Action Today
   const handleToggleFastToday = (type: 'Ramadan' | 'Sunnah' | 'Qada' | 'Kaffarah' | 'Nazar') => {
@@ -235,52 +171,102 @@ export default function FastingTracker({
         setRamadanQada={setRamadanQada}
       />
 
-      {/* 2. Moon Phase & White Days Synergy Widget */}
-      <FastingMoonSynergy
-        hijriToday={hijriToday}
-        onNavigateTab={onNavigateTab}
-      />
+      {/* Segmented Navigation Tabs */}
+      <div
+        role="tablist"
+        aria-label="أقسام الصيام والنوافل"
+        className="flex items-center gap-1 p-1 bg-surface-raised border border-line rounded-[var(--radius-row)]"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSubTab === 'today'}
+          onClick={() => setActiveSubTab('today')}
+          className={`flex-1 min-h-10 py-2 px-3 rounded-lg text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-1.5 border ${
+            activeSubTab === 'today'
+              ? 'bg-surface-card text-accent-text border-line shadow-xs'
+              : 'border-transparent text-text-muted hover:text-text-primary'
+          }`}
+        >
+          <Sun className="w-3.5 h-3.5 shrink-0" />
+          <span>اليوم والفرص القادمة</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSubTab === 'log'}
+          onClick={() => setActiveSubTab('log')}
+          className={`flex-1 min-h-10 py-2 px-3 rounded-lg text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-1.5 border ${
+            activeSubTab === 'log'
+              ? 'bg-surface-card text-accent-text border-line shadow-xs'
+              : 'border-transparent text-text-muted hover:text-text-primary'
+          }`}
+        >
+          <CalendarCheck className="w-3.5 h-3.5 shrink-0" />
+          <span>التسجيل والسجل</span>
+          {totalFastedDays > 0 && (
+            <span className="px-1.5 py-0.5 rounded-md bg-accent/15 text-accent-text text-[10px] font-black tabular-nums">
+              {totalFastedDays}
+            </span>
+          )}
+        </button>
+      </div>
 
-      {/* 3. Today's Fasting & Countdown */}
-      <FastingTodayCountdown
-        isFastingToday={isFastingToday}
-        todayLog={todayLog}
-        countdown={countdown}
-        isForbiddenToday={isForbiddenToday}
-        cautionReasonToday={cautionReasonToday}
-        onToggleFastToday={handleToggleFastToday}
-      />
+      <div key={activeSubTab} className="space-y-4 hemmaty-page-enter-up">
+        {activeSubTab === 'today' ? (
+          <>
+            {/* 2. Today's Fasting & Countdown */}
+            <FastingTodayCountdown
+              isFastingToday={isFastingToday}
+              todayLog={todayLog}
+              fajrTime={times.Fajr}
+              maghribTime={times.Maghrib}
+              isForbiddenToday={isForbiddenToday}
+              cautionReasonToday={cautionReasonToday}
+              onToggleFastToday={handleToggleFastToday}
+            />
 
-      {/* 4. Recommended Days to Fast */}
-      <FastingRecommendations
-        recommendations={recommendations}
-        fastingLogs={fastingLogs}
-        setFastingLogs={setFastingLogs}
-        ramadanQada={ramadanQada}
-        setRamadanQada={setRamadanQada}
-        hijriOffset={settings.hijriOffset}
-        todayStr={todayStr}
-        onNotify={(message, variant) => setAppModal({ message, variant })}
-      />
+            {/* 3. Moon Phase & White Days Synergy Widget */}
+            <FastingMoonSynergy
+              hijriToday={hijriToday}
+              onNavigateTab={onNavigateTab}
+            />
 
-      {/* 5. Manual Past Fast Entry */}
-      <FastingManualEntryForm
-        customDate={customDate}
-        setCustomDate={setCustomDate}
-        todayStr={todayStr}
-        hijriOffset={settings.hijriOffset}
-        fastType={fastType}
-        setFastType={setFastType}
-        note={note}
-        setNote={setNote}
-        onSubmit={handleAddPastFast}
-      />
+            {/* 4. Recommended Days to Fast */}
+            <FastingRecommendations
+              recommendations={recommendations}
+              fastingLogs={fastingLogs}
+              setFastingLogs={setFastingLogs}
+              ramadanQada={ramadanQada}
+              setRamadanQada={setRamadanQada}
+              hijriOffset={settings.hijriOffset}
+              todayStr={todayStr}
+              onNotify={(message, variant) => setAppModal({ message, variant })}
+            />
+          </>
+        ) : (
+          <>
+            {/* 5. Manual Past Fast Entry */}
+            <FastingManualEntryForm
+              customDate={customDate}
+              setCustomDate={setCustomDate}
+              todayStr={todayStr}
+              hijriOffset={settings.hijriOffset}
+              fastType={fastType}
+              setFastType={setFastType}
+              note={note}
+              setNote={setNote}
+              onSubmit={handleAddPastFast}
+            />
 
-      {/* 6. Fasting History Log */}
-      <FastingHistoryLog
-        fastingLogsList={fastingLogsList}
-        onDeleteLog={handleDeleteLog}
-      />
+            {/* 6. Fasting History Log */}
+            <FastingHistoryLog
+              fastingLogsList={fastingLogsList}
+              onDeleteLog={handleDeleteLog}
+            />
+          </>
+        )}
+      </div>
 
       {appModal && (
         <AppModal

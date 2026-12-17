@@ -17,23 +17,27 @@ import SpiritualThemePicker from '../SpiritualThemePicker';
 interface ThemeSettingsTabProps {
   settings: AppSettings;
   setSettings: React.Dispatch<React.SetStateAction<AppSettings>>;
+  embedded?: boolean;
 }
 
 export default function ThemeSettingsTab({
   settings,
   setSettings,
+  embedded = false,
 }: ThemeSettingsTabProps) {
   return (
-    <div className="space-y-5" dir="rtl">
-      <div className="flex items-center gap-2.5">
-        <div className="w-9 h-9 rounded-[var(--radius-row)] bg-accent/10 border border-accent/20 flex items-center justify-center shrink-0">
-          <Palette className="w-4.5 h-4.5 text-accent-text" />
+    <div className="space-y-4" dir="rtl">
+      {!embedded && (
+        <div className="flex items-center gap-2.5">
+          <div className="w-9 h-9 rounded-[var(--radius-row)] bg-accent/10 border border-accent/20 flex items-center justify-center shrink-0">
+            <Palette className="w-4.5 h-4.5 text-accent-text" />
+          </div>
+          <div>
+            <h2 className="text-base sm:text-lg font-black text-text-primary">مظهر التطبيق وشكل الساعة</h2>
+            <p className="text-xs text-text-muted font-medium">الألوان، نمط الواجهة، شكل الساعة، وخلفية بطاقة الصلاة</p>
+          </div>
         </div>
-        <div>
-          <h2 className="text-base sm:text-lg font-black text-text-primary">مظهر التطبيق وشكل الساعة</h2>
-          <p className="text-xs text-text-muted font-medium">الألوان، نمط الواجهة، شكل الساعة، وخلفية بطاقة الصلاة</p>
-        </div>
-      </div>
+      )}
 
       {/* Theme Selector */}
       <div className="bg-surface-card rounded-[var(--radius-card)] p-4 sm:p-5 border border-line space-y-4">

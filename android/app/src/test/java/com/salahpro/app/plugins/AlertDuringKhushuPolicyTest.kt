@@ -256,4 +256,123 @@ class AlertDuringKhushuPolicyTest {
         val result = AlertDuringKhushuPolicy.evaluate(input)
         assertFalse("Direct vibration must not trigger when Khushu is inactive", result.shouldTriggerDirectVibrate)
     }
+
+    @Test
+    fun khushuOrigin_flagOff_staysMutedEvenForAutoAndAlarmLinkedOrigins() {
+        val origins = listOf(
+            "native_alarm_action",
+            "native_deferred_custom_alarm",
+            "native_immediate_custom_alarm",
+            "native_fallback_notify_failed",
+            "native_fallback_scheduling_failed"
+        )
+        for (origin in origins) {
+            val result = AlertDuringKhushuPolicy.evaluate(
+                AlertDuringKhushuPolicy.AlertPolicyInput(
+                    alarmType = "custom",
+                    soundType = "takbeer",
+                    notifyMode = "both",
+                    isKhushuActive = true,
+                    ringerMode = 0,
+                    ringCoordinatorEnabled = false,
+                    khushuOrigin = origin
+                )
+            )
+            assertTrue("Flag OFF must stay muted for origin=$origin", result.effectiveIsSilent)
+            assertFalse(result.soundUriRequired)
+            assertEquals("muted_for_khushu", result.reason)
+        }
+    }
+
+    @Test
+    fun khushuOrigin_flagOn_autoAndAlarmLinkedOrigins_allowCustomAlarmAudio() {
+        val allowedOrigins = listOf(
+            "native_alarm_action",
+            "native_deferred_custom_alarm",
+            "native_immediate_custom_alarm",
+            "native_fallback_notify_failed",
+            "native_fallback_scheduling_failed"
+        )
+        for (origin in allowedOrigins) {
+            val result = AlertDuringKhushuPolicy.evaluate(
+                AlertDuringKhushuPolicy.AlertPolicyInput(
+                    alarmType = "custom",
+                    soundType = "takbeer",
+                    notifyMode = "both",
+                    isKhushuActive = true,
+                    ringerMode = 0,
+                    ringCoordinatorEnabled = true,
+                    khushuOrigin = origin
+                )
+            )
+            assertFalse("Flag ON must allow custom audio for origin=$origin", result.effectiveIsSilent)
+            assertTrue(result.soundUriRequired)
+            assertEquals("khushu_overridden_by_custom_alarm", result.reason)
+        }
+    }
+
+    @Test
+    fun khushuOrigin_flagOn_manualWidgetAndUnknownOrigins_stayMuted() {
+        val mutedOrigins = listOf("manual_ui", "widget_ui", "native", "unknown_source", "", "   ", null)
+        for (origin in mutedOrigins) {
+            val result = AlertDuringKhushuPolicy.evaluate(
+                AlertDuringKhushuPolicy.AlertPolicyInput(
+                    alarmType = "custom",
+                    soundType = "takbeer",
+                    notifyMode = "both",
+                    isKhushuActive = true,
+                    ringerMode = 0,
+                    ringCoordinatorEnabled = true,
+                    khushuOrigin = origin
+                )
+            )
+            assertTrue("Manual/unknown origin='$origin' must keep muting", result.effectiveIsSilent)
+            assertFalse(result.soundUriRequired)
+            assertEquals(AlertDuringKhushuPolicy.CUSTOM_ALARM_SILENT_CHANNEL_ID, result.channelId)
+            assertEquals("muted_for_khushu", result.reason)
+            assertTrue(result.shouldTriggerDirectVibrate)
+        }
+    }
+
+    @Test
+    fun khushuOrigin_flagOn_silentVibrateNotificationAndNonCustomAlerts_stayMuted() {
+        val silentCustom = AlertDuringKhushuPolicy.evaluate(
+            AlertDuringKhushuPolicy.AlertPolicyInput(
+                alarmType = "custom",
+                soundType = "silent",
+                notifyMode = "both",
+                isKhushuActive = true,
+                ringCoordinatorEnabled = true,
+                khushuOrigin = "native_alarm_action"
+            )
+        )
+        assertTrue(silentCustom.effectiveIsSilent)
+        assertEquals("configured_silent", silentCustom.reason)
+
+        val notifCustom = AlertDuringKhushuPolicy.evaluate(
+            AlertDuringKhushuPolicy.AlertPolicyInput(
+                alarmType = "custom",
+                soundType = "takbeer",
+                notifyMode = "notification",
+                isKhushuActive = true,
+                ringCoordinatorEnabled = true,
+                khushuOrigin = "native_alarm_action"
+            )
+        )
+        assertTrue(notifCustom.effectiveIsSilent)
+        assertEquals("configured_silent", notifCustom.reason)
+
+        val postalert = AlertDuringKhushuPolicy.evaluate(
+            AlertDuringKhushuPolicy.AlertPolicyInput(
+                alarmType = "postalert",
+                soundType = "reminder",
+                notifyMode = "both",
+                isKhushuActive = true,
+                ringCoordinatorEnabled = true,
+                khushuOrigin = "native_alarm_action"
+            )
+        )
+        assertTrue("postalert must remain muted during auto Khushu", postalert.effectiveIsSilent)
+        assertEquals("muted_for_khushu", postalert.reason)
+    }
 }

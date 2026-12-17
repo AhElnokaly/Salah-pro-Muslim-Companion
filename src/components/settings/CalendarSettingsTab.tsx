@@ -12,11 +12,13 @@ import ToggleSwitch from '../ui/ToggleSwitch';
 interface CalendarSettingsTabProps {
   settings: AppSettings;
   setSettings: React.Dispatch<React.SetStateAction<AppSettings>>;
+  embedded?: boolean;
 }
 
 export default function CalendarSettingsTab({
   settings,
   setSettings,
+  embedded = false,
 }: CalendarSettingsTabProps) {
   const todayHijri = getHijriDate(new Date(), settings.hijriOffset);
   const offsetOptions = Array.from(
@@ -25,39 +27,53 @@ export default function CalendarSettingsTab({
   );
 
   return (
-    <div className="space-y-5" dir="rtl">
-      <div className="flex items-center gap-2.5">
-        <div className="w-9 h-9 rounded-[var(--radius-row)] bg-accent/10 border border-accent/20 flex items-center justify-center shrink-0">
-          <Calendar className="w-4.5 h-4.5 text-accent-text" />
-        </div>
-        <div>
-          <h2 className="text-base sm:text-lg font-black text-text-primary">ضبط وتعديل التقويم الهجري</h2>
-          <p className="text-xs text-text-muted font-medium">مواءمة التاريخ الهجري مع الرؤية الشرعية المحلية</p>
-        </div>
-      </div>
+    <div id="settings-hijri-calendar" className="space-y-4" dir="rtl">
+      {!embedded && (
+        <>
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-[var(--radius-row)] bg-accent/10 border border-accent/20 flex items-center justify-center shrink-0">
+              <Calendar className="w-4.5 h-4.5 text-accent-text" />
+            </div>
+            <div>
+              <h2 className="text-base sm:text-lg font-black text-text-primary">ضبط وتعديل التقويم الهجري</h2>
+              <p className="text-xs text-text-muted font-medium">مواءمة التاريخ الهجري مع الرؤية الشرعية المحلية</p>
+            </div>
+          </div>
 
-      {/* Today Hijri Summary Card */}
-      <div className="bg-surface-card rounded-[var(--radius-card)] p-5 text-center space-y-3 border border-line">
-        <div className="w-11 h-11 rounded-[var(--radius-row)] bg-gold/10 border border-gold/25 flex items-center justify-center mx-auto">
-          <Sparkles className="w-5 h-5 text-gold-text" />
-        </div>
-        <div className="space-y-1">
-          <span className="text-[11px] text-text-muted font-bold block">
-            التاريخ الهجري لليوم
-          </span>
-          <h3 className="text-xl font-black text-gold-text tabular-nums">
-            {todayHijri.fullString}
-          </h3>
-          <p className="text-xs text-text-secondary font-medium leading-relaxed max-w-md mx-auto">
-            يتم حساب اليوم استناداً لتقويم أم القرى، ويمكنك تعديله بحسب رؤية الهلال المحلية في بلدك.
-          </p>
-        </div>
-      </div>
+          {/* Today Hijri Summary Card */}
+          <div className="bg-surface-card rounded-[var(--radius-card)] p-5 text-center space-y-3 border border-line">
+            <div className="w-11 h-11 rounded-[var(--radius-row)] bg-gold/10 border border-gold/25 flex items-center justify-center mx-auto">
+              <Sparkles className="w-5 h-5 text-gold-text" />
+            </div>
+            <div className="space-y-1">
+              <span className="text-[11px] text-text-muted font-bold block">
+                التاريخ الهجري لليوم
+              </span>
+              <h3 className="text-xl font-black text-gold-text tabular-nums">
+                {todayHijri.fullString}
+              </h3>
+              <p className="text-xs text-text-secondary font-medium leading-relaxed max-w-md mx-auto">
+                يتم حساب اليوم استناداً لتقويم أم القرى، ويمكنك تعديله بحسب رؤية الهلال المحلية في بلدك.
+              </p>
+            </div>
+          </div>
+        </>
+      )}
 
       {/* Hijri Adjustment Selector */}
       <div className="bg-surface-card rounded-[var(--radius-card)] p-4 sm:p-5 border border-line space-y-4">
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          <h3 className="text-sm font-black text-text-primary">تعديل التاريخ الهجري (رؤية الهلال)</h3>
+          <div className="space-y-0.5">
+            <h3 className="text-sm font-black text-text-primary flex items-center gap-2">
+              <Calendar className="w-4 h-4 text-gold-text shrink-0" />
+              <span>التقويم الهجري ورؤية الهلال</span>
+            </h3>
+            {embedded && (
+              <p className="text-xs font-black text-gold-text tabular-nums">
+                اليوم: {todayHijri.fullString}
+              </p>
+            )}
+          </div>
           <button
             id="open-interactive-hijri-btn"
             type="button"

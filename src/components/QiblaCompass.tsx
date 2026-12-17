@@ -5,8 +5,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { safeSetItem } from '../utils/storage';
-import { ArrowRight, Compass, AlertTriangle } from 'lucide-react';
-import { motion } from 'motion/react';
+import { Compass, AlertTriangle } from 'lucide-react';
 import { AppSettings, DashboardTab } from '../types';
 import { calculateQiblaBearing, bearingToCompassLabel } from '../utils/qibla';
 import { detectUserLocation } from '../utils/locationService';
@@ -24,7 +23,7 @@ interface QiblaCompassProps {
 
 type SensorStatus = 'inactive' | 'requesting' | 'active' | 'error';
 
-export default function QiblaCompass({ settings, setSettings, setActiveTab }: QiblaCompassProps) {
+export default function QiblaCompass({ settings, setSettings }: QiblaCompassProps) {
   useEffect(() => {
     safeSetItem('salah_visited_qibla', 'true');
   }, []);
@@ -225,11 +224,8 @@ export default function QiblaCompass({ settings, setSettings, setActiveTab }: Qi
     : 'transition-transform duration-300 ease-out';
 
   return (
-    <motion.div
+    <div
       id="qibla-immersive-screen"
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0 }}
       className="relative rounded-[var(--radius-card)] min-h-[calc(100dvh-11.5rem)] bg-gradient-to-b from-[#0a1e33] via-[#071526] to-[#040d18] border border-white/12 shadow-2xl flex flex-col justify-between py-5 px-4 sm:px-5 select-none text-white overflow-hidden text-center"
       dir="rtl"
     >
@@ -244,25 +240,13 @@ export default function QiblaCompass({ settings, setSettings, setActiveTab }: Qi
       </div>
 
       {/* 1. Top Bar */}
-      <div className="flex items-center justify-between w-full relative z-10 px-1 gap-2">
+      <div className="flex items-center justify-center w-full relative z-10 px-1 gap-2">
         <div className="flex items-center gap-2">
           <div className="w-8 h-8 rounded-[var(--radius-row)] bg-amber-400/15 border border-amber-400/30 flex items-center justify-center shrink-0">
             <Compass className="w-4.5 h-4.5 text-amber-300 shrink-0" aria-hidden="true" />
           </div>
           <span className="text-xs sm:text-sm font-black tracking-wide text-white">بوصلة اتجاه القبلة</span>
         </div>
-        {setActiveTab && (
-          <button
-            type="button"
-            onClick={() => setActiveTab('home')}
-            className="min-h-10 px-3 py-1.5 rounded-[var(--radius-row)] bg-white/10 border border-white/15 hover:bg-white/15 text-slate-200 hover:text-white flex items-center gap-1.5 text-xs font-bold transition-colors cursor-pointer shrink-0"
-            title="العودة للرئيسية"
-            aria-label="العودة للوحة الرئيسية"
-          >
-            <ArrowRight className="w-4 h-4 text-emerald-300 shrink-0" aria-hidden="true" />
-            <span>الرئيسية</span>
-          </button>
-        )}
       </div>
 
       {/* 2. Top Center Kaaba isometric icon */}
@@ -273,8 +257,10 @@ export default function QiblaCompass({ settings, setSettings, setActiveTab }: Qi
       {/* 3. Central Interactive Compass Area */}
       <div className="relative flex flex-col items-center justify-center my-auto py-2">
         <div
-          className={`absolute w-80 h-80 rounded-full transition-all duration-700 blur-3xl pointer-events-none ${
-            isAligned ? 'bg-emerald-500/30 scale-115' : 'bg-sky-500/10 scale-100'
+          className={`absolute w-72 h-72 sm:w-80 sm:h-80 rounded-full transition-all duration-300 pointer-events-none border ${
+            isAligned
+              ? 'bg-emerald-500/15 border-emerald-400/25 scale-105'
+              : 'bg-sky-500/5 border-white/5 scale-100'
           }`}
         />
 
@@ -287,9 +273,9 @@ export default function QiblaCompass({ settings, setSettings, setActiveTab }: Qi
           onTouchStart={handleDragStart}
           onTouchMove={handleDragMove}
           onTouchEnd={handleDragEnd}
-          className={`relative w-64 h-64 sm:w-72 sm:h-72 rounded-full flex items-center justify-center border-2 transition-all duration-500 select-none touch-none ${
+          className={`relative w-64 h-64 sm:w-72 sm:h-72 rounded-full flex items-center justify-center border-2 transition-all duration-300 select-none touch-none ${
             isAligned
-              ? 'border-emerald-400 ring-4 ring-emerald-400/30 shadow-[0_0_38px_rgba(16,185,129,0.55)] bg-emerald-950/25'
+              ? 'border-emerald-400 ring-4 ring-emerald-400/30 shadow-lg shadow-emerald-500/25 bg-emerald-950/25'
               : 'border-white/20 bg-white/[0.04]'
           } ${deviceHeading === null ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'}`}
         >
@@ -404,6 +390,6 @@ export default function QiblaCompass({ settings, setSettings, setActiveTab }: Qi
         showBraveHelp={showBraveHelp}
         setShowBraveHelp={setShowBraveHelp}
       />
-    </motion.div>
+    </div>
   );
 }

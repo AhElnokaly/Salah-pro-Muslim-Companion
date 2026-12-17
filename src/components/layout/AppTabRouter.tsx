@@ -1,6 +1,4 @@
-import React, { Suspense } from 'react';
-import { ArrowRight, Loader2 } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
+import React, { Suspense, useEffect, useMemo, useRef } from 'react';
 import {
   TabId,
   SettingsSubTabId,
@@ -21,6 +19,7 @@ import AdhkarTracker from '../AdhkarTracker';
 import IslamicCalendar from '../IslamicCalendar';
 import QiblaCompass from '../QiblaCompass';
 import { AthanDiagnosticsSection } from '../settings/adhan/AthanDiagnosticsSection';
+import { SmartTabSkeleton } from './SmartTabSkeleton';
 
 // Code-split Lazy Secondary Tabs & Features
 const QuranTracker = safeLazy(() => import('../QuranTracker'));
@@ -33,15 +32,15 @@ const KhushuQiyamTracker = safeLazy(() => import('../KhushuQiyamTracker'));
 const AnalyticsDashboard = safeLazy(() => import('../AnalyticsDashboard'));
 const MoonPhases = safeLazy(() => import('../MoonPhases'));
 
-// Minimal Loading Fallback
-export const TabLoadingFallback = () => (
-  <div className="flex flex-col items-center justify-center min-h-[45vh] p-8 text-center" dir="rtl">
-    <div className="w-12 h-12 rounded-2xl bg-accent/15 flex items-center justify-center text-accent mb-3">
-      <Loader2 className="w-6 h-6 animate-spin text-accent" />
-    </div>
-    <span className="text-xs font-bold text-text-secondary">جاري التحميل...</span>
-  </div>
-);
+const PRIMARY_TAB_ORDER: Partial<Record<TabId, number>> = {
+  home: 0,
+  adhkar: 1,
+  qibla: 2,
+  calendar: 3,
+};
+
+// Re-export context-aware skeleton fallback for compatibility
+export const TabLoadingFallback = SmartTabSkeleton;
 
 export interface AppTabRouterProps {
   activeTab: TabId;
@@ -150,29 +149,61 @@ export const AppTabRouter: React.FC<AppTabRouterProps> = ({
   onOpenVersionModal,
   onShareApp,
 }) => {
-  return (
-    <>
-      {activeTab !== 'home' && activeTab !== 'calendar' && activeTab !== 'qibla' && (
-        <button
-          onClick={() => setActiveTab('home')}
-          className="w-full flex items-center justify-between px-3.5 py-2.5 bg-surface-card rounded-[var(--radius-row)] border border-line text-xs font-bold text-text-primary hover:bg-surface-raised transition-colors cursor-pointer"
-        >
-          <div className="flex items-center gap-2">
-            <ArrowRight className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
-            <span>العودة للرئيسية</span>
-          </div>
-          <span className="text-[11px] font-semibold text-accent-text">اللوحة الرئيسية</span>
-        </button>
-      )}
+  const prevTabRef = useRef<TabId>(activeTab);
+  const tabTransitionClass = useMemo(() => {
+    const prevTab = prevTabRef.current;
+    if (prevTab === activeTab) return '';
+    const prevPrimary = PRIMARY_TAB_ORDER[prevTab];
+    const nextPrimary = PRIMARY_TAB_ORDER[activeTab];
+    if (prevPrimary !== undefined && nextPrimary !== undefined) {
+      return nextPrimary > prevPrimary ? 'hemmaty-page-enter-forward' : 'hemmaty-page-enter-back';
+    }
+    if (activeTab === 'home') return 'hemmaty-page-enter-back';
+    if (prevTab === 'home') return 'hemmaty-page-enter-forward';
+    return 'hemmaty-page-enter-up';
+  }, [activeTab]);
 
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.div
-          key={activeTab}
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6 }}
-          transition={{ duration: 0.17, ease: [0.22, 1, 0.36, 1] }}
-        >
+  useEffect(() => {
+    prevTabRef.current = activeTab;
+  }, [activeTab]);
+
+  // Quiet idle background prefetch of high-frequency lazy tabs to avoid wait on navigation
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let cancelled = false;
+
+    const prefetchHighFrequencyTabs = () => {
+      if (cancelled) return;
+      Promise.allSettled([
+        import('../PrayerManager'),
+        import('../QuranTracker'),
+        import('../FastingTracker'),
+        import('../MoreSettings'),
+      ]);
+    };
+
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+
+    if (typeof win.requestIdleCallback === 'function') {
+      const idleId = win.requestIdleCallback(prefetchHighFrequencyTabs, { timeout: 3500 });
+      return () => {
+        cancelled = true;
+        win.cancelIdleCallback?.(idleId);
+      };
+    }
+
+    const timerId = window.setTimeout(prefetchHighFrequencyTabs, 2200);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timerId);
+    };
+  }, []);
+
+  return (
+    <div key={activeTab} className={tabTransitionClass}>
           {activeTab === 'home' && (
         <Dashboard 
           settings={settings}
@@ -203,7 +234,7 @@ export const AppTabRouter: React.FC<AppTabRouterProps> = ({
         />
       )}
 
-      <Suspense fallback={<TabLoadingFallback />}>
+      <Suspense fallback={<SmartTabSkeleton activeTab={activeTab} onGoHome={() => setActiveTab('home')} />}>
         {activeTab === 'calendar' && (
           <div className="pb-12 space-y-6">
             <IslamicCalendar 
@@ -402,8 +433,6 @@ export const AppTabRouter: React.FC<AppTabRouterProps> = ({
               </div>
             )}
           </Suspense>
-        </motion.div>
-      </AnimatePresence>
-    </>
+      </div>
   );
 };

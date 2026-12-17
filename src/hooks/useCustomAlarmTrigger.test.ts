@@ -121,3 +121,128 @@ describe('useCustomAlarmTrigger - Item A Native Guard & Origin Tagging', () => {
     assert.equal(activateCalls.length, 0);
   });
 });
+
+describe('useCustomAlarmTrigger - Part C (5b) Native RingCoordinator JS Audio Skip', () => {
+  let origIsNative: () => boolean;
+
+  beforeEach(() => {
+    origIsNative = Capacitor.isNativePlatform;
+  });
+
+  afterEach(() => {
+    (Capacitor as any).isNativePlatform = origIsNative;
+  });
+
+  const audibleAlarm: AlarmConfig = {
+    id: 'custom_audible_1',
+    title: 'قيام الليل',
+    time: '03:00',
+    enabled: true,
+    type: 'fixed',
+    days: [0, 1, 2, 3, 4, 5, 6],
+    soundType: 'takbeer',
+    notifyMode: 'both',
+    autoKhushu: false,
+  };
+
+  it('Native + RingCoordinator flag ON: skips playSpiritualSound but opens modal and sets toast', async () => {
+    (Capacitor as any).isNativePlatform = () => true;
+    let playCount = 0;
+    const diagStages: string[] = [];
+    let activeModal: AlarmConfig | null = null;
+    let toastMsg: string | null = null;
+
+    await executeCustomAlarmTrigger({
+      alarm: audibleAlarm,
+      globalAudioRef: { current: null },
+      audioVolume: 0.9,
+      setActiveRingingAlarm: (val) => {
+        activeModal = typeof val === 'function' ? val(null) : val;
+      },
+      setToastMessage: (msg) => {
+        toastMsg = msg;
+      },
+      getRingCoordinatorEnabledImpl: async () => true,
+      playSpiritualSoundImpl: () => {
+        playCount += 1;
+      },
+      logRingDiagnosticEventImpl: (evt) => {
+        diagStages.push(evt.stage);
+      },
+    });
+
+    assert.equal(playCount, 0);
+    assert.deepEqual(diagStages, []);
+    assert.equal((activeModal as AlarmConfig | null)?.id, 'custom_audible_1');
+    assert.equal(toastMsg, '⏰ قيام الليل');
+  });
+
+  it('Native + RingCoordinator flag OFF: plays web audio via playSpiritualSound', async () => {
+    (Capacitor as any).isNativePlatform = () => true;
+    let playCount = 0;
+    const diagStages: string[] = [];
+
+    await executeCustomAlarmTrigger({
+      alarm: audibleAlarm,
+      globalAudioRef: { current: null },
+      audioVolume: 0.9,
+      setActiveRingingAlarm: () => {},
+      getRingCoordinatorEnabledImpl: async () => false,
+      playSpiritualSoundImpl: () => {
+        playCount += 1;
+      },
+      logRingDiagnosticEventImpl: (evt) => {
+        diagStages.push(evt.stage);
+      },
+    });
+
+    assert.equal(playCount, 1);
+    assert.deepEqual(diagStages, ['custom_play_sound']);
+  });
+
+  it('Native + getRingCoordinatorEnabled throws: behaves as today and plays web audio', async () => {
+    (Capacitor as any).isNativePlatform = () => true;
+    let playCount = 0;
+
+    await executeCustomAlarmTrigger({
+      alarm: audibleAlarm,
+      globalAudioRef: { current: null },
+      audioVolume: 0.9,
+      setActiveRingingAlarm: () => {},
+      getRingCoordinatorEnabledImpl: async () => {
+        throw new Error('bridge_failed');
+      },
+      playSpiritualSoundImpl: () => {
+        playCount += 1;
+      },
+      logRingDiagnosticEventImpl: () => {},
+    });
+
+    assert.equal(playCount, 1);
+  });
+
+  it('Web (non-native) even if flag helper returns true: plays web audio synchronously', async () => {
+    (Capacitor as any).isNativePlatform = () => false;
+    let playCount = 0;
+    let flagChecked = false;
+
+    await executeCustomAlarmTrigger({
+      alarm: audibleAlarm,
+      globalAudioRef: { current: null },
+      audioVolume: 0.9,
+      setActiveRingingAlarm: () => {},
+      getRingCoordinatorEnabledImpl: async () => {
+        flagChecked = true;
+        return true;
+      },
+      playSpiritualSoundImpl: () => {
+        playCount += 1;
+      },
+      logRingDiagnosticEventImpl: () => {},
+    });
+
+    assert.equal(flagChecked, false);
+    assert.equal(playCount, 1);
+  });
+});
+

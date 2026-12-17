@@ -4,7 +4,7 @@ import { AlarmConfig, RelativePrayerTarget } from '../types';
 import { showAppNotification } from '../utils/pushNotificationService';
 import { playSpiritualSound, playSpiritualSpeech } from '../utils/spiritualAudio';
 import { getArabicPrayerOrEventName } from '../utils/alarmUtils';
-import { logRingDiagnosticEvent } from '../services/athanAlarmPlugin';
+import { getRingCoordinatorEnabled, logRingDiagnosticEvent } from '../services/athanAlarmPlugin';
 
 export interface UseCustomAlarmTriggerProps {
   globalAudioRef: MutableRefObject<HTMLAudioElement | null>;
@@ -21,6 +21,9 @@ export interface ExecuteCustomAlarmTriggerOptions {
   audioVolume: number;
   setActiveRingingAlarm: Dispatch<SetStateAction<AlarmConfig | null>>;
   setToastMessage?: (msg: string) => void;
+  getRingCoordinatorEnabledImpl?: typeof getRingCoordinatorEnabled;
+  playSpiritualSoundImpl?: typeof playSpiritualSound;
+  logRingDiagnosticEventImpl?: typeof logRingDiagnosticEvent;
 }
 
 export function executeCustomAlarmTrigger({
@@ -31,7 +34,10 @@ export function executeCustomAlarmTrigger({
   audioVolume,
   setActiveRingingAlarm,
   setToastMessage,
-}: ExecuteCustomAlarmTriggerOptions) {
+  getRingCoordinatorEnabledImpl = getRingCoordinatorEnabled,
+  playSpiritualSoundImpl = playSpiritualSound,
+  logRingDiagnosticEventImpl = logRingDiagnosticEvent,
+}: ExecuteCustomAlarmTriggerOptions): Promise<void> {
   const prayerSuffix = targetPrayer ? ` (${getArabicPrayerOrEventName(targetPrayer)})` : '';
   const fullTitle = `${alarm.title}${prayerSuffix}`;
 
@@ -45,17 +51,35 @@ export function executeCustomAlarmTrigger({
     });
   }
 
+  let audioPromise: Promise<void> = Promise.resolve();
   if (alarm.soundType !== 'silent') {
-    try {
-      logRingDiagnosticEvent({
-        source: 'JS',
-        alarmType: 'custom',
-        alarmId: alarm.id,
-        stage: 'custom_play_sound',
-        details: `soundType=${alarm.soundType || 'speech'}, notifyMode=${alarm.notifyMode || 'both'}, prayer=${targetPrayer || 'fixed'}`,
-      });
-    } catch {}
-    playSpiritualSound(alarm.soundType || 'speech', fullTitle, audioVolume, globalAudioRef, alarm.notifyMode || 'both');
+    const playWebSound = () => {
+      try {
+        logRingDiagnosticEventImpl({
+          source: 'JS',
+          alarmType: 'custom',
+          alarmId: alarm.id,
+          stage: 'custom_play_sound',
+          details: `soundType=${alarm.soundType || 'speech'}, notifyMode=${alarm.notifyMode || 'both'}, prayer=${targetPrayer || 'fixed'}`,
+        });
+      } catch {}
+      playSpiritualSoundImpl(alarm.soundType || 'speech', fullTitle, audioVolume, globalAudioRef, alarm.notifyMode || 'both');
+    };
+
+    if (Capacitor.isNativePlatform()) {
+      audioPromise = Promise.resolve()
+        .then(() => getRingCoordinatorEnabledImpl())
+        .then((enabled) => Boolean(enabled))
+        .catch(() => false)
+        .then((enabled) => {
+          if (enabled) {
+            return;
+          }
+          playWebSound();
+        });
+    } else {
+      playWebSound();
+    }
   }
 
   if (alarm.autoKhushu && !Capacitor.isNativePlatform()) {
@@ -78,6 +102,8 @@ export function executeCustomAlarmTrigger({
   if (setToastMessage) {
     setToastMessage(`⏰ ${fullTitle}`);
   }
+
+  return audioPromise;
 }
 
 export function useCustomAlarmTrigger({

@@ -29,6 +29,7 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
         const val KEY_ACTIVATED_AT = "khushu_activated_at"
         const val KEY_DURATION_MINUTES = "khushu_duration_minutes"
         const val KEY_MODE = "khushu_mode"
+        const val KEY_ORIGIN = "khushu_origin"
         const val KHUSHU_RESTORE_REQUEST_CODE = 998877 // Constant, deterministic request code (No index collision)
         const val CUSTOM_ALARM_DEFERRED_KHUSHU_REQUEST_CODE = 998878 // Dedicated request code for deferred custom alarm Khushu
         const val KHUSHU_NOTIFICATION_ID = 8888 // Fixed notification ID for Khushu status
@@ -181,6 +182,12 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
                 return false
             }
             return true
+        }
+
+        fun getActiveKhushuOrigin(context: Context): String? {
+            if (!isKhushuActive(context)) return null
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            return prefs.getString(KEY_ORIGIN, null)?.trim()?.takeIf { it.isNotEmpty() }
         }
 
         fun getRemainingMinutes(context: Context): Int {
@@ -403,6 +410,7 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
                         .putString(KEY_MODE, m)
                         .putInt(KEY_DURATION_MINUTES, dur)
                         .putLong(KEY_ACTIVATED_AT, now)
+                        .putString(KEY_ORIGIN, origin)
                         .commit()
                     SalahWidgetProvider.updateAllWidgets(context)
                 },
@@ -412,6 +420,7 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
                         .remove(KEY_MODE)
                         .remove(KEY_DURATION_MINUTES)
                         .remove(KEY_ACTIVATED_AT)
+                        .remove(KEY_ORIGIN)
                         .commit()
                     SalahWidgetProvider.updateAllWidgets(context)
                 }
@@ -538,6 +547,7 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
                 .putBoolean(KEY_IS_ACTIVE, false)
                 .putLong(KEY_ACTIVATED_AT, 0L)
                 .putInt(KEY_DURATION_MINUTES, 0)
+                .remove(KEY_ORIGIN)
                 .apply()
 
             cancelRestoreAlarm(context)

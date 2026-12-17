@@ -29,6 +29,7 @@ interface AdhanSettingsTabProps {
   autoPlayAthan: boolean;
   setAutoPlayAthan: React.Dispatch<React.SetStateAction<boolean>>;
   setAppModal: React.Dispatch<React.SetStateAction<{ message: string; variant: AppModalVariant } | null>>;
+  embedded?: boolean;
 }
 
 export default function AdhanSettingsTab({
@@ -43,6 +44,7 @@ export default function AdhanSettingsTab({
   autoPlayAthan,
   setAutoPlayAthan,
   setAppModal,
+  embedded = false,
 }: AdhanSettingsTabProps) {
   const [showArchiveFajr, setShowArchiveFajr] = useState(false);
   const [showArchiveGeneral, setShowArchiveGeneral] = useState(false);
@@ -88,30 +90,45 @@ export default function AdhanSettingsTab({
   };
 
   return (
-    <div className="space-y-5" dir="rtl">
-      <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-[var(--radius-row)] bg-accent/10 border border-accent/20 flex items-center justify-center shrink-0">
-            <Volume2 className="w-4.5 h-4.5 text-accent-text" aria-hidden="true" />
+    <div className="space-y-4" dir="rtl">
+      {!embedded ? (
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-[var(--radius-row)] bg-accent/10 border border-accent/20 flex items-center justify-center shrink-0">
+              <Volume2 className="w-4.5 h-4.5 text-accent-text" aria-hidden="true" />
+            </div>
+            <div>
+              <h2 className="text-base sm:text-lg font-black text-text-primary">إصدار الأذان وأصوات المؤذنين</h2>
+              <p className="text-xs text-text-muted font-medium">اختيار المؤذن، التخزين المحلي، وتنبيهات الخلفية</p>
+            </div>
           </div>
-          <div>
-            <h2 className="text-base sm:text-lg font-black text-text-primary">إصدار الأذان وأصوات المؤذنين</h2>
-            <p className="text-xs text-text-muted font-medium">اختيار المؤذن، التخزين المحلي، وتنبيهات الخلفية</p>
-          </div>
-        </div>
 
-        {/* Single Source of Truth link to canonical Diagnostics tab */}
-        <button
-          type="button"
-          onClick={handleOpenCanonicalDiagnostics}
-          className="min-h-10 px-3 py-1.5 rounded-[var(--radius-row)] bg-surface-raised border border-line text-text-secondary hover:text-text-primary hover:border-accent/40 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors shrink-0 whitespace-nowrap"
-          title="فتح صفحة تشخيص الأذان الشاملة"
-        >
-          <Activity className="w-3.5 h-3.5 text-accent-text" />
-          <span>تشخيص الأذان الشامل</span>
-          <ChevronLeft className="w-3.5 h-3.5 text-text-muted" />
-        </button>
-      </div>
+          <button
+            type="button"
+            onClick={handleOpenCanonicalDiagnostics}
+            className="min-h-10 px-3 py-1.5 rounded-[var(--radius-row)] bg-surface-raised border border-line text-text-secondary hover:text-text-primary hover:border-accent/40 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors shrink-0 whitespace-nowrap"
+            title="فتح صفحة تشخيص الأذان الشاملة"
+          >
+            <Activity className="w-3.5 h-3.5 text-accent-text" />
+            <span>تشخيص الأذان الشامل</span>
+            <ChevronLeft className="w-3.5 h-3.5 text-text-muted" />
+          </button>
+        </div>
+      ) : (
+        <div className="flex items-center justify-between gap-2 px-1">
+          <span className="text-xs font-bold text-text-muted">اختيار المؤذن، التخزين المحلي، وتنبيهات الخلفية</span>
+          <button
+            type="button"
+            onClick={handleOpenCanonicalDiagnostics}
+            className="min-h-9 px-2.5 py-1 rounded-[var(--radius-row)] bg-surface-card border border-line text-text-secondary hover:text-text-primary hover:border-accent/40 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors shrink-0 whitespace-nowrap"
+            title="فتح صفحة تشخيص الأذان الشاملة"
+          >
+            <Activity className="w-3.5 h-3.5 text-accent-text" />
+            <span>تشخيص الأذان</span>
+            <ChevronLeft className="w-3.5 h-3.5 text-text-muted" />
+          </button>
+        </div>
+      )}
 
       {/* Interactive Audio Player / Scrubber */}
       {playingAudio && (

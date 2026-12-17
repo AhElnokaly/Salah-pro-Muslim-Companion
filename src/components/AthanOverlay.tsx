@@ -1,9 +1,78 @@
 import React, { useState, useEffect } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { Volume2, VolumeX, X, Sparkles, RotateCcw, AlertTriangle, Moon, Sunrise } from 'lucide-react';
 import { defaultMuezzins, getCustomAudios, archiveMuezzins, getDownloadedTrackIds } from '../utils/audioStorage';
 import type { MuezzinOption } from '../types';
 import MosqueBackdrop, { BackdropType } from './MosqueBackdrop';
 import { resolveMuezzinId } from '../utils/muezzinResolver';
+import { getRingCoordinatorEnabled } from '../services/athanAlarmPlugin';
+
+export interface ShouldAttachBackgroundRetryOptions {
+  isOpen: boolean;
+  isPlaying: boolean;
+  showDua: boolean;
+  isNativePlatform: boolean;
+  ringCoordinatorEnabled: boolean;
+  flagResolved?: boolean;
+}
+
+export function shouldAttachBackgroundRetryListener({
+  isOpen,
+  isPlaying,
+  showDua,
+  isNativePlatform,
+  ringCoordinatorEnabled,
+  flagResolved = true,
+}: ShouldAttachBackgroundRetryOptions): boolean {
+  if (!isOpen || isPlaying || showDua) return false;
+  if (isNativePlatform && (!flagResolved || ringCoordinatorEnabled)) return false;
+  return true;
+}
+
+export function setupAthanBackgroundRetry(params: {
+  targetWindow: Pick<Window, 'addEventListener' | 'removeEventListener'> | undefined;
+  isOpen: boolean;
+  isPlaying: boolean;
+  showDua: boolean;
+  isNativePlatform: boolean;
+  ringCoordinatorEnabled: boolean;
+  flagResolved?: boolean;
+  onRetry: () => void;
+}): () => void {
+  if (
+    !params.targetWindow ||
+    !shouldAttachBackgroundRetryListener({
+      isOpen: params.isOpen,
+      isPlaying: params.isPlaying,
+      showDua: params.showDua,
+      isNativePlatform: params.isNativePlatform,
+      ringCoordinatorEnabled: params.ringCoordinatorEnabled,
+      flagResolved: params.flagResolved,
+    })
+  ) {
+    return () => {};
+  }
+
+  const handleUserGesture = (e: Event) => {
+    const target = (e as PointerEvent).target as HTMLElement | null;
+    if (
+      target &&
+      (target.tagName === 'SELECT' ||
+        target.tagName === 'OPTION' ||
+        target.tagName === 'BUTTON' ||
+        target.closest?.('select') ||
+        target.closest?.('button'))
+    ) {
+      return;
+    }
+    params.onRetry();
+  };
+
+  params.targetWindow.addEventListener('pointerdown', handleUserGesture, { once: true });
+  return () => {
+    params.targetWindow?.removeEventListener('pointerdown', handleUserGesture);
+  };
+}
 
 interface AthanOverlayProps {
   isOpen: boolean;
@@ -137,25 +206,63 @@ export default function AthanOverlay({
     }
   }, [isOpen, isPlaying]);
 
+  const [nativeCoordinatorFlag, setNativeCoordinatorFlag] = useState<{
+    resolved: boolean;
+    enabled: boolean;
+  }>(() => ({
+    resolved: !Capacitor.isNativePlatform(),
+    enabled: false,
+  }));
+
   useEffect(() => {
-    if (isOpen && !isPlaying && !showDua) {
-      const handleUserGesture = (e: Event) => {
-        const target = (e as PointerEvent).target as HTMLElement | null;
-        if (target && (target.tagName === 'SELECT' || target.tagName === 'OPTION' || target.tagName === 'BUTTON' || target.closest('select') || target.closest('button'))) {
-          return;
+    if (!Capacitor.isNativePlatform()) {
+      setNativeCoordinatorFlag({ resolved: true, enabled: false });
+      return;
+    }
+    let cancelled = false;
+    getRingCoordinatorEnabled()
+      .then((enabled) => {
+        if (!cancelled) {
+          setNativeCoordinatorFlag({ resolved: true, enabled: Boolean(enabled) });
         }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setNativeCoordinatorFlag({ resolved: true, enabled: false });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    return setupAthanBackgroundRetry({
+      targetWindow: typeof window !== 'undefined' ? window : undefined,
+      isOpen,
+      isPlaying,
+      showDua,
+      isNativePlatform: Capacitor.isNativePlatform(),
+      ringCoordinatorEnabled: nativeCoordinatorFlag.enabled,
+      flagResolved: nativeCoordinatorFlag.resolved,
+      onRetry: () => {
         if (onRetryWithLocal) {
           onRetryWithLocal();
         } else {
           togglePlayAthan(activeMuezzinId);
         }
-      };
-      window.addEventListener('pointerdown', handleUserGesture, { once: true });
-      return () => {
-        window.removeEventListener('pointerdown', handleUserGesture);
-      };
-    }
-  }, [isOpen, isPlaying, showDua, activeMuezzinId, onRetryWithLocal, togglePlayAthan]);
+      },
+    });
+  }, [
+    isOpen,
+    isPlaying,
+    showDua,
+    activeMuezzinId,
+    onRetryWithLocal,
+    togglePlayAthan,
+    nativeCoordinatorFlag.enabled,
+    nativeCoordinatorFlag.resolved,
+  ]);
 
   useEffect(() => {
     if (isOpen && hasStartedPlaying && !isPlaying && !isSunrise) {

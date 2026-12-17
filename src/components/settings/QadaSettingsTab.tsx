@@ -12,6 +12,7 @@ interface QadaSettingsTabProps {
   pendingQadaPrayers: PendingQadaPrayer[];
   setPendingQadaPrayers?: React.Dispatch<React.SetStateAction<PendingQadaPrayer[]>>;
   setAppModal?: (modal: { message: string; variant: AppModalVariant } | null) => void;
+  embedded?: boolean;
 }
 
 const PRAYER_NAMES_AR: Record<string, string> = {
@@ -29,6 +30,7 @@ const PRAYER_NAMES_AR: Record<string, string> = {
 export default function QadaSettingsTab({
   ramadanQada,
   pendingQadaPrayers,
+  embedded = false,
 }: QadaSettingsTabProps) {
   const handleGoToFastingQada = () => {
     window.dispatchEvent(new CustomEvent('change-main-tab', { detail: { tab: 'fasting' } }));
@@ -40,16 +42,18 @@ export default function QadaSettingsTab({
   };
 
   return (
-    <div className="space-y-5" dir="rtl">
-      <div className="flex items-center gap-2.5">
-        <div className="w-9 h-9 rounded-[var(--radius-row)] bg-accent/10 border border-accent/20 flex items-center justify-center shrink-0">
-          <Clock className="w-4.5 h-4.5 text-accent-text" />
+    <div className="space-y-4" dir="rtl">
+      {!embedded && (
+        <div className="flex items-center gap-2.5">
+          <div className="w-9 h-9 rounded-[var(--radius-row)] bg-accent/10 border border-accent/20 flex items-center justify-center shrink-0">
+            <Clock className="w-4.5 h-4.5 text-accent-text" />
+          </div>
+          <div>
+            <h2 className="text-base sm:text-lg font-black text-text-primary">ملخص سجل القضاء والفوائت</h2>
+            <p className="text-xs text-text-muted font-medium">نظرة موحّدة تُدار من صفحات الصيام والصلاة المعتمدة</p>
+          </div>
         </div>
-        <div>
-          <h2 className="text-base sm:text-lg font-black text-text-primary">ملخص سجل القضاء والفوائت</h2>
-          <p className="text-xs text-text-muted font-medium">نظرة موحّدة تُدار من صفحات الصيام والصلاة المعتمدة</p>
-        </div>
-      </div>
+      )}
 
       {/* Section A: Ramadan Fasting Qada Summary (Read-only SSOT Hub) */}
       <div className="bg-surface-card rounded-[var(--radius-card)] p-4 sm:p-5 border border-line space-y-4">

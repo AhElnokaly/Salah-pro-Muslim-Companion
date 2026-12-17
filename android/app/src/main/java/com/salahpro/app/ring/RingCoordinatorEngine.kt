@@ -246,6 +246,67 @@ class RingCoordinatorEngine(
         )
     }
 
+    fun stopOrDropCustomAlarm(
+        alarmId: String,
+        snoozeOf: String? = null,
+        reason: String = "user_stop_custom",
+        nowMs: Long
+    ): List<CoordinatorCommand> {
+        val cleanId = alarmId.trim()
+        if (cleanId.isEmpty()) return emptyList()
+
+        val commands = mutableListOf<CoordinatorCommand>()
+
+        val droppedCoalesce = coalesceBuffer.filter {
+            RingQueuePolicy.matchesCustomAlarmId(it, cleanId, snoozeOf)
+        }
+        if (droppedCoalesce.isNotEmpty()) {
+            coalesceBuffer.removeAll { RingQueuePolicy.matchesCustomAlarmId(it, cleanId, snoozeOf) }
+            if (coalesceBuffer.isEmpty()) {
+                commands += CoordinatorCommand.CancelCoalesceTimer
+            }
+            for (req in droppedCoalesce) {
+                completedTriggerIds.add(req.triggerId)
+                commands += logCmd(
+                    stage = "ring_coord_skip",
+                    request = req,
+                    outcome = RingOutcome.SKIPPED,
+                    reason = "user_dismissed_custom"
+                )
+            }
+        }
+
+        val (droppedQueue, remainingQueue) = queue.partition {
+            RingQueuePolicy.matchesCustomAlarmId(it, cleanId, snoozeOf)
+        }
+        if (droppedQueue.isNotEmpty()) {
+            queue = remainingQueue
+            for (req in droppedQueue) {
+                completedTriggerIds.add(req.triggerId)
+                commands += logCmd(
+                    stage = "ring_coord_skip",
+                    request = req,
+                    outcome = RingOutcome.SKIPPED,
+                    reason = "user_dismissed_custom"
+                )
+            }
+        }
+
+        val current = activeRequest
+        if (current != null && RingQueuePolicy.matchesCustomAlarmId(current, cleanId, snoozeOf)) {
+            commands += finishActiveAndStartGap(
+                completed = current,
+                eventReason = reason,
+                logStage = "ring_coord_complete",
+                outcome = RingOutcome.PLAYED,
+                emitStop = true,
+                nowMs = nowMs
+            )
+        }
+
+        return commands
+    }
+
     fun onGapTimeout(nowMs: Long): List<CoordinatorCommand> {
         if (!inGap) return emptyList()
         inGap = false

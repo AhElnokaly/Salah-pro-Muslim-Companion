@@ -9,7 +9,9 @@ import androidx.core.content.ContextCompat
 import com.salahpro.app.plugins.AthanAlarmPlugin
 import com.salahpro.app.plugins.AthanAlarmReceiver
 import com.salahpro.app.plugins.AthanForegroundService
+import com.salahpro.app.plugins.KhushuRestoreReceiver
 import com.salahpro.app.ring.RingCoordinatorEngine.CoordinatorCommand
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArraySet
 
 /**
@@ -44,7 +46,7 @@ object RingCoordinator {
     private var coalesceRunnable: Runnable? = null
     private var gapRunnable: Runnable? = null
     private val safetyRunnables = mutableMapOf<String, Runnable>()
-    private val fallbackAttemptedRequestIds = mutableSetOf<String>()
+    private val fallbackAttemptedRequestIds: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private var serviceStarted = false
     private var listenerRegistered = false
 
@@ -78,7 +80,7 @@ object RingCoordinator {
                 audioActiveSnapshot = engine.isAudioActive()
                 executeCommands(ctx, cmds)
                 if (failedRequest != null) {
-                    maybeLaunchAthanFallback(
+                    maybeLaunchLegacyFallback(
                         context = ctx,
                         request = failedRequest,
                         playbackStarted = playbackStarted,
@@ -100,6 +102,15 @@ object RingCoordinator {
 
     @JvmStatic
     fun isAudioActive(): Boolean = audioActiveSnapshot
+
+    @JvmStatic
+    fun tryClaimCustomEnqueueFallback(request: RingRequest): Boolean {
+        return AthanFallbackPolicy.tryClaimFallback(
+            request = request,
+            playbackStarted = false,
+            attemptedRequestIds = fallbackAttemptedRequestIds
+        )
+    }
 
     @JvmStatic
     fun enqueue(context: Context, request: RingRequest) {
@@ -137,6 +148,35 @@ object RingCoordinator {
         appContext = ctx
         handler.post {
             val cmds = engine.stopCurrent(reason, System.currentTimeMillis())
+            audioActiveSnapshot = engine.isAudioActive()
+            executeCommands(ctx, cmds)
+            stopServiceIfIdle(ctx)
+        }
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    fun stopOrDropCustomAlarm(
+        context: Context,
+        alarmId: String,
+        snoozeOf: String? = null,
+        reason: String = "user_stop_custom"
+    ) {
+        val ctx = context.applicationContext
+        val cleanId = alarmId.trim()
+        if (cleanId.isEmpty()) return
+        if (!RingFlags.isCoordinatorEnabled(ctx)) {
+            return
+        }
+        val handler = workerHandler ?: return
+        appContext = ctx
+        handler.post {
+            val cmds = engine.stopOrDropCustomAlarm(
+                alarmId = cleanId,
+                snoozeOf = snoozeOf,
+                reason = reason,
+                nowMs = System.currentTimeMillis()
+            )
             audioActiveSnapshot = engine.isAudioActive()
             executeCommands(ctx, cmds)
             stopServiceIfIdle(ctx)
@@ -240,7 +280,7 @@ object RingCoordinator {
                         )
                         audioActiveSnapshot = engine.isAudioActive()
                         executeCommands(context, errCmds)
-                        maybeLaunchAthanFallback(
+                        maybeLaunchLegacyFallback(
                             context = context,
                             request = cmd.request,
                             playbackStarted = false,
@@ -377,7 +417,7 @@ object RingCoordinator {
         coalesceRunnable = null
     }
 
-    private fun maybeLaunchAthanFallback(
+    private fun maybeLaunchLegacyFallback(
         context: Context,
         request: RingRequest,
         playbackStarted: Boolean,
@@ -391,13 +431,37 @@ object RingCoordinator {
             request.triggerId,
             request.requestId
         )
-        val legacyIntent = Intent(context, AthanForegroundService::class.java).apply {
-            putExtra(AthanAlarmReceiver.EXTRA_PRAYER_NAME, request.title)
-            putExtra(AthanAlarmReceiver.EXTRA_IS_FAJR, request.isFajr)
-            putExtra(AthanAlarmReceiver.EXTRA_PRAYER_KEY, request.prayerKey)
-        }
         try {
-            ContextCompat.startForegroundService(context, legacyIntent)
+            when (request.priority) {
+                RingPriority.ATHAN -> {
+                    val legacyIntent = Intent(context, AthanForegroundService::class.java).apply {
+                        putExtra(AthanAlarmReceiver.EXTRA_PRAYER_NAME, request.title)
+                        putExtra(AthanAlarmReceiver.EXTRA_IS_FAJR, request.isFajr)
+                        putExtra(AthanAlarmReceiver.EXTRA_PRAYER_KEY, request.prayerKey)
+                    }
+                    ContextCompat.startForegroundService(context, legacyIntent)
+                }
+                RingPriority.CUSTOM_ALARM -> {
+                    val isKhushuActive = KhushuRestoreReceiver.isKhushuActive(context)
+                    val khushuOrigin = if (isKhushuActive) KhushuRestoreReceiver.getActiveKhushuOrigin(context) else null
+                    val posted = AthanAlarmReceiver.showCustomAlarmNotification(
+                        context = context,
+                        alarmTitle = request.title,
+                        alarmKey = request.prayerKey,
+                        soundType = request.soundType,
+                        notifyMode = request.notifyMode,
+                        isKhushuActive = isKhushuActive,
+                        ringCoordinatorEnabled = RingFlags.isCoordinatorEnabled(context),
+                        khushuOrigin = khushuOrigin,
+                        forceSilentForCoordinator = false,
+                        forceLegacySound = true
+                    )
+                    if (!posted) {
+                        throw IllegalStateException("showCustomAlarmNotification returned false")
+                    }
+                }
+                else -> return
+            }
             try {
                 AthanAlarmPlugin.logRingDiagEvent(
                     context = context,
@@ -414,7 +478,7 @@ object RingCoordinator {
                 )
             } catch (_: Exception) {}
         } catch (fallbackEx: Exception) {
-            Log.e(TAG, "Fallback to AthanForegroundService failed for ${request.requestId}", fallbackEx)
+            Log.e(TAG, "Legacy fallback failed for ${request.requestId} (${request.alarmType})", fallbackEx)
             try {
                 AthanAlarmPlugin.logRingDiagEvent(
                     context = context,

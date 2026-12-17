@@ -115,41 +115,43 @@ export default function AnalyticsDashboard({ onSelectTab }: AnalyticsDashboardPr
         setSearchQuery={setSearchQuery}
       />
 
-      {viewMode === 'cards' && (
-        <FeatureCardsView
-          filteredCards={filteredCards}
-          onSelectTab={handleNavigateFeatureTab}
-        />
-      )}
+      <div key={viewMode} className="hemmaty-page-enter-up">
+        {viewMode === 'cards' && (
+          <FeatureCardsView
+            filteredCards={filteredCards}
+            onSelectTab={handleNavigateFeatureTab}
+          />
+        )}
 
-      {viewMode === 'badges' && (
-        <BadgesGalleryView
-          filteredCards={filteredCards}
-          cardSummaries={cardSummaries}
-          selectedTierFilter={selectedTierFilter}
-          setSelectedTierFilter={setSelectedTierFilter}
-          crystalCount={crystalCount}
-          goldCount={goldCount}
-          silverCount={silverCount}
-          bronzeCount={bronzeCount}
-          onSelectTab={handleNavigateFeatureTab}
-        />
-      )}
+        {viewMode === 'badges' && (
+          <BadgesGalleryView
+            filteredCards={filteredCards}
+            cardSummaries={cardSummaries}
+            selectedTierFilter={selectedTierFilter}
+            setSelectedTierFilter={setSelectedTierFilter}
+            crystalCount={crystalCount}
+            goldCount={goldCount}
+            silverCount={silverCount}
+            bronzeCount={bronzeCount}
+            onSelectTab={handleNavigateFeatureTab}
+          />
+        )}
 
-      {viewMode === 'table' && (
-        <AnalyticsTableView
-          filteredCards={filteredCards}
-          onSelectTab={handleNavigateFeatureTab}
-        />
-      )}
+        {viewMode === 'table' && (
+          <AnalyticsTableView
+            filteredCards={filteredCards}
+            onSelectTab={handleNavigateFeatureTab}
+          />
+        )}
 
-      {viewMode === 'nudges' && (
-        <SmartNudgesView
-          topPraise={topPraise}
-          smartNudges={smartNudges}
-          onSelectTab={handleNavigateFeatureTab}
-        />
-      )}
+        {viewMode === 'nudges' && (
+          <SmartNudgesView
+            topPraise={topPraise}
+            smartNudges={smartNudges}
+            onSelectTab={handleNavigateFeatureTab}
+          />
+        )}
+      </div>
     </div>
   );
 }

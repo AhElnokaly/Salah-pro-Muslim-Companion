@@ -6,11 +6,13 @@ import { toArabicNumbers } from '../../utils/hijri';
 interface PrayerSettingsTabProps {
   settings: AppSettings;
   setSettings: React.Dispatch<React.SetStateAction<AppSettings>>;
+  embedded?: boolean;
 }
 
 export default function PrayerSettingsTab({
   settings,
   setSettings,
+  embedded = false,
 }: PrayerSettingsTabProps) {
   const handleUpdateOffset = (prayer: PrayerName | 'Sunrise', amount: number) => {
     const currentOffsets = settings.prayerOffsets || {
@@ -32,16 +34,18 @@ export default function PrayerSettingsTab({
   };
 
   return (
-    <div className="space-y-5" dir="rtl">
-      <div className="flex items-center gap-2.5">
-        <div className="w-9 h-9 rounded-[var(--radius-row)] bg-accent/10 border border-accent/20 flex items-center justify-center shrink-0">
-          <Sliders className="w-4.5 h-4.5 text-accent-text" />
+    <div className="space-y-4" dir="rtl">
+      {!embedded && (
+        <div className="flex items-center gap-2.5">
+          <div className="w-9 h-9 rounded-[var(--radius-row)] bg-accent/10 border border-accent/20 flex items-center justify-center shrink-0">
+            <Sliders className="w-4.5 h-4.5 text-accent-text" />
+          </div>
+          <div>
+            <h2 className="text-base sm:text-lg font-black text-text-primary">إعدادات الصلاة والمذهب</h2>
+            <p className="text-xs text-text-muted font-medium">طريقة الحساب الفلكي، مذهب العصر، ومستند الرخصة</p>
+          </div>
         </div>
-        <div>
-          <h2 className="text-base sm:text-lg font-black text-text-primary">إعدادات الصلاة والمذهب</h2>
-          <p className="text-xs text-text-muted font-medium">طريقة الحساب الفلكي، مذهب العصر، ومستند الرخصة</p>
-        </div>
-      </div>
+      )}
 
       {/* Calc Method, Madhab, and Gender Card */}
       <div className="bg-surface-card rounded-[var(--radius-card)] p-4 sm:p-5 border border-line space-y-5">

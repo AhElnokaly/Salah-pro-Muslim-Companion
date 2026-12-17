@@ -1,5 +1,6 @@
 import { describe, test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { Capacitor } from '@capacitor/core';
 import AthanAlarm, {
   chunkBinaryData,
   ATHAN_CHUNK_SIZE,
@@ -17,6 +18,7 @@ import AthanAlarm, {
   scheduleNativeAthanAlarms,
   getLastScheduledOptions,
   NativeAlarmCalcParams,
+  stopNativeCustomAlarm,
 } from './athanAlarmPlugin';
 import { safeSetItem, safeRemoveItem } from '../utils/storage';
 
@@ -1130,3 +1132,168 @@ describe('Commit 5a-1: RingCoordinator TS time-shift bypass behind flag', () => 
   });
 });
 
+describe('Commit 4b-1: listOrder propagation on custom PrayerTimeAlarm', () => {
+  const futureDate = new Date(Date.now() + 86400000 * 4);
+  futureDate.setHours(0, 0, 0, 0);
+
+  const entry: DailyPrayerTimesEntry = {
+    date: futureDate,
+    timesMap: {
+      fajr: '05:00',
+      dhuhr: '12:00',
+      asr: '15:30',
+      maghrib: '18:00',
+      isha: '19:30',
+    },
+  };
+
+  afterEach(() => {
+    setAthanPluginBridgeForTesting(null);
+  });
+
+  test('sets listOrder from customAlarms array index for fixed and prayer_relative alarms in both flag states', () => {
+    const customAlarms: any[] = [
+      {
+        id: 'first_fixed',
+        title: 'First Fixed',
+        enabled: true,
+        type: 'fixed',
+        time: '14:00',
+        days: [0, 1, 2, 3, 4, 5, 6],
+        soundType: 'takbeer',
+      },
+      {
+        id: 'middle_disabled',
+        title: 'Disabled Middle',
+        enabled: false,
+        type: 'fixed',
+        time: '14:00',
+        days: [0, 1, 2, 3, 4, 5, 6],
+        soundType: 'duaa',
+      },
+      {
+        id: 'third_relative',
+        title: 'Third Relative',
+        enabled: true,
+        type: 'prayer_relative',
+        relation: 'after',
+        prayers: ['Asr'],
+        offsetMinutes: 10,
+        days: [0, 1, 2, 3, 4, 5, 6],
+        soundType: 'reminder',
+      },
+    ];
+
+    for (const flagState of [false, true]) {
+      const alarms = buildNativePrayerTimeAlarms([entry], undefined, {
+        customAlarms,
+        ringCoordinatorEnabled: flagState,
+      });
+
+      const first = alarms.find(a => a.prayerKey.includes('first_fixed'))!;
+      const third = alarms.find(a => a.prayerKey.includes('third_relative'))!;
+      const asrAthan = alarms.find(a => a.prayerKey === 'Asr' && a.alarmType === 'athan')!;
+
+      assert.equal(first.listOrder, 0, `flag=${flagState}: first_fixed must carry listOrder=0`);
+      assert.equal(third.listOrder, 2, `flag=${flagState}: third_relative must preserve original array index listOrder=2`);
+      assert.equal(asrAthan.listOrder, undefined, `flag=${flagState}: athan alarms do not set listOrder`);
+    }
+  });
+
+  test('scheduleNativeAthanAlarms forwards listOrder in times payload', async () => {
+    setAthanPluginBridgeForTesting({
+      getRingCoordinatorEnabled: async () => ({ enabled: false }),
+    });
+
+    await scheduleNativeAthanAlarms([entry], undefined, {
+      customAlarms: [
+        {
+          id: 'c_zero',
+          title: 'Zero',
+          enabled: true,
+          type: 'fixed',
+          time: '10:00',
+          days: [0, 1, 2, 3, 4, 5, 6],
+          soundType: 'duaa',
+        },
+        {
+          id: 'c_one',
+          title: 'One',
+          enabled: true,
+          type: 'fixed',
+          time: '10:00',
+          days: [0, 1, 2, 3, 4, 5, 6],
+          soundType: 'beep',
+        },
+      ],
+    });
+
+    const scheduled = (getLastScheduledOptions()?.times || []) as any[];
+    const zero = scheduled.find(a => a.prayerKey.includes('c_zero'));
+    const one = scheduled.find(a => a.prayerKey.includes('c_one'));
+    assert.equal(zero.listOrder, 0);
+    assert.equal(one.listOrder, 1);
+  });
+});
+
+describe('stopNativeCustomAlarm bridge guard', () => {
+  let origIsNative: () => boolean;
+
+  beforeEach(() => {
+    origIsNative = Capacitor.isNativePlatform;
+  });
+
+  afterEach(() => {
+    (Capacitor as any).isNativePlatform = origIsNative;
+    setAthanPluginBridgeForTesting(null);
+  });
+
+  test('Native + flag ON: calls plugin.stopCustomAlarm with exact alarmId and snoozeOf', async () => {
+    (Capacitor as any).isNativePlatform = () => true;
+    const calls: Array<{ alarmId: string; snoozeOf?: string }> = [];
+    let stopAthanCalls = 0;
+
+    setAthanPluginBridgeForTesting({
+      getRingCoordinatorEnabled: async () => ({ enabled: true }),
+      stopAthan: async () => {
+        stopAthanCalls += 1;
+        return { stopped: true };
+      },
+      stopCustomAlarm: async (opts) => {
+        calls.push(opts);
+        return { stopped: true };
+      },
+    });
+
+    const ok = await stopNativeCustomAlarm({ alarmId: 'c_1', snoozeOf: 'orig_1' });
+    assert.equal(ok, true);
+    assert.equal(stopAthanCalls, 0);
+    assert.deepEqual(calls, [{ alarmId: 'c_1', snoozeOf: 'orig_1' }]);
+  });
+
+  test('Native + flag OFF or web: does not call plugin.stopCustomAlarm', async () => {
+    let calls = 0;
+    setAthanPluginBridgeForTesting({
+      getRingCoordinatorEnabled: async () => ({ enabled: false }),
+      stopCustomAlarm: async () => {
+        calls += 1;
+        return { stopped: true };
+      },
+    });
+
+    (Capacitor as any).isNativePlatform = () => true;
+    assert.equal(await stopNativeCustomAlarm({ alarmId: 'c_1' }), true);
+    assert.equal(calls, 0);
+
+    (Capacitor as any).isNativePlatform = () => false;
+    setAthanPluginBridgeForTesting({
+      getRingCoordinatorEnabled: async () => ({ enabled: true }),
+      stopCustomAlarm: async () => {
+        calls += 1;
+        return { stopped: true };
+      },
+    });
+    assert.equal(await stopNativeCustomAlarm({ alarmId: 'c_1' }), true);
+    assert.equal(calls, 0);
+  });
+});

@@ -4,7 +4,6 @@
  */
 
 import React, { useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
 import { Moon, Star } from 'lucide-react';
 import { LUNAR_MANSIONS, getMoonPhaseDetails } from './moon/lunarMansionsData';
 import MoonHeroVisual from './moon/MoonHeroVisual';
@@ -112,25 +111,17 @@ export const MoonPhases: React.FC<MoonPhasesProps> = ({
       </div>
 
       {/* SMOOTH SUBTABS CONTENT */}
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.div
-          key={activeSubTab}
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -4 }}
-          transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-        >
-          <MoonSubTabs
-            activeSubTab={activeSubTab}
-            currentPhase={currentPhase}
-            targetHijriDay={targetHijriDay}
-            currentMansion={currentMansion}
-            toArabicNumbers={toArabicNumbers}
-            onNavigateTab={onNavigateTab}
-            onJumpToHijriDay={handleJumpToHijriDay}
-          />
-        </motion.div>
-      </AnimatePresence>
+      <div key={activeSubTab} className="hemmaty-page-enter-up">
+        <MoonSubTabs
+          activeSubTab={activeSubTab}
+          currentPhase={currentPhase}
+          targetHijriDay={targetHijriDay}
+          currentMansion={currentMansion}
+          toArabicNumbers={toArabicNumbers}
+          onNavigateTab={onNavigateTab}
+          onJumpToHijriDay={handleJumpToHijriDay}
+        />
+      </div>
     </div>
   );
 };

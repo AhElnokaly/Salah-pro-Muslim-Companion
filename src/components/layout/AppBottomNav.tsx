@@ -46,7 +46,7 @@ export const AppBottomNav: React.FC<AppBottomNavProps> = ({
   return (
     <nav
       aria-label="شريط التنقل الرئيسي للتطبيق"
-      className="fixed bottom-0 start-0 end-0 bg-surface-card border-t border-line py-1.5 px-2 shadow-xl z-40 flex justify-around items-center w-full max-w-md mx-auto rounded-t-card transition-colors duration-300"
+      className="fixed bottom-0 start-0 end-0 bg-surface-card border-t border-line py-1.5 px-2 shadow-xl z-40 grid grid-cols-5 items-center w-full max-w-md md:max-w-xl lg:max-w-2xl mx-auto rounded-t-card transition-colors duration-300"
     >
       {/* Backdrop overlay when FAB fan menu is open */}
       <AnimatePresence>
@@ -73,7 +73,7 @@ export const AppBottomNav: React.FC<AppBottomNavProps> = ({
           setIsFabOpen(false);
           setActiveTab('home');
         }}
-        className={`flex flex-col items-center justify-center gap-1 min-h-11 min-w-11 py-1 px-2 rounded-row cursor-pointer transition-colors active:scale-95 ${
+        className={`flex flex-col items-center justify-center gap-1 min-h-11 py-1 px-1.5 rounded-row cursor-pointer transition-colors active:scale-95 ${
           activeTab === 'home'
             ? 'text-accent-text font-bold bg-surface-raised'
             : 'text-text-secondary font-medium hover:text-text-primary'
@@ -81,8 +81,8 @@ export const AppBottomNav: React.FC<AppBottomNavProps> = ({
         aria-label="الصفحة الرئيسية ومواقيت الصلاة"
         aria-current={activeTab === 'home' ? 'page' : undefined}
       >
-        <Home className="w-5 h-5" aria-hidden="true" />
-        <span className="text-sm leading-none">الرئيسية</span>
+        <Home className="w-5 h-5 shrink-0" aria-hidden="true" />
+        <span className="text-[11px] sm:text-xs leading-none whitespace-nowrap">الرئيسية</span>
       </button>
 
       {/* 2. Adhkar & Remembrance */}
@@ -91,7 +91,7 @@ export const AppBottomNav: React.FC<AppBottomNavProps> = ({
           setIsFabOpen(false);
           setActiveTab('adhkar');
         }}
-        className={`flex flex-col items-center justify-center gap-1 min-h-11 min-w-11 py-1 px-2 rounded-row cursor-pointer transition-colors active:scale-95 ${
+        className={`flex flex-col items-center justify-center gap-1 min-h-11 py-1 px-1.5 rounded-row cursor-pointer transition-colors active:scale-95 ${
           activeTab === 'adhkar'
             ? 'text-accent-text font-bold bg-surface-raised'
             : 'text-text-secondary font-medium hover:text-text-primary'
@@ -99,8 +99,8 @@ export const AppBottomNav: React.FC<AppBottomNavProps> = ({
         aria-label="حصن المسلم والأذكار اليومية"
         aria-current={activeTab === 'adhkar' ? 'page' : undefined}
       >
-        <BookOpen className="w-5 h-5" aria-hidden="true" />
-        <span className="text-sm leading-none">الأذكار</span>
+        <BookOpen className="w-5 h-5 shrink-0" aria-hidden="true" />
+        <span className="text-[11px] sm:text-xs leading-none whitespace-nowrap">الأذكار</span>
       </button>
 
       {/* 3. Central Raised FAB (Smart Radial Speed-Dial & Quick Log System) */}
@@ -129,7 +129,7 @@ export const AppBottomNav: React.FC<AppBottomNavProps> = ({
           setIsFabOpen(false);
           setActiveTab('qibla');
         }}
-        className={`flex flex-col items-center justify-center gap-1 min-h-11 min-w-11 py-1 px-2 rounded-row cursor-pointer transition-colors active:scale-95 ${
+        className={`flex flex-col items-center justify-center gap-1 min-h-11 py-1 px-1.5 rounded-row cursor-pointer transition-colors active:scale-95 ${
           activeTab === 'qibla'
             ? 'text-accent-text font-bold bg-surface-raised'
             : 'text-text-secondary font-medium hover:text-text-primary'
@@ -137,8 +137,8 @@ export const AppBottomNav: React.FC<AppBottomNavProps> = ({
         aria-label="تحديد اتجاه القبلة الشريفة"
         aria-current={activeTab === 'qibla' ? 'page' : undefined}
       >
-        <Compass className="w-5 h-5" aria-hidden="true" />
-        <span className="text-sm leading-none">القبلة</span>
+        <Compass className="w-5 h-5 shrink-0" aria-hidden="true" />
+        <span className="text-[11px] sm:text-xs leading-none whitespace-nowrap">القبلة</span>
       </button>
 
       {/* 5. Hijri Calendar */}
@@ -147,7 +147,7 @@ export const AppBottomNav: React.FC<AppBottomNavProps> = ({
           setIsFabOpen(false);
           setActiveTab('calendar');
         }}
-        className={`flex flex-col items-center justify-center gap-1 min-h-11 min-w-11 py-1 px-2 rounded-row cursor-pointer transition-colors active:scale-95 ${
+        className={`flex flex-col items-center justify-center gap-1 min-h-11 py-1 px-1.5 rounded-row cursor-pointer transition-colors active:scale-95 ${
           activeTab === 'calendar'
             ? 'text-accent-text font-bold bg-surface-raised'
             : 'text-text-secondary font-medium hover:text-text-primary'
@@ -155,8 +155,8 @@ export const AppBottomNav: React.FC<AppBottomNavProps> = ({
         aria-label="التقويم الهجري والمناسبات الإسلامية"
         aria-current={activeTab === 'calendar' ? 'page' : undefined}
       >
-        <Calendar className="w-5 h-5" aria-hidden="true" />
-        <span className="text-sm leading-none">التقويم</span>
+        <Calendar className="w-5 h-5 shrink-0" aria-hidden="true" />
+        <span className="text-[11px] sm:text-xs leading-none whitespace-nowrap">التقويم</span>
       </button>
     </nav>
   );

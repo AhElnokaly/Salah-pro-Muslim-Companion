@@ -364,11 +364,10 @@ export default function App() {
 
   // Handle completion of onboarding
   const handleOnboardingComplete = (
-    finalSettings: AppSettings, 
-    lastPrayerDone: { prayer: PrayerName; wasOnTime: boolean }
+    finalSettings: AppSettings,
+    lastPrayerDone: { prayer: PrayerName; wasOnTime: boolean },
+    options?: { startTour?: boolean }
   ) => {
-    setSettings(finalSettings);
-    
     const todayStr = formatDateKey(new Date());
     const res = logPrayerStatus(
       { prayerLogs: {}, pendingQadaPrayers: [] },
@@ -386,32 +385,99 @@ export default function App() {
 
     setSettings(prev => ({
       ...prev,
+      ...finalSettings,
       trackingStartDate: todayStr,
-      trackingStartPrayer: lastPrayerDone.prayer
+      trackingStartPrayer: lastPrayerDone.prayer,
     }));
-    setShowWelcomeModal(true);
+
+    if (options?.startTour === true) {
+      setShowWelcomeModal(false);
+      setIsTourModalOpen(true);
+    } else if (options?.startTour === false) {
+      setShowWelcomeModal(false);
+      setToastMessage('مرحباً بك في تطبيق هِمَّتِي! تم ضبط مواقيتك بنجاح');
+    } else {
+      setShowWelcomeModal(true);
+    }
   };
 
-  // While loading, display a clean loading state
+  // While loading local state, display a shell skeleton matching the real Dashboard layout
   if (!isLoaded) {
     return (
-      <div className="min-h-screen bg-surface-page flex flex-col items-center justify-center text-center space-y-4" dir="rtl">
-        <div className="relative w-20 h-20 rounded-card overflow-hidden shadow-lg border border-line bg-surface-card shrink-0">
-          <img 
-            src={companionIcon} 
-            alt="Hemmaty Logo" 
-            onError={(e) => {
-              (e.currentTarget as HTMLImageElement).src = '/hemmaty_logo.png';
-            }}
-            className="w-full h-full object-cover select-none" 
-            referrerPolicy="no-referrer" 
-          />
+      <div
+        className="min-h-screen bg-surface-page pb-24 flex flex-col items-center font-sans text-text-primary w-full"
+        dir="rtl"
+        aria-busy="true"
+        aria-label="جاري تحميل تطبيق هِمَّتِي"
+      >
+        {/* Header Skeleton */}
+        <div className="w-full max-w-md md:max-w-xl lg:max-w-2xl bg-surface-card border-b border-line px-3 md:px-4 py-2 flex items-center justify-between gap-2 rounded-b-card">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-row bg-surface-raised hemmaty-skeleton-pulse" />
+            <div className="w-9 h-9 rounded-row overflow-hidden border border-line bg-surface-raised shrink-0">
+              <img
+                src={companionIcon}
+                alt="هِمَّتِي"
+                onError={(e) => {
+                  (e.currentTarget as HTMLImageElement).src = '/hemmaty_logo.png';
+                }}
+                className="w-full h-full object-cover select-none"
+                referrerPolicy="no-referrer"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <div className="h-3 w-16 rounded bg-surface-raised hemmaty-skeleton-pulse" />
+              <div className="h-2.5 w-24 rounded bg-surface-raised/80 hemmaty-skeleton-pulse" />
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <div className="w-8 h-8 rounded-row bg-surface-raised hemmaty-skeleton-pulse" />
+            <div className="w-8 h-8 rounded-row bg-surface-raised hemmaty-skeleton-pulse" />
+            <div className="w-8 h-8 rounded-row bg-surface-raised hemmaty-skeleton-pulse" />
+          </div>
         </div>
-        <div className="space-y-1">
-          <h2 className="text-lg font-bold text-text-primary">هِمَّتِي</h2>
-          <p className="text-sm text-text-secondary font-medium">Hemmaty</p>
+
+        {/* Main Content Skeleton */}
+        <div className="w-full max-w-md md:max-w-xl lg:max-w-2xl p-3 sm:p-4 space-y-3">
+          {/* Hero Prayer Card */}
+          <div className="rounded-[var(--radius-card)] bg-surface-card border border-line p-4 space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="h-3.5 w-28 rounded bg-surface-raised hemmaty-skeleton-pulse" />
+              <div className="h-6 w-20 rounded-lg bg-surface-raised hemmaty-skeleton-pulse" />
+            </div>
+            <div className="py-3 flex flex-col items-center gap-2">
+              <div className="h-3 w-20 rounded bg-surface-raised hemmaty-skeleton-pulse" />
+              <div className="h-7 w-36 rounded-lg bg-surface-raised hemmaty-skeleton-pulse" />
+              <div className="h-3 w-28 rounded bg-surface-raised/80 hemmaty-skeleton-pulse" />
+            </div>
+            <div className="grid grid-cols-5 gap-1.5">
+              {[0, 1, 2, 3, 4].map((idx) => (
+                <div key={idx} className="h-14 rounded-[var(--radius-row)] bg-surface-raised hemmaty-skeleton-pulse" />
+              ))}
+            </div>
+          </div>
+
+          {/* Weekly Progress Card Skeleton */}
+          <div className="rounded-[var(--radius-card)] bg-surface-card border border-line p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="h-3.5 w-36 rounded bg-surface-raised hemmaty-skeleton-pulse" />
+              <div className="h-3 w-16 rounded bg-surface-raised/80 hemmaty-skeleton-pulse" />
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="h-16 rounded-[var(--radius-row)] bg-surface-raised hemmaty-skeleton-pulse" />
+              <div className="h-16 rounded-[var(--radius-row)] bg-surface-raised hemmaty-skeleton-pulse" />
+            </div>
+          </div>
         </div>
-        <p className="text-sm text-text-muted font-medium">جاري تحميل السجلات المباركة...</p>
+
+        {/* Bottom Nav Skeleton */}
+        <div className="fixed bottom-0 start-0 end-0 bg-surface-card border-t border-line py-2 px-3 grid grid-cols-5 items-center gap-2 w-full max-w-md md:max-w-xl lg:max-w-2xl mx-auto rounded-t-card">
+          <div className="h-9 rounded-row bg-surface-raised hemmaty-skeleton-pulse" />
+          <div className="h-9 rounded-row bg-surface-raised hemmaty-skeleton-pulse" />
+          <div className="w-12 h-12 -mt-6 mx-auto rounded-full bg-accent/70 border-4 border-surface-page hemmaty-skeleton-pulse" />
+          <div className="h-9 rounded-row bg-surface-raised hemmaty-skeleton-pulse" />
+          <div className="h-9 rounded-row bg-surface-raised hemmaty-skeleton-pulse" />
+        </div>
       </div>
     );
   }
@@ -446,7 +512,7 @@ export default function App() {
       />
 
       {/* 2. Main Content Stage Container */}
-      <main className="w-full max-w-md p-3 sm:p-4 space-y-4">
+      <main className="w-full max-w-md md:max-w-xl lg:max-w-2xl p-3 sm:p-4 space-y-4">
         <AppBanners
           storageWriteError={storageWriteError}
           storageWarningAcknowledged={storageWarningAcknowledged}

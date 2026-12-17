@@ -4,7 +4,6 @@
  */
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
 import { safeSetJSON, safeGetJSON } from '../utils/storage';
 import type { PrayerTimes } from '../types';
 import { ADHKAR_DATA, DhikrCategory, DhikrItem } from '../utils/adhkarData';
@@ -261,14 +260,7 @@ export default function AdhkarTracker({
         <AdhkarNavigationTabs activeTab={activeTab} setActiveTab={setActiveTab} />
       )}
 
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.div
-          key={activeViewKey}
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6 }}
-          transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-        >
+      <div key={activeViewKey} className="hemmaty-page-enter-up">
           {selectedCategory ? (
             <DhikrCategoryDetailView
               category={selectedCategory}
@@ -394,8 +386,7 @@ export default function AdhkarTracker({
           ) : (
             <ElectronicTasbeeh tasbeeh={tasbeeh} />
           )}
-        </motion.div>
-      </AnimatePresence>
+      </div>
 
       <AdhkarFocusModal
         isOpen={isFocusMode}

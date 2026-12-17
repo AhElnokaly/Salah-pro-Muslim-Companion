@@ -19,6 +19,7 @@ export interface PrayerTimeAlarm {
   notifyMode?: string;
   autoKhushu?: boolean;
   snoozeOf?: string;
+  listOrder?: number;
 }
 
 export interface ScheduleFailureSampleItem {
@@ -113,6 +114,7 @@ export interface AthanAlarmPlugin {
   openInstallPermissionSettings?(): Promise<{ opened: boolean }>;
   downloadAndInstallApk?(options: { url: string }): Promise<{ success: boolean; message?: string }>;
   stopAthan?(): Promise<{ stopped: boolean }>;
+  stopCustomAlarm?(options: { alarmId: string; snoozeOf?: string }): Promise<{ stopped: boolean }>;
   isNativeAthanRunning?(): Promise<{ isRunning: boolean }>;
   updateAthanPreferences?(options: {
     athan_enabled_Fajr?: boolean;
@@ -406,6 +408,9 @@ const AthanAlarm = registerPlugin<AthanAlarmPlugin>('AthanAlarm', {
     getRingCoordinatorEnabled: async () => {
       return { enabled: false };
     },
+    stopCustomAlarm: async () => {
+      return { stopped: true };
+    },
     updateWidgetData: async (options) => {
       console.log('[AthanAlarm Plugin]: Web fallback for updating widget data:', options);
       return { updated: true };
@@ -673,7 +678,7 @@ export function buildNativePrayerTimeAlarms(
 
       const dayOfWeek = dayDate.getDay();
 
-      customList.forEach((alarm) => {
+      customList.forEach((alarm, alarmIndex) => {
         if (!alarm.enabled) return;
 
         // If oneShot is set or it is a diagnostic alarm, it must ONLY be scheduled for its specific fireDate (never weekly via days[])
@@ -731,6 +736,7 @@ export function buildNativePrayerTimeAlarms(
               autoKhushu: Boolean(alarm.autoKhushu),
               durationMinutes: alarm.khushuDurationMinutes || 15,
               snoozeOf: alarm.snoozeOf,
+              listOrder: alarmIndex,
             });
           }
           return;
@@ -797,6 +803,7 @@ export function buildNativePrayerTimeAlarms(
                 notifyMode: alarm.notifyMode || 'both',
                 autoKhushu: Boolean(alarm.autoKhushu),
                 durationMinutes: alarm.khushuDurationMinutes || 15,
+                listOrder: alarmIndex,
               });
             }
           });
@@ -1230,6 +1237,31 @@ export async function stopNativeAthan(): Promise<boolean> {
     return true;
   } catch (err) {
     console.warn('[AthanAlarmPlugin] stopNativeAthan error:', err);
+    return false;
+  }
+}
+
+export async function stopNativeCustomAlarm(options: {
+  alarmId: string;
+  snoozeOf?: string;
+}): Promise<boolean> {
+  if (!Capacitor.isNativePlatform()) return true;
+  const cleanId = (options.alarmId || '').trim();
+  if (!cleanId) return true;
+  try {
+    const enabled = await getRingCoordinatorEnabled();
+    if (!enabled) return true;
+    const plugin = athanPluginBridgeForTesting || AthanAlarm;
+    if (plugin.stopCustomAlarm) {
+      const res = await plugin.stopCustomAlarm({
+        alarmId: cleanId,
+        snoozeOf: options.snoozeOf,
+      });
+      return res?.stopped ?? true;
+    }
+    return true;
+  } catch (err) {
+    console.warn('[AthanAlarmPlugin] stopNativeCustomAlarm error:', err);
     return false;
   }
 }

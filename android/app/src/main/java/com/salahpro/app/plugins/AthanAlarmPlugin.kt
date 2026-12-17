@@ -83,6 +83,7 @@ class AthanAlarmPlugin : Plugin() {
         const val KEY_LAST_RECONCILE_AT_MS = "last_reconcile_at_ms"
         const val KEY_ATHAN_DURATION_PREFIX = "athan_duration_ms_"
         const val KEY_ATHAN_DURATION_SIG_PREFIX = "athan_duration_sig_"
+        const val EXTRA_LIST_ORDER = "extra_list_order"
 
         // TEMP: remove after Commit 0a result
         const val KEY_DND_PROBE_PENDING_RESTORE = "dnd_probe_pending_restore"
@@ -262,6 +263,15 @@ class AthanAlarmPlugin : Plugin() {
         }
 
         @JvmStatic
+        fun resolveListOrder(rawListOrder: Any?): Int {
+            return when (rawListOrder) {
+                is Number -> rawListOrder.toInt()
+                is String -> rawListOrder.trim().toIntOrNull() ?: 0
+                else -> 0
+            }
+        }
+
+        @JvmStatic
         fun createAthanIntent(
             context: Context,
             prayerName: String = "الصلاة",
@@ -273,7 +283,8 @@ class AthanAlarmPlugin : Plugin() {
             khushuMode: String = "silent",
             soundType: String = "reminder",
             notifyMode: String = "both",
-            autoKhushu: Boolean = false
+            autoKhushu: Boolean = false,
+            listOrder: Int = 0
         ): Intent {
             val resolvedType = if (alarmType.isNotEmpty()) {
                 alarmType
@@ -300,6 +311,7 @@ class AthanAlarmPlugin : Plugin() {
                 putExtra("soundType", soundType)
                 putExtra("notifyMode", notifyMode)
                 putExtra("autoKhushu", autoKhushu)
+                putExtra(EXTRA_LIST_ORDER, listOrder)
             }
         }
 
@@ -453,6 +465,7 @@ class AthanAlarmPlugin : Plugin() {
                 val soundType = item.optString("soundType", "reminder")
                 val notifyMode = item.optString("notifyMode", "both")
                 val autoKhushu = item.optBoolean("autoKhushu", false)
+                val listOrder = resolveListOrder(item.opt("listOrder"))
 
                 try {
                     val intent = createAthanIntent(
@@ -466,7 +479,8 @@ class AthanAlarmPlugin : Plugin() {
                         khushuMode = khushuMode,
                         soundType = soundType,
                         notifyMode = notifyMode,
-                        autoKhushu = autoKhushu
+                        autoKhushu = autoKhushu,
+                        listOrder = listOrder
                     )
                     val pendingIntent = getAthanPendingIntent(context, reqCode, intent)
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -1573,6 +1587,31 @@ class AthanAlarmPlugin : Plugin() {
             call.resolve(ret)
         } catch (e: Exception) {
             call.reject("Failed to stop athan service", e)
+        }
+    }
+
+    @PluginMethod
+    fun stopCustomAlarm(call: PluginCall) {
+        val alarmId = call.getString("alarmId")?.trim().orEmpty()
+        val snoozeOf = call.getString("snoozeOf")?.trim()
+        if (alarmId.isEmpty()) {
+            call.reject("Missing alarmId")
+            return
+        }
+        try {
+            if (RingFlags.isCoordinatorEnabled(context)) {
+                RingCoordinator.stopOrDropCustomAlarm(
+                    context = context,
+                    alarmId = alarmId,
+                    snoozeOf = snoozeOf,
+                    reason = "user_stop_custom"
+                )
+            }
+            val ret = JSObject()
+            ret.put("stopped", true)
+            call.resolve(ret)
+        } catch (e: Exception) {
+            call.reject("Failed to stop custom alarm", e)
         }
     }
 

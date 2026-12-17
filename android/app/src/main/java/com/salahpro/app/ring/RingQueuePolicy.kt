@@ -49,6 +49,58 @@ object RingQueuePolicy {
         val skippedRequests: List<RingDecisionRecord>
     )
 
+    private val RELATIVE_PRAYER_NAMES = setOf("fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha")
+
+    private fun String.isDigitsOnlyAscii(): Boolean =
+        isNotEmpty() && all { it in '0'..'9' }
+
+    fun matchesCustomAlarmId(
+        request: RingRequest,
+        alarmId: String,
+        snoozeOf: String? = null
+    ): Boolean {
+        if (request.priority != RingPriority.CUSTOM_ALARM) return false
+        val cleanId = alarmId.trim()
+        if (cleanId.isEmpty()) return false
+
+        val key = request.prayerKey.trim()
+        if (key == cleanId) return true
+
+        val prefix = "custom_${cleanId}_"
+        if (key.startsWith(prefix)) {
+            val suffix = key.substring(prefix.length)
+            if (suffix.isDigitsOnlyAscii()) return true
+            val sepIdx = suffix.indexOf('_')
+            if (sepIdx > 0) {
+                val prayerPart = suffix.substring(0, sepIdx).lowercase()
+                val timePart = suffix.substring(sepIdx + 1)
+                if (prayerPart in RELATIVE_PRAYER_NAMES && timePart.isDigitsOnlyAscii()) {
+                    return true
+                }
+            }
+        }
+
+        if (key.startsWith("custom_snooze_")) {
+            val cleanSnoozeOf = snoozeOf?.trim().orEmpty()
+            if (cleanSnoozeOf.isNotEmpty()) {
+                val snoozePrefix = "custom_snooze_${cleanSnoozeOf}_${cleanId}_"
+                if (key.startsWith(snoozePrefix) && key.substring(snoozePrefix.length).isDigitsOnlyAscii()) {
+                    return true
+                }
+            }
+            val lastUnderscore = key.lastIndexOf('_')
+            if (lastUnderscore > 0) {
+                val timePart = key.substring(lastUnderscore + 1)
+                val beforeTime = key.substring(0, lastUnderscore)
+                if (cleanSnoozeOf.isEmpty() && cleanId.startsWith("snooze_") && timePart.isDigitsOnlyAscii() && beforeTime.endsWith("_$cleanId")) {
+                    return true
+                }
+            }
+        }
+
+        return false
+    }
+
     fun isSilentOrNotificationOnly(request: RingRequest): Boolean {
         val cleanNotify = request.notifyMode.lowercase().trim()
         val cleanSound = request.soundType.lowercase().trim()

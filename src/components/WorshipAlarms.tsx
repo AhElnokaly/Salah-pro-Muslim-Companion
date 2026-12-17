@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { RotateCcw, ShieldCheck, X } from 'lucide-react';
+import { Bell, RotateCcw, ShieldCheck, X } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 import type { AppSettings, AlarmConfig, SpiritualAlerts } from '../types';
 import { DEFAULT_WORSHIP_ALARMS } from '../utils/alarmUtils';
@@ -89,6 +89,7 @@ export default function WorshipAlarms({
   const [alarmToDelete, setAlarmToDelete] = useState<AlarmConfig | null>(null);
   const [showRestoreConfirm, setShowRestoreConfirm] = useState(false);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
+  const [activeAlarmTab, setActiveAlarmTab] = useState<'custom' | 'system'>('custom');
 
   // Sync notification permission state
   useEffect(() => {
@@ -369,193 +370,237 @@ export default function WorshipAlarms({
         </div>
       )}
 
-      {/* SECTION 1: Custom Alarms List or Empty State */}
-      <div className="space-y-2.5">
-        <div className="flex items-center justify-between px-1">
-          <h3 className="text-sm font-black text-text-primary">
-            المنبهات المخصصة والعبادات
-          </h3>
-          <span className="text-[11px] font-bold text-text-muted tabular-nums">
-            {toArabicNumbers(visibleAlarms.length)} منبه
+      {/* Segmented Switcher: Custom Alarms vs System Notifications */}
+      <div
+        role="tablist"
+        aria-label="تصنيف المنبهات"
+        className="flex items-center gap-1 p-1 bg-surface-raised border border-line rounded-[var(--radius-row)]"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeAlarmTab === 'custom'}
+          onClick={() => setActiveAlarmTab('custom')}
+          className={`flex-1 min-h-10 py-2 px-3 rounded-lg text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-1.5 border ${
+            activeAlarmTab === 'custom'
+              ? 'bg-surface-card text-accent-text border-line shadow-xs'
+              : 'border-transparent text-text-muted hover:text-text-primary'
+          }`}
+        >
+          <Bell className="w-3.5 h-3.5 shrink-0" />
+          <span>منبهاتي المخصصة</span>
+          <span className="px-1.5 py-0.5 rounded-md bg-accent/15 text-accent-text text-[10px] font-black tabular-nums">
+            {toArabicNumbers(visibleAlarms.length)}
           </span>
-        </div>
+        </button>
 
-        {visibleAlarms.length > 0 ? (
-          visibleAlarms.map(alarm => (
-            <AlarmCard
-              key={alarm.id}
-              alarm={alarm}
-              onToggle={handleToggleAlarm}
-              onEdit={handleOpenEditModal}
-              onDelete={promptDeleteAlarm}
-            />
-          ))
-        ) : (
-          <AlarmEmptyState
-            onOpenAddModal={handleOpenAddModal}
-            onRestoreDefaults={() => setShowRestoreConfirm(true)}
-          />
-        )}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeAlarmTab === 'system'}
+          onClick={() => setActiveAlarmTab('system')}
+          className={`flex-1 min-h-10 py-2 px-3 rounded-lg text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-1.5 border ${
+            activeAlarmTab === 'system'
+              ? 'bg-surface-card text-accent-text border-line shadow-xs'
+              : 'border-transparent text-text-muted hover:text-text-primary'
+          }`}
+        >
+          <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+          <span>تنبيهات النظام</span>
+        </button>
       </div>
 
-      {/* Footer / Reset Defaults Helper for Custom Alarms */}
-      {visibleAlarms.length > 0 && (
-        <div className="flex items-center justify-between pt-1 px-1 text-xs font-bold text-text-muted flex-wrap gap-2">
-          <span>انقر على أي منبه لتعديل موعده، نغمته، أو الصلوات المرتبطة به.</span>
-          <button
-            type="button"
-            onClick={() => setShowRestoreConfirm(true)}
-            className="inline-flex items-center gap-1 hover:text-accent-text transition-colors cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>استعادة التنبيهات الافتراضية</span>
-          </button>
-        </div>
-      )}
+      <div key={activeAlarmTab} className="hemmaty-page-enter-up">
+        {activeAlarmTab === 'custom' ? (
+          <div className="space-y-3">
+            {/* SECTION 1: Custom Alarms List or Empty State */}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between px-1">
+                <h3 className="text-sm font-black text-text-primary">
+                  المنبهات المخصصة والعبادات
+                </h3>
+                <span className="text-[11px] font-bold text-text-muted tabular-nums">
+                  {toArabicNumbers(visibleAlarms.length)} منبه
+                </span>
+              </div>
 
-      {/* SECTION 2: System Notifications & Alarms */}
-      <div className="pt-4 border-t border-line space-y-2.5">
-        <div className="flex items-center justify-between px-1">
-          <div>
-            <h3 className="text-sm sm:text-base font-black text-text-primary flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-accent-text" />
-              <span>تنبيهات النظام والإشعارات الذكية</span>
-            </h3>
-            <p className="text-[11px] font-medium text-text-muted">
-              تنبيهات وإشعارات الخلفية المدمجة مع تحكم كامل وإمكانية تخصيص المواعيد
-            </p>
+              {visibleAlarms.length > 0 ? (
+                visibleAlarms.map(alarm => (
+                  <AlarmCard
+                    key={alarm.id}
+                    alarm={alarm}
+                    onToggle={handleToggleAlarm}
+                    onEdit={handleOpenEditModal}
+                    onDelete={promptDeleteAlarm}
+                  />
+                ))
+              ) : (
+                <AlarmEmptyState
+                  onOpenAddModal={handleOpenAddModal}
+                  onRestoreDefaults={() => setShowRestoreConfirm(true)}
+                />
+              )}
+            </div>
+
+            {/* Footer / Reset Defaults Helper for Custom Alarms */}
+            {visibleAlarms.length > 0 && (
+              <div className="flex items-center justify-between pt-1 px-1 text-xs font-bold text-text-muted flex-wrap gap-2">
+                <span>انقر على أي منبه لتعديل موعده، نغمته، أو الصلوات المرتبطة به.</span>
+                <button
+                  type="button"
+                  onClick={() => setShowRestoreConfirm(true)}
+                  className="inline-flex items-center gap-1 hover:text-accent-text transition-colors cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>استعادة التنبيهات الافتراضية</span>
+                </button>
+              </div>
+            )}
           </div>
-        </div>
+        ) : (
+          /* SECTION 2: System Notifications & Alarms */
+          <div className="space-y-2.5">
+            <div className="px-1">
+              <h3 className="text-sm sm:text-base font-black text-text-primary flex items-center gap-1.5">
+                <ShieldCheck className="w-4 h-4 text-accent-text shrink-0" />
+                <span>تنبيهات النظام والإشعارات الذكية</span>
+              </h3>
+              <p className="text-[11px] font-medium text-text-muted">
+                تنبيهات الخلفية المدمجة وتتزامن تلقائياً مع صفحة الإشعارات في الإعدادات
+              </p>
+            </div>
 
-        <div className="space-y-2.5">
-          <SystemAlarmCard
-            alarmKey="prayerAthan"
-            title="أذان الصلوات الخمس"
-            timingDesc="عند دخول وقت الصلاة تماماً"
-            enabled={pushSettings.prayerAthan}
-            isDefault={pushSettings.prayerAthan === DEFAULT_PUSH_SETTINGS.prayerAthan}
-            onToggle={handleToggleSystemAlarm}
-            onEdit={handleOpenSystemEditModal}
-          />
+            <div className="space-y-2.5">
+              <SystemAlarmCard
+                alarmKey="prayerAthan"
+                title="أذان الصلوات الخمس"
+                timingDesc="عند دخول وقت الصلاة تماماً"
+                enabled={pushSettings.prayerAthan}
+                isDefault={pushSettings.prayerAthan === DEFAULT_PUSH_SETTINGS.prayerAthan}
+                onToggle={handleToggleSystemAlarm}
+                onEdit={handleOpenSystemEditModal}
+              />
 
-          {!hasMorningAdhkarCustom && (
-            <SystemAlarmCard
-              alarmKey="adhkarMorning"
-              title="أذكار الصباح"
-              timingDesc={`يومياً الساعة ${toArabicNumbers(pushSettings.morningTime || '07:00')}`}
-              enabled={pushSettings.adhkarMorning}
-              isDefault={
-                pushSettings.adhkarMorning === DEFAULT_PUSH_SETTINGS.adhkarMorning &&
-                pushSettings.morningTime === DEFAULT_PUSH_SETTINGS.morningTime
-              }
-              onToggle={handleToggleSystemAlarm}
-              onEdit={handleOpenSystemEditModal}
-            />
-          )}
+              {!hasMorningAdhkarCustom && (
+                <SystemAlarmCard
+                  alarmKey="adhkarMorning"
+                  title="أذكار الصباح"
+                  timingDesc={`يومياً الساعة ${toArabicNumbers(pushSettings.morningTime || '07:00')}`}
+                  enabled={pushSettings.adhkarMorning}
+                  isDefault={
+                    pushSettings.adhkarMorning === DEFAULT_PUSH_SETTINGS.adhkarMorning &&
+                    pushSettings.morningTime === DEFAULT_PUSH_SETTINGS.morningTime
+                  }
+                  onToggle={handleToggleSystemAlarm}
+                  onEdit={handleOpenSystemEditModal}
+                />
+              )}
 
-          {!hasEveningAdhkarCustom && (
-            <SystemAlarmCard
-              alarmKey="adhkarEvening"
-              title="أذكار المساء"
-              timingDesc={`يومياً الساعة ${toArabicNumbers(pushSettings.eveningTime || '16:30')}`}
-              enabled={pushSettings.adhkarEvening}
-              isDefault={
-                pushSettings.adhkarEvening === DEFAULT_PUSH_SETTINGS.adhkarEvening &&
-                pushSettings.eveningTime === DEFAULT_PUSH_SETTINGS.eveningTime
-              }
-              onToggle={handleToggleSystemAlarm}
-              onEdit={handleOpenSystemEditModal}
-            />
-          )}
+              {!hasEveningAdhkarCustom && (
+                <SystemAlarmCard
+                  alarmKey="adhkarEvening"
+                  title="أذكار المساء"
+                  timingDesc={`يومياً الساعة ${toArabicNumbers(pushSettings.eveningTime || '16:30')}`}
+                  enabled={pushSettings.adhkarEvening}
+                  isDefault={
+                    pushSettings.adhkarEvening === DEFAULT_PUSH_SETTINGS.adhkarEvening &&
+                    pushSettings.eveningTime === DEFAULT_PUSH_SETTINGS.eveningTime
+                  }
+                  onToggle={handleToggleSystemAlarm}
+                  onEdit={handleOpenSystemEditModal}
+                />
+              )}
 
-          <SystemAlarmCard
-            alarmKey="adhkarPeriodic"
-            title="تذكير دوري بالأذكار والتسبيح"
-            timingDesc={`كل ${toArabicNumbers(pushSettings.periodicIntervalHours || 2)} ساعات`}
-            enabled={pushSettings.adhkarPeriodic}
-            isDefault={
-              pushSettings.adhkarPeriodic === DEFAULT_PUSH_SETTINGS.adhkarPeriodic &&
-              pushSettings.periodicIntervalHours === DEFAULT_PUSH_SETTINGS.periodicIntervalHours
-            }
-            onToggle={handleToggleSystemAlarm}
-            onEdit={handleOpenSystemEditModal}
-          />
+              <SystemAlarmCard
+                alarmKey="adhkarPeriodic"
+                title="تذكير دوري بالأذكار والتسبيح"
+                timingDesc={`كل ${toArabicNumbers(pushSettings.periodicIntervalHours || 2)} ساعات`}
+                enabled={pushSettings.adhkarPeriodic}
+                isDefault={
+                  pushSettings.adhkarPeriodic === DEFAULT_PUSH_SETTINGS.adhkarPeriodic &&
+                  pushSettings.periodicIntervalHours === DEFAULT_PUSH_SETTINGS.periodicIntervalHours
+                }
+                onToggle={handleToggleSystemAlarm}
+                onEdit={handleOpenSystemEditModal}
+              />
 
-          <SystemAlarmCard
-            alarmKey="fridayKahf"
-            title="سورة الكهف والصلاة على النبي ﷺ (الجمعة)"
-            timingDesc="كل يوم جمعة بعد شروق الشمس"
-            enabled={pushSettings.fridayKahf}
-            isDefault={pushSettings.fridayKahf === DEFAULT_PUSH_SETTINGS.fridayKahf}
-            onToggle={handleToggleSystemAlarm}
-            onEdit={handleOpenSystemEditModal}
-          />
+              <SystemAlarmCard
+                alarmKey="fridayKahf"
+                title="سورة الكهف والصلاة على النبي ﷺ (الجمعة)"
+                timingDesc="كل يوم جمعة بعد شروق الشمس"
+                enabled={pushSettings.fridayKahf}
+                isDefault={pushSettings.fridayKahf === DEFAULT_PUSH_SETTINGS.fridayKahf}
+                onToggle={handleToggleSystemAlarm}
+                onEdit={handleOpenSystemEditModal}
+              />
 
-          <SystemAlarmCard
-            alarmKey="sleepAdhkar"
-            title="أذكار النوم وسورة الملك"
-            timingDesc={`يومياً الساعة ${toArabicNumbers(pushSettings.sleepTime || '22:30')}`}
-            enabled={pushSettings.sleepAdhkar}
-            isDefault={
-              pushSettings.sleepAdhkar === DEFAULT_PUSH_SETTINGS.sleepAdhkar &&
-              pushSettings.sleepTime === DEFAULT_PUSH_SETTINGS.sleepTime
-            }
-            onToggle={handleToggleSystemAlarm}
-            onEdit={handleOpenSystemEditModal}
-          />
+              <SystemAlarmCard
+                alarmKey="sleepAdhkar"
+                title="أذكار النوم وسورة الملك"
+                timingDesc={`يومياً الساعة ${toArabicNumbers(pushSettings.sleepTime || '22:30')}`}
+                enabled={pushSettings.sleepAdhkar}
+                isDefault={
+                  pushSettings.sleepAdhkar === DEFAULT_PUSH_SETTINGS.sleepAdhkar &&
+                  pushSettings.sleepTime === DEFAULT_PUSH_SETTINGS.sleepTime
+                }
+                onToggle={handleToggleSystemAlarm}
+                onEdit={handleOpenSystemEditModal}
+              />
 
-          <SystemAlarmCard
-            alarmKey="quietHours"
-            title="ساعات الهدوء وكتم الإشعارات"
-            timingDesc={`من ${toArabicNumbers(pushSettings.quietStart || '23:00')} إلى ${toArabicNumbers(pushSettings.quietEnd || '04:30')}`}
-            enabled={pushSettings.quietHours}
-            isDefault={
-              pushSettings.quietHours === DEFAULT_PUSH_SETTINGS.quietHours &&
-              pushSettings.quietStart === DEFAULT_PUSH_SETTINGS.quietStart &&
-              pushSettings.quietEnd === DEFAULT_PUSH_SETTINGS.quietEnd
-            }
-            onToggle={handleToggleSystemAlarm}
-            onEdit={handleOpenSystemEditModal}
-          />
+              <SystemAlarmCard
+                alarmKey="quietHours"
+                title="ساعات الهدوء وكتم الإشعارات"
+                timingDesc={`من ${toArabicNumbers(pushSettings.quietStart || '23:00')} إلى ${toArabicNumbers(pushSettings.quietEnd || '04:30')}`}
+                enabled={pushSettings.quietHours}
+                isDefault={
+                  pushSettings.quietHours === DEFAULT_PUSH_SETTINGS.quietHours &&
+                  pushSettings.quietStart === DEFAULT_PUSH_SETTINGS.quietStart &&
+                  pushSettings.quietEnd === DEFAULT_PUSH_SETTINGS.quietEnd
+                }
+                onToggle={handleToggleSystemAlarm}
+                onEdit={handleOpenSystemEditModal}
+              />
 
-          <SystemAlarmCard
-            alarmKey="ongoingPrayerBar"
-            title="الإشعار الدائم لشريط الصلاة (Ongoing Bar)"
-            timingDesc="عد تنازلي مستمر ومثبت في شريط الإشعارات"
-            enabled={smartSettings.ongoingPrayerBar.enabled}
-            isDefault={
-              smartSettings.ongoingPrayerBar.enabled === DEFAULT_SMART_NOTIFICATIONS_SETTINGS.ongoingPrayerBar.enabled
-            }
-            onToggle={handleToggleSystemAlarm}
-            onEdit={handleOpenSystemEditModal}
-          />
+              <SystemAlarmCard
+                alarmKey="ongoingPrayerBar"
+                title="الإشعار الدائم لشريط الصلاة (Ongoing Bar)"
+                timingDesc="عد تنازلي مستمر ومثبت في شريط الإشعارات"
+                enabled={smartSettings.ongoingPrayerBar.enabled}
+                isDefault={
+                  smartSettings.ongoingPrayerBar.enabled === DEFAULT_SMART_NOTIFICATIONS_SETTINGS.ongoingPrayerBar.enabled
+                }
+                onToggle={handleToggleSystemAlarm}
+                onEdit={handleOpenSystemEditModal}
+              />
 
-          <SystemAlarmCard
-            alarmKey="readingPortion"
-            title="ورد قراءة القرآن الكريم"
-            timingDesc={`يومياً الساعة ${toArabicNumbers(smartSettings.readingPortion.scheduledTime || '17:00')} (هدف ${toArabicNumbers(smartSettings.readingPortion.dailyPagesGoal || 2)} صفحات)`}
-            enabled={smartSettings.readingPortion.enabled}
-            isDefault={
-              smartSettings.readingPortion.enabled === DEFAULT_SMART_NOTIFICATIONS_SETTINGS.readingPortion.enabled &&
-              smartSettings.readingPortion.scheduledTime === DEFAULT_SMART_NOTIFICATIONS_SETTINGS.readingPortion.scheduledTime
-            }
-            onToggle={handleToggleSystemAlarm}
-            onEdit={handleOpenSystemEditModal}
-          />
+              <SystemAlarmCard
+                alarmKey="readingPortion"
+                title="ورد قراءة القرآن الكريم"
+                timingDesc={`يومياً الساعة ${toArabicNumbers(smartSettings.readingPortion.scheduledTime || '17:00')} (هدف ${toArabicNumbers(smartSettings.readingPortion.dailyPagesGoal || 2)} صفحات)`}
+                enabled={smartSettings.readingPortion.enabled}
+                isDefault={
+                  smartSettings.readingPortion.enabled === DEFAULT_SMART_NOTIFICATIONS_SETTINGS.readingPortion.enabled &&
+                  smartSettings.readingPortion.scheduledTime === DEFAULT_SMART_NOTIFICATIONS_SETTINGS.readingPortion.scheduledTime
+                }
+                onToggle={handleToggleSystemAlarm}
+                onEdit={handleOpenSystemEditModal}
+              />
 
-          <SystemAlarmCard
-            alarmKey="listeningPortion"
-            title="ورد استماع القرآن الكريم"
-            timingDesc={`يومياً الساعة ${toArabicNumbers(smartSettings.listeningPortion.scheduledTime || '20:00')} (${toArabicNumbers(smartSettings.listeningPortion.versesPerPortion || 5)} آيات)`}
-            enabled={smartSettings.listeningPortion.enabled}
-            isDefault={
-              smartSettings.listeningPortion.enabled === DEFAULT_SMART_NOTIFICATIONS_SETTINGS.listeningPortion.enabled &&
-              smartSettings.listeningPortion.scheduledTime === DEFAULT_SMART_NOTIFICATIONS_SETTINGS.listeningPortion.scheduledTime
-            }
-            onToggle={handleToggleSystemAlarm}
-            onEdit={handleOpenSystemEditModal}
-          />
-        </div>
+              <SystemAlarmCard
+                alarmKey="listeningPortion"
+                title="ورد استماع القرآن الكريم"
+                timingDesc={`يومياً الساعة ${toArabicNumbers(smartSettings.listeningPortion.scheduledTime || '20:00')} (${toArabicNumbers(smartSettings.listeningPortion.versesPerPortion || 5)} آيات)`}
+                enabled={smartSettings.listeningPortion.enabled}
+                isDefault={
+                  smartSettings.listeningPortion.enabled === DEFAULT_SMART_NOTIFICATIONS_SETTINGS.listeningPortion.enabled &&
+                  smartSettings.listeningPortion.scheduledTime === DEFAULT_SMART_NOTIFICATIONS_SETTINGS.listeningPortion.scheduledTime
+                }
+                onToggle={handleToggleSystemAlarm}
+                onEdit={handleOpenSystemEditModal}
+              />
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Edit / Add Modal for Custom Alarms */}

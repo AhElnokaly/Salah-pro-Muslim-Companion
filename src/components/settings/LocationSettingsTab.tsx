@@ -26,12 +26,14 @@ interface LocationSettingsTabProps {
   settings: AppSettings;
   setSettings: React.Dispatch<React.SetStateAction<AppSettings>>;
   setAppModal: (modal: { message: string; variant: AppModalVariant } | null) => void;
+  embedded?: boolean;
 }
 
 export default function LocationSettingsTab({
   settings,
   setSettings,
   setAppModal,
+  embedded = false,
 }: LocationSettingsTabProps) {
   const isNative = Capacitor.isNativePlatform();
   const [isAutoLocating, setIsAutoLocating] = useState(false);
@@ -48,15 +50,17 @@ export default function LocationSettingsTab({
 
   return (
     <div className="space-y-4" dir="rtl">
-      <div className="flex items-center gap-2.5">
-        <div className="w-9 h-9 rounded-[var(--radius-row)] bg-accent/10 border border-accent/20 flex items-center justify-center shrink-0">
-          <MapPin className="w-4.5 h-4.5 text-accent-text" />
+      {!embedded && (
+        <div className="flex items-center gap-2.5">
+          <div className="w-9 h-9 rounded-[var(--radius-row)] bg-accent/10 border border-accent/20 flex items-center justify-center shrink-0">
+            <MapPin className="w-4.5 h-4.5 text-accent-text" />
+          </div>
+          <div>
+            <h2 className="text-base sm:text-lg font-black text-text-primary">إعدادات الموقع الجغرافي والـ GPS</h2>
+            <p className="text-xs text-text-muted font-medium">ضبط المدينة أو الإحداثيات لحساب المواقيت واتجاه القبلة</p>
+          </div>
         </div>
-        <div>
-          <h2 className="text-base sm:text-lg font-black text-text-primary">إعدادات الموقع الجغرافي والـ GPS</h2>
-          <p className="text-xs text-text-muted font-medium">ضبط المدينة أو الإحداثيات لحساب المواقيت واتجاه القبلة</p>
-        </div>
-      </div>
+      )}
 
       {/* Current Active Location Card & Qibla Bearing */}
       <div className="bg-surface-card rounded-[var(--radius-card)] p-4 border border-line space-y-3.5">

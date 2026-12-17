@@ -20,7 +20,11 @@ const SECTION_ICONS: Record<DashboardSectionId, React.ElementType> = {
   pinnedFavorite: Heart,
 };
 
-export default function DashboardSectionsTab() {
+interface DashboardSectionsTabProps {
+  embedded?: boolean;
+}
+
+export default function DashboardSectionsTab({ embedded = false }: DashboardSectionsTabProps) {
   const [dashboardSections, setDashboardSections] = useState<Record<DashboardSectionId, boolean>>(() =>
     getDashboardSectionsConfig()
   );
@@ -41,22 +45,29 @@ export default function DashboardSectionsTab() {
   ).length;
 
   return (
-    <div className="space-y-5" dir="rtl">
-      <div className="flex items-center gap-2.5">
-        <div className="w-9 h-9 rounded-[var(--radius-row)] bg-accent/10 border border-accent/20 flex items-center justify-center shrink-0">
-          <Sliders className="w-4.5 h-4.5 text-accent-text" />
+    <div id="settings-dashboard-sections" className="space-y-4" dir="rtl">
+      {!embedded && (
+        <div className="flex items-center gap-2.5">
+          <div className="w-9 h-9 rounded-[var(--radius-row)] bg-accent/10 border border-accent/20 flex items-center justify-center shrink-0">
+            <Sliders className="w-4.5 h-4.5 text-accent-text" />
+          </div>
+          <div>
+            <h2 className="text-base sm:text-lg font-black text-text-primary">تخصيص شاشة الرئيسية</h2>
+            <p className="text-xs text-text-muted font-medium">
+              اختر الأقسام والبطاقات المعروضة في الصفحة الرئيسية لتناسب احتياجك اليومي
+            </p>
+          </div>
         </div>
-        <div>
-          <h2 className="text-base sm:text-lg font-black text-text-primary">تخصيص شاشة الرئيسية</h2>
-          <p className="text-xs text-text-muted font-medium">
-            اختر الأقسام والبطاقات المعروضة في الصفحة الرئيسية لتناسب احتياجك اليومي
-          </p>
-        </div>
-      </div>
+      )}
 
       <div className="bg-surface-card rounded-[var(--radius-card)] p-4 sm:p-5 border border-line space-y-4">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-black text-text-secondary">الأقسام الاختيارية</span>
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2">
+            {embedded && <Sliders className="w-4 h-4 text-accent-text shrink-0" />}
+            <span className={embedded ? 'text-sm font-black text-text-primary' : 'text-xs font-black text-text-secondary'}>
+              {embedded ? 'أقسام الشاشة الرئيسية' : 'الأقسام الاختيارية'}
+            </span>
+          </div>
           <span className="text-[11px] font-black text-accent-text bg-accent/10 border border-accent/25 px-2.5 py-0.5 rounded-[var(--radius-row)] tabular-nums">
             {toArabicNumbers(enabledCount)} من {toArabicNumbers(toggleableSections.length)} مفعّلة
           </span>

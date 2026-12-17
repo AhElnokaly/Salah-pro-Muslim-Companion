@@ -198,4 +198,92 @@ body {
   outline-offset: 2px;
 }
 
+/* ============================================
+   Lightweight GPU-Composited Page Transitions
+   (Transform + Opacity only — zero layout/paint cost)
+   ============================================ */
 
+@keyframes hemmaty-page-enter-up {
+  from {
+    opacity: 0.28;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes hemmaty-page-enter-forward-rtl {
+  from {
+    opacity: 0.3;
+    transform: translate3d(-16px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes hemmaty-page-enter-back-rtl {
+  from {
+    opacity: 0.3;
+    transform: translate3d(16px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes hemmaty-top-sweep {
+  0% {
+    transform: translate3d(100%, 0, 0);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate3d(-100%, 0, 0);
+    opacity: 0.15;
+  }
+}
+
+.hemmaty-page-enter-up {
+  animation: hemmaty-page-enter-up 190ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.hemmaty-page-enter-forward {
+  animation: hemmaty-page-enter-forward-rtl 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.hemmaty-page-enter-back {
+  animation: hemmaty-page-enter-back-rtl 190ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.hemmaty-top-sweep {
+  animation: hemmaty-top-sweep 650ms cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@keyframes hemmaty-skeleton-pulse {
+  0%, 100% {
+    opacity: 0.52;
+  }
+  50% {
+    opacity: 0.96;
+  }
+}
+
+.hemmaty-skeleton-pulse {
+  animation: hemmaty-skeleton-pulse 1.35s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hemmaty-page-enter-up,
+  .hemmaty-page-enter-forward,
+  .hemmaty-page-enter-back {
+    animation: none;
+  }
+  .hemmaty-top-sweep,
+  .hemmaty-skeleton-pulse {
+    animation: none;
+  }
+}
