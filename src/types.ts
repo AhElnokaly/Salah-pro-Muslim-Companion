@@ -202,6 +202,8 @@ export interface AppSettings {
     showProgressBar?: boolean;
     cardSize?: 'compact' | 'medium' | 'large';
     showKhushuBtn?: boolean;
+    showMarkPrayedBtn?: boolean;
+    showLiveChronometer?: boolean;
   };
   mainCardLayout?: MainCardLayout;
   notifyHijriMonthStart?: boolean;

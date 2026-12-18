@@ -78,15 +78,63 @@
 
         <receiver
             android:name=".widget.SalahWidgetProvider"
+            android:label="@string/widget_label_main"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.salahpro.app.widget.ACTION_TOGGLE_KHUSHU" />
                 <action android:name="com.salahpro.app.widget.ACTION_INCREMENT_TASBEEH" />
+                <action android:name="com.salahpro.app.widget.ACTION_RESET_TASBEEH" />
+                <action android:name="com.salahpro.app.widget.ACTION_CYCLE_DHIKR" />
+                <action android:name="com.salahpro.app.widget.ACTION_REFRESH_WIDGET" />
+                <action android:name="com.salahpro.app.widget.ACTION_TOGGLE_MARK_PRAYED" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/salah_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.CompactCountdownWidgetProvider"
+            android:label="@string/widget_label_compact"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.salahpro.app.widget.ACTION_COMPACT_REFRESH" />
+                <action android:name="com.salahpro.app.widget.ACTION_COMPACT_MARK_PRAYED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/salah_compact_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.StripWidgetProvider"
+            android:label="@string/widget_label_strip"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.salahpro.app.widget.ACTION_STRIP_TOGGLE_KHUSHU" />
+                <action android:name="com.salahpro.app.widget.ACTION_STRIP_MARK_PRAYED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/salah_strip_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.DhikrWidgetProvider"
+            android:label="@string/widget_label_dhikr"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.salahpro.app.widget.ACTION_DHIKR_TASBEEH" />
+                <action android:name="com.salahpro.app.widget.ACTION_DHIKR_RESET" />
+                <action android:name="com.salahpro.app.widget.ACTION_DHIKR_CYCLE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/salah_dhikr_widget_info" />
         </receiver>
 
         <service

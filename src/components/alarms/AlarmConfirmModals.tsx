@@ -4,6 +4,7 @@
  */
 
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { Trash2, RotateCcw } from 'lucide-react';
 import { AlarmConfig } from '../../types';
 
@@ -20,9 +21,9 @@ export const AlarmDeleteConfirmModal: React.FC<AlarmDeleteConfirmModalProps> = (
 }) => {
   if (!alarmToDelete) return null;
 
-  return (
+  const modalContent = (
     <div
-      className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
+      className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
       onClick={onClose}
     >
       <div
@@ -61,6 +62,12 @@ export const AlarmDeleteConfirmModal: React.FC<AlarmDeleteConfirmModalProps> = (
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(modalContent, document.body);
+  }
+
+  return modalContent;
 };
 
 interface AlarmRestoreConfirmModalProps {
@@ -76,9 +83,9 @@ export const AlarmRestoreConfirmModal: React.FC<AlarmRestoreConfirmModalProps> =
 }) => {
   if (!isOpen) return null;
 
-  return (
+  const modalContent = (
     <div
-      className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
+      className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
       onClick={onClose}
     >
       <div
@@ -117,4 +124,10 @@ export const AlarmRestoreConfirmModal: React.FC<AlarmRestoreConfirmModalProps> =
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(modalContent, document.body);
+  }
+
+  return modalContent;
 };

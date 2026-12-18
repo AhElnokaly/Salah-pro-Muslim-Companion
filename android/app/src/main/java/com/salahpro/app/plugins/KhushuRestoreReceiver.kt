@@ -9,7 +9,7 @@ import android.content.Intent
 import android.media.AudioManager
 import android.os.Build
 import android.util.Log
-import com.salahpro.app.widget.SalahWidgetProvider
+import com.salahpro.app.widget.WidgetRenderHelper
 
 /**
  * KhushuRestoreReceiver:
@@ -412,7 +412,7 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
                         .putLong(KEY_ACTIVATED_AT, now)
                         .putString(KEY_ORIGIN, origin)
                         .commit()
-                    SalahWidgetProvider.updateAllWidgets(context)
+                    WidgetRenderHelper.updateAllHemmatyWidgets(context)
                 },
                 clearState = {
                     prefs.edit()
@@ -422,7 +422,7 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
                         .remove(KEY_ACTIVATED_AT)
                         .remove(KEY_ORIGIN)
                         .commit()
-                    SalahWidgetProvider.updateAllWidgets(context)
+                    WidgetRenderHelper.updateAllHemmatyWidgets(context)
                 }
             )
 
@@ -509,7 +509,7 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
             val isActive = prefs.getBoolean(KEY_IS_ACTIVE, false)
             if (!isActive) {
                 Log.d(TAG, "Khushu mode was already inactive, skipping duplicate restore")
-                SalahWidgetProvider.updateAllWidgets(context)
+                WidgetRenderHelper.updateAllHemmatyWidgets(context)
                 return
             }
 
@@ -573,7 +573,7 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
             }
 
             // 6. Update Widgets
-            SalahWidgetProvider.updateAllWidgets(context)
+            WidgetRenderHelper.updateAllHemmatyWidgets(context)
         }
     }
 

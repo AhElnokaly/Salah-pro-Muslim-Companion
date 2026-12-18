@@ -8,7 +8,7 @@ import { AppSettings, PrayerTimes } from '../../types';
 
 interface WidgetSvgParams {
   widgetType: 'custom' | 'timeline' | 'grid' | 'teal' | 'analog' | 'compact' | 'dhikr' | 'qibla' | 'calendar';
-  widgetTheme: 'green' | 'gold' | 'glass' | 'dark-blue' | 'amber' | 'onyx';
+  widgetTheme: 'green' | 'gold' | 'glass' | 'dark-blue' | 'amber' | 'onyx' | 'material_you' | 'auto';
   settings: AppSettings;
   prayerTimes: PrayerTimes | Record<string, string>;
   currentPrayer: string;
@@ -58,6 +58,12 @@ export function generateWidgetSvg({
     textAccent = '#f59e0b';
   } else {
     switch (widgetTheme) {
+      case 'material_you':
+        bgGradient = '<linearGradient id="widgetGrad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#0F2E2C" /><stop offset="100%" stop-color="#172A3A" /></linearGradient>';
+        borderStroke = '#5EEAD4';
+        textPrimary = '#F8FAFC';
+        textAccent = '#5EEAD4';
+        break;
       case 'green':
         bgGradient = '<linearGradient id="widgetGrad" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#022c22" /><stop offset="100%" stop-color="#115e59" /></linearGradient>';
         borderStroke = '#10b981';
@@ -88,6 +94,7 @@ export function generateWidgetSvg({
         textPrimary = '#f1f5f9';
         textAccent = '#94a3b8';
         break;
+      case 'auto':
       case 'dark-blue':
       default:
         bgGradient = '<linearGradient id="widgetGrad" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#0c1826" /><stop offset="100%" stop-color="#112236" /></linearGradient>';

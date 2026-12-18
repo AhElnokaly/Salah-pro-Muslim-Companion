@@ -37,4 +37,66 @@ class ReconcileTelemetryHelperTest {
         assertEquals("0/4", computePiMissingBefore(intersection) { true })
         assertEquals("4/4", computePiMissingBefore(intersection) { false })
     }
+
+    @Test
+    fun detectRequestCodeCollisions_reportsBothKeysAndTimes_withoutAlteringCodes() {
+        val timeMs = 1_735_689_600_000L
+        // "Aa" and "BB" share the exact same Java String.hashCode() (2112), producing an identical deterministic requestCode.
+        val keyA = "custom_Aa_$timeMs"
+        val keyB = "custom_BB_$timeMs"
+        val reqA = AthanAlarmPlugin.getDeterministicRequestCode(keyA, timeMs)
+        val reqB = AthanAlarmPlugin.getDeterministicRequestCode(keyB, timeMs)
+        assertEquals(reqA, reqB)
+
+        val uniqueKey = "Asr"
+        val uniqueReq = AthanAlarmPlugin.getDeterministicRequestCode(uniqueKey, timeMs)
+
+        val items = listOf(
+            DesiredAlarmDescriptor(requestCode = reqA, prayerKey = keyA, timeMs = timeMs),
+            DesiredAlarmDescriptor(requestCode = uniqueReq, prayerKey = uniqueKey, timeMs = timeMs),
+            DesiredAlarmDescriptor(requestCode = reqB, prayerKey = keyB, timeMs = timeMs)
+        )
+
+        val collisions = detectRequestCodeCollisions(items)
+        assertEquals(1, collisions.size)
+        assertEquals(
+            RequestCodeCollision(
+                requestCode = reqA,
+                existingPrayerKey = keyA,
+                existingTimeMs = timeMs,
+                incomingPrayerKey = keyB,
+                incomingTimeMs = timeMs
+            ),
+            collisions[0]
+        )
+        // Original descriptors and requestCodes are never altered
+        assertEquals(reqA, items[0].requestCode)
+        assertEquals(reqB, items[2].requestCode)
+    }
+
+    @Test
+    fun detectRequestCodeCollisions_ignoresExactDuplicateAndDetectsSameKeyDifferentTime() {
+        val t1 = 1_735_689_600_000L
+        val t2 = t1 + 15_000L // same minuteBucket, different timestamp
+        val req = AthanAlarmPlugin.getDeterministicRequestCode("custom_x", t1)
+        assertEquals(req, AthanAlarmPlugin.getDeterministicRequestCode("custom_x", t2))
+
+        // Exact duplicate of same alarm (same prayerKey and same timeMs) is not a collision
+        val exactDuplicate = listOf(
+            DesiredAlarmDescriptor(requestCode = req, prayerKey = "custom_x", timeMs = t1),
+            DesiredAlarmDescriptor(requestCode = req, prayerKey = "custom_x", timeMs = t1)
+        )
+        assertEquals(0, detectRequestCodeCollisions(exactDuplicate).size)
+
+        // Same key with different timeMs producing the same requestCode IS reported with both times
+        val differentTimes = listOf(
+            DesiredAlarmDescriptor(requestCode = req, prayerKey = "custom_x", timeMs = t1),
+            DesiredAlarmDescriptor(requestCode = req, prayerKey = "custom_x", timeMs = t2)
+        )
+        val collisions = detectRequestCodeCollisions(differentTimes)
+        assertEquals(1, collisions.size)
+        assertEquals(t1, collisions[0].existingTimeMs)
+        assertEquals(t2, collisions[0].incomingTimeMs)
+    }
 }
+

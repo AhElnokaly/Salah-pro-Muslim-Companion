@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { describe, it, beforeEach, afterEach } from 'node:test';
+import { describe, it, beforeEach, afterEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { Capacitor } from '@capacitor/core';
 import { executeAthanTrigger } from './useAthanPlayer';
@@ -39,6 +39,7 @@ describe('useAthanPlayer - Part C (5b) Native RingCoordinator JS Audio Skip', ()
   });
 
   afterEach(() => {
+    mock.timers.reset();
     (Capacitor as any).isNativePlatform = origIsNative;
     if (origWindow === undefined) {
       delete (globalThis as any).window;
@@ -52,7 +53,9 @@ describe('useAthanPlayer - Part C (5b) Native RingCoordinator JS Audio Skip', ()
     }
   });
 
-  it('Native + RingCoordinator flag ON: skips stopNativeAthan and playAudioTrack, keeps overlay, toast, and notification', async () => {
+  it('Native + RingCoordinator flag ON (non-Friday): skips stopNativeAthan and playAudioTrack, keeps overlay, toast, and notification', async () => {
+    // Thursday 2026-12-17 12:05 local time -> getDay() === 4 (Dhuhr, "الظهر")
+    mock.timers.enable({ apis: ['Date'], now: new Date(2026, 11, 17, 12, 5, 0) });
     (Capacitor as any).isNativePlatform = () => true;
     const MockNotification = { permission: 'granted' };
     (globalThis as any).Notification = MockNotification;
@@ -111,6 +114,51 @@ describe('useAthanPlayer - Part C (5b) Native RingCoordinator JS Audio Skip', ()
     assert.equal(overlayOpen, true);
     assert.match(toastMsg || '', /الظهر/);
     assert.match(notifTitle || '', /الظهر/);
+  });
+
+  it('Native + RingCoordinator flag ON on Friday: uses "الجمعة" for Dhuhr toast and notification title', async () => {
+    // Friday 2026-12-18 12:05 local time -> getDay() === 5 (Jumuah, "الجمعة")
+    mock.timers.enable({ apis: ['Date'], now: new Date(2026, 11, 18, 12, 5, 0) });
+    (Capacitor as any).isNativePlatform = () => true;
+    const MockNotification = { permission: 'granted' };
+    (globalThis as any).Notification = MockNotification;
+    (globalThis as any).window = { Notification: MockNotification };
+
+    let notifTitle: string | null = null;
+    let overlayPrayer: PrayerName | null = null;
+    let toastMsg: string | null = null;
+
+    await executeAthanTrigger({
+      prayer: 'Dhuhr',
+      timeStr: '12:05',
+      settings: baseSettings,
+      setToastMessage: (msg) => {
+        toastMsg = msg;
+      },
+      customMuezzins: [],
+      audioVolume: 1,
+      setOverrideMuezzinId: () => {},
+      resetUserDismissed: () => {},
+      setAudioError: () => {},
+      setAthanOverlayPrayer: (p) => {
+        overlayPrayer = p;
+      },
+      setShowAthanOverlay: () => {},
+      playAudioTrack: () => {},
+      stopNativeAthanImpl: async () => true,
+      getRingCoordinatorEnabledImpl: async () => true,
+      logRingDiagnosticEventImpl: async () => ({ logged: true }),
+      showAppNotificationImpl: async (title) => {
+        notifTitle = title;
+        return true;
+      },
+      getAudioUrlImpl: async () => 'https://example.com/athan.mp3',
+      resolveMuezzinIdImpl: () => 'makkah',
+    });
+
+    assert.equal(overlayPrayer, 'Dhuhr');
+    assert.match(toastMsg || '', /الجمعة/);
+    assert.match(notifTitle || '', /الجمعة/);
   });
 
   it('Native + RingCoordinator flag OFF: calls stopNativeAthan and plays web audio', async () => {

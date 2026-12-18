@@ -5,7 +5,7 @@
 
 import { safeGetJSON, safeSetJSON, safeRemoveItem } from '../../utils/storage';
 import { isAudioDownloaded, deleteDownloadedAudio } from '../../utils/audioStorage';
-import { cancelNativeAlarm, getAlarmDiagnostics, getNativeEventLog } from '../../services/athanAlarmPlugin';
+import { cancelNativeAlarm, getAlarmDiagnostics, getNativeEventLog, stopNativeAthan } from '../../services/athanAlarmPlugin';
 import { KhushuMode } from '../../services/khushuModePlugin';
 import { AlarmConfig } from '../../types';
 import {
@@ -202,6 +202,13 @@ export function getCollectableBannerMessage(testId: string): string {
       return '✓ اكتملت المرحلة الأولى! يرجى إيقاف الاتصال ثم الضغط على زر التأكيد في بطاقة الفحص أدناه.';
     case 'test-e-khushu-restore-safety':
       return 'جاري تنفيذ الفحص الفوري...';
+    case 'task10-g-custom-coordinator':
+    case 'task10-i-behind-athan':
+    case 'task10-j-same-minute-order':
+    case 'task10-k-auto-khushu':
+      return 'اكتملت مهلة الانتظار! جاري قراءة السجلات واستخراج النتيجة...';
+    case 'task10-h-notif-stop':
+      return '✓ بعد الضغط على زر "إيقاف" في إشعار المنبه المخصص، اضغط زر التحقق أدناه.';
     default:
       return 'اكتملت مرحلة الإعداد؛ يرجى استكمال خطوات التحقق في بطاقة الفحص أدناه.';
   }
@@ -344,6 +351,25 @@ export class DiagRunner {
       }
     }
 
+    if (state.testId === 'task10-i-behind-athan' && state.phase === 'cancelled') {
+      await stopNativeAthan().catch(() => {});
+    }
+
+    if (state.testId === 'task10-k-auto-khushu') {
+      try {
+        const khushuStatus = await KhushuMode.getStatus().catch(() => null);
+        const activatedInRun =
+          Boolean(khushuStatus?.active) &&
+          typeof khushuStatus?.activatedAt === 'number' &&
+          khushuStatus.activatedAt >= state.startedAt;
+        if (state.partialResults?.manualKhushuActivated || activatedInRun) {
+          await KhushuMode.deactivate().catch(() => {});
+        }
+      } catch (err) {
+        console.warn('[DiagRunner] Test K Khushu cleanup error:', err);
+      }
+    }
+
     // Flush any pending cache cleanups
     await this.flushPendingCacheCleanup(state);
 
@@ -461,6 +487,16 @@ export class DiagRunner {
       try {
         // 3. Execute setup
         await spec.setup(ctx);
+
+        const afterSetupState = this.getCurrentState() || initialState;
+        if (afterSetupState.partialResults?.blockedVerdictReason) {
+          afterSetupState.phase = 'collectable';
+          afterSetupState.expiresAt = now + 60_000;
+          this.saveState(afterSetupState);
+          await this.submitUserAction();
+          const finalState = this.getCurrentState() || afterSetupState;
+          return { success: true, state: finalState };
+        }
 
         // 4. Schedule timed events if timed mode
         if (spec.mode === 'timed' && spec.schedule) {

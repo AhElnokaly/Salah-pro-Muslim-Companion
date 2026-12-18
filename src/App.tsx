@@ -44,6 +44,7 @@ import { formatDateKey } from './utils/prayerDayBoundary';
 import { trackFeatureUsage } from './utils/analyticsStorage';
 import { PrayerKey } from './utils/adhkarCalc';
 import { logPrayerStatus } from './domain/worshipLogging';
+import { consumeWidgetPrayerLogs } from './services/athanAlarmPlugin';
 
 // Import Hemmaty app logo icon
 import companionIcon from './assets/images/hemmaty_logo.png';
@@ -272,6 +273,47 @@ export default function App() {
   );
   const progressPercent = getPrayerProgressPercentage(now, times);
 
+  const todayKey = formatDateKey(now);
+  const todayLogs = prayerLogs[todayKey] || {};
+  const prayedTodayMap: Record<string, boolean> = {
+    Fajr: todayLogs.Fajr?.status === 'A' || todayLogs.Fajr?.status === 'B' || todayLogs.Fajr?.status === 'done',
+    Dhuhr: todayLogs.Dhuhr?.status === 'A' || todayLogs.Dhuhr?.status === 'B' || todayLogs.Dhuhr?.status === 'done',
+    Asr: todayLogs.Asr?.status === 'A' || todayLogs.Asr?.status === 'B' || todayLogs.Asr?.status === 'done',
+    Maghrib: todayLogs.Maghrib?.status === 'A' || todayLogs.Maghrib?.status === 'B' || todayLogs.Maghrib?.status === 'done',
+    Isha: todayLogs.Isha?.status === 'A' || todayLogs.Isha?.status === 'B' || todayLogs.Isha?.status === 'done',
+  };
+
+  // Reconcile any prayer check-offs toggled directly from Android home screen widgets
+  useEffect(() => {
+    if (!isLoaded) return;
+    const syncFromWidget = async () => {
+      const widgetEvents = await consumeWidgetPrayerLogs();
+      if (widgetEvents.length === 0) return;
+      setPrayerLogs((prev) => {
+        const nextLogs = { ...prev };
+        for (const ev of widgetEvents) {
+          if (!ev.dateKey || !ev.prayerKey) continue;
+          const dayLogs = { ...(nextLogs[ev.dateKey] || {}) };
+          const existing = dayLogs[ev.prayerKey] || { status: 'not_yet' as const };
+          dayLogs[ev.prayerKey] = {
+            ...existing,
+            status: ev.status === 'A' ? 'A' : 'not_yet',
+            timestamp: ev.timestamp || Date.now(),
+          };
+          nextLogs[ev.dateKey] = dayLogs;
+        }
+        return nextLogs;
+      });
+    };
+
+    syncFromWidget();
+    const handleVis = () => {
+      if (document.visibilityState === 'visible') syncFromWidget();
+    };
+    document.addEventListener('visibilitychange', handleVis);
+    return () => document.removeEventListener('visibilitychange', handleVis);
+  }, [isLoaded, setPrayerLogs]);
+
   // Silent Background Smart Notifications System Sync (Android Ongoing Notification Shade + Android Homescreen Widget)
   useSmartNotificationsSystemSync({
     cityName: settings.cityName || 'موقعي',
@@ -288,6 +330,9 @@ export default function App() {
     timeRemainingFormatted: timeRemainingStr,
     progressPercent,
     isJumuah: now.getDay() === 5 && next === 'Dhuhr',
+    pinnedWidget: settings.pinnedWidget,
+    prayedToday: prayedTodayMap,
+    prayedDateKey: todayKey,
   });
 
   // Register Android Hardware Back Button Handling (Task 26)

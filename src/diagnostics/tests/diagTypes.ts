@@ -94,6 +94,7 @@ export interface DiagResult {
   };
   expectedVsActual: DiagExpectedVsActualItem[];
   evidenceList: DiagEvidenceItem[];
+  evidenceLines?: string[];
   markdownReport: string;
 }
 

@@ -38,18 +38,10 @@ import {
   getRingDiagnosticLog,
   getRingCoordinatorEnabled,
   setRingCoordinatorEnabled,
-  // TEMP: remove after Commit 0a result
-  runDndAudioProbe,
-  // TEMP: remove after Commit 0a result
-  recordDndProbeVerdict,
   LastAthanPlayRecord,
   AlarmDiagnosticsResult,
   NativeLogEvent,
   RingDiagnosticEvent,
-  // TEMP: remove after Commit 0a result
-  DndProbeTargetState,
-  // TEMP: remove after Commit 0a result
-  DndProbeResult,
   groupScheduledAlarmsByType,
 } from '../../../services/athanAlarmPlugin';
 import { toArabicNumbers } from '../../../utils/hijri';
@@ -58,6 +50,18 @@ import { TEST_A_SPEC } from '../../../diagnostics/tests/specs/testA_previewSourc
 import { TEST_B_SPEC } from '../../../diagnostics/tests/specs/testB_khushuCustomAlarm';
 import { TEST_E_SPEC } from '../../../diagnostics/tests/specs/testE_khushuRestoreSafety';
 import { TEST_F_SPEC } from '../../../diagnostics/tests/specs/testF_khushuAutoRestore';
+import { TEST_G_SPEC } from '../../../diagnostics/tests/specs/testG_customAlarmCoordinator';
+import { TEST_H_SPEC } from '../../../diagnostics/tests/specs/testH_customAlarmNotifStop';
+import { TEST_I_SPEC } from '../../../diagnostics/tests/specs/testI_customAlarmBehindAthan';
+import { TEST_J_SPEC } from '../../../diagnostics/tests/specs/testJ_sameMinuteListOrder';
+import { TEST_K_SPEC } from '../../../diagnostics/tests/specs/testK_customAlarmAutoKhushu';
+import {
+  formatTask10ShortResultSummary,
+  isTask10TestId,
+  loadTask10LatestResult,
+  saveTask10LatestResult,
+  Task10ShortResultRecord,
+} from '../../../diagnostics/tests/specs/task10DiagHelpers';
 import { DiagRunState, DiagResult } from '../../../diagnostics/tests/diagTypes';
 import { safeGetJSON } from '../../../utils/storage';
 import { AlarmConfig, AppSettings } from '../../../types';
@@ -166,18 +170,10 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
   const [nativeLogs, setNativeLogs] = useState<NativeLogEvent[]>([]);
   const [ringDiagLogs, setRingDiagLogs] = useState<RingDiagnosticEvent[]>([]);
   const [isDndGranted, setIsDndGranted] = useState<boolean | null>(null);
-  const [copiedType, setCopiedType] = useState<'none' | 'all' | 'events' | 'nativeLogs' | 'ringDiag' | 'doubleRing'>('none');
-
-  // TEMP: remove after Commit 0a result
-  const [dndProbeBusy, setDndProbeBusy] = useState<DndProbeTargetState | null>(null);
-  // TEMP: remove after Commit 0a result
-  const [dndProbePermissionMissing, setDndProbePermissionMissing] = useState(false);
-  // TEMP: remove after Commit 0a result
-  const [dndProbeResults, setDndProbeResults] = useState<
-    Partial<Record<DndProbeTargetState, { probe?: DndProbeResult; heard?: boolean | null }>>
-  >({});
+  const [copiedType, setCopiedType] = useState<'none' | 'all' | 'events' | 'nativeLogs' | 'ringDiag' | 'doubleRing' | 'task10Result'>('none');
   const [ringCoordinatorEnabled, setRingCoordinatorEnabledState] = useState<boolean>(false);
   const [ringCoordinatorBusy, setRingCoordinatorBusy] = useState<boolean>(false);
+  const [latestTask10Result, setLatestTask10Result] = useState<Task10ShortResultRecord | null>(() => loadTask10LatestResult());
 
   const fetchDiagnostics = useCallback(async () => {
     setLoading(true);
@@ -245,13 +241,96 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
     diagRunnerInstance.registerSpec(TEST_B_SPEC);
     diagRunnerInstance.registerSpec(TEST_E_SPEC);
     diagRunnerInstance.registerSpec(TEST_F_SPEC);
+    diagRunnerInstance.registerSpec(TEST_G_SPEC);
+    diagRunnerInstance.registerSpec(TEST_H_SPEC);
+    diagRunnerInstance.registerSpec(TEST_I_SPEC);
+    diagRunnerInstance.registerSpec(TEST_J_SPEC);
+    diagRunnerInstance.registerSpec(TEST_K_SPEC);
     diagRunnerInstance.checkAndResumeOnAppStartup();
 
     const unsubscribe = diagRunnerInstance.subscribe((st) => {
       setRunnerState(st ? { ...st } : null);
+      if (st?.phase === 'reported' && st.result && isTask10TestId(st.result.testId)) {
+        const saved = saveTask10LatestResult(st.result);
+        if (saved) setLatestTask10Result(saved);
+      }
     });
     return unsubscribe;
   }, []);
+
+  useEffect(() => {
+    if (!runnerState || runnerState.phase !== 'collectable') return;
+    if (!isTask10TestId(runnerState.testId)) return;
+    const spec = diagRunnerInstance.getSpec(runnerState.testId);
+    if (!spec || (spec.userSteps && spec.userSteps.length > 0)) return;
+
+    let cancelled = false;
+    setIsActionBusy(true);
+    diagRunnerInstance
+      .submitUserAction()
+      .then(() => {
+        if (!cancelled) fetchDiagnostics();
+      })
+      .catch((err: any) => {
+        if (!cancelled) setGuardError(err?.message || 'فشل تقييم الاختبار.');
+      })
+      .finally(() => {
+        if (!cancelled) setIsActionBusy(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [runnerState?.phase, runnerState?.testId, runnerState?.runId, fetchDiagnostics]);
+
+  useEffect(() => {
+    if (!runnerState || runnerState.phase !== 'waiting') return;
+    if (runnerState.testId !== TEST_K_SPEC.id) return;
+    const partial = runnerState.partialResults;
+    if (!partial || partial.manualKhushuActivated || !partial.manualKhushuAtMs) return;
+
+    const triggerManualKhushuStep = async () => {
+      const current = diagRunnerInstance.getCurrentState();
+      if (!current || current.phase !== 'waiting' || current.testId !== TEST_K_SPEC.id) return;
+      if (current.partialResults?.manualKhushuActivated) return;
+
+      await KhushuMode.deactivate().catch(() => {});
+      const actRes = await KhushuMode.activate({
+        mode: 'silent',
+        durationMinutes: 2,
+        origin: 'manual',
+      }).catch(() => null);
+
+      const latest = diagRunnerInstance.getCurrentState();
+      if (latest && latest.runId === current.runId) {
+        diagRunnerInstance.saveState({
+          ...latest,
+          partialResults: {
+            ...(latest.partialResults || {}),
+            manualKhushuActivated: Boolean(actRes?.active),
+          },
+        });
+      }
+    };
+
+    const delayMs = partial.manualKhushuAtMs - Date.now();
+    if (delayMs <= 0) {
+      void triggerManualKhushuStep();
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      void triggerManualKhushuStep();
+    }, delayMs);
+
+    return () => clearTimeout(timer);
+  }, [
+    runnerState?.phase,
+    runnerState?.testId,
+    runnerState?.runId,
+    runnerState?.partialResults?.manualKhushuAtMs,
+    runnerState?.partialResults?.manualKhushuActivated,
+  ]);
 
   useEffect(() => {
     if (runnerState?.phase !== 'waiting' || !runnerState.collectAt) {
@@ -350,40 +429,6 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
     fetchDiagnostics();
   };
 
-  // TEMP: remove after Commit 0a result
-  const handleRunDndProbe = async (targetState: DndProbeTargetState) => {
-    setGuardError(null);
-    setDndProbePermissionMissing(false);
-    setDndProbeBusy(targetState);
-    try {
-      const res = await runDndAudioProbe(targetState);
-      if (res.permissionMissing) {
-        setDndProbePermissionMissing(true);
-        setGuardError('يرجى منح صلاحية الوصول لعدم الإزعاج (DND) من صفحة الإعدادات المفتوحة ثم العودة وإعادة الضغط على الحالة.');
-      } else {
-        setDndProbeResults((prev) => ({
-          ...prev,
-          [targetState]: { probe: res, heard: prev[targetState]?.heard ?? null },
-        }));
-      }
-      await fetchDiagnostics();
-    } catch (err: any) {
-      setGuardError(err?.message || 'فشل تشغيل اختبار DND.');
-    } finally {
-      setDndProbeBusy(null);
-    }
-  };
-
-  // TEMP: remove after Commit 0a result
-  const handleRecordDndVerdict = async (targetState: DndProbeTargetState, heard: boolean) => {
-    setDndProbeResults((prev) => ({
-      ...prev,
-      [targetState]: { ...prev[targetState], heard },
-    }));
-    await recordDndProbeVerdict(targetState, heard);
-    await fetchDiagnostics();
-  };
-
   const handleToggleRingCoordinator = async () => {
     setRingCoordinatorBusy(true);
     try {
@@ -463,7 +508,7 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
     (!diagnostics.isIgnoringBatteryOptimizations || !diagnostics.canScheduleExactAlarms)
   );
 
-  const copyToClipboard = async (text: string, type: 'all' | 'events' | 'nativeLogs' | 'ringDiag' | 'doubleRing') => {
+  const copyToClipboard = async (text: string, type: 'all' | 'events' | 'nativeLogs' | 'ringDiag' | 'doubleRing' | 'task10Result') => {
     let success = false;
     try {
       if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
@@ -503,6 +548,8 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
             ? 'تم نسخ سجل قياس الرنين المزدوج بنجاح'
             : type === 'doubleRing'
             ? 'تم نسخ تقرير كاشف الرنين المزدوج بنجاح'
+            : type === 'task10Result'
+            ? 'تم نسخ نتيجة الفحص المختصرة بنجاح'
             : 'تم نسخ سجل الأحداث الأصلية بنجاح'
         );
       }
@@ -964,104 +1011,6 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
               </button>
             </div>
 
-            {/* TEMP: remove after Commit 0a result */}
-            <div className="p-3.5 rounded-[var(--radius-row)] border border-gold/40 bg-gold/5 space-y-3 md:col-span-2">
-              <div className="flex items-center justify-between flex-wrap gap-2">
-                <span className="font-black text-xs text-text-primary flex items-center gap-1.5">
-                  <Volume2 className="w-4 h-4 text-gold-text shrink-0" />
-                  <span>Commit 0a (مؤقت): مسبار MediaPlayer (USAGE_ALARM) تحت 4 حالات DND</span>
-                </span>
-                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-gold/15 text-gold-text">
-                  TEMP: remove after 0a
-                </span>
-              </div>
-              <p className="text-[11px] text-text-secondary leading-relaxed">
-                يختبر حالة واحدة في كل ضغطة: يحفظ وضع الهاتف في SharedPreferences بـ commit()، يطبق الحالة، يشغّل عينة USAGE_ALARM لـ 3 ثوانٍ، ثم يستعيد الوضع الأصلي تلقائياً داخل finally وعند تشغيل التطبيق.
-              </p>
-
-              {dndProbePermissionMissing && (
-                <div className="p-2.5 rounded-lg bg-danger/10 border border-danger/30 text-[11px] font-bold text-danger flex items-center gap-2">
-                  <ShieldAlert className="w-4 h-4 text-danger shrink-0" />
-                  <span>إذن الوصول لعدم الإزعاج (DND) غير ممنوح. تم فتح شاشة الإذن — امنحه للتطبيق ثم أعد المحاولة.</span>
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {(
-                  [
-                    { state: 'ringer_silent', title: '1. RINGER_MODE_SILENT', desc: 'كتم الرنين (صامت)' },
-                    { state: 'filter_none', title: '2. INTERRUPTION_FILTER_NONE', desc: 'عدم إزعاج: كتم تام (NONE)' },
-                    { state: 'filter_alarms', title: '3. INTERRUPTION_FILTER_ALARMS', desc: 'عدم إزعاج: المنبهات فقط (ALARMS)' },
-                    { state: 'filter_priority', title: '4. INTERRUPTION_FILTER_PRIORITY', desc: 'عدم إزعاج: الأولوية فقط (PRIORITY)' },
-                  ] as const
-                ).map(({ state, title, desc }) => {
-                  const entry = dndProbeResults[state];
-                  const probe = entry?.probe;
-                  const heard = entry?.heard ?? null;
-                  const isRunningThis = dndProbeBusy === state;
-
-                  return (
-                    <div
-                      key={state}
-                      className="p-2.5 rounded-[var(--radius-row)] bg-surface-card border border-line space-y-2"
-                    >
-                      <div className="space-y-0.5">
-                        <div className="font-mono text-[11px] font-black text-text-primary">
-                          {title}
-                        </div>
-                        <div className="text-[11px] text-text-muted">{desc}</div>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => handleRunDndProbe(state)}
-                        disabled={dndProbeBusy !== null}
-                        className="w-full min-h-9 py-1.5 px-2.5 bg-gold hover:bg-gold/90 disabled:opacity-40 text-white font-bold text-xs rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer"
-                      >
-                        <Play className="w-3.5 h-3.5 shrink-0" />
-                        <span>{isRunningThis ? 'جاري الاختبار (3 ثوانٍ)...' : 'تشغيل العينة 3ث'}</span>
-                      </button>
-
-                      {probe && (
-                        <div className="text-[10px] font-mono text-text-secondary bg-surface-raised p-1.5 rounded border border-line break-all">
-                          {probe.error
-                            ? `خطأ: ${probe.error}`
-                            : `volAlarm=${probe.volAlarm}/${probe.maxAlarm}, muted=${String(probe.alarmMuted)}, applied=(r=${probe.appliedRinger}, f=${probe.appliedFilter}), restored=(r=${probe.restoredRinger}, f=${probe.restoredFilter})`}
-                        </div>
-                      )}
-
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => handleRecordDndVerdict(state, true)}
-                          className={`flex-1 py-1 px-2 rounded-lg text-[11px] font-bold border transition cursor-pointer inline-flex items-center justify-center gap-1 ${
-                            heard === true
-                              ? 'bg-accent text-white border-accent'
-                              : 'bg-accent/10 text-accent-text border-accent/25'
-                          }`}
-                        >
-                          <Check className="w-3 h-3 shrink-0" />
-                          <span>سمعت الصوت</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleRecordDndVerdict(state, false)}
-                          className={`flex-1 py-1 px-2 rounded-lg text-[11px] font-bold border transition cursor-pointer inline-flex items-center justify-center gap-1 ${
-                            heard === false
-                              ? 'bg-danger text-white border-danger'
-                              : 'bg-danger/10 text-danger border-danger/25'
-                          }`}
-                        >
-                          <XCircle className="w-3 h-3 shrink-0" />
-                          <span>لم أسمع الصوت</span>
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
             {/* Ring Coordinator Feature Flag Toggle (Task 10 / Commit 4a-1) */}
             <div className="p-3 rounded-[var(--radius-row)] border border-line bg-surface-card space-y-2 md:col-span-2">
               <div className="flex items-center justify-between flex-wrap gap-2">
@@ -1095,7 +1044,145 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
                 </span>
               </button>
             </div>
+
+            {/* Ready-made Task 10 Device Tests (G–K) - visible only in testsDevMode */}
+            {testsDevMode && (
+              <div className="p-3 rounded-[var(--radius-row)] border border-line bg-surface-card space-y-3 md:col-span-2">
+                <div className="flex items-center justify-between flex-wrap gap-2 border-b border-line pb-2">
+                  <div>
+                    <h5 className="text-xs font-black text-text-primary">
+                      اختبارات RingCoordinator الجاهزة على الجهاز (G–K)
+                    </h5>
+                    <p className="text-[11px] text-text-muted">
+                      تعمل فقط مع تفعيل Ring Coordinator وتعيد نتيجة مختصرة (PASS / FAIL / INCONCLUSIVE) مع استعادة المنبهات تلقائياً.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {latestTask10Result && (
+                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-surface-raised border border-line text-text-secondary">
+                        {latestTask10Result.testId.replace('task10-', '').split('-')[0].toUpperCase()}: {latestTask10Result.verdict}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      disabled={!latestTask10Result}
+                      onClick={() => {
+                        if (!latestTask10Result) return;
+                        copyToClipboard(formatTask10ShortResultSummary(latestTask10Result), 'task10Result');
+                      }}
+                      className="min-h-9 flex items-center gap-1.5 px-3 py-1.5 bg-accent hover:bg-accent/90 disabled:opacity-40 text-white font-bold text-xs rounded-[var(--radius-row)] transition cursor-pointer whitespace-nowrap"
+                    >
+                      {copiedType === 'task10Result' ? (
+                        <>
+                          <Check className="w-3.5 h-3.5" />
+                          <span>تم النسخ</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>نسخ النتيجة</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                {!ringCoordinatorEnabled && (
+                  <p className="text-[11px] text-gold-text bg-gold/10 p-2 rounded-lg border border-gold/25">
+                    تنبيه: Ring Coordinator متوقف حالياً؛ تشغيل أي فحص G–K سيسجل INCONCLUSIVE حتى يتم تفعيله.
+                  </p>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                  {[
+                    {
+                      spec: TEST_G_SPEC,
+                      label: 'Test G: منبه مخصص (~2د)',
+                      hint: 'منبه واحد عبر المنسق + إشعار صامت بلا صوت JS',
+                    },
+                    {
+                      spec: TEST_H_SPEC,
+                      label: 'Test H: إيقاف من الإشعار',
+                      hint: 'شبه يدوي: اضغط "إيقاف" في الإشعار ثم تحقق',
+                    },
+                    {
+                      spec: TEST_I_SPEC,
+                      label: 'Test I: منبه أثناء الأذان',
+                      hint: 'أذان اختباري قصير يؤجل المنبه المخصص دون تداخل',
+                    },
+                    {
+                      spec: TEST_J_SPEC,
+                      label: 'Test J: نفس الدقيقة (0 و 1)',
+                      hint: 'منبهان بنفس الدقيقة بالترتيب listOrder 0 ثم 1',
+                    },
+                    {
+                      spec: TEST_K_SPEC,
+                      label: 'Test K: خشوع تلقائي ويدوي',
+                      hint: 'منبه مسموع يليه خشوع تلقائي + استمرار كتم اليدوي',
+                    },
+                  ].map(({ spec, label, hint }) => (
+                    <div
+                      key={spec.id}
+                      className="p-2.5 rounded-[var(--radius-row)] border border-line bg-surface-raised space-y-2 flex flex-col justify-between"
+                    >
+                      <div>
+                        <span className="font-bold text-xs text-text-primary block">{label}</span>
+                        <span className="text-[10px] text-text-muted leading-snug block mt-0.5">{hint}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleStartTest(spec.id)}
+                        disabled={
+                          isActionBusy ||
+                          (!!runnerState && runnerState.phase !== 'reported' && runnerState.phase !== 'cancelled')
+                        }
+                        className="w-full min-h-9 py-1.5 px-2.5 bg-info hover:bg-info/90 disabled:opacity-40 text-white font-bold text-[11px] rounded-[var(--radius-row)] transition flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Play className="w-3 h-3" />
+                        <span>تشغيل {label.split(':')[0]}</span>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
+
+          {/* Interactive Semi-Manual UI for Test H (Stop from Notification) */}
+          {(runnerState?.phase === 'waiting' || runnerState?.phase === 'collectable') &&
+            runnerState.testId === TEST_H_SPEC.id && (
+              <div className="p-4 bg-info/10 border border-info/30 rounded-[var(--radius-row)] space-y-3">
+                <div className="flex items-center gap-2">
+                  <BellRing className="w-4 h-4 text-info shrink-0" />
+                  <h5 className="text-xs font-black text-text-primary">
+                    خطوة Test H شبه اليدوية: اضغط &quot;إيقاف&quot; على الإشعار
+                  </h5>
+                </div>
+                <p className="text-xs text-text-secondary leading-relaxed">
+                  عند رنين المنبه وظهور إشعار المنبه المخصص، افتح لوحة الإشعارات واضغط على زر &quot;إيقاف&quot; داخل الإشعار، ثم اضغط الزر أدناه للتحقق من النتيجة.
+                </p>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setIsActionBusy(true);
+                    try {
+                      await diagRunnerInstance.submitUserAction({
+                        notif_stop_check: { confirmed: true },
+                      });
+                      fetchDiagnostics();
+                    } catch (err: any) {
+                      setGuardError(err?.message || 'فشل التحقق من نتيجة إيقاف الإشعار.');
+                    } finally {
+                      setIsActionBusy(false);
+                    }
+                  }}
+                  disabled={isActionBusy}
+                  className="w-full min-h-10 py-2 px-4 bg-info hover:bg-info/90 disabled:opacity-50 text-white font-black text-xs rounded-[var(--radius-row)] transition cursor-pointer"
+                >
+                  قمت بالضغط على &quot;إيقاف&quot; — فحص النتيجة الآن
+                </button>
+              </div>
+            )}
 
           {/* Interactive UI for Test A (Offline Fallback Step) */}
           {runnerState?.phase === 'collectable' && runnerState.testId === 'fix1a-preview-source' && (

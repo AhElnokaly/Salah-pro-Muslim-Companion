@@ -3,9 +3,10 @@
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:padding="1.5dp"
     android:background="@drawable/widget_card_bg">
 
-    <!-- 0. Real Mosque Photographic / Illustrated Backdrop (Exact Hero Card Parity, No SVG) -->
+    <!-- 0. Real Mosque Photographic Backdrop (Scaled in drawable-nodpi for RemoteViews memory safety) -->
     <ImageView
         android:id="@+id/widget_mosque_bg"
         android:layout_width="match_parent"
@@ -14,21 +15,21 @@
         android:src="@drawable/widget_backdrop_hero"
         android:contentDescription="خلفية المسجد" />
 
-    <!-- 0.1 Deep Atmospheric Scrim Overlay for Crystal-Clear Text Contrast -->
-    <View
+    <!-- 0.1 Deep Atmospheric Scrim Overlay (FrameLayout is @RemoteView-safe; View is NOT allowed in RemoteViews) -->
+    <FrameLayout
         android:id="@+id/widget_scrim_overlay"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#A6070E20" />
+        android:background="@drawable/widget_scrim_bg" />
 
-    <!-- Foreground Content Layer: Pure Hero Card Layout -->
+    <!-- Foreground Content Layer -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
-        android:padding="12dp">
+        android:padding="11dp">
 
-        <!-- 1. Header: Hijri Date & Moon Phase (Pill Style like Hero Card) -->
+        <!-- 1. Header: Hijri Date, City & Moon Phase -->
         <LinearLayout
             android:id="@+id/widget_header_row"
             android:layout_width="match_parent"
@@ -42,9 +43,25 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="الثلاثاء • ١٢ ربيع الآخر ١٤٤٨ هـ"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="الجمعة • ١٢ ربيع الآخر ١٤٤٨ هـ"
                 android:textColor="#FFFFFF"
-                android:textSize="11.5sp"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_city_text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:layout_marginEnd="4dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:maxWidth="90dp"
+                android:text="📍 القاهرة"
+                android:textColor="#CBD5E1"
+                android:textSize="9.5sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -52,17 +69,19 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:background="@drawable/widget_badge_bg"
-                android:paddingLeft="8dp"
-                android:paddingRight="8dp"
-                android:paddingTop="2.5dp"
-                android:paddingBottom="2.5dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:paddingLeft="7dp"
+                android:paddingRight="7dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
                 android:text="🌔 الأحدب المتزايد"
                 android:textColor="#FCD34D"
-                android:textSize="9.5sp"
+                android:textSize="9sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- 2. Local Digital Clock (Optional, GONE by default in Pure Hero Card) -->
+        <!-- 2. Local Digital Clock (Optional) -->
         <LinearLayout
             android:id="@+id/widget_clock_box"
             android:layout_width="match_parent"
@@ -93,7 +112,7 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- 3. Next Prayer Card (Pure Hero Card: Spacious, Open, No Box-in-Box) -->
+        <!-- 3. Next Prayer Card -->
         <LinearLayout
             android:id="@+id/widget_next_prayer_box"
             android:layout_width="match_parent"
@@ -101,8 +120,8 @@
             android:layout_weight="1"
             android:gravity="center_vertical"
             android:orientation="vertical"
-            android:paddingTop="4dp"
-            android:paddingBottom="4dp">
+            android:paddingTop="3dp"
+            android:paddingBottom="3dp">
 
             <!-- Prayer Name + Target Time Badge -->
             <LinearLayout
@@ -116,9 +135,11 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
                     android:text="الصلاة القادمة: صلاة الظهر"
                     android:textColor="#FFFFFF"
-                    android:textSize="13.5sp"
+                    android:textSize="13sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -126,6 +147,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:background="@drawable/widget_badge_bg"
+                    android:maxLines="1"
                     android:paddingLeft="7dp"
                     android:paddingRight="7dp"
                     android:paddingTop="2dp"
@@ -136,7 +158,7 @@
                     android:textStyle="bold" />
             </LinearLayout>
 
-            <!-- Remaining Time + Percent -->
+            <!-- Remaining Time + Percent + Refresh Button -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -149,33 +171,171 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="⏳ متبقي: باقي ٤٣ دقيقة"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="⏳ متبقي: ٤٣ دقيقة"
                     android:textColor="#FDE68A"
                     android:textSize="10.5sp"
                     android:textStyle="bold" />
+
+                <Chronometer
+                    android:id="@+id/widget_chronometer"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:layout_marginEnd="4dp"
+                    android:background="@drawable/widget_badge_bg"
+                    android:paddingLeft="5dp"
+                    android:paddingRight="5dp"
+                    android:paddingTop="1dp"
+                    android:paddingBottom="1dp"
+                    android:textColor="#34D399"
+                    android:textSize="9.5sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
 
                 <TextView
                     android:id="@+id/widget_progress_percent"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:maxLines="1"
                     android:text="(%80)"
                     android:textColor="#CBD5E1"
                     android:textSize="9sp" />
+
+                <TextView
+                    android:id="@+id/widget_refresh_btn"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="5dp"
+                    android:background="@drawable/widget_reset_btn_bg"
+                    android:gravity="center"
+                    android:paddingLeft="5dp"
+                    android:paddingRight="5dp"
+                    android:paddingTop="1dp"
+                    android:paddingBottom="1dp"
+                    android:text="↻"
+                    android:textColor="#FCD34D"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
             </LinearLayout>
 
-            <!-- Sleek Progress Bar -->
-            <ProgressBar
+            <!-- 4-Stage Milestone Progress Bar (matching Home Screen) -->
+            <LinearLayout
                 android:id="@+id/widget_progress_bar"
-                style="?android:attr/progressBarStyleHorizontal"
                 android:layout_width="match_parent"
-                android:layout_height="4dp"
+                android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:max="100"
-                android:progress="80"
-                android:progressDrawable="@drawable/widget_progress_bar_custom" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:weightSum="4">
+
+                <!-- Stage 1 (0-25%) -->
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+                    <ProgressBar
+                        android:id="@+id/widget_pb_q1"
+                        style="?android:attr/progressBarStyleHorizontal"
+                        android:layout_width="0dp"
+                        android:layout_height="5dp"
+                        android:layout_weight="1"
+                        android:max="100"
+                        android:progress="100"
+                        android:progressDrawable="@drawable/widget_progress_q1" />
+                    <ImageView
+                        android:id="@+id/widget_dot_q1"
+                        android:layout_width="8dp"
+                        android:layout_height="8dp"
+                        android:layout_marginStart="3dp"
+                        android:layout_marginEnd="4dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/widget_dot_passed_q1" />
+                </LinearLayout>
+
+                <!-- Stage 2 (25-50%) -->
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+                    <ProgressBar
+                        android:id="@+id/widget_pb_q2"
+                        style="?android:attr/progressBarStyleHorizontal"
+                        android:layout_width="0dp"
+                        android:layout_height="5dp"
+                        android:layout_weight="1"
+                        android:max="100"
+                        android:progress="100"
+                        android:progressDrawable="@drawable/widget_progress_q2" />
+                    <ImageView
+                        android:id="@+id/widget_dot_q2"
+                        android:layout_width="8dp"
+                        android:layout_height="8dp"
+                        android:layout_marginStart="3dp"
+                        android:layout_marginEnd="4dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/widget_dot_passed_q2" />
+                </LinearLayout>
+
+                <!-- Stage 3 (50-75%) -->
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+                    <ProgressBar
+                        android:id="@+id/widget_pb_q3"
+                        style="?android:attr/progressBarStyleHorizontal"
+                        android:layout_width="0dp"
+                        android:layout_height="5dp"
+                        android:layout_weight="1"
+                        android:max="100"
+                        android:progress="100"
+                        android:progressDrawable="@drawable/widget_progress_q3" />
+                    <ImageView
+                        android:id="@+id/widget_dot_q3"
+                        android:layout_width="8dp"
+                        android:layout_height="8dp"
+                        android:layout_marginStart="3dp"
+                        android:layout_marginEnd="4dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/widget_dot_passed_q3" />
+                </LinearLayout>
+
+                <!-- Stage 4 (75-100%) -->
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+                    <ProgressBar
+                        android:id="@+id/widget_pb_q4"
+                        style="?android:attr/progressBarStyleHorizontal"
+                        android:layout_width="0dp"
+                        android:layout_height="5dp"
+                        android:layout_weight="1"
+                        android:max="100"
+                        android:progress="20"
+                        android:progressDrawable="@drawable/widget_progress_q4" />
+                    <ImageView
+                        android:id="@+id/widget_dot_q4"
+                        android:layout_width="9dp"
+                        android:layout_height="9dp"
+                        android:layout_marginStart="3dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/widget_dot_active_q4" />
+                </LinearLayout>
+            </LinearLayout>
         </LinearLayout>
 
-        <!-- 4. 6 Prayers Horizontal Grid (Exact Hero Card Parity: Fajr, Sunrise, Dhuhr, Asr, Maghrib, Isha) -->
+        <!-- 4. 6 Prayers Horizontal Grid -->
         <LinearLayout
             android:id="@+id/widget_prayers_grid"
             android:layout_width="match_parent"
@@ -203,6 +363,7 @@
                     android:id="@+id/text_fajr_name"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:maxLines="1"
                     android:text="الفجر"
                     android:textColor="#94A3B8"
                     android:textSize="9sp" />
@@ -212,13 +373,14 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
+                    android:maxLines="1"
                     android:text="05:18 ص"
                     android:textColor="#FFFFFF"
-                    android:textSize="9sp"
+                    android:textSize="8.5sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
-            <!-- 2. Sunrise (الشروق) -->
+            <!-- 2. Sunrise -->
             <LinearLayout
                 android:id="@+id/cell_sunrise"
                 android:layout_width="0dp"
@@ -237,6 +399,7 @@
                     android:id="@+id/text_sunrise_name"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:maxLines="1"
                     android:text="الشروق"
                     android:textColor="#FCD34D"
                     android:textSize="9sp" />
@@ -246,9 +409,10 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
+                    android:maxLines="1"
                     android:text="06:40 ص"
                     android:textColor="#FFFFFF"
-                    android:textSize="9sp"
+                    android:textSize="8.5sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
@@ -271,6 +435,7 @@
                     android:id="@+id/text_dhuhr_name"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:maxLines="1"
                     android:text="الظهر"
                     android:textColor="#0F172A"
                     android:textSize="9sp"
@@ -281,9 +446,10 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
+                    android:maxLines="1"
                     android:text="12:54 م"
                     android:textColor="#0F172A"
-                    android:textSize="9sp"
+                    android:textSize="8.5sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
@@ -306,6 +472,7 @@
                     android:id="@+id/text_asr_name"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:maxLines="1"
                     android:text="العصر"
                     android:textColor="#94A3B8"
                     android:textSize="9sp" />
@@ -315,9 +482,10 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
+                    android:maxLines="1"
                     android:text="04:23 م"
                     android:textColor="#FFFFFF"
-                    android:textSize="9sp"
+                    android:textSize="8.5sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
@@ -340,6 +508,7 @@
                     android:id="@+id/text_maghrib_name"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:maxLines="1"
                     android:text="المغرب"
                     android:textColor="#94A3B8"
                     android:textSize="9sp" />
@@ -349,9 +518,10 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
+                    android:maxLines="1"
                     android:text="07:02 م"
                     android:textColor="#FFFFFF"
-                    android:textSize="9sp"
+                    android:textSize="8.5sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
@@ -374,6 +544,7 @@
                     android:id="@+id/text_isha_name"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:maxLines="1"
                     android:text="العشاء"
                     android:textColor="#94A3B8"
                     android:textSize="9sp" />
@@ -383,27 +554,30 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
+                    android:maxLines="1"
                     android:text="08:21 م"
                     android:textColor="#FFFFFF"
-                    android:textSize="9sp"
+                    android:textSize="8.5sp"
                     android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
 
-        <!-- 5. Optional Spiritual Dhikr Quote (GONE by default in Pure Hero Card) -->
+        <!-- 5. Spiritual Dhikr Quote (Tap to cycle dhikr) -->
         <TextView
             android:id="@+id/widget_dhikr_text"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
+            android:ellipsize="end"
             android:gravity="center"
+            android:maxLines="2"
             android:text="«سُبْحَانَ اللَّهِ وَبِحَمْدِهِ ، سُبْحَانَ اللَّهِ الْعَظِيمِ»"
             android:textColor="#FEF3C7"
             android:textSize="9.5sp"
             android:textStyle="bold"
             android:visibility="gone" />
 
-        <!-- 6. Optional Bottom Action Bar (Tasbeeh + Khushu) (GONE by default in Pure Hero Card) -->
+        <!-- 6. Bottom Action Bar (Tasbeeh + Reset + Khushu) -->
         <LinearLayout
             android:id="@+id/widget_bottom_actions_row"
             android:layout_width="match_parent"
@@ -421,11 +595,47 @@
                 android:layout_weight="1"
                 android:background="@drawable/widget_tasbeeh_btn_bg"
                 android:gravity="center"
+                android:maxLines="1"
                 android:paddingTop="4dp"
                 android:paddingBottom="4dp"
                 android:text="📿 تسبيح (٠)"
                 android:textColor="#0F172A"
                 android:textSize="10sp"
+                android:textStyle="bold" />
+
+            <!-- Tasbeeh Reset Button -->
+            <TextView
+                android:id="@+id/widget_tasbeeh_reset_btn"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:background="@drawable/widget_reset_btn_bg"
+                android:gravity="center"
+                android:paddingLeft="7dp"
+                android:paddingRight="7dp"
+                android:paddingTop="4dp"
+                android:paddingBottom="4dp"
+                android:text="↺"
+                android:textColor="#FCD34D"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+
+            <!-- Mark Current Prayer as Prayed Button -->
+            <TextView
+                android:id="@+id/widget_mark_prayed_btn"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="5dp"
+                android:background="@drawable/widget_prayed_btn_bg"
+                android:gravity="center"
+                android:maxLines="1"
+                android:paddingLeft="8dp"
+                android:paddingRight="8dp"
+                android:paddingTop="4dp"
+                android:paddingBottom="4dp"
+                android:text="✓ صليت"
+                android:textColor="#A7F3D0"
+                android:textSize="9sp"
                 android:textStyle="bold" />
 
             <!-- Khushu Toggle Button -->
@@ -434,9 +644,9 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="5dp"
-                android:layout_marginLeft="5dp"
                 android:background="@drawable/widget_khushu_btn_bg"
                 android:gravity="center"
+                android:maxLines="1"
                 android:paddingLeft="8dp"
                 android:paddingRight="8dp"
                 android:paddingTop="4dp"

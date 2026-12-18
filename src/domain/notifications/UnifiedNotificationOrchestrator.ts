@@ -10,7 +10,13 @@
 
 import { AlarmIdentifier } from './AlarmIdentifier';
 import { NotificationScheduler } from '../../services/NotificationScheduler';
-import { syncPrayerScheduleWithSW, getPushSettings } from '../../utils/pushNotificationService';
+import {
+  syncPrayerScheduleWithSW,
+  getPushSettings,
+  isTimeStringInQuietHours,
+} from '../../utils/pushNotificationService';
+import { getSmartNotificationsSettings } from '../smartNotifications/smartNotificationService';
+import { buildEffectiveSystemAlarmConfigs } from './systemAlarmsBuilder';
 import { isAthanEnabled, getAthanEnabledMap } from '../../utils/athanEnabled';
 import { syncUpcomingPrayerSchedule } from '../../utils/prayerScheduleSync';
 import { AppSettings, PrayerTimes, AlarmConfig } from '../../types';
@@ -72,12 +78,7 @@ export class UnifiedNotificationOrchestrator {
       if (days60List && days60List.length > 0) {
         const userTz = settings.timezoneId || (typeof Intl !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone : undefined);
         const pushSettings = getPushSettings();
-        const preAlertEnabled = settings.prayerPreAlert ?? pushSettings.prayerPreAlert ?? false;
-        const preAlertMins = settings.preAlertMinutes ?? pushSettings.preAlertMinutes ?? 15;
-        const preAlertSound = settings.preAlertSound ?? pushSettings.preAlertSound ?? 'reminder';
-        const postAlertEnabled = settings.prayerPostAlert ?? pushSettings.prayerPostAlert ?? false;
-        const postAlertMins = settings.postAlertMinutes ?? pushSettings.postAlertMinutes ?? 15;
-        const postAlertSound = settings.postAlertSound ?? pushSettings.postAlertSound ?? 'reminder';
+        const smartSettings = getSmartNotificationsSettings();
         const khushuSettings = KhushuStorage.getSettings();
 
         let resolvedCustomAlarms = customAlarms;
@@ -87,6 +88,24 @@ export class UnifiedNotificationOrchestrator {
             if (raw) resolvedCustomAlarms = JSON.parse(raw);
           } catch (e) {
             console.warn('[NotificationOrchestrator] Error reading custom alarms:', e);
+          }
+        }
+
+        const systemAlarms = buildEffectiveSystemAlarmConfigs(
+          pushSettings,
+          smartSettings,
+          resolvedCustomAlarms || []
+        );
+        const combinedCustomAlarms = [...(resolvedCustomAlarms || []), ...systemAlarms];
+
+        const baseAthanMap = getAthanEnabledMap(settings, pushSettings);
+        const firstDayTimes = days60List[0]?.timesMap as Record<string, string> | undefined;
+        if (pushSettings.quietHours && pushSettings.quietAllowAthan === false && firstDayTimes) {
+          for (const key of ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha']) {
+            const tStr = firstDayTimes[key] || firstDayTimes[key.toLowerCase()];
+            if (tStr && isTimeStringInQuietHours(tStr, pushSettings)) {
+              baseAthanMap[key] = false;
+            }
           }
         }
 
@@ -109,8 +128,8 @@ export class UnifiedNotificationOrchestrator {
           postAlertSound: 'reminder',
           khushuAutoWithIqama: khushuSettings.autoWithIqama,
           khushuSettings,
-          customAlarms: resolvedCustomAlarms,
-          athanEnabledMap: getAthanEnabledMap(settings, pushSettings),
+          customAlarms: combinedCustomAlarms,
+          athanEnabledMap: baseAthanMap,
         });
         scheduledCount = typeof reconcileRes === 'number' ? reconcileRes : ((reconcileRes as any)?.scheduledCount ?? 0);
         addedCount = (reconcileRes as any)?.addedCount ?? 0;

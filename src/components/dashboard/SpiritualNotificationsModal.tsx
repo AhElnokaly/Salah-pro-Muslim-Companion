@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import {
   Bell,
   BookOpen,
@@ -79,9 +80,9 @@ export const SpiritualNotificationsModal: React.FC<SpiritualNotificationsModalPr
 }) => {
   if (!isOpen) return null;
 
-  return (
+  const modalContent = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs"
+      className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs"
       dir="rtl"
     >
       {/* Backdrop */}
@@ -192,4 +193,10 @@ export const SpiritualNotificationsModal: React.FC<SpiritualNotificationsModalPr
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(modalContent, document.body);
+  }
+
+  return modalContent;
 };

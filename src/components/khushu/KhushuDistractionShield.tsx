@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Shield, Volume2, X, Sparkles, Moon } from 'lucide-react';
 import { toArabicNumbers } from '../../utils/hijri';
 
@@ -40,14 +41,14 @@ export const KhushuDistractionShield: React.FC<KhushuDistractionShieldProps> = (
   const timeFormatted = `${toArabicNumbers(mins)}:${toArabicNumbers(secs < 10 ? `0${secs}` : secs)}`;
   const currentAyah = KHUSHU_AYAT[selectedAyahIndex] || KHUSHU_AYAT[0];
 
-  return (
+  const shieldContent = (
     <div
       id="khushu-distraction-shield"
-      className="fixed inset-0 z-50 bg-[#0b0f10]/98 backdrop-blur-xl text-[#f3f5f6] flex flex-col items-center justify-between p-6 select-none overflow-y-auto"
+      className="fixed inset-0 z-[60] bg-[#0b0f10]/98 backdrop-blur-xl text-[#f3f5f6] flex flex-col items-center justify-between p-6 select-none overflow-y-auto overscroll-contain"
       dir="rtl"
     >
       {/* Top Bar */}
-      <div className="w-full flex items-center justify-between max-w-md pt-4">
+      <div className="w-full flex items-center justify-between max-w-md pt-4 shrink-0">
         <div className="flex items-center gap-2 text-accent text-xs font-bold">
           <Shield className="w-4 h-4 shrink-0" />
           <span>وضع الخشوع قائم · {mode === 'dnd' ? 'عدم الإزعاج' : 'صامت'}</span>
@@ -65,7 +66,7 @@ export const KhushuDistractionShield: React.FC<KhushuDistractionShieldProps> = (
       </div>
 
       {/* Central Content */}
-      <div className="w-full max-w-md flex flex-col items-center text-center my-auto py-8">
+      <div className="w-full max-w-md flex flex-col items-center text-center my-auto py-8 shrink-0">
         <div className="relative mb-6">
           <div className="w-20 h-20 rounded-full bg-[#14191b] border border-[#252e32] flex items-center justify-center">
             <Moon className="w-10 h-10 text-accent" />
@@ -96,7 +97,7 @@ export const KhushuDistractionShield: React.FC<KhushuDistractionShieldProps> = (
       </div>
 
       {/* Bottom Actions */}
-      <div className="w-full max-w-md flex flex-col gap-3 pb-4">
+      <div className="w-full max-w-md flex flex-col gap-3 pb-4 shrink-0">
         <button
           type="button"
           id="btn-end-khushu-shield"
@@ -118,4 +119,10 @@ export const KhushuDistractionShield: React.FC<KhushuDistractionShieldProps> = (
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(shieldContent, document.body);
+  }
+
+  return shieldContent;
 };

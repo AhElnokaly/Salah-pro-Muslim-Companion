@@ -15,6 +15,8 @@ import { safeSetItem } from '../../utils/storage';
 import { getLocalDateStr } from '../../hooks/usePrayerScheduler';
 import { cleanupNativeServiceWorkerAndCaches } from '../../utils/pushNotificationService';
 import { addQuranPages, logPrayerStatus } from '../../domain/worshipLogging';
+import { getRingCoordinatorEnabled } from '../../services/athanAlarmPlugin';
+import { resolveNotificationTargetTab } from '../../domain/notifications/systemAlarmTargetTab';
 
 interface UseAppGlobalEventsProps {
   setActiveTab: (tab: TabId) => void;
@@ -98,6 +100,83 @@ export function runSmartReadingCompleted(
   );
 
   return { activeKhatma, res };
+}
+
+export interface AutoAthanLaunchDetail {
+  prayerName: PrayerName;
+  autoAthan: true;
+}
+
+export function parseAutoAthanUrlParam(search: string): AutoAthanLaunchDetail | null {
+  const params = new URLSearchParams(search);
+  if (params.get('autoAthan') !== 'true') {
+    return null;
+  }
+  const prayerName = (params.get('prayer') as PrayerName) || 'Dhuhr';
+  return {
+    prayerName,
+    autoAthan: true,
+  };
+}
+
+export interface ExecuteAthanSimulationTriggerOptions {
+  detail?: {
+    prayerName?: PrayerName;
+    muezzinId?: string;
+    autoAthan?: boolean;
+  };
+  current: PrayerName | 'Sunrise' | null;
+  next: PrayerName | 'Sunrise' | null;
+  setAthanOverlayPrayer: (prayer: PrayerName) => void;
+  setShowAthanOverlay: (show: boolean) => void;
+  globalAudioRef: React.RefObject<HTMLAudioElement | null>;
+  togglePlayAthanGlobal: (muezzinId?: string, prayerName?: PrayerName) => void;
+  isNativePlatform?: boolean;
+  getRingCoordinatorEnabledImpl?: typeof getRingCoordinatorEnabled;
+}
+
+export async function executeAthanSimulationTrigger({
+  detail = {},
+  current,
+  next,
+  setAthanOverlayPrayer,
+  setShowAthanOverlay,
+  globalAudioRef,
+  togglePlayAthanGlobal,
+  isNativePlatform = Capacitor.isNativePlatform(),
+  getRingCoordinatorEnabledImpl = getRingCoordinatorEnabled,
+}: ExecuteAthanSimulationTriggerOptions): Promise<void> {
+  const activePrayer =
+    (detail.prayerName as PrayerName) ||
+    (current && current !== 'Sunrise' ? current : next === 'Sunrise' ? 'Dhuhr' : next) ||
+    'Dhuhr';
+  const muezzinId = detail.muezzinId as string | undefined;
+
+  setAthanOverlayPrayer(activePrayer);
+  setShowAthanOverlay(true);
+
+  if (detail.autoAthan && isNativePlatform) {
+    let coordinatorEnabled = false;
+    try {
+      coordinatorEnabled = Boolean(await getRingCoordinatorEnabledImpl());
+    } catch {
+      coordinatorEnabled = false;
+    }
+    if (coordinatorEnabled) {
+      return;
+    }
+  }
+
+  if (globalAudioRef.current) {
+    try {
+      globalAudioRef.current.pause();
+      globalAudioRef.current.currentTime = 0;
+    } catch (err) {
+      console.warn('Error pausing audio:', err);
+    }
+  }
+
+  togglePlayAthanGlobal(muezzinId, activePrayer);
 }
 
 export function useAppGlobalEvents({
@@ -313,23 +392,15 @@ export function useAppGlobalEvents({
   useEffect(() => {
     const handleSimulationTrigger = (e: Event) => {
       const customEv = e as CustomEvent;
-      const detail = customEv?.detail || {};
-      const activePrayer = (detail.prayerName as PrayerName) || (current && current !== 'Sunrise' ? current : (next === 'Sunrise' ? 'Dhuhr' : next)) || 'Dhuhr';
-      const muezzinId = detail.muezzinId as string | undefined;
-
-      setAthanOverlayPrayer(activePrayer);
-      setShowAthanOverlay(true);
-
-      if (globalAudioRef.current) {
-        try {
-          globalAudioRef.current.pause();
-          globalAudioRef.current.currentTime = 0;
-        } catch (err) {
-          console.warn('Error pausing audio:', err);
-        }
-      }
-
-      togglePlayAthanGlobal(muezzinId, activePrayer);
+      void executeAthanSimulationTrigger({
+        detail: customEv?.detail,
+        current,
+        next,
+        setAthanOverlayPrayer,
+        setShowAthanOverlay,
+        globalAudioRef,
+        togglePlayAthanGlobal,
+      });
     };
 
     window.addEventListener('trigger-athan-simulation', handleSimulationTrigger);
@@ -347,17 +418,33 @@ export function useAppGlobalEvents({
     }
   }, []);
 
-  // Handle autoAthan URL parameter and Service Worker notification clicks
+  // Handle autoAthan/?tab URL parameters, Native notification taps, and Service Worker notification clicks
   useEffect(() => {
-    // 1. Check URL parameters (e.g. ?autoAthan=true&prayer=Maghrib)
     const params = new URLSearchParams(window.location.search);
-    if (params.get('autoAthan') === 'true') {
-      const p = (params.get('prayer') as PrayerName) || 'Dhuhr';
+    const requestedTab = resolveNotificationTargetTab(params.get('tab'));
+    if (requestedTab) {
+      setActiveTab(requestedTab);
+    }
+
+    // 1. Check URL parameters (e.g. ?autoAthan=true&prayer=Maghrib)
+    const autoAthanDetail = parseAutoAthanUrlParam(window.location.search);
+    if (autoAthanDetail) {
       window.history.replaceState({}, document.title, window.location.pathname);
       setTimeout(() => {
-        window.dispatchEvent(new CustomEvent('trigger-athan-simulation', { detail: { prayerName: p } }));
+        window.dispatchEvent(new CustomEvent('trigger-athan-simulation', { detail: autoAthanDetail }));
       }, 300);
+    } else if (requestedTab) {
+      window.history.replaceState({}, document.title, window.location.pathname);
     }
+
+    const handleNativeTabEvent = (event: Event) => {
+      const detail = (event as CustomEvent<{ tab?: string }>).detail;
+      const targetTab = resolveNotificationTargetTab(detail?.tab);
+      if (targetTab) {
+        setActiveTab(targetTab);
+      }
+    };
+    window.addEventListener('hemmaty-native-open-tab', handleNativeTabEvent);
 
     // 2. Listen to SW messages when app is active (Web / PWA only)
     if (!Capacitor.isNativePlatform() && 'serviceWorker' in navigator) {
@@ -367,12 +454,22 @@ export function useAppGlobalEvents({
           if (prayerName) {
             window.dispatchEvent(new CustomEvent('trigger-athan-simulation', { detail: { prayerName } }));
           }
+        } else if (event.data && event.data.type === 'NAVIGATE_TAB') {
+          const targetTab = resolveNotificationTargetTab(event.data.tab);
+          if (targetTab) {
+            setActiveTab(targetTab);
+          }
         }
       };
       navigator.serviceWorker.addEventListener('message', handleSwMessage);
       return () => {
+        window.removeEventListener('hemmaty-native-open-tab', handleNativeTabEvent);
         navigator.serviceWorker.removeEventListener('message', handleSwMessage);
       };
     }
-  }, []);
+
+    return () => {
+      window.removeEventListener('hemmaty-native-open-tab', handleNativeTabEvent);
+    };
+  }, [setActiveTab]);
 }

@@ -50,3 +50,46 @@ fun computePiMissingBefore(
     }
     return "$missing/${intersectionIds.size}"
 }
+
+data class DesiredAlarmDescriptor(
+    val requestCode: Int,
+    val prayerKey: String,
+    val timeMs: Long
+)
+
+data class RequestCodeCollision(
+    val requestCode: Int,
+    val existingPrayerKey: String,
+    val existingTimeMs: Long,
+    val incomingPrayerKey: String,
+    val incomingTimeMs: Long
+)
+
+/**
+ * Detects requestCode collisions across distinct alarms in the desired reconcile set.
+ * Log-only telemetry: never alters requestCode or skips an alarm so JS cancel parity remains intact.
+ */
+fun detectRequestCodeCollisions(
+    items: List<DesiredAlarmDescriptor>
+): List<RequestCodeCollision> {
+    if (items.size < 2) return emptyList()
+    val seenByRequestCode = LinkedHashMap<Int, DesiredAlarmDescriptor>(items.size)
+    val collisions = mutableListOf<RequestCodeCollision>()
+    for (item in items) {
+        val existing = seenByRequestCode[item.requestCode]
+        if (existing != null && (existing.prayerKey != item.prayerKey || existing.timeMs != item.timeMs)) {
+            collisions.add(
+                RequestCodeCollision(
+                    requestCode = item.requestCode,
+                    existingPrayerKey = existing.prayerKey,
+                    existingTimeMs = existing.timeMs,
+                    incomingPrayerKey = item.prayerKey,
+                    incomingTimeMs = item.timeMs
+                )
+            )
+        }
+        seenByRequestCode[item.requestCode] = item
+    }
+    return collisions
+}
+

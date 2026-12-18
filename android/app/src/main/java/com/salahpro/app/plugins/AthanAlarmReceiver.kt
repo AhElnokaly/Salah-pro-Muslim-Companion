@@ -21,6 +21,7 @@ import androidx.core.content.ContextCompat
 import com.salahpro.app.ring.AthanRingRequestBuilder
 import com.salahpro.app.ring.AthanRoute
 import com.salahpro.app.ring.AthanRouteDecision
+import com.salahpro.app.ring.CustomAlarmStopNotificationPolicy
 import com.salahpro.app.ring.CustomRingRequestBuilder
 import com.salahpro.app.ring.RingCoordinator
 import com.salahpro.app.ring.RingFlags
@@ -33,6 +34,7 @@ class AthanAlarmReceiver : BroadcastReceiver() {
     companion object {
         const val TAG = "AthanAlarmReceiver"
         const val ACTION_ATHAN_ALARM = "com.salahpro.app.ACTION_ATHAN_ALARM"
+        const val ACTION_STOP_CUSTOM_ALARM = "com.salahpro.app.ACTION_STOP_CUSTOM_ALARM"
         const val EXTRA_PRAYER_NAME = "extra_prayer_name"
         const val EXTRA_IS_FAJR = "extra_is_fajr"
         const val EXTRA_PRAYER_KEY = "extra_prayer_key"
@@ -40,6 +42,7 @@ class AthanAlarmReceiver : BroadcastReceiver() {
         const val EXTRA_ALARM_TYPE = "extra_alarm_type"
         const val EXTRA_DURATION_MINUTES = "extra_duration_minutes"
         const val EXTRA_KHUSHU_MODE = "extra_khushu_mode"
+        const val EXTRA_NOTIF_ID = "extra_notif_id"
 
         const val PREALERT_CHANNEL_ID = "athan_prealert_channel_v3"
         const val POSTALERT_CHANNEL_ID = "athan_postalert_channel_v3"
@@ -181,7 +184,8 @@ class AthanAlarmReceiver : BroadcastReceiver() {
             ringCoordinatorEnabled: Boolean = false,
             khushuOrigin: String? = null,
             forceSilentForCoordinator: Boolean = false,
-            forceLegacySound: Boolean = false
+            forceLegacySound: Boolean = false,
+            routedToCoordinator: Boolean = false
         ): Boolean {
             val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return false
 
@@ -234,12 +238,28 @@ class AthanAlarmReceiver : BroadcastReceiver() {
 
             val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
             val pIntent = if (launchIntent != null) {
+                val lowerKey = alarmKey.lowercase()
+                val targetTab = when {
+                    lowerKey.contains("sys_adhkar_") ||
+                        lowerKey.contains("sys_sleep_") ||
+                        lowerKey.contains("alarm_morning_adhkar") ||
+                        lowerKey.contains("alarm_evening_adhkar") -> "adhkar"
+                    lowerKey.contains("sys_friday_kahf") ||
+                        lowerKey.contains("sys_reading_") ||
+                        lowerKey.contains("sys_listening_") -> "quran"
+                    else -> null
+                }
+                if (targetTab != null) {
+                    launchIntent.putExtra("hemmaty_target_tab", targetTab)
+                    launchIntent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                }
                 val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 } else {
                     PendingIntent.FLAG_UPDATE_CURRENT
                 }
-                PendingIntent.getActivity(context, (System.currentTimeMillis() % 10000).toInt(), launchIntent, flags)
+                val reqCode = ((alarmKey.hashCode() and 0x7FFFFFFF) % 10000) + 8000
+                PendingIntent.getActivity(context, reqCode, launchIntent, flags)
             } else null
 
             val notifBuilder = NotificationCompat.Builder(context, channelId)
@@ -260,7 +280,35 @@ class AthanAlarmReceiver : BroadcastReceiver() {
                 notifBuilder.setContentIntent(pIntent)
             }
 
-            val notifId = (alarmKey.hashCode() and 0x7FFFFFFF) % 10000 + 7000
+            val notifId = CustomAlarmStopNotificationPolicy.computeNotificationId(alarmKey)
+
+            if (CustomAlarmStopNotificationPolicy.shouldAttachStopAction(
+                    ringCoordinatorEnabled = ringCoordinatorEnabled,
+                    routedToCoordinator = routedToCoordinator,
+                    forceLegacySound = forceLegacySound,
+                    soundType = soundType,
+                    notifyMode = notifyMode
+                )
+            ) {
+                val stopIntent = Intent(context, AthanAlarmReceiver::class.java).apply {
+                    action = ACTION_STOP_CUSTOM_ALARM
+                    putExtra(EXTRA_PRAYER_KEY, alarmKey)
+                    putExtra(EXTRA_NOTIF_ID, notifId)
+                }
+                val stopFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                } else {
+                    PendingIntent.FLAG_UPDATE_CURRENT
+                }
+                val stopReqCode = CustomAlarmStopNotificationPolicy.computeStopActionRequestCode(alarmKey)
+                val stopPendingIntent = PendingIntent.getBroadcast(context, stopReqCode, stopIntent, stopFlags)
+                notifBuilder.addAction(
+                    android.R.drawable.ic_menu_close_clear_cancel,
+                    "إيقاف",
+                    stopPendingIntent
+                )
+            }
+
             return try {
                 if (forceLegacySound && !isSilent) {
                     try {
@@ -279,6 +327,15 @@ class AthanAlarmReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         Log.d(TAG, "Received alarm trigger: ${intent.action}")
+
+        if (intent.action == ACTION_STOP_CUSTOM_ALARM) {
+            handleStopCustomAlarmAction(context, intent)
+            return
+        }
+
+        try {
+            com.salahpro.app.widget.WidgetRenderHelper.updateAllHemmatyWidgets(context)
+        } catch (_: Exception) {}
 
         val prayerName = intent.getStringExtra(EXTRA_PRAYER_NAME) ?: "الصلاة"
         val isFajr = intent.getBooleanExtra(EXTRA_IS_FAJR, false)
@@ -533,7 +590,8 @@ class AthanAlarmReceiver : BroadcastReceiver() {
                 ringCoordinatorEnabled = ringCoordinatorEnabled,
                 khushuOrigin = khushuOrigin,
                 forceSilentForCoordinator = postSilentForCoordinator || (shouldRouteAudioToCoordinator && !enqueueSucceeded && !fallbackClaimed),
-                forceLegacySound = forceLegacySoundOnEnqueueError
+                forceLegacySound = forceLegacySoundOnEnqueueError,
+                routedToCoordinator = enqueueSucceeded
             )
             if (customPolicy.shouldTriggerDirectVibrate) {
                 vibrateDirectlyForKhushu(context)
@@ -857,6 +915,50 @@ class AthanAlarmReceiver : BroadcastReceiver() {
             Log.e(TAG, "Failed to start AthanForegroundService", e)
             logFireEvent(context, prayerName, prayerKey, "athan", "skipped", "foreground_service_failed: ${e.javaClass.simpleName}: ${e.message}")
         }
+    }
+
+    private fun handleStopCustomAlarmAction(context: Context, intent: Intent) {
+        val alarmKey = intent.getStringExtra(EXTRA_PRAYER_KEY)?.trim().orEmpty()
+        val explicitNotifId = intent.getIntExtra(EXTRA_NOTIF_ID, -1)
+        val coordinatorEnabled = RingFlags.isCoordinatorEnabled(context)
+        val decision = CustomAlarmStopNotificationPolicy.decideStopIntentHandling(
+            ringCoordinatorEnabled = coordinatorEnabled,
+            alarmKey = alarmKey,
+            explicitNotifId = explicitNotifId
+        )
+
+        if (decision.shouldCallCoordinator) {
+            try {
+                RingCoordinator.stopOrDropCustomAlarm(
+                    context = context,
+                    alarmId = decision.targetAlarmId,
+                    snoozeOf = null,
+                    reason = decision.diagReason
+                )
+            } catch (e: Exception) {
+                Log.w(TAG, "Non-fatal: failed stopping custom alarm ${decision.targetAlarmId}", e)
+            }
+        }
+
+        decision.dismissNotifId?.let { id ->
+            try {
+                val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                notificationManager?.cancel(id)
+            } catch (e: Exception) {
+                Log.w(TAG, "Non-fatal: failed dismissing custom alarm notification $id", e)
+            }
+        }
+
+        try {
+            AthanAlarmPlugin.logRingDiagEvent(
+                context = context,
+                source = "NATIVE",
+                alarmType = "custom",
+                alarmId = alarmKey.ifEmpty { "unknown" },
+                stage = "custom_notif_stop",
+                details = "notifId=${decision.dismissNotifId ?: -1}, coordinatorEnabled=$coordinatorEnabled, reason=${decision.diagReason}"
+            )
+        } catch (_: Exception) {}
     }
 
     private fun vibrateDirectlyForKhushu(context: Context) {

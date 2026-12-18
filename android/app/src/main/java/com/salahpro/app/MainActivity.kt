@@ -1,5 +1,6 @@
 package com.salahpro.app
 
+import android.content.Intent
 import android.os.Bundle
 import android.util.Log
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -16,6 +17,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class MainActivity : BridgeActivity() {
     companion object {
         private val startupFlagLogged = AtomicBoolean(false)
+        private val ALLOWED_TABS = setOf("home", "salah", "quran", "adhkar", "qibla", "fasting", "settings", "alarms")
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -50,5 +52,35 @@ class MainActivity : BridgeActivity() {
         } catch (t: Throwable) {
             Log.e("MainActivity", "Failed to enqueue AthanScheduleRenewal WorkManager job", t)
         }
+
+        dispatchTargetTabFromIntent(intent, delayMs = 900L)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        dispatchTargetTabFromIntent(intent, delayMs = 150L)
+    }
+
+    private fun dispatchTargetTabFromIntent(intent: Intent?, delayMs: Long) {
+        try {
+            val targetTab = intent?.getStringExtra("hemmaty_target_tab")?.trim()?.lowercase() ?: return
+            intent.removeExtra("hemmaty_target_tab")
+            if (targetTab !in ALLOWED_TABS) return
+            val webView = bridge?.webView ?: return
+            webView.postDelayed({
+                try {
+                    bridge?.eval(
+                        "window.dispatchEvent(new CustomEvent('hemmaty-native-open-tab', { detail: { tab: '$targetTab' } }));",
+                        null
+                    )
+                } catch (e: Throwable) {
+                    Log.w("MainActivity", "Failed evaluating target tab navigation", e)
+                }
+            }, delayMs)
+        } catch (t: Throwable) {
+            Log.w("MainActivity", "Failed dispatching target tab from intent", t)
+        }
     }
 }
+

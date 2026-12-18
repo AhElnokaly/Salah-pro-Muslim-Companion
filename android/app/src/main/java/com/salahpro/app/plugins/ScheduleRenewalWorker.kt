@@ -97,6 +97,8 @@ class ScheduleRenewalWorker(
                 Log.w(TAG, "ScheduleRenewalWorker: remaining unexpired buffer is low ($futureCount alarms remaining). Replenishment recommended upon next app launch.")
             }
 
+            com.salahpro.app.widget.WidgetRenderHelper.updateAllHemmatyWidgets(context)
+
             return Result.success()
         } catch (e: Exception) {
             Log.e(TAG, "Error in ScheduleRenewalWorker", e)

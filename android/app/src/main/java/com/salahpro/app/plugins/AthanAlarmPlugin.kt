@@ -15,11 +15,7 @@ import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
-import android.media.AudioAttributes
-import android.media.AudioManager
 import android.media.MediaMetadataRetriever
-import android.media.MediaPlayer
-import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -40,9 +36,12 @@ import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.getcapacitor.annotation.Permission
+import com.salahpro.app.ring.RingAudioSource
+import com.salahpro.app.ring.RingConstants
 import com.salahpro.app.ring.RingCoordinator
 import com.salahpro.app.ring.RingFlags
 import com.salahpro.app.ring.RingPlaybackService
+import com.salahpro.app.ring.RingRequest
 import com.salahpro.app.widget.SalahWidgetProvider
 import org.json.JSONArray
 import org.json.JSONObject
@@ -50,7 +49,6 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
-import kotlin.concurrent.thread
 
 @CapacitorPlugin(
     name = "AthanAlarm",
@@ -70,6 +68,9 @@ import kotlin.concurrent.thread
 )
 class AthanAlarmPlugin : Plugin() {
 
+    private var diagTestAthanRunnable: Runnable? = null
+    private val diagMainHandler by lazy { Handler(Looper.getMainLooper()) }
+
     companion object {
         const val TAG = "AthanAlarmPlugin"
         const val PREFS_NAME = "AthanAlarmPrefs"
@@ -84,61 +85,6 @@ class AthanAlarmPlugin : Plugin() {
         const val KEY_ATHAN_DURATION_PREFIX = "athan_duration_ms_"
         const val KEY_ATHAN_DURATION_SIG_PREFIX = "athan_duration_sig_"
         const val EXTRA_LIST_ORDER = "extra_list_order"
-
-        // TEMP: remove after Commit 0a result
-        const val KEY_DND_PROBE_PENDING_RESTORE = "dnd_probe_pending_restore"
-        // TEMP: remove after Commit 0a result
-        const val KEY_DND_PROBE_ORIG_RINGER = "dnd_probe_orig_ringer"
-        // TEMP: remove after Commit 0a result
-        const val KEY_DND_PROBE_ORIG_FILTER = "dnd_probe_orig_filter"
-
-        // TEMP: remove after Commit 0a result
-        @JvmStatic
-        @Synchronized
-        fun restoreDndProbeSnapshotIfNeeded(context: Context, triggerSource: String): Boolean {
-            return try {
-                val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                if (!prefs.getBoolean(KEY_DND_PROBE_PENDING_RESTORE, false)) {
-                    return false
-                }
-                val origRinger = prefs.getInt(KEY_DND_PROBE_ORIG_RINGER, AudioManager.RINGER_MODE_NORMAL)
-                val origFilter = prefs.getInt(KEY_DND_PROBE_ORIG_FILTER, -1)
-                val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-                val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && origFilter != -1) {
-                    if (notificationManager?.isNotificationPolicyAccessGranted == true) {
-                        notificationManager.setInterruptionFilter(origFilter)
-                    }
-                }
-                if (origRinger != -1) {
-                    if (origRinger != AudioManager.RINGER_MODE_SILENT || Build.VERSION.SDK_INT < Build.VERSION_CODES.M || notificationManager?.isNotificationPolicyAccessGranted == true) {
-                        audioManager?.ringerMode = origRinger
-                    }
-                }
-
-                prefs.edit()
-                    .putBoolean(KEY_DND_PROBE_PENDING_RESTORE, false)
-                    .remove(KEY_DND_PROBE_ORIG_RINGER)
-                    .remove(KEY_DND_PROBE_ORIG_FILTER)
-                    .commit()
-
-                val restoredRinger = audioManager?.ringerMode ?: -1
-                val restoredFilter = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    notificationManager?.currentInterruptionFilter ?: -1
-                } else -1
-
-                logNativeEvent(
-                    context,
-                    "DND_PROBE_STARTUP_RESTORE",
-                    "source=$triggerSource, targetRinger=$origRinger, targetFilter=$origFilter, restoredRinger=$restoredRinger, restoredFilter=$restoredFilter"
-                )
-                true
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed restoring pending Commit 0a DND probe snapshot", e)
-                false
-            }
-        }
 
         @JvmStatic
         @Synchronized
@@ -396,11 +342,30 @@ class AthanAlarmPlugin : Plugin() {
             // 1. Build desired Map for nearest 14 days using pure filter function
             val active14DayList = filterAlarmsFor14DayWindow(desiredTimesArray, now, 14L)
             val desiredMap = mutableMapOf<Int, org.json.JSONObject>()
+            val desiredDescriptors = ArrayList<DesiredAlarmDescriptor>(active14DayList.size)
             for (item in active14DayList) {
                 val timeMs = item.optLong("timeMs", 0L)
                 val prayerKey = item.optString("prayerKey", "")
                 val reqCode = getDeterministicRequestCode(prayerKey, timeMs)
+                desiredDescriptors.add(
+                    DesiredAlarmDescriptor(
+                        requestCode = reqCode,
+                        prayerKey = prayerKey,
+                        timeMs = timeMs
+                    )
+                )
                 desiredMap[reqCode] = item
+            }
+            for (collision in detectRequestCodeCollisions(desiredDescriptors)) {
+                Log.w(
+                    TAG,
+                    "Request code collision detected: requestCode=${collision.requestCode}, existingKey=${collision.existingPrayerKey}, existingTimeMs=${collision.existingTimeMs}, incomingKey=${collision.incomingPrayerKey}, incomingTimeMs=${collision.incomingTimeMs}"
+                )
+                logNativeEvent(
+                    context,
+                    "request_code_collision",
+                    "requestCode=${collision.requestCode}, existingKey=${collision.existingPrayerKey}, existingTimeMs=${collision.existingTimeMs}, incomingKey=${collision.incomingPrayerKey}, incomingTimeMs=${collision.incomingTimeMs}"
+                )
             }
 
             var addedCount = 0
@@ -1226,15 +1191,55 @@ class AthanAlarmPlugin : Plugin() {
         val cityName = call.getString("cityName", "مواقيت الصلاة")
         if (dataObj != null) {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val merged = try {
+                val existingStr = prefs.getString("widget_data_json", null)
+                val baseObj = if (!existingStr.isNullOrBlank()) org.json.JSONObject(existingStr) else org.json.JSONObject()
+                val keys = dataObj.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val value = dataObj.opt(key)
+                    if (value != null && value !== org.json.JSONObject.NULL) {
+                        baseObj.put(key, value)
+                    }
+                }
+                baseObj.toString()
+            } catch (_: Exception) {
+                dataObj.toString()
+            }
+
+            val prayedTodayObj = dataObj.optJSONObject("prayedToday")
+            val prayedDateKey = dataObj.optString("prayedDateKey", "")
+            if (prayedTodayObj != null && prayedDateKey.isNotBlank()) {
+                com.salahpro.app.widget.WidgetRenderHelper.applyAppPrayedToday(context, prayedDateKey, prayedTodayObj)
+            }
+
             prefs.edit()
-                .putString("widget_data_json", dataObj.toString())
+                .putString("widget_data_json", merged)
                 .putString("widget_city_name", cityName)
                 .apply()
-            
-            SalahWidgetProvider.updateAllWidgets(context)
+
+            com.salahpro.app.widget.WidgetRenderHelper.updateAllHemmatyWidgets(context)
         }
         val ret = JSObject()
         ret.put("updated", true)
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun consumeWidgetPrayerLogs(call: PluginCall) {
+        val logsArr = com.salahpro.app.widget.WidgetRenderHelper.consumePendingSyncLogs(context)
+        val jsArr = JSArray()
+        for (i in 0 until logsArr.length()) {
+            val item = logsArr.optJSONObject(i) ?: continue
+            jsArr.put(JSObject().apply {
+                put("dateKey", item.optString("dateKey", ""))
+                put("prayerKey", item.optString("prayerKey", ""))
+                put("status", item.optString("status", "A"))
+                put("timestamp", item.optLong("timestamp", System.currentTimeMillis()))
+            })
+        }
+        val ret = JSObject()
+        ret.put("logs", jsArr)
         call.resolve(ret)
     }
 
@@ -1575,6 +1580,8 @@ class AthanAlarmPlugin : Plugin() {
     @PluginMethod
     fun stopAthan(call: PluginCall) {
         try {
+            diagTestAthanRunnable?.let { diagMainHandler.removeCallbacks(it) }
+            diagTestAthanRunnable = null
             AthanForegroundService.stopService(context)
             if (RingFlags.isCoordinatorEnabled(context) ||
                 RingCoordinator.isAudioActive() ||
@@ -2394,256 +2401,6 @@ class AthanAlarmPlugin : Plugin() {
         }
     }
 
-    // TEMP: remove after Commit 0a result
-    override fun load() {
-        super.load()
-        try {
-            restoreDndProbeSnapshotIfNeeded(context, "plugin_load")
-        } catch (e: Exception) {
-            Log.e(TAG, "Error checking Commit 0a DND probe snapshot on load", e)
-        }
-    }
-
-    // TEMP: remove after Commit 0a result
-    private fun resolveDndRawResId(context: Context): Int {
-        val candidates = listOf("athan_default", "reminder", "beep")
-        for (name in candidates) {
-            val id = context.resources.getIdentifier(name, "raw", context.packageName)
-            if (id != 0) return id
-        }
-        return 0
-    }
-
-    // TEMP: remove after Commit 0a result
-    @PluginMethod
-    fun runDndAudioProbe(call: PluginCall) {
-        val targetState = call.getString("state") ?: ""
-        val validStates = setOf("ringer_silent", "filter_none", "filter_alarms", "filter_priority")
-        if (!validStates.contains(targetState)) {
-            call.reject("Invalid DND probe state: $targetState")
-            return
-        }
-
-        val ctx = context
-        val notificationManager = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-        val audioManager = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
-            notificationManager?.isNotificationPolicyAccessGranted != true
-        ) {
-            logNativeEvent(
-                ctx,
-                "DND_PROBE",
-                "targetState=$targetState, permissionMissing=true"
-            )
-            try {
-                val intent = Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                ctx.startActivity(intent)
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed opening DND permission settings from Commit 0a probe", e)
-            }
-            val ret = JSObject().apply {
-                put("started", false)
-                put("permissionMissing", true)
-                put("state", targetState)
-            }
-            call.resolve(ret)
-            return
-        }
-
-        val origRinger = audioManager?.ringerMode ?: AudioManager.RINGER_MODE_NORMAL
-        val origFilter = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            notificationManager?.currentInterruptionFilter ?: NotificationManager.INTERRUPTION_FILTER_ALL
-        } else {
-            -1
-        }
-
-        val prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit()
-            .putBoolean(KEY_DND_PROBE_PENDING_RESTORE, true)
-            .putInt(KEY_DND_PROBE_ORIG_RINGER, origRinger)
-            .putInt(KEY_DND_PROBE_ORIG_FILTER, origFilter)
-            .commit()
-
-        thread(start = true) {
-            var mp: MediaPlayer? = null
-            var appliedRinger = -1
-            var appliedFilter = -1
-            var volAlarm = -1
-            var maxAlarm = -1
-            var alarmMuted = false
-            var restoredRinger = -1
-            var restoredFilter = -1
-            var probeError = ""
-            var startedPlayback = false
-
-            try {
-                when (targetState) {
-                    "ringer_silent" -> {
-                        audioManager?.ringerMode = AudioManager.RINGER_MODE_SILENT
-                    }
-                    "filter_none" -> {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                            notificationManager?.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_NONE)
-                        }
-                    }
-                    "filter_alarms" -> {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                            notificationManager?.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALARMS)
-                        }
-                    }
-                    "filter_priority" -> {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                            notificationManager?.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
-                        }
-                    }
-                }
-
-                Thread.sleep(300L)
-
-                appliedRinger = audioManager?.ringerMode ?: -1
-                appliedFilter = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    notificationManager?.currentInterruptionFilter ?: -1
-                } else -1
-                volAlarm = audioManager?.getStreamVolume(AudioManager.STREAM_ALARM) ?: -1
-                maxAlarm = audioManager?.getStreamMaxVolume(AudioManager.STREAM_ALARM) ?: -1
-                alarmMuted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    audioManager?.isStreamMute(AudioManager.STREAM_ALARM) ?: false
-                } else false
-
-                val attrs = AudioAttributes.Builder()
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .setUsage(AudioAttributes.USAGE_ALARM)
-                    .build()
-                val resId = resolveDndRawResId(ctx)
-                mp = MediaPlayer().apply {
-                    setAudioAttributes(attrs)
-                    if (resId != 0) {
-                        ctx.resources.openRawResourceFd(resId).use { afd ->
-                            setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
-                        }
-                    } else {
-                        val fallbackUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-                            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-                        setDataSource(ctx, fallbackUri)
-                    }
-                    isLooping = true
-                    prepare()
-                    start()
-                }
-                startedPlayback = true
-                Thread.sleep(3000L)
-
-                logNativeEvent(
-                    ctx,
-                    "DND_PROBE",
-                    "targetState=$targetState, origRinger=$origRinger, origFilter=$origFilter, " +
-                        "appliedRinger=$appliedRinger, appliedFilter=$appliedFilter, " +
-                        "volAlarm=$volAlarm/$maxAlarm, alarmMuted=$alarmMuted, started=$startedPlayback"
-                )
-            } catch (e: Exception) {
-                probeError = "${e.javaClass.simpleName}: ${e.message ?: "probe failed"}"
-                Log.e(TAG, "Commit 0a DND probe failed for $targetState", e)
-                logNativeEvent(
-                    ctx,
-                    "DND_PROBE",
-                    "targetState=$targetState, origRinger=$origRinger, origFilter=$origFilter, " +
-                        "appliedRinger=$appliedRinger, appliedFilter=$appliedFilter",
-                    probeError
-                )
-            } finally {
-                try {
-                    if (mp?.isPlaying == true) {
-                        mp.stop()
-                    }
-                } catch (_: Exception) {}
-                try {
-                    mp?.release()
-                } catch (_: Exception) {}
-
-                try {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && origFilter != -1) {
-                        if (notificationManager?.isNotificationPolicyAccessGranted == true) {
-                            notificationManager.setInterruptionFilter(origFilter)
-                        }
-                    }
-                } catch (e: Exception) {
-                    Log.e(TAG, "Failed restoring interruption filter in finally", e)
-                }
-
-                try {
-                    audioManager?.ringerMode = origRinger
-                } catch (e: Exception) {
-                    Log.e(TAG, "Failed restoring ringer mode in finally", e)
-                }
-
-                try {
-                    prefs.edit()
-                        .putBoolean(KEY_DND_PROBE_PENDING_RESTORE, false)
-                        .remove(KEY_DND_PROBE_ORIG_RINGER)
-                        .remove(KEY_DND_PROBE_ORIG_FILTER)
-                        .commit()
-                } catch (e: Exception) {
-                    Log.e(TAG, "Failed clearing DND probe snapshot flag in finally", e)
-                }
-
-                restoredRinger = audioManager?.ringerMode ?: -1
-                restoredFilter = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    notificationManager?.currentInterruptionFilter ?: -1
-                } else -1
-
-                logNativeEvent(
-                    ctx,
-                    "DND_PROBE_RESTORE",
-                    "targetState=$targetState, restoredRinger=$restoredRinger, restoredFilter=$restoredFilter"
-                )
-            }
-
-            val ret = JSObject().apply {
-                put("started", startedPlayback && probeError.isEmpty())
-                put("permissionMissing", false)
-                put("state", targetState)
-                put("origRinger", origRinger)
-                put("origFilter", origFilter)
-                put("appliedRinger", appliedRinger)
-                put("appliedFilter", appliedFilter)
-                put("volAlarm", volAlarm)
-                put("maxAlarm", maxAlarm)
-                put("alarmMuted", alarmMuted)
-                put("restoredRinger", restoredRinger)
-                put("restoredFilter", restoredFilter)
-                if (probeError.isNotEmpty()) {
-                    put("error", probeError)
-                }
-            }
-            call.resolve(ret)
-        }
-    }
-
-    // TEMP: remove after Commit 0a result
-    @PluginMethod
-    fun recordDndProbeVerdict(call: PluginCall) {
-        val targetState = call.getString("state") ?: ""
-        val heard = call.getBoolean("heard")
-        if (targetState.isBlank() || heard == null) {
-            call.reject("Missing state or heard boolean")
-            return
-        }
-        logNativeEvent(
-            context,
-            "DND_PROBE_VERDICT",
-            "targetState=$targetState, userHeard=$heard"
-        )
-        val ret = JSObject().apply {
-            put("recorded", true)
-            put("state", targetState)
-            put("heard", heard)
-        }
-        call.resolve(ret)
-    }
-
     @PluginMethod
     fun logRingDiagnosticEvent(call: PluginCall) {
         val source = call.getString("source") ?: "JS"
@@ -2706,6 +2463,89 @@ class AthanAlarmPlugin : Plugin() {
     fun getRingCoordinatorEnabled(call: PluginCall) {
         val ret = JSObject()
         ret.put("enabled", RingFlags.isCoordinatorEnabled(context))
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun enqueueTestAthanForDiagnostics(call: PluginCall) {
+        val testsDevMode = call.getBoolean("testsDevMode") ?: false
+        if (!testsDevMode) {
+            call.reject("Diagnostics Dev Mode is required", "DIAGNOSTICS_DEV_MODE_REQUIRED")
+            return
+        }
+        if (!RingFlags.isCoordinatorEnabled(context)) {
+            call.reject("RingCoordinator must be enabled", "RING_COORDINATOR_DISABLED")
+            return
+        }
+
+        val allowedRawNames = setOf(
+            "reminder",
+            "alsalatu_khayr",
+            "hayya",
+            "duaa",
+            "salawat",
+            "istighfar",
+            "takbeer",
+            "athan_default",
+            "athan_fajr"
+        )
+        val requestedRaw = call.getString("soundRawName")?.trim()?.lowercase() ?: "reminder"
+        val safeRawName = if (requestedRaw in allowedRawNames) requestedRaw else "reminder"
+        val prayerKey = call.getString("prayerKey")?.trim()?.takeIf { it.isNotEmpty() } ?: "diag_test_athan"
+        val title = call.getString("title")?.trim()?.takeIf { it.isNotEmpty() } ?: "أذان اختباري (تشخيص)"
+        val delayMs = (call.data?.optLong("delayMs", 0L) ?: 0L).coerceIn(0L, 120_000L)
+
+        val nowMs = System.currentTimeMillis()
+        val scheduledAtMs = nowMs + delayMs
+        val minuteBucket = scheduledAtMs / 60_000L
+        val triggerId = "${prayerKey}_${scheduledAtMs}"
+        val requestId = "${triggerId}_${nowMs}"
+
+        val testRequest = RingRequest(
+            requestId = requestId,
+            triggerId = triggerId,
+            alarmType = "athan",
+            listOrder = 0,
+            scheduledMinuteBucket = minuteBucket,
+            createdAtMs = nowMs,
+            soundSource = RingAudioSource.RawResource(safeRawName),
+            notifyMode = "both",
+            fadeInMs = RingConstants.DEFAULT_ATHAN_FADE_IN_MS,
+            measuredDurationMs = null,
+            title = title,
+            body = "",
+            isFajr = false,
+            prayerKey = prayerKey,
+            soundType = "athan",
+            scheduledTimeMs = scheduledAtMs,
+            soundSourceSlot = "raw"
+        )
+
+        diagTestAthanRunnable?.let { diagMainHandler.removeCallbacks(it) }
+        diagTestAthanRunnable = null
+
+        val appCtx = context.applicationContext
+        if (delayMs > 0L) {
+            val runnable = Runnable {
+                diagTestAthanRunnable = null
+                if (RingFlags.isCoordinatorEnabled(appCtx)) {
+                    RingCoordinator.enqueue(appCtx, testRequest.copy(createdAtMs = System.currentTimeMillis()))
+                }
+            }
+            diagTestAthanRunnable = runnable
+            diagMainHandler.postDelayed(runnable, delayMs)
+        } else {
+            RingCoordinator.enqueue(appCtx, testRequest)
+        }
+
+        val ret = JSObject().apply {
+            put("enqueued", true)
+            put("triggerId", triggerId)
+            put("requestId", requestId)
+            put("prayerKey", prayerKey)
+            put("soundRawName", safeRawName)
+            put("scheduledEnqueueAtMs", scheduledAtMs)
+        }
         call.resolve(ret)
     }
 

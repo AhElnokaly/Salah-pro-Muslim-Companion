@@ -248,15 +248,15 @@ body {
 }
 
 .hemmaty-page-enter-up {
-  animation: hemmaty-page-enter-up 190ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: hemmaty-page-enter-up 190ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 .hemmaty-page-enter-forward {
-  animation: hemmaty-page-enter-forward-rtl 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: hemmaty-page-enter-forward-rtl 200ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 .hemmaty-page-enter-back {
-  animation: hemmaty-page-enter-back-rtl 190ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: hemmaty-page-enter-back-rtl 190ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 .hemmaty-top-sweep {

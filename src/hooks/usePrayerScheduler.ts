@@ -23,6 +23,14 @@ import { resolveAndDispatchPendingCustomAlarms, PendingCustomAlarmItem } from '.
 import { resolveAthanOverride } from '../domain/notifications/prayerAthanToggle';
 import { migrateRemovedDefaultAlarms } from '../domain/notifications/migrateRemovedDefaultAlarms';
 import { migrateRemovedSystemPrePostAlerts } from '../domain/notifications/migrateRemovedSystemPrePostAlerts';
+import {
+  getPushSettings,
+  isTimeStringInQuietHours,
+  PushNotificationSettings,
+} from '../utils/pushNotificationService';
+import { getSmartNotificationsSettings } from '../domain/smartNotifications/smartNotificationService';
+import type { SmartNotificationsSettings } from '../domain/smartNotifications/smartNotificationTypes';
+import { buildEffectiveSystemAlarmConfigs } from '../domain/notifications/systemAlarmsBuilder';
 
 export { getLocalDateStr, cleanupOldTrackingKeys } from './prayerSchedulerUtils';
 
@@ -58,6 +66,8 @@ export function usePrayerScheduler({
   const prevPushAthanRef = useRef<boolean | undefined>(undefined);
   const days60ListRef = useRef<DailyPrayerTimesEntry[]>([]);
   const inFlightCustomKeysRef = useRef<Set<string>>(new Set());
+  const pushSettingsRef = useRef<PushNotificationSettings>(getPushSettings());
+  const smartSettingsRef = useRef<SmartNotificationsSettings>(getSmartNotificationsSettings());
   const [customAlarms, setCustomAlarms] = useState<AlarmConfig[]>(() => {
     const saved = safeGetJSON<AlarmConfig[] | null>('salah_custom_alarms', null);
     if (saved !== null && Array.isArray(saved)) {
@@ -136,8 +146,19 @@ export function usePrayerScheduler({
       }
     };
     window.addEventListener('custom-alarms-changed', handleAlarmsChanged);
+    const handlePushSettingsRefSync = () => {
+      pushSettingsRef.current = getPushSettings();
+    };
+    const handleSmartSettingsRefSync = (e: Event) => {
+      const detail = (e as CustomEvent<SmartNotificationsSettings>).detail;
+      smartSettingsRef.current = detail || getSmartNotificationsSettings();
+    };
+    window.addEventListener('push-settings-changed', handlePushSettingsRefSync);
+    window.addEventListener('smart-notifications-settings-changed', handleSmartSettingsRefSync);
     return () => {
       window.removeEventListener('custom-alarms-changed', handleAlarmsChanged);
+      window.removeEventListener('push-settings-changed', handlePushSettingsRefSync);
+      window.removeEventListener('smart-notifications-settings-changed', handleSmartSettingsRefSync);
     };
   }, []);
 
@@ -174,10 +195,19 @@ export function usePrayerScheduler({
     const currentTimes = getCachedPrayerTimes(checkDate);
 
     // 1. Check Adhans
+    const currentPushSettings = pushSettingsRef.current;
     const prayers: PrayerName[] = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
     for (const prayer of prayers) {
       if (settings.adhanEnabled[prayer] === false) continue;
       const prayerTimeStr = currentTimes[prayer];
+      if (
+        prayerTimeStr &&
+        currentPushSettings.quietHours &&
+        currentPushSettings.quietAllowAthan === false &&
+        isTimeStringInQuietHours(prayerTimeStr, currentPushSettings)
+      ) {
+        continue;
+      }
       if (prayerTimeStr) {
         const prayerMins = parseTimeToMinutes(prayerTimeStr);
         const diff = currentMins - prayerMins;
@@ -251,9 +281,15 @@ export function usePrayerScheduler({
     };
 
     const pendingAlarmsToTrigger: PendingCustomAlarmItem[] = [];
+    const systemAlarms = buildEffectiveSystemAlarmConfigs(
+      pushSettingsRef.current,
+      smartSettingsRef.current,
+      customAlarms
+    );
+    const allSchedulableAlarms = [...customAlarms, ...systemAlarms];
 
-    // 2. Check Custom Alarms (Both Prayer-Relative & Fixed Times)
-    customAlarms.forEach(alarm => {
+    // 2. Check Custom & System Alarms (Both Prayer-Relative & Fixed Times)
+    allSchedulableAlarms.forEach(alarm => {
       if (!alarm.enabled) return;
       if (alarm.oneShot) {
         if (!alarm.fireDate || alarm.fireDate !== todayStr) return;
@@ -496,13 +532,22 @@ export function usePrayerScheduler({
           });
         };
 
+        const handleSmartChange = () => {
+          const targetDaysList = days60ListRef.current.length > 0 ? days60ListRef.current : days60List;
+          UnifiedNotificationOrchestrator.orchestratePrayerAlarms(settingsRef.current, targetDaysList, customAlarms).catch(err => {
+            console.warn('[usePrayerScheduler] Notification re-orchestration on smart settings change error:', err);
+          });
+        };
+
         window.addEventListener('khushu-settings-changed', handleKhushuChange);
         window.addEventListener('custom-alarms-changed', handleAlarmsChange);
         window.addEventListener('push-settings-changed', handlePushChange);
+        window.addEventListener('smart-notifications-settings-changed', handleSmartChange);
         return () => {
           window.removeEventListener('khushu-settings-changed', handleKhushuChange);
           window.removeEventListener('custom-alarms-changed', handleAlarmsChange);
           window.removeEventListener('push-settings-changed', handlePushChange);
+          window.removeEventListener('smart-notifications-settings-changed', handleSmartChange);
         };
       }
     }

@@ -4,4 +4,8 @@
     <string name="title_activity_main">هِمَّتِي Hemmaty</string>
     <string name="package_name">com.salahpro.app</string>
     <string name="custom_url_scheme">com.salahpro.app</string>
+    <string name="widget_label_main">هِمَّتي • المواقيت المتكاملة (٤×٣)</string>
+    <string name="widget_label_compact">هِمَّتي • العد التنازلي المصغر (٢×٢)</string>
+    <string name="widget_label_strip">هِمَّتي • الشريط الموجز (٤×١)</string>
+    <string name="widget_label_dhikr">هِمَّتي • الأذكار والتسبيح (٤×٢)</string>
 </resources>

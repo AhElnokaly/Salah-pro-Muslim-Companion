@@ -6,6 +6,7 @@ import { TabId, SettingsSubTabId, AppSettings, AlarmConfig } from '../../types';
 import { stopSpiritualSound } from '../../utils/spiritualAudio';
 import { getRingCoordinatorEnabled, stopNativeCustomAlarm } from '../../services/athanAlarmPlugin';
 import { scheduleSalahSubtabEvent } from '../weeklyProgressNavigation';
+import { getDestinationForAlarmId } from '../../domain/notifications/systemAlarmTargetTab';
 
 export async function dismissCustomAlarmPlayback(
   alarm: Pick<AlarmConfig, 'id' | 'snoozeOf'>,
@@ -144,9 +145,17 @@ export const AppModalOutlets: React.FC<AppModalOutletsProps> = ({
       )}
 
       {/* Global Custom Alarm Ringing Modal */}
-      {activeRingingAlarm && (
+      {activeRingingAlarm && (() => {
+        const destination = getDestinationForAlarmId(activeRingingAlarm.snoozeOf || activeRingingAlarm.id);
+        return (
         <CustomAlarmOverlay
           activeRingingAlarm={activeRingingAlarm}
+          destinationLabel={destination?.actionLabel}
+          onOpenDestination={destination ? () => {
+            void dismissCustomAlarmPlayback(activeRingingAlarm, globalAudioRef);
+            setActiveRingingAlarm(null);
+            setActiveTab(destination.tab);
+          } : undefined}
           onSnooze={() => {
             void dismissCustomAlarmPlayback(activeRingingAlarm, globalAudioRef);
             const now = new Date();
@@ -214,7 +223,8 @@ export const AppModalOutlets: React.FC<AppModalOutletsProps> = ({
             setActiveRingingAlarm(null);
           }}
         />
-      )}
+        );
+      })()}
 
       {/* Feature Tour Guide Modal */}
       {isTourModalOpen && (

@@ -349,4 +349,60 @@ class RingCoordinatorEngineTest {
         assertNull(engine.getActiveRequest())
         assertTrue(engine.isInGap())
     }
+
+    @Test
+    fun stopOrDropCustomAlarm_fromNotification_stopsOnlyMatchingKeyWithUserStopNotificationReason() {
+        val engine = RingCoordinatorEngine()
+        val t0 = 60_000_000L
+        val targetKey = "custom_duha_1735689600000"
+        val otherKey = "custom_adhkar_1735689600000"
+        val targetAlarm = makeRequest("duha", "custom", listOrder = 0, createdAtMs = t0, prayerKey = targetKey)
+        val queuedAlarm = makeRequest("adhkar", "custom", listOrder = 1, createdAtMs = t0 + 50L, prayerKey = otherKey)
+
+        engine.enqueue(targetAlarm, nowMs = t0)
+        engine.enqueue(queuedAlarm, nowMs = t0 + 50L)
+        engine.onCoalesceTimeout(nowMs = t0 + 200L)
+        engine.onPlaybackStarted(targetAlarm.requestId, nowMs = t0 + 220L)
+
+        val stopCmds = engine.stopOrDropCustomAlarm(
+            alarmId = targetKey,
+            reason = CustomAlarmStopNotificationPolicy.REASON_USER_STOP_NOTIFICATION,
+            nowMs = t0 + 2_000L
+        )
+
+        val stopCmd = stopCmds.filterIsInstance<CoordinatorCommand.StopPlayback>().single()
+        assertEquals(targetAlarm.requestId, stopCmd.requestId)
+        assertEquals("user_stop_notification", stopCmd.reason)
+
+        val completeLog = stopCmds.filterIsInstance<CoordinatorCommand.RecordLog>().single()
+        assertEquals("ring_coord_complete", completeLog.stage)
+        assertEquals("user_stop_notification", completeLog.reason)
+
+        // Second custom alarm remains queued and plays after the 2000ms gap
+        assertEquals(listOf(queuedAlarm.requestId), engine.getQueuedRequests().map { it.requestId })
+        val afterGap = engine.onGapTimeout(nowMs = t0 + 4_000L)
+        assertEquals(queuedAlarm.requestId, afterGap.filterIsInstance<CoordinatorCommand.StartPlayback>().single().request.requestId)
+    }
+
+    @Test
+    fun stopOrDropCustomAlarm_afterRingAlreadyEnded_isHarmlessNoOp() {
+        val engine = RingCoordinatorEngine()
+        val t0 = 60_000_000L
+        val targetKey = "custom_finished_1735689600000"
+        val finishedAlarm = makeRequest("finished", "custom", createdAtMs = t0, prayerKey = targetKey)
+
+        engine.enqueue(finishedAlarm, nowMs = t0)
+        engine.onCoalesceTimeout(nowMs = t0 + 200L)
+        engine.onPlaybackStarted(finishedAlarm.requestId, nowMs = t0 + 220L)
+        engine.onPlaybackCompleted(finishedAlarm.requestId, "completed", nowMs = t0 + 5_000L)
+        engine.onGapTimeout(nowMs = t0 + 7_000L)
+
+        val afterEndCmds = engine.stopOrDropCustomAlarm(
+            alarmId = targetKey,
+            reason = CustomAlarmStopNotificationPolicy.REASON_USER_STOP_NOTIFICATION,
+            nowMs = t0 + 10_000L
+        )
+        assertTrue(afterEndCmds.isEmpty())
+        assertFalse(engine.isAudioActive())
+    }
 }

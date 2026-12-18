@@ -7,7 +7,7 @@ import React from 'react';
 import { Wifi, Signal, Battery, Phone, MessageSquare, Globe, Compass } from 'lucide-react';
 import { WallpaperOption } from './useWidgetSimulatorLogic';
 import WidgetDisplayCard from './WidgetDisplayCard';
-import { WidgetType } from './WidgetControls';
+import { WidgetType, WidgetTheme } from './WidgetControls';
 import { AppSettings, PrayerTimes } from '../../types';
 import { toArabicNumbers } from '../../utils/hijri';
 
@@ -15,8 +15,16 @@ interface WidgetPhoneFrameProps {
   currentWallpaper: WallpaperOption;
   internalTime: Date;
   widgetType: WidgetType;
+  widgetTheme?: WidgetTheme;
   cardSize?: 'compact' | 'medium' | 'large';
   showKhushuBtn?: boolean;
+  showMarkPrayedBtn?: boolean;
+  showLiveChronometer?: boolean;
+  prayedTodayMap?: Record<string, boolean>;
+  currentObligatoryPrayer?: string;
+  onToggleMarkPrayed?: (prayerKey?: string) => void;
+  currentDhikrText?: string;
+  onCycleDhikr?: () => void;
   getWidgetThemeClass: () => string;
   showDate: boolean;
   dayNameArabic: string;
@@ -35,6 +43,7 @@ interface WidgetPhoneFrameProps {
   showProgressBar: boolean;
   timeRemainingStr: string;
   getFormattedTimeRemaining: (tStr: string) => string;
+  getChronometerClock?: (tStr: string) => string;
   getPrayerProgressPercent: () => number;
   getArabicName: (p: string) => string;
   showDhikr: boolean;
@@ -52,8 +61,16 @@ export const WidgetPhoneFrame = ({
   currentWallpaper,
   internalTime,
   widgetType,
+  widgetTheme = 'dark-blue',
   cardSize = 'medium',
   showKhushuBtn = true,
+  showMarkPrayedBtn = true,
+  showLiveChronometer = true,
+  prayedTodayMap,
+  currentObligatoryPrayer,
+  onToggleMarkPrayed,
+  currentDhikrText,
+  onCycleDhikr,
   getWidgetThemeClass,
   showDate,
   dayNameArabic,
@@ -72,6 +89,7 @@ export const WidgetPhoneFrame = ({
   showProgressBar,
   timeRemainingStr,
   getFormattedTimeRemaining,
+  getChronometerClock,
   getPrayerProgressPercent,
   getArabicName,
   showDhikr,
@@ -118,8 +136,16 @@ export const WidgetPhoneFrame = ({
         {/* Centered Widget Area */}
         <WidgetDisplayCard
           widgetType={widgetType}
+          widgetTheme={widgetTheme}
           cardSize={cardSize}
           showKhushuBtn={showKhushuBtn}
+          showMarkPrayedBtn={showMarkPrayedBtn}
+          showLiveChronometer={showLiveChronometer}
+          prayedTodayMap={prayedTodayMap}
+          currentObligatoryPrayer={currentObligatoryPrayer}
+          onToggleMarkPrayed={onToggleMarkPrayed}
+          currentDhikrText={currentDhikrText}
+          onCycleDhikr={onCycleDhikr}
           getWidgetThemeClass={getWidgetThemeClass}
           showDate={showDate}
           dayNameArabic={dayNameArabic}
@@ -139,6 +165,7 @@ export const WidgetPhoneFrame = ({
           showProgressBar={showProgressBar}
           timeRemainingStr={timeRemainingStr}
           getFormattedTimeRemaining={getFormattedTimeRemaining}
+          getChronometerClock={getChronometerClock}
           getPrayerProgressPercent={getPrayerProgressPercent}
           getArabicName={getArabicName}
           showDhikr={showDhikr}

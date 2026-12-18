@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   VolumeX,
   Volume2,
@@ -74,10 +75,10 @@ export const KhushuModeSheet: React.FC<KhushuModeSheetProps> = ({
   const secs = remainingSeconds % 60;
   const timeFormatted = `${toArabicNumbers(mins)}:${toArabicNumbers(secs < 10 ? `0${secs}` : secs)}`;
 
-  return (
+  const sheetContent = (
     <div
       id="khushu-sheet-backdrop"
-      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
       onClick={onClose}
       dir="rtl"
     >
@@ -453,4 +454,10 @@ export const KhushuModeSheet: React.FC<KhushuModeSheetProps> = ({
       />
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(sheetContent, document.body);
+  }
+
+  return sheetContent;
 };

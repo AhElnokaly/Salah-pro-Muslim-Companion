@@ -4,6 +4,7 @@
  */
 
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { CheckCircle2, Heart, BookOpen, X } from 'lucide-react';
 import { toArabicNumbers } from '../../utils/hijri';
 
@@ -38,10 +39,10 @@ export const KhushuPostPrayerModal: React.FC<KhushuPostPrayerModalProps> = ({
 }) => {
   if (!isOpen) return null;
 
-  return (
+  const modalContent = (
     <div
       id="khushu-post-prayer-modal"
-      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 select-none"
+      className="fixed inset-0 z-[60] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 select-none"
       dir="rtl"
     >
       <div className="bg-surface-card border border-line text-text-primary rounded-[var(--radius-card)] max-w-lg w-full p-5 sm:p-6 shadow-2xl relative">
@@ -125,4 +126,10 @@ export const KhushuPostPrayerModal: React.FC<KhushuPostPrayerModalProps> = ({
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(modalContent, document.body);
+  }
+
+  return modalContent;
 };

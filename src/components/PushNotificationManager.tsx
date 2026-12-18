@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import {
   BellRing,
   CheckCircle2,
@@ -237,10 +238,10 @@ export default function PushNotificationManager({ isOpen = true, onClose }: Push
 
   if (!isOpen) return null;
 
-  return (
+  const modalContent = (
     <div
       id="push_notification_manager_modal"
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-sm"
+      className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-sm"
       dir="rtl"
     >
       <div
@@ -564,4 +565,10 @@ export default function PushNotificationManager({ isOpen = true, onClose }: Push
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(modalContent, document.body);
+  }
+
+  return modalContent;
 }

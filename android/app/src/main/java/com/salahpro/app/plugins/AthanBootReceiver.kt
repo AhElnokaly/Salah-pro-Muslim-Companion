@@ -37,6 +37,7 @@ class AthanBootReceiver : BroadcastReceiver() {
 
             restoreAlarms(context, action)
             restoreKhushuState(context)
+            com.salahpro.app.widget.WidgetRenderHelper.updateAllHemmatyWidgets(context)
         }
     }
 

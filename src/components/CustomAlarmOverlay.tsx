@@ -1,5 +1,5 @@
 import React from 'react';
-import { Bell, Clock } from 'lucide-react';
+import { Bell, Clock, ArrowUpLeft } from 'lucide-react';
 import { toArabicNumbers } from '../utils/hijri';
 import type { AlarmConfig } from '../types';
 
@@ -7,12 +7,16 @@ interface CustomAlarmOverlayProps {
   activeRingingAlarm: AlarmConfig | null;
   onSnooze: () => void;
   onStop: () => void;
+  onOpenDestination?: () => void;
+  destinationLabel?: string;
 }
 
 export const CustomAlarmOverlay: React.FC<CustomAlarmOverlayProps> = ({
   activeRingingAlarm,
   onSnooze,
   onStop,
+  onOpenDestination,
+  destinationLabel,
 }) => {
   if (!activeRingingAlarm) return null;
 
@@ -46,6 +50,17 @@ export const CustomAlarmOverlay: React.FC<CustomAlarmOverlayProps> = ({
         <p className="text-xs text-text-muted font-semibold leading-relaxed">
           تذكير مبارك من تطبيق هِمَّتِي للقيام بالعبادة المخصصة والتقرب إلى الله سبحانه وتعالى.
         </p>
+
+        {onOpenDestination && destinationLabel && (
+          <button
+            type="button"
+            onClick={onOpenDestination}
+            className="w-full min-h-10 py-2 px-3 rounded-[var(--radius-row)] border border-accent/30 bg-accent/10 text-accent-text hover:bg-accent/15 text-xs font-black cursor-pointer transition-colors flex items-center justify-center gap-1.5"
+          >
+            <span>{destinationLabel}</span>
+            <ArrowUpLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
+          </button>
+        )}
 
         <div className="flex gap-2">
           <button

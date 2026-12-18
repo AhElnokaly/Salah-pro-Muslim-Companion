@@ -21,11 +21,13 @@ import {
   BarChart3,
   Leaf,
   Zap,
+  CheckCircle2,
+  Timer,
 } from 'lucide-react';
 import ToggleSwitch from '../ui/ToggleSwitch';
 
 export type WidgetType = 'custom' | 'timeline' | 'grid' | 'teal' | 'analog' | 'compact' | 'dhikr' | 'qibla' | 'calendar';
-export type WidgetTheme = 'green' | 'gold' | 'glass' | 'dark-blue' | 'amber' | 'onyx';
+export type WidgetTheme = 'green' | 'gold' | 'glass' | 'dark-blue' | 'amber' | 'onyx' | 'material_you' | 'auto';
 
 export interface WidgetControlsProps {
   isFaithBright: boolean;
@@ -45,6 +47,10 @@ export interface WidgetControlsProps {
   setShowDate: (b: boolean) => void;
   showKhushuBtn?: boolean;
   setShowKhushuBtn?: (b: boolean) => void;
+  showMarkPrayedBtn?: boolean;
+  setShowMarkPrayedBtn?: (b: boolean) => void;
+  showLiveChronometer?: boolean;
+  setShowLiveChronometer?: (b: boolean) => void;
   showDhikr: boolean;
   setShowDhikr: (b: boolean) => void;
   showAyah: boolean;
@@ -76,6 +82,10 @@ export default function WidgetControls({
   setShowDate,
   showKhushuBtn = true,
   setShowKhushuBtn,
+  showMarkPrayedBtn = true,
+  setShowMarkPrayedBtn,
+  showLiveChronometer = true,
+  setShowLiveChronometer,
   showDhikr,
   setShowDhikr,
   showAyah,
@@ -96,6 +106,8 @@ export default function WidgetControls({
   ];
 
   const themeOptions: Array<{ id: WidgetTheme; label: string; dotClass: string }> = [
+    { id: 'material_you', label: 'تدرج النظام', dotClass: 'bg-gradient-to-tr from-teal-400 via-emerald-400 to-sky-400 border border-teal-200' },
+    { id: 'auto', label: 'تلقائي حسب الوقت', dotClass: 'bg-gradient-to-tr from-indigo-900 via-amber-400 to-sky-400 border border-amber-300' },
     { id: 'glass', label: 'زجاج بلوري', dotClass: 'bg-zinc-200 border border-zinc-400' },
     { id: 'onyx', label: 'ليلي داكن', dotClass: 'bg-zinc-950 border border-zinc-600' },
     { id: 'green', label: 'زمردي', dotClass: 'bg-emerald-500' },
@@ -105,6 +117,20 @@ export default function WidgetControls({
   ];
 
   const toggleItems = [
+    {
+      id: 'markPrayed',
+      label: 'زر توثيق الصلاة (✓ صليت)',
+      Icon: CheckCircle2,
+      value: showMarkPrayedBtn,
+      toggle: (v: boolean) => setShowMarkPrayedBtn && setShowMarkPrayedBtn(v),
+    },
+    {
+      id: 'chronometer',
+      label: 'عدّاد الثواني الحي للأذان',
+      Icon: Timer,
+      value: showLiveChronometer,
+      toggle: (v: boolean) => setShowLiveChronometer && setShowLiveChronometer(v),
+    },
     {
       id: 'khushu',
       label: 'زر وضع الخشوع السريع',
@@ -259,7 +285,7 @@ export default function WidgetControls({
           <Palette className="w-3.5 h-3.5 text-accent-text shrink-0" />
           <span>٣. النمط اللوني والخلفية:</span>
         </label>
-        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           {themeOptions.map((t) => {
             const isSel = widgetTheme === t.id;
             return (

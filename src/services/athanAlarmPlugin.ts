@@ -88,6 +88,7 @@ export interface AthanAlarmPlugin {
   cancelAllAlarms(): Promise<{ cancelled: boolean }>;
   cancelAlarm(options: { alarmId?: string; requestCode?: number }): Promise<{ cancelled: boolean; requestCode?: number }>;
   updateWidgetData(options: { data: Record<string, any>; cityName: string }): Promise<{ updated: boolean }>;
+  consumeWidgetPrayerLogs?(): Promise<{ logs: Array<{ dateKey: string; prayerKey: string; status: string; timestamp: number }> }>;
   checkExactAlarmPermission(): Promise<{ granted: boolean }>;
   requestExactAlarmPermission(): Promise<{ requested: boolean }>;
   checkBatteryOptimization(): Promise<{ isOptimized: boolean; isIgnoringBatteryOptimizations: boolean }>;
@@ -140,35 +141,25 @@ export interface AthanAlarmPlugin {
   getLastAthanPlay?(): Promise<LastAthanPlayRecord>;
   getAlarmDiagnostics?(): Promise<AlarmDiagnosticsResult>;
   getNativeEventLog?(options?: { limit?: number }): Promise<NativeEventLogResult>;
-  // TEMP: remove after Commit 0a result
-  runDndAudioProbe?(options: { state: DndProbeTargetState }): Promise<DndProbeResult>;
-  // TEMP: remove after Commit 0a result
-  recordDndProbeVerdict?(options: { state: DndProbeTargetState; heard: boolean }): Promise<{ recorded: boolean; state: string; heard: boolean }>;
   logRingDiagnosticEvent?(options: RingDiagnosticEvent): Promise<{ logged: boolean }>;
   getRingDiagnosticLog?(options?: { limit?: number }): Promise<RingDiagnosticLogResult>;
   setRingCoordinatorEnabled?(options: { enabled: boolean }): Promise<{ enabled: boolean }>;
   getRingCoordinatorEnabled?(): Promise<{ enabled: boolean }>;
+  enqueueTestAthanForDiagnostics?(options: {
+    testsDevMode: boolean;
+    soundRawName?: string;
+    prayerKey?: string;
+    title?: string;
+    delayMs?: number;
+  }): Promise<{
+    enqueued: boolean;
+    triggerId?: string;
+    requestId?: string;
+    prayerKey?: string;
+    soundRawName?: string;
+    scheduledEnqueueAtMs?: number;
+  }>;
   addListener?(eventName: string, listenerFunc: (data: any) => void): Promise<any>;
-}
-
-// TEMP: remove after Commit 0a result
-export type DndProbeTargetState = 'ringer_silent' | 'filter_none' | 'filter_alarms' | 'filter_priority';
-
-// TEMP: remove after Commit 0a result
-export interface DndProbeResult {
-  started: boolean;
-  permissionMissing?: boolean;
-  state: DndProbeTargetState | string;
-  origRinger?: number;
-  origFilter?: number;
-  appliedRinger?: number;
-  appliedFilter?: number;
-  volAlarm?: number;
-  maxAlarm?: number;
-  alarmMuted?: boolean;
-  restoredRinger?: number;
-  restoredFilter?: number;
-  error?: string;
 }
 
 export interface RingDiagnosticEvent {
@@ -388,14 +379,6 @@ const AthanAlarm = registerPlugin<AthanAlarmPlugin>('AthanAlarm', {
     getNativeEventLog: async () => {
       return { events: [], total: 0 };
     },
-    // TEMP: remove after Commit 0a result
-    runDndAudioProbe: async (options) => {
-      return { started: false, state: options.state, error: 'web_unsupported' };
-    },
-    // TEMP: remove after Commit 0a result
-    recordDndProbeVerdict: async (options) => {
-      return { recorded: false, state: options.state, heard: options.heard };
-    },
     logRingDiagnosticEvent: async () => {
       return { logged: false };
     },
@@ -408,12 +391,18 @@ const AthanAlarm = registerPlugin<AthanAlarmPlugin>('AthanAlarm', {
     getRingCoordinatorEnabled: async () => {
       return { enabled: false };
     },
+    enqueueTestAthanForDiagnostics: async () => {
+      return { enqueued: false };
+    },
     stopCustomAlarm: async () => {
       return { stopped: true };
     },
     updateWidgetData: async (options) => {
       console.log('[AthanAlarm Plugin]: Web fallback for updating widget data:', options);
       return { updated: true };
+    },
+    consumeWidgetPrayerLogs: async () => {
+      return { logs: [] };
     },
     checkExactAlarmPermission: async () => {
       return { granted: true };
@@ -1153,9 +1142,31 @@ export interface NativeWidgetPayload {
   showDhikr?: boolean;
   showSubhaBtn?: boolean;
   showKhushuBtn?: boolean;
+  showMarkPrayedBtn?: boolean;
+  showLiveChronometer?: boolean;
   showProgressBar?: boolean;
   cardSize?: string;
+  prayedToday?: Record<string, boolean>;
+  prayedDateKey?: string;
   pinnedWidget?: any;
+}
+
+export interface WidgetPrayerLogEvent {
+  dateKey: string;
+  prayerKey: string;
+  status: string;
+  timestamp: number;
+}
+
+export async function consumeWidgetPrayerLogs(): Promise<WidgetPrayerLogEvent[]> {
+  try {
+    if (!Capacitor.isNativePlatform() || !AthanAlarm.consumeWidgetPrayerLogs) return [];
+    const res = await AthanAlarm.consumeWidgetPrayerLogs();
+    return Array.isArray(res?.logs) ? res.logs : [];
+  } catch (e) {
+    console.warn('[AthanAlarm]: Failed to consume widget prayer logs:', e);
+    return [];
+  }
 }
 
 export async function updateNativeWidgetData(
@@ -1227,7 +1238,7 @@ export async function downloadAndInstallAppUpdate(
 }
 
 export async function stopNativeAthan(): Promise<boolean> {
-  if (!Capacitor.isNativePlatform()) return true;
+  if (!Capacitor.isNativePlatform() && !athanPluginBridgeForTesting?.stopAthan) return true;
   try {
     const plugin = athanPluginBridgeForTesting || AthanAlarm;
     if (plugin.stopAthan) {
@@ -1287,7 +1298,7 @@ export async function isNativeAthanRunning(): Promise<boolean> {
 }
 
 export async function cancelNativeAlarm(options: { alarmId?: string; requestCode?: number }): Promise<boolean> {
-  if (!Capacitor.isNativePlatform()) return true;
+  if (!Capacitor.isNativePlatform() && !athanPluginBridgeForTesting?.cancelAlarm) return true;
   try {
     const plugin = athanPluginBridgeForTesting || AthanAlarm;
     if (plugin.cancelAlarm) {
@@ -1501,37 +1512,6 @@ export async function getNativeEventLog(limit: number = 100): Promise<NativeLogE
   }
 }
 
-// TEMP: remove after Commit 0a result
-export async function runDndAudioProbe(state: DndProbeTargetState): Promise<DndProbeResult> {
-  const plugin = athanPluginBridgeForTesting || AthanAlarm;
-  if (!Capacitor.isNativePlatform() && !athanPluginBridgeForTesting) {
-    return { started: false, state, error: 'يتطلب هذا الاختبار التشغيل على جهاز Android الفعلي.' };
-  }
-  if (!plugin.runDndAudioProbe) {
-    return { started: false, state, error: 'دالة runDndAudioProbe غير متوفرة في النسخة الحالية من البلجن.' };
-  }
-  try {
-    return await plugin.runDndAudioProbe({ state });
-  } catch (err: any) {
-    console.warn('[ATHAN] [Commit 0a] runDndAudioProbe error:', err);
-    return { started: false, state, error: err?.message || 'probe_failed' };
-  }
-}
-
-// TEMP: remove after Commit 0a result
-export async function recordDndProbeVerdict(state: DndProbeTargetState, heard: boolean): Promise<boolean> {
-  const plugin = athanPluginBridgeForTesting || AthanAlarm;
-  if (!Capacitor.isNativePlatform() && !athanPluginBridgeForTesting) return false;
-  if (!plugin.recordDndProbeVerdict) return false;
-  try {
-    const res = await plugin.recordDndProbeVerdict({ state, heard });
-    return Boolean(res?.recorded);
-  } catch (err) {
-    console.warn('[ATHAN] [Commit 0a] recordDndProbeVerdict error:', err);
-    return false;
-  }
-}
-
 /**
  * Commit 0b telemetry-only helper: strictly non-blocking fire-and-forget, never awaits or throws.
  */
@@ -1586,6 +1566,34 @@ export async function setRingCoordinatorEnabled(enabled: boolean): Promise<boole
   } catch (err) {
     console.warn('[AthanAlarmPlugin] setRingCoordinatorEnabled error:', err);
     return false;
+  }
+}
+
+export async function enqueueTestAthanForDiagnostics(options: {
+  testsDevMode: boolean;
+  soundRawName?: string;
+  prayerKey?: string;
+  title?: string;
+  delayMs?: number;
+}): Promise<{
+  enqueued: boolean;
+  triggerId?: string;
+  requestId?: string;
+  prayerKey?: string;
+  soundRawName?: string;
+  scheduledEnqueueAtMs?: number;
+}> {
+  if (!options.testsDevMode) return { enqueued: false };
+  const plugin = athanPluginBridgeForTesting || AthanAlarm;
+  if (!Capacitor.isNativePlatform() && !athanPluginBridgeForTesting?.enqueueTestAthanForDiagnostics) {
+    return { enqueued: false };
+  }
+  if (!plugin.enqueueTestAthanForDiagnostics) return { enqueued: false };
+  try {
+    return await plugin.enqueueTestAthanForDiagnostics(options);
+  } catch (err) {
+    console.warn('[AthanAlarmPlugin] enqueueTestAthanForDiagnostics error:', err);
+    return { enqueued: false };
   }
 }
 

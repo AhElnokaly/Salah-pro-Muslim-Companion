@@ -14,14 +14,19 @@ import { applyPrayerAthanToggle } from '../domain/notifications/prayerAthanToggl
 import AthanAlarm, {
   requestNotificationPermission as requestNativeNotificationPermission,
   cancelNativeAlarm,
+  openAppNotificationSettings,
 } from '../services/athanAlarmPlugin';
 import {
   showAppNotification,
   getPushSettings,
   savePushSettings,
+  getPushPermissionStatus,
+  isTimeStringInQuietHours,
   DEFAULT_PUSH_SETTINGS,
   PushNotificationSettings,
 } from '../utils/pushNotificationService';
+import { SOUND_OPTIONS } from './alarms/alarmModalConstants';
+import { PERIODIC_DHIKR_PRESETS } from '../domain/notifications/systemAlarmsBuilder';
 import {
   getSmartNotificationsSettings,
   saveSmartNotificationsSettings,
@@ -91,12 +96,33 @@ export default function WorshipAlarms({
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [activeAlarmTab, setActiveAlarmTab] = useState<'custom' | 'system'>('custom');
 
-  // Sync notification permission state
+  // Sync notification permission state across Web & Native Android
   useEffect(() => {
-    if (isNative) return;
-    if ('Notification' in window) {
-      setNotificationPermission(Notification.permission);
-    }
+    let active = true;
+    const syncPermission = async () => {
+      try {
+        const status = await getPushPermissionStatus();
+        if (active) setNotificationPermission(status);
+      } catch {
+        if (active && !isNative && 'Notification' in window) {
+          setNotificationPermission(Notification.permission);
+        }
+      }
+    };
+    syncPermission();
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        syncPermission();
+      }
+    };
+    window.addEventListener('focus', syncPermission);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', syncPermission);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, [isNative]);
 
   // Keep system push & smart settings updated when changed elsewhere in the app
@@ -128,7 +154,13 @@ export default function WorshipAlarms({
     if (isNative) {
       try {
         const granted = await requestNativeNotificationPermission();
-        setNotificationPermission(granted ? 'granted' : 'denied');
+        const actualStatus = await getPushPermissionStatus();
+        const finalGranted = granted || actualStatus === 'granted';
+        setNotificationPermission(finalGranted ? 'granted' : 'denied');
+        if (!finalGranted) {
+          setInfoMessage('يرجى السماح بالإشعارات لتطبيق هِمَّتِي من إعدادات الهاتف ليتم تفعيل التنبيهات في الخلفية.');
+          await openAppNotificationSettings().catch(() => {});
+        }
       } catch (e) {
         console.warn('Native notification request error:', e);
       }
@@ -335,6 +367,23 @@ export default function WorshipAlarms({
   const hasMorningAdhkarCustom = customAlarms.some(a => a.id === 'alarm_morning_adhkar');
   const hasEveningAdhkarCustom = customAlarms.some(a => a.id === 'alarm_evening_adhkar');
 
+  const getSoundLabel = (soundType?: string) => {
+    const opt = SOUND_OPTIONS.find(s => s.type === (soundType || 'reminder'));
+    return opt ? opt.label : 'نغمة التذكير الافتراضية';
+  };
+
+  const getPeriodicDhikrLabel = () => {
+    const mode = pushSettings.periodicDhikrMode || 'rotate';
+    if (mode === 'custom' && pushSettings.periodicCustomText?.trim()) {
+      return pushSettings.periodicCustomText.trim();
+    }
+    const found = PERIODIC_DHIKR_PRESETS.find(p => p.mode === mode);
+    return found ? found.label : 'أذكار متنوعة تلقائياً';
+  };
+
+  const getQuietSuffix = (hhmm: string) =>
+    isTimeStringInQuietHours(hhmm, pushSettings) ? ' • مكتوم أثناء ساعات الهدوء' : '';
+
   return (
     <div className="pb-16 max-w-4xl mx-auto space-y-4 text-right" dir="rtl">
       {/* Header Bar */}
@@ -485,11 +534,12 @@ export default function WorshipAlarms({
                 <SystemAlarmCard
                   alarmKey="adhkarMorning"
                   title="أذكار الصباح"
-                  timingDesc={`يومياً الساعة ${toArabicNumbers(pushSettings.morningTime || '07:00')}`}
+                  timingDesc={`يومياً الساعة ${toArabicNumbers(pushSettings.morningTime || '07:00')} • ${getSoundLabel(pushSettings.morningSoundType)}${getQuietSuffix(pushSettings.morningTime || '07:00')}`}
                   enabled={pushSettings.adhkarMorning}
                   isDefault={
                     pushSettings.adhkarMorning === DEFAULT_PUSH_SETTINGS.adhkarMorning &&
-                    pushSettings.morningTime === DEFAULT_PUSH_SETTINGS.morningTime
+                    pushSettings.morningTime === DEFAULT_PUSH_SETTINGS.morningTime &&
+                    (pushSettings.morningSoundType || 'reminder') === DEFAULT_PUSH_SETTINGS.morningSoundType
                   }
                   onToggle={handleToggleSystemAlarm}
                   onEdit={handleOpenSystemEditModal}
@@ -500,11 +550,12 @@ export default function WorshipAlarms({
                 <SystemAlarmCard
                   alarmKey="adhkarEvening"
                   title="أذكار المساء"
-                  timingDesc={`يومياً الساعة ${toArabicNumbers(pushSettings.eveningTime || '16:30')}`}
+                  timingDesc={`يومياً الساعة ${toArabicNumbers(pushSettings.eveningTime || '16:30')} • ${getSoundLabel(pushSettings.eveningSoundType)}${getQuietSuffix(pushSettings.eveningTime || '16:30')}`}
                   enabled={pushSettings.adhkarEvening}
                   isDefault={
                     pushSettings.adhkarEvening === DEFAULT_PUSH_SETTINGS.adhkarEvening &&
-                    pushSettings.eveningTime === DEFAULT_PUSH_SETTINGS.eveningTime
+                    pushSettings.eveningTime === DEFAULT_PUSH_SETTINGS.eveningTime &&
+                    (pushSettings.eveningSoundType || 'reminder') === DEFAULT_PUSH_SETTINGS.eveningSoundType
                   }
                   onToggle={handleToggleSystemAlarm}
                   onEdit={handleOpenSystemEditModal}
@@ -514,11 +565,13 @@ export default function WorshipAlarms({
               <SystemAlarmCard
                 alarmKey="adhkarPeriodic"
                 title="تذكير دوري بالأذكار والتسبيح"
-                timingDesc={`كل ${toArabicNumbers(pushSettings.periodicIntervalHours || 2)} ساعات`}
+                timingDesc={`كل ${toArabicNumbers(pushSettings.periodicIntervalHours || 2)} ساعات • ${getPeriodicDhikrLabel()} • ${getSoundLabel(pushSettings.periodicSoundType || 'salawat')}`}
                 enabled={pushSettings.adhkarPeriodic}
                 isDefault={
                   pushSettings.adhkarPeriodic === DEFAULT_PUSH_SETTINGS.adhkarPeriodic &&
-                  pushSettings.periodicIntervalHours === DEFAULT_PUSH_SETTINGS.periodicIntervalHours
+                  pushSettings.periodicIntervalHours === DEFAULT_PUSH_SETTINGS.periodicIntervalHours &&
+                  (pushSettings.periodicDhikrMode || 'rotate') === DEFAULT_PUSH_SETTINGS.periodicDhikrMode &&
+                  (pushSettings.periodicSoundType || 'salawat') === DEFAULT_PUSH_SETTINGS.periodicSoundType
                 }
                 onToggle={handleToggleSystemAlarm}
                 onEdit={handleOpenSystemEditModal}
@@ -527,9 +580,13 @@ export default function WorshipAlarms({
               <SystemAlarmCard
                 alarmKey="fridayKahf"
                 title="سورة الكهف والصلاة على النبي ﷺ (الجمعة)"
-                timingDesc="كل يوم جمعة بعد شروق الشمس"
+                timingDesc={`كل جمعة الساعة ${toArabicNumbers(pushSettings.fridayKahfTime || '09:00')} • ${getSoundLabel(pushSettings.fridayKahfSoundType || 'salawat')}${getQuietSuffix(pushSettings.fridayKahfTime || '09:00')}`}
                 enabled={pushSettings.fridayKahf}
-                isDefault={pushSettings.fridayKahf === DEFAULT_PUSH_SETTINGS.fridayKahf}
+                isDefault={
+                  pushSettings.fridayKahf === DEFAULT_PUSH_SETTINGS.fridayKahf &&
+                  (pushSettings.fridayKahfTime || '09:00') === DEFAULT_PUSH_SETTINGS.fridayKahfTime &&
+                  (pushSettings.fridayKahfSoundType || 'salawat') === DEFAULT_PUSH_SETTINGS.fridayKahfSoundType
+                }
                 onToggle={handleToggleSystemAlarm}
                 onEdit={handleOpenSystemEditModal}
               />
@@ -537,11 +594,12 @@ export default function WorshipAlarms({
               <SystemAlarmCard
                 alarmKey="sleepAdhkar"
                 title="أذكار النوم وسورة الملك"
-                timingDesc={`يومياً الساعة ${toArabicNumbers(pushSettings.sleepTime || '22:30')}`}
+                timingDesc={`يومياً الساعة ${toArabicNumbers(pushSettings.sleepTime || '22:30')} • ${getSoundLabel(pushSettings.sleepSoundType || 'ayat_kursi')}${getQuietSuffix(pushSettings.sleepTime || '22:30')}`}
                 enabled={pushSettings.sleepAdhkar}
                 isDefault={
                   pushSettings.sleepAdhkar === DEFAULT_PUSH_SETTINGS.sleepAdhkar &&
-                  pushSettings.sleepTime === DEFAULT_PUSH_SETTINGS.sleepTime
+                  pushSettings.sleepTime === DEFAULT_PUSH_SETTINGS.sleepTime &&
+                  (pushSettings.sleepSoundType || 'ayat_kursi') === DEFAULT_PUSH_SETTINGS.sleepSoundType
                 }
                 onToggle={handleToggleSystemAlarm}
                 onEdit={handleOpenSystemEditModal}
@@ -550,12 +608,13 @@ export default function WorshipAlarms({
               <SystemAlarmCard
                 alarmKey="quietHours"
                 title="ساعات الهدوء وكتم الإشعارات"
-                timingDesc={`من ${toArabicNumbers(pushSettings.quietStart || '23:00')} إلى ${toArabicNumbers(pushSettings.quietEnd || '04:30')}`}
+                timingDesc={`من ${toArabicNumbers(pushSettings.quietStart || '23:00')} إلى ${toArabicNumbers(pushSettings.quietEnd || '04:30')}${pushSettings.quietAllowAthan === false ? ' • يشمل الأذان' : ' • الأذان مستثنى'}`}
                 enabled={pushSettings.quietHours}
                 isDefault={
                   pushSettings.quietHours === DEFAULT_PUSH_SETTINGS.quietHours &&
                   pushSettings.quietStart === DEFAULT_PUSH_SETTINGS.quietStart &&
-                  pushSettings.quietEnd === DEFAULT_PUSH_SETTINGS.quietEnd
+                  pushSettings.quietEnd === DEFAULT_PUSH_SETTINGS.quietEnd &&
+                  pushSettings.quietAllowAthan !== false
                 }
                 onToggle={handleToggleSystemAlarm}
                 onEdit={handleOpenSystemEditModal}
@@ -576,7 +635,7 @@ export default function WorshipAlarms({
               <SystemAlarmCard
                 alarmKey="readingPortion"
                 title="ورد قراءة القرآن الكريم"
-                timingDesc={`يومياً الساعة ${toArabicNumbers(smartSettings.readingPortion.scheduledTime || '17:00')} (هدف ${toArabicNumbers(smartSettings.readingPortion.dailyPagesGoal || 2)} صفحات)`}
+                timingDesc={`يومياً الساعة ${toArabicNumbers(smartSettings.readingPortion.scheduledTime || '17:00')} (هدف ${toArabicNumbers(smartSettings.readingPortion.dailyPagesGoal || 2)} صفحات) • ${getSoundLabel(pushSettings.readingSoundType)}${getQuietSuffix(smartSettings.readingPortion.scheduledTime || '17:00')}`}
                 enabled={smartSettings.readingPortion.enabled}
                 isDefault={
                   smartSettings.readingPortion.enabled === DEFAULT_SMART_NOTIFICATIONS_SETTINGS.readingPortion.enabled &&
@@ -589,7 +648,7 @@ export default function WorshipAlarms({
               <SystemAlarmCard
                 alarmKey="listeningPortion"
                 title="ورد استماع القرآن الكريم"
-                timingDesc={`يومياً الساعة ${toArabicNumbers(smartSettings.listeningPortion.scheduledTime || '20:00')} (${toArabicNumbers(smartSettings.listeningPortion.versesPerPortion || 5)} آيات)`}
+                timingDesc={`يومياً الساعة ${toArabicNumbers(smartSettings.listeningPortion.scheduledTime || '20:00')} (${toArabicNumbers(smartSettings.listeningPortion.versesPerPortion || 5)} آيات) • ${getSoundLabel(pushSettings.listeningSoundType)}${getQuietSuffix(smartSettings.listeningPortion.scheduledTime || '20:00')}`}
                 enabled={smartSettings.listeningPortion.enabled}
                 isDefault={
                   smartSettings.listeningPortion.enabled === DEFAULT_SMART_NOTIFICATIONS_SETTINGS.listeningPortion.enabled &&
@@ -623,6 +682,7 @@ export default function WorshipAlarms({
         }}
         pushSettings={pushSettings}
         smartSettings={smartSettings}
+        audioVolume={audioVolume}
         onSavePushSettings={(updated) => {
           setPushSettings(updated);
           savePushSettings(updated);
