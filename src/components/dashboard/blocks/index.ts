@@ -33,6 +33,7 @@ export interface CardBlockSharedProps {
   timeRemainingStr?: string;
   current?: PrayerName;
   getPrayerProgressPercentage?: () => number;
+  userName?: string;
 }
 
 export const CARD_BLOCK_REGISTRY: Record<CardBlockId, { component: React.ComponentType<CardBlockSharedProps>; label: string }> = {

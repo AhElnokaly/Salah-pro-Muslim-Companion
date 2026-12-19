@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Activity,
   RefreshCw,
@@ -56,12 +56,23 @@ import { TEST_I_SPEC } from '../../../diagnostics/tests/specs/testI_customAlarmB
 import { TEST_J_SPEC } from '../../../diagnostics/tests/specs/testJ_sameMinuteListOrder';
 import { TEST_K_SPEC } from '../../../diagnostics/tests/specs/testK_customAlarmAutoKhushu';
 import {
+  clampEvidenceLines,
   formatTask10ShortResultSummary,
   isTask10TestId,
   loadTask10LatestResult,
   saveTask10LatestResult,
   Task10ShortResultRecord,
 } from '../../../diagnostics/tests/specs/task10DiagHelpers';
+import {
+  estimateBatchPlan,
+  formatTask10BatchSummary,
+  loadTask10BatchResults,
+  runTask10Batch,
+  TASK10_BATCH_META,
+  TASK10_BATCH_ORDER,
+  Task10BatchProgress,
+  Task10BatchTestId,
+} from '../../../diagnostics/tests/specs/task10BatchRunner';
 import { DiagRunState, DiagResult } from '../../../diagnostics/tests/diagTypes';
 import { safeGetJSON } from '../../../utils/storage';
 import { AlarmConfig, AppSettings } from '../../../types';
@@ -170,10 +181,15 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
   const [nativeLogs, setNativeLogs] = useState<NativeLogEvent[]>([]);
   const [ringDiagLogs, setRingDiagLogs] = useState<RingDiagnosticEvent[]>([]);
   const [isDndGranted, setIsDndGranted] = useState<boolean | null>(null);
-  const [copiedType, setCopiedType] = useState<'none' | 'all' | 'events' | 'nativeLogs' | 'ringDiag' | 'doubleRing' | 'task10Result'>('none');
+  const [copiedType, setCopiedType] = useState<'none' | 'all' | 'events' | 'nativeLogs' | 'ringDiag' | 'doubleRing' | 'task10Result' | 'task10Batch'>('none');
   const [ringCoordinatorEnabled, setRingCoordinatorEnabledState] = useState<boolean>(false);
   const [ringCoordinatorBusy, setRingCoordinatorBusy] = useState<boolean>(false);
   const [latestTask10Result, setLatestTask10Result] = useState<Task10ShortResultRecord | null>(() => loadTask10LatestResult());
+  const [selectedBatchIds, setSelectedBatchIds] = useState<Task10BatchTestId[]>(() => [...TASK10_BATCH_ORDER]);
+  const [batchRunning, setBatchRunning] = useState<boolean>(false);
+  const [batchProgress, setBatchProgress] = useState<Task10BatchProgress | null>(null);
+  const [batchError, setBatchError] = useState<string | null>(null);
+  const [batchResults, setBatchResults] = useState<Task10ShortResultRecord[]>(() => loadTask10BatchResults());
 
   const fetchDiagnostics = useCallback(async () => {
     setLoading(true);
@@ -236,7 +252,26 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
   const [guardError, setGuardError] = useState<string | null>(null);
   const [secondsRemaining, setSecondsRemaining] = useState<number | null>(null);
 
+  const isMountedRef = useRef<boolean>(true);
+  const autoEvalRunIdRef = useRef<string | null>(null);
+  const manualKhushuTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const waitTickIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const batchActiveRef = useRef<boolean>(false);
+  const batchCancelRef = useRef<boolean>(false);
+
+  const clearRunnerTimers = useCallback(() => {
+    if (manualKhushuTimerRef.current) {
+      clearTimeout(manualKhushuTimerRef.current);
+      manualKhushuTimerRef.current = null;
+    }
+    if (waitTickIntervalRef.current) {
+      clearInterval(waitTickIntervalRef.current);
+      waitTickIntervalRef.current = null;
+    }
+  }, []);
+
   useEffect(() => {
+    isMountedRef.current = true;
     diagRunnerInstance.registerSpec(TEST_A_SPEC);
     diagRunnerInstance.registerSpec(TEST_B_SPEC);
     diagRunnerInstance.registerSpec(TEST_E_SPEC);
@@ -254,52 +289,77 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
         const saved = saveTask10LatestResult(st.result);
         if (saved) setLatestTask10Result(saved);
       }
+      if (!st || st.phase === 'reported' || st.phase === 'cancelled') {
+        autoEvalRunIdRef.current = null;
+      }
     });
-    return unsubscribe;
-  }, []);
+    return () => {
+      isMountedRef.current = false;
+      clearRunnerTimers();
+      unsubscribe();
+    };
+  }, [clearRunnerTimers]);
 
   useEffect(() => {
+    if (batchActiveRef.current) return;
     if (!runnerState || runnerState.phase !== 'collectable') return;
     if (!isTask10TestId(runnerState.testId)) return;
     const spec = diagRunnerInstance.getSpec(runnerState.testId);
     if (!spec || (spec.userSteps && spec.userSteps.length > 0)) return;
+    if (autoEvalRunIdRef.current === runnerState.runId) return;
 
-    let cancelled = false;
+    autoEvalRunIdRef.current = runnerState.runId;
     setIsActionBusy(true);
     diagRunnerInstance
       .submitUserAction()
       .then(() => {
-        if (!cancelled) fetchDiagnostics();
+        if (isMountedRef.current) fetchDiagnostics();
       })
       .catch((err: any) => {
-        if (!cancelled) setGuardError(err?.message || 'فشل تقييم الاختبار.');
+        if (isMountedRef.current) setGuardError(err?.message || 'فشل تقييم الاختبار.');
       })
       .finally(() => {
-        if (!cancelled) setIsActionBusy(false);
+        if (isMountedRef.current) setIsActionBusy(false);
       });
-
-    return () => {
-      cancelled = true;
-    };
   }, [runnerState?.phase, runnerState?.testId, runnerState?.runId, fetchDiagnostics]);
 
   useEffect(() => {
     if (!runnerState || runnerState.phase !== 'waiting') return;
     if (runnerState.testId !== TEST_K_SPEC.id) return;
     const partial = runnerState.partialResults;
-    if (!partial || partial.manualKhushuActivated || !partial.manualKhushuAtMs) return;
+    if (!partial || partial.manualKhushuActivated || partial.manualKhushuAttempted || !partial.manualKhushuAtMs) return;
 
     const triggerManualKhushuStep = async () => {
       const current = diagRunnerInstance.getCurrentState();
       if (!current || current.phase !== 'waiting' || current.testId !== TEST_K_SPEC.id) return;
-      if (current.partialResults?.manualKhushuActivated) return;
+      if (current.partialResults?.manualKhushuActivated || current.partialResults?.manualKhushuAttempted) return;
 
-      await KhushuMode.deactivate().catch(() => {});
-      const actRes = await KhushuMode.activate({
-        mode: 'silent',
-        durationMinutes: 2,
-        origin: 'manual',
-      }).catch(() => null);
+      let manualKhushuActivated = false;
+      let manualKhushuError: string | undefined;
+
+      try {
+        await KhushuMode.deactivate();
+        const postDeactivateStatus = await KhushuMode.getStatus();
+        if (postDeactivateStatus.active) {
+          manualKhushuError = 'deactivate_left_khushu_active';
+        } else {
+          const actRes = await KhushuMode.activate({
+            mode: 'silent',
+            durationMinutes: 2,
+            origin: 'manual',
+          });
+          if (actRes?.alreadyActive) {
+            manualKhushuError = 'activate_returned_already_active';
+          } else if (!actRes?.active) {
+            manualKhushuError = 'activate_returned_inactive';
+          } else {
+            manualKhushuActivated = true;
+          }
+        }
+      } catch (err: any) {
+        manualKhushuError = err?.message ? String(err.message) : 'manual_khushu_step_failed';
+        console.warn('[TestK] Manual Khushu transition failed:', err);
+      }
 
       const latest = diagRunnerInstance.getCurrentState();
       if (latest && latest.runId === current.runId) {
@@ -307,7 +367,9 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
           ...latest,
           partialResults: {
             ...(latest.partialResults || {}),
-            manualKhushuActivated: Boolean(actRes?.active),
+            manualKhushuAttempted: true,
+            manualKhushuActivated,
+            manualKhushuError: manualKhushuError ?? null,
           },
         });
       }
@@ -319,27 +381,43 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
       return;
     }
 
+    if (manualKhushuTimerRef.current) {
+      clearTimeout(manualKhushuTimerRef.current);
+    }
     const timer = setTimeout(() => {
+      manualKhushuTimerRef.current = null;
       void triggerManualKhushuStep();
     }, delayMs);
+    manualKhushuTimerRef.current = timer;
 
-    return () => clearTimeout(timer);
+    return () => {
+      if (manualKhushuTimerRef.current === timer) {
+        clearTimeout(timer);
+        manualKhushuTimerRef.current = null;
+      }
+    };
   }, [
     runnerState?.phase,
     runnerState?.testId,
     runnerState?.runId,
     runnerState?.partialResults?.manualKhushuAtMs,
     runnerState?.partialResults?.manualKhushuActivated,
+    runnerState?.partialResults?.manualKhushuAttempted,
   ]);
 
   useEffect(() => {
     if (runnerState?.phase !== 'waiting' || !runnerState.collectAt) {
       setSecondsRemaining(null);
+      if (waitTickIntervalRef.current) {
+        clearInterval(waitTickIntervalRef.current);
+        waitTickIntervalRef.current = null;
+      }
       return;
     }
 
+    const collectAtMs = runnerState.collectAt;
     const tick = () => {
-      const rem = Math.max(0, Math.ceil((runnerState.collectAt! - Date.now()) / 1000));
+      const rem = Math.max(0, Math.ceil((collectAtMs - Date.now()) / 1000));
       setSecondsRemaining(rem);
       if (rem === 0) {
         diagRunnerInstance.checkAndResumeOnAppStartup();
@@ -348,7 +426,13 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
 
     tick();
     const interval = setInterval(tick, 1000);
-    return () => clearInterval(interval);
+    waitTickIntervalRef.current = interval;
+    return () => {
+      if (waitTickIntervalRef.current === interval) {
+        clearInterval(interval);
+        waitTickIntervalRef.current = null;
+      }
+    };
   }, [runnerState?.phase, runnerState?.collectAt]);
 
   const toggleDevMode = () => {
@@ -423,10 +507,195 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
     }
   };
 
-  const handleResetTest = async () => {
+  const handleResetTest = useCallback(async () => {
+    clearRunnerTimers();
+    autoEvalRunIdRef.current = null;
+    setIsActionBusy(false);
+    setGuardError(null);
+    setSecondsRemaining(null);
     setHearingAnswers({ controlHeard: null, testHeard: null });
     await diagRunnerInstance.resetState();
     fetchDiagnostics();
+  }, [clearRunnerTimers, fetchDiagnostics]);
+
+  const batchPlan = useMemo(() => estimateBatchPlan(selectedBatchIds), [selectedBatchIds]);
+
+  const toggleBatchSelection = (id: Task10BatchTestId) => {
+    setSelectedBatchIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+    setBatchError(null);
+  };
+
+  const handleCancelBatch = async () => {
+    batchCancelRef.current = true;
+    clearRunnerTimers();
+    await diagRunnerInstance.cancelTest('إلغاء يدوي لمجموعة الاختبارات');
+  };
+
+  const handleStartBatch = async () => {
+    if (batchRunning || isActionBusy) return;
+    setBatchError(null);
+    setGuardError(null);
+
+    const existing = diagRunnerInstance.getCurrentState();
+    if (existing && existing.phase !== 'reported' && existing.phase !== 'cancelled') {
+      setBatchError('يوجد اختبار قيد التشغيل حالياً؛ انتظر انتهاءه أو ألغِه قبل تشغيل المجموعة.');
+      return;
+    }
+    if (existing) {
+      await handleResetTest();
+    }
+
+    const storedSettings = StorageFacade.getSettings<AppSettings | null>(null);
+    const athanTimes = resolveAthanTimes(diagnostics, storedSettings, new Date());
+    const customAlarms = safeGetJSON<AlarmConfig[]>('salah_custom_alarms', []);
+
+    batchActiveRef.current = true;
+    batchCancelRef.current = false;
+    setBatchRunning(true);
+    setBatchProgress(null);
+    setBatchResults([]);
+
+    try {
+      const outcome = await runTask10Batch({
+        selectedTestIds: selectedBatchIds,
+        athanTimes,
+        customAlarms,
+        shouldCancel: () => batchCancelRef.current,
+        onProgress: (prog) => {
+          if (!isMountedRef.current) return;
+          setBatchProgress(prog);
+          setBatchResults(prog.resultsSoFar);
+        },
+        runSingleTest: async (testId) => {
+          const spec = diagRunnerInstance.getSpec(testId);
+          if (!spec) {
+            throw new Error(`الاختبار غير مسجل: ${testId}`);
+          }
+
+          const startRes = await diagRunnerInstance.startTest(spec, {
+            athanTimes,
+            customAlarms,
+          });
+          if (!startRes.success) {
+            return {
+              testId,
+              verdict: 'INCONCLUSIVE',
+              evidenceLines: clampEvidenceLines(
+                [`start_blocked=${startRes.error || 'unknown'}`],
+                'verdict=INCONCLUSIVE'
+              ),
+              timestampMs: Date.now(),
+            };
+          }
+
+          if (startRes.state?.phase === 'reported' && startRes.state.result) {
+            const res = startRes.state.result;
+            return {
+              testId: res.testId,
+              verdict: res.verdict,
+              evidenceLines: clampEvidenceLines(res.evidenceLines || [], res.reason || `verdict=${res.verdict}`),
+              timestampMs: res.collectedAt || Date.now(),
+            };
+          }
+
+          const meta = TASK10_BATCH_META[testId];
+          const maxWaitMs = (meta.guardMinutes + 2) * 60_000;
+          const waitStart = Date.now();
+          let current = diagRunnerInstance.getCurrentState();
+
+          while (
+            current &&
+            (current.phase === 'waiting' || current.phase === 'armed' || current.phase === 'running')
+          ) {
+            if (batchCancelRef.current) {
+              return {
+                testId,
+                verdict: 'INCONCLUSIVE',
+                evidenceLines: ['cancelled_by_user'],
+                timestampMs: Date.now(),
+              };
+            }
+            if (Date.now() - waitStart > maxWaitMs) {
+              return {
+                testId,
+                verdict: 'INCONCLUSIVE',
+                evidenceLines: [`batch_wait_timeout_ms=${maxWaitMs}`],
+                timestampMs: Date.now(),
+              };
+            }
+            await new Promise((resolve) => setTimeout(resolve, 1000));
+            diagRunnerInstance.checkAndResumeOnAppStartup();
+            current = diagRunnerInstance.getCurrentState();
+          }
+
+          if (current?.phase === 'reported' && current.result) {
+            const res = current.result;
+            return {
+              testId: res.testId,
+              verdict: res.verdict,
+              evidenceLines: clampEvidenceLines(res.evidenceLines || [], res.reason || `verdict=${res.verdict}`),
+              timestampMs: res.collectedAt || Date.now(),
+            };
+          }
+
+          if (!current || current.phase === 'cancelled') {
+            return {
+              testId,
+              verdict: 'INCONCLUSIVE',
+              evidenceLines: [current?.result?.reason || 'test_cancelled'],
+              timestampMs: Date.now(),
+            };
+          }
+
+          const evalResult = await diagRunnerInstance.submitUserAction();
+          if (!evalResult) {
+            return {
+              testId,
+              verdict: 'INCONCLUSIVE',
+              evidenceLines: ['eval_returned_null'],
+              timestampMs: Date.now(),
+            };
+          }
+
+          return {
+            testId: evalResult.testId,
+            verdict: evalResult.verdict,
+            evidenceLines: clampEvidenceLines(
+              evalResult.evidenceLines || [],
+              evalResult.reason || `verdict=${evalResult.verdict}`
+            ),
+            timestampMs: evalResult.collectedAt || Date.now(),
+          };
+        },
+        resetOrRestore: async () => {
+          clearRunnerTimers();
+          autoEvalRunIdRef.current = null;
+          await diagRunnerInstance.resetState();
+        },
+      });
+
+      if (!outcome.started) {
+        setBatchError(outcome.blockedReason || 'تعذر بدء المجموعة بسبب حماية أوقات الصلاة.');
+      } else if (isMountedRef.current) {
+        setBatchResults(outcome.results);
+      }
+    } catch (err: any) {
+      if (isMountedRef.current) {
+        setBatchError(err?.message || 'حدث خطأ غير متوقع أثناء تشغيل المجموعة.');
+      }
+    } finally {
+      batchActiveRef.current = false;
+      batchCancelRef.current = false;
+      clearRunnerTimers();
+      if (isMountedRef.current) {
+        setBatchRunning(false);
+        setBatchProgress(null);
+        setIsActionBusy(false);
+        fetchDiagnostics();
+      }
+    }
   };
 
   const handleToggleRingCoordinator = async () => {
@@ -508,7 +777,7 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
     (!diagnostics.isIgnoringBatteryOptimizations || !diagnostics.canScheduleExactAlarms)
   );
 
-  const copyToClipboard = async (text: string, type: 'all' | 'events' | 'nativeLogs' | 'ringDiag' | 'doubleRing' | 'task10Result') => {
+  const copyToClipboard = async (text: string, type: 'all' | 'events' | 'nativeLogs' | 'ringDiag' | 'doubleRing' | 'task10Result' | 'task10Batch') => {
     let success = false;
     try {
       if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
@@ -550,8 +819,16 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
             ? 'تم نسخ تقرير كاشف الرنين المزدوج بنجاح'
             : type === 'task10Result'
             ? 'تم نسخ نتيجة الفحص المختصرة بنجاح'
+            : type === 'task10Batch'
+            ? 'تم نسخ ملخص نتائج المجموعة بنجاح'
             : 'تم نسخ سجل الأحداث الأصلية بنجاح'
         );
+      }
+      if (!batchActiveRef.current && (type === 'task10Result' || type === 'all')) {
+        const curState = diagRunnerInstance.getCurrentState();
+        if (curState && (curState.phase === 'reported' || curState.phase === 'cancelled')) {
+          void handleResetTest();
+        }
       }
       setTimeout(() => setCopiedType('none'), 3000);
     }
@@ -1057,7 +1334,7 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
                       تعمل فقط مع تفعيل Ring Coordinator وتعيد نتيجة مختصرة (PASS / FAIL / INCONCLUSIVE) مع استعادة المنبهات تلقائياً.
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     {latestTask10Result && (
                       <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-surface-raised border border-line text-text-secondary">
                         {latestTask10Result.testId.replace('task10-', '').split('-')[0].toUpperCase()}: {latestTask10Result.verdict}
@@ -1084,6 +1361,15 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
                         </>
                       )}
                     </button>
+                    {runnerState && (runnerState.phase === 'reported' || runnerState.phase === 'cancelled') && (
+                      <button
+                        type="button"
+                        onClick={handleResetTest}
+                        className="min-h-9 px-3 py-1.5 bg-surface-raised border border-line text-text-primary hover:bg-surface-card font-bold text-xs rounded-[var(--radius-row)] transition cursor-pointer whitespace-nowrap"
+                      >
+                        جاهز للاختبار التالي
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -1133,6 +1419,7 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
                         type="button"
                         onClick={() => handleStartTest(spec.id)}
                         disabled={
+                          batchRunning ||
                           isActionBusy ||
                           (!!runnerState && runnerState.phase !== 'reported' && runnerState.phase !== 'cancelled')
                         }
@@ -1143,6 +1430,151 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
                       </button>
                     </div>
                   ))}
+                </div>
+
+                {/* Batch Run Mode ("تشغيل مجموعة") for G, I, J, K */}
+                <div className="p-3 rounded-[var(--radius-row)] border border-line bg-surface-raised space-y-2.5">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <div>
+                      <h6 className="text-xs font-black text-text-primary">
+                        تشغيل مجموعة (G، I، J، K) بالتتابع
+                      </h6>
+                      <p className="text-[10px] text-text-muted">
+                        الوقت التقديري الإجمالي: {toArabicNumbers(batchPlan.totalEstimatedMinutes)} دقيقة
+                        {' '}(نافذة الحماية: {toArabicNumbers(batchPlan.totalGuardMinutes)} دقيقة + 30د قبل/بعد)
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={batchResults.length === 0}
+                      onClick={() => copyToClipboard(formatTask10BatchSummary(batchResults), 'task10Batch')}
+                      className="min-h-8 flex items-center gap-1.5 px-2.5 py-1 bg-accent hover:bg-accent/90 disabled:opacity-40 text-white font-bold text-[11px] rounded-lg transition cursor-pointer whitespace-nowrap"
+                    >
+                      {copiedType === 'task10Batch' ? (
+                        <>
+                          <Check className="w-3.5 h-3.5" />
+                          <span>تم نسخ المجموعة</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>نسخ كل النتائج</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {TASK10_BATCH_ORDER.map((id) => {
+                      const meta = TASK10_BATCH_META[id];
+                      const checked = selectedBatchIds.includes(id);
+                      return (
+                        <label
+                          key={id}
+                          className={`p-2 rounded-lg border text-[11px] flex items-start gap-2 cursor-pointer transition ${
+                            checked
+                              ? 'border-info/50 bg-info/10'
+                              : 'border-line bg-surface-card'
+                          } ${batchRunning ? 'opacity-60 pointer-events-none' : ''}`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            disabled={batchRunning}
+                            onChange={() => toggleBatchSelection(id)}
+                            className="mt-0.5 accent-accent shrink-0"
+                          />
+                          <div className="min-w-0 space-y-0.5">
+                            <span className="font-bold text-text-primary block">
+                              {meta.shortLabel} (~{toArabicNumbers(meta.estimatedMinutes)}د)
+                            </span>
+                            <span
+                              className={`block text-[10px] leading-tight ${
+                                meta.needsAppOpen ? 'text-gold-text font-bold' : 'text-text-muted'
+                              }`}
+                            >
+                              {meta.needsAppOpen ? 'يبقى التطبيق مفتوحاً' : 'يمكن قفل الهاتف'}
+                            </span>
+                          </div>
+                        </label>
+                      );
+                    })}
+                  </div>
+
+                  {batchPlan.appOpenWarning && (
+                    <p
+                      className={`text-[10px] p-2 rounded-lg border leading-relaxed ${
+                        batchPlan.requiresAppOpenIds.length > 0
+                          ? 'text-gold-text bg-gold/10 border-gold/25'
+                          : 'text-text-secondary bg-surface-card border-line'
+                      }`}
+                    >
+                      {batchPlan.appOpenWarning}
+                    </p>
+                  )}
+
+                  {batchError && (
+                    <p className="text-[11px] font-bold text-danger bg-danger/10 border border-danger/25 p-2 rounded-lg">
+                      {batchError}
+                    </p>
+                  )}
+
+                  {batchRunning && batchProgress && (
+                    <div className="p-2 rounded-lg bg-info/10 border border-info/30 text-[11px] font-bold text-text-primary flex items-center gap-2">
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin text-info shrink-0" />
+                      <span>
+                        جارٍ تشغيل {TASK10_BATCH_META[batchProgress.currentTestId].title} ({toArabicNumbers(batchProgress.index)} من {toArabicNumbers(batchProgress.total)})
+                      </span>
+                    </div>
+                  )}
+
+                  {batchResults.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {batchResults.map((r, idx) => (
+                        <span
+                          key={`${r.testId}-${idx}`}
+                          className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border ${
+                            r.verdict === 'PASS' || r.verdict === 'SUPPORTS_HYPOTHESIS'
+                              ? 'bg-accent/10 text-accent-text border-accent/25'
+                              : r.verdict === 'FAIL' || r.verdict === 'REFUTED'
+                              ? 'bg-danger/10 text-danger border-danger/25'
+                              : 'bg-gold/10 text-gold-text border-gold/25'
+                          }`}
+                        >
+                          {r.testId.replace('task10-', '').split('-')[0].toUpperCase()}: {r.verdict}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="flex items-center gap-2">
+                    {!batchRunning ? (
+                      <button
+                        type="button"
+                        onClick={handleStartBatch}
+                        disabled={
+                          selectedBatchIds.length === 0 ||
+                          isActionBusy ||
+                          (!!runnerState && runnerState.phase !== 'reported' && runnerState.phase !== 'cancelled')
+                        }
+                        className="flex-1 min-h-9 py-1.5 px-3 bg-info hover:bg-info/90 disabled:opacity-40 text-white font-bold text-xs rounded-[var(--radius-row)] transition flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Play className="w-3.5 h-3.5" />
+                        <span>
+                          تشغيل مجموعة ({toArabicNumbers(batchPlan.orderedIds.length)}) — ~{toArabicNumbers(batchPlan.totalEstimatedMinutes)}د
+                        </span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={handleCancelBatch}
+                        className="flex-1 min-h-9 py-1.5 px-3 bg-danger hover:bg-danger/90 text-white font-bold text-xs rounded-[var(--radius-row)] transition flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Square className="w-3.5 h-3.5" />
+                        <span>إيقاف المجموعة</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             )}
@@ -1345,7 +1777,7 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
                     onClick={handleResetTest}
                     className="px-3 py-1.5 bg-surface-raised border border-line text-text-secondary hover:text-text-primary font-bold text-xs rounded-lg transition cursor-pointer"
                   >
-                    إغلاق
+                    جاهز للاختبار التالي
                   </button>
                 </div>
               </div>
@@ -1378,7 +1810,7 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
                 onClick={handleResetTest}
                 className="shrink-0 px-2.5 py-1 bg-surface-raised border border-line text-text-primary font-bold rounded-lg transition cursor-pointer"
               >
-                إغلاق
+                جاهز للاختبار التالي
               </button>
             </div>
           )}

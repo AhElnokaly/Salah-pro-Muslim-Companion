@@ -15,6 +15,9 @@ import {
   ShieldCheck,
   Flame,
   Info,
+  SlidersHorizontal,
+  MoonStar,
+  CheckCheck,
 } from 'lucide-react';
 import {
   SmartNotificationsSettings,
@@ -24,6 +27,8 @@ import {
   getSmartNotificationsSettings,
   saveSmartNotificationsSettings,
   triggerSmartNotificationTest,
+  getDailyDigestSummary,
+  type SmartNotificationType,
 } from '../../domain/smartNotifications/smartNotificationService';
 import { requestPushPermission } from '../../utils/pushNotificationService';
 import { toArabicNumbers } from '../../utils/hijri';
@@ -73,7 +78,7 @@ export default function SmartNotificationsSettingsTab({ embedded = false }: Smar
     setTimeout(() => setTestStatus(null), 3500);
   };
 
-  const handleTestNotification = async (type: 'ongoing_prayer' | 'listening' | 'reading' | 'adhkar') => {
+  const handleTestNotification = async (type: SmartNotificationType) => {
     const success = await triggerSmartNotificationTest(type, settings);
     if (success) {
       setTestStatus('تم إرسال الإشعار التجريبي بنجاح إلى هاتفك');
@@ -82,6 +87,8 @@ export default function SmartNotificationsSettingsTab({ embedded = false }: Smar
     }
     setTimeout(() => setTestStatus(null), 3500);
   };
+
+  const digestPreview = getDailyDigestSummary(settings);
 
   return (
     <div
@@ -154,6 +161,234 @@ export default function SmartNotificationsSettingsTab({ embedded = false }: Smar
           <span>{testStatus}</span>
         </div>
       )}
+
+      {/* 0. ANTI-SPAM & NOTIFICATION CONSOLIDATION CONTROLS */}
+      <div className="p-4 sm:p-5 rounded-[var(--radius-card)] bg-surface-card border border-accent/25 space-y-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-[var(--radius-row)] bg-accent/12 border border-accent/25 text-accent-text flex items-center justify-center shrink-0">
+              <SlidersHorizontal className="w-5 h-5" aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              <h3 className="font-black text-text-primary text-sm">
+                تنظيم الإشعارات وتقليل الإزعاج
+              </h3>
+              <p className="text-xs text-text-muted mt-0.5 font-medium">
+                أبقِ الأذان والمنبهات فورية، وجمّع التذكيرات الاختيارية في هدوء بدون تكرار
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-3 pt-2 border-t border-line">
+          {/* Rule 1: Separate Channels */}
+          <div className="flex items-center justify-between gap-3 py-1">
+            <div className="min-w-0">
+              <span className="text-xs font-extrabold text-text-primary block">
+                فصل القنوات (الأذان فوري، والباقي هادئ)
+              </span>
+              <span className="text-[11px] text-text-muted font-medium block mt-0.5">
+                تنبيهات الصلاة والمنبهات لا تخضع للحد اليومي أو ساعات الهدوء
+              </span>
+            </div>
+            <ToggleSwitch
+              id="toggle-separate-channels"
+              checked={settings.deliveryControl.separateChannels}
+              onChange={(checked) =>
+                updateSetting('deliveryControl', (prev) => ({
+                  ...prev,
+                  separateChannels: checked,
+                }))
+              }
+              ariaLabel="تفعيل فصل قنوات الإشعارات"
+            />
+          </div>
+
+          {/* Rule 2: Unified Daily Digest */}
+          <div className="pt-3 border-t border-line space-y-2.5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <span className="text-xs font-extrabold text-text-primary block">
+                  ملخص يومي واحد بدل التنبيهات المتفرقة
+                </span>
+                <span className="text-[11px] text-text-muted font-medium block mt-0.5">
+                  رسالة واحدة تجمع الأذكار وورد القراءة والاستماع في موعد مناسب
+                </span>
+              </div>
+              <ToggleSwitch
+                id="toggle-daily-digest"
+                checked={settings.deliveryControl.dailyDigestEnabled}
+                onChange={(checked) =>
+                  updateSetting('deliveryControl', (prev) => ({
+                    ...prev,
+                    dailyDigestEnabled: checked,
+                  }))
+                }
+                ariaLabel="تفعيل الملخص اليومي الموحد"
+              />
+            </div>
+
+            {settings.deliveryControl.dailyDigestEnabled && (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-[var(--radius-row)] bg-surface-raised border border-line text-xs">
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <span className="font-bold text-text-primary block truncate">
+                    {digestPreview.body}
+                  </span>
+                  <span className="text-[11px] text-text-muted font-medium tabular-nums block">
+                    موعد الملخص اليومي: {toArabicNumbers(settings.deliveryControl.dailyDigestTime)}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <input
+                    type="time"
+                    aria-label="موعد الملخص اليومي"
+                    value={settings.deliveryControl.dailyDigestTime}
+                    onChange={(e) =>
+                      updateSetting('deliveryControl', (prev) => ({
+                        ...prev,
+                        dailyDigestTime: e.target.value,
+                      }))
+                    }
+                    className="min-h-9 px-2.5 py-1 rounded-lg border border-line bg-surface-card font-bold tabular-nums text-text-primary text-xs outline-none focus:ring-2 focus:ring-accent/40"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleTestNotification('daily_digest')}
+                    className="min-h-9 px-2.5 py-1 rounded-lg bg-accent/12 hover:bg-accent/20 text-accent-text border border-accent/25 font-bold cursor-pointer flex items-center gap-1 whitespace-nowrap"
+                  >
+                    <Send className="w-3 h-3 shrink-0" aria-hidden="true" />
+                    <span>معاينة</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Rule 3: Smart Auto-Suppression */}
+          <div className="pt-3 border-t border-line flex items-center justify-between gap-3">
+            <div className="flex items-start gap-2 min-w-0">
+              <CheckCheck className="w-4 h-4 text-accent-text shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="min-w-0">
+                <span className="text-xs font-extrabold text-text-primary block">
+                  إسكات تلقائي ذكي للمنجَز
+                </span>
+                <span className="text-[11px] text-text-muted font-medium block mt-0.5">
+                  لا نرسل تذكيراً بورد أو ذكر أو صلاة قمت بتوثيقها اليوم بالفعل
+                </span>
+              </div>
+            </div>
+            <ToggleSwitch
+              id="toggle-auto-suppress"
+              checked={settings.deliveryControl.autoSuppressCompleted}
+              onChange={(checked) =>
+                updateSetting('deliveryControl', (prev) => ({
+                  ...prev,
+                  autoSuppressCompleted: checked,
+                }))
+              }
+              ariaLabel="تفعيل الإسكات التلقائي للمهام المنجزة"
+            />
+          </div>
+
+          {/* Rule 4: Quiet Hours + Daily Optional Cap */}
+          <div className="pt-3 border-t border-line space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-start gap-2 min-w-0">
+                <MoonStar className="w-4 h-4 text-gold-text shrink-0 mt-0.5" aria-hidden="true" />
+                <div className="min-w-0">
+                  <span className="text-xs font-extrabold text-text-primary block">
+                    ساعات الهدوء وحد يومي للتنبيهات الاختيارية
+                  </span>
+                  <span className="text-[11px] text-text-muted font-medium block mt-0.5">
+                    إيقاف التذكيرات الاختيارية وقت النوم مع سقف واضح لعددها يومياً
+                  </span>
+                </div>
+              </div>
+              <ToggleSwitch
+                id="toggle-quiet-hours"
+                checked={settings.deliveryControl.quietHoursEnabled}
+                onChange={(checked) =>
+                  updateSetting('deliveryControl', (prev) => ({
+                    ...prev,
+                    quietHoursEnabled: checked,
+                  }))
+                }
+                activeColor="bg-gold"
+                ariaLabel="تفعيل ساعات الهدوء"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+              {settings.deliveryControl.quietHoursEnabled && (
+                <>
+                  <div>
+                    <label className="block text-text-secondary mb-1 font-bold">
+                      بداية الهدوء
+                    </label>
+                    <input
+                      type="time"
+                      value={settings.deliveryControl.quietHoursStart}
+                      onChange={(e) =>
+                        updateSetting('deliveryControl', (prev) => ({
+                          ...prev,
+                          quietHoursStart: e.target.value,
+                        }))
+                      }
+                      className="w-full min-h-10 p-2 rounded-[var(--radius-row)] border border-line bg-surface-raised font-bold tabular-nums text-text-primary outline-none focus:ring-2 focus:ring-accent/40"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-text-secondary mb-1 font-bold">
+                      نهاية الهدوء
+                    </label>
+                    <input
+                      type="time"
+                      value={settings.deliveryControl.quietHoursEnd}
+                      onChange={(e) =>
+                        updateSetting('deliveryControl', (prev) => ({
+                          ...prev,
+                          quietHoursEnd: e.target.value,
+                        }))
+                      }
+                      className="w-full min-h-10 p-2 rounded-[var(--radius-row)] border border-line bg-surface-raised font-bold tabular-nums text-text-primary outline-none focus:ring-2 focus:ring-accent/40"
+                    />
+                  </div>
+                </>
+              )}
+
+              <div className={settings.deliveryControl.quietHoursEnabled ? '' : 'sm:col-span-3'}>
+                <label className="block text-text-secondary mb-1 font-bold">
+                  أقصى عدد اختياري يومياً
+                </label>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {([1, 2, 3, 5] as const).map((cap) => {
+                    const active = settings.deliveryControl.maxDailyOptional === cap;
+                    return (
+                      <button
+                        key={cap}
+                        type="button"
+                        onClick={() =>
+                          updateSetting('deliveryControl', (prev) => ({
+                            ...prev,
+                            maxDailyOptional: cap,
+                          }))
+                        }
+                        className={`min-h-10 rounded-[var(--radius-row)] border text-xs font-black tabular-nums cursor-pointer transition-colors ${
+                          active
+                            ? 'bg-accent border-accent text-white'
+                            : 'bg-surface-raised border-line text-text-secondary hover:text-text-primary'
+                        }`}
+                      >
+                        {toArabicNumbers(cap)}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
 
       {/* 1. ONGOING PRAYER BAR */}
       <div className="p-4 sm:p-5 rounded-[var(--radius-card)] bg-surface-card border border-line space-y-4">

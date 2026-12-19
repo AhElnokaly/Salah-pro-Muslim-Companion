@@ -89,6 +89,8 @@ export interface AthanAlarmPlugin {
   cancelAlarm(options: { alarmId?: string; requestCode?: number }): Promise<{ cancelled: boolean; requestCode?: number }>;
   updateWidgetData(options: { data: Record<string, any>; cityName: string }): Promise<{ updated: boolean }>;
   consumeWidgetPrayerLogs?(): Promise<{ logs: Array<{ dateKey: string; prayerKey: string; status: string; timestamp: number }> }>;
+  consumeWidgetTasbeehLogs?(): Promise<{ logs: Array<{ dateKey: string; delta: number; totalCount: number; timestamp: number }> }>;
+  requestPinWidget?(options: { kind: 'main' | 'compact' | 'strip' | 'dhikr' }): Promise<{ supported: boolean; requested: boolean }>;
   checkExactAlarmPermission(): Promise<{ granted: boolean }>;
   requestExactAlarmPermission(): Promise<{ requested: boolean }>;
   checkBatteryOptimization(): Promise<{ isOptimized: boolean; isIgnoringBatteryOptimizations: boolean }>;
@@ -403,6 +405,12 @@ const AthanAlarm = registerPlugin<AthanAlarmPlugin>('AthanAlarm', {
     },
     consumeWidgetPrayerLogs: async () => {
       return { logs: [] };
+    },
+    consumeWidgetTasbeehLogs: async () => {
+      return { logs: [] };
+    },
+    requestPinWidget: async () => {
+      return { supported: false, requested: false };
     },
     checkExactAlarmPermission: async () => {
       return { granted: true };
@@ -1145,6 +1153,8 @@ export interface NativeWidgetPayload {
   showMarkPrayedBtn?: boolean;
   showLiveChronometer?: boolean;
   showProgressBar?: boolean;
+  showDailyCompletion?: boolean;
+  showContextBadge?: boolean;
   cardSize?: string;
   prayedToday?: Record<string, boolean>;
   prayedDateKey?: string;
@@ -1158,6 +1168,15 @@ export interface WidgetPrayerLogEvent {
   timestamp: number;
 }
 
+export interface WidgetTasbeehLogEvent {
+  dateKey: string;
+  delta: number;
+  totalCount: number;
+  timestamp: number;
+}
+
+export type NativeWidgetKind = 'main' | 'compact' | 'strip' | 'dhikr';
+
 export async function consumeWidgetPrayerLogs(): Promise<WidgetPrayerLogEvent[]> {
   try {
     if (!Capacitor.isNativePlatform() || !AthanAlarm.consumeWidgetPrayerLogs) return [];
@@ -1166,6 +1185,35 @@ export async function consumeWidgetPrayerLogs(): Promise<WidgetPrayerLogEvent[]>
   } catch (e) {
     console.warn('[AthanAlarm]: Failed to consume widget prayer logs:', e);
     return [];
+  }
+}
+
+export async function consumeWidgetTasbeehLogs(): Promise<WidgetTasbeehLogEvent[]> {
+  try {
+    if (!Capacitor.isNativePlatform() || !AthanAlarm.consumeWidgetTasbeehLogs) return [];
+    const res = await AthanAlarm.consumeWidgetTasbeehLogs();
+    return Array.isArray(res?.logs) ? res.logs : [];
+  } catch (e) {
+    console.warn('[AthanAlarm]: Failed to consume widget tasbeeh logs:', e);
+    return [];
+  }
+}
+
+export async function requestPinNativeWidget(
+  kind: NativeWidgetKind
+): Promise<{ supported: boolean; requested: boolean }> {
+  try {
+    if (!Capacitor.isNativePlatform() || !AthanAlarm.requestPinWidget) {
+      return { supported: false, requested: false };
+    }
+    const res = await AthanAlarm.requestPinWidget({ kind });
+    return {
+      supported: Boolean(res?.supported),
+      requested: Boolean(res?.requested),
+    };
+  } catch (e) {
+    console.warn('[AthanAlarm]: Failed to request pinning widget:', e);
+    return { supported: false, requested: false };
   }
 }
 

@@ -44,7 +44,7 @@ import { formatDateKey } from './utils/prayerDayBoundary';
 import { trackFeatureUsage } from './utils/analyticsStorage';
 import { PrayerKey } from './utils/adhkarCalc';
 import { logPrayerStatus } from './domain/worshipLogging';
-import { consumeWidgetPrayerLogs } from './services/athanAlarmPlugin';
+import { consumeWidgetPrayerLogs, consumeWidgetTasbeehLogs } from './services/athanAlarmPlugin';
 
 // Import Hemmaty app logo icon
 import companionIcon from './assets/images/hemmaty_logo.png';
@@ -283,27 +283,46 @@ export default function App() {
     Isha: todayLogs.Isha?.status === 'A' || todayLogs.Isha?.status === 'B' || todayLogs.Isha?.status === 'done',
   };
 
-  // Reconcile any prayer check-offs toggled directly from Android home screen widgets
+  // Reconcile any prayer check-offs and tasbeeh increments toggled from Android home screen widgets
   useEffect(() => {
     if (!isLoaded) return;
     const syncFromWidget = async () => {
-      const widgetEvents = await consumeWidgetPrayerLogs();
-      if (widgetEvents.length === 0) return;
-      setPrayerLogs((prev) => {
-        const nextLogs = { ...prev };
-        for (const ev of widgetEvents) {
-          if (!ev.dateKey || !ev.prayerKey) continue;
-          const dayLogs = { ...(nextLogs[ev.dateKey] || {}) };
-          const existing = dayLogs[ev.prayerKey] || { status: 'not_yet' as const };
-          dayLogs[ev.prayerKey] = {
-            ...existing,
-            status: ev.status === 'A' ? 'A' : 'not_yet',
-            timestamp: ev.timestamp || Date.now(),
-          };
-          nextLogs[ev.dateKey] = dayLogs;
-        }
-        return nextLogs;
-      });
+      const [widgetEvents, tasbeehEvents] = await Promise.all([
+        consumeWidgetPrayerLogs(),
+        consumeWidgetTasbeehLogs(),
+      ]);
+
+      if (widgetEvents.length > 0) {
+        setPrayerLogs((prev) => {
+          const nextLogs = { ...prev };
+          for (const ev of widgetEvents) {
+            if (!ev.dateKey || !ev.prayerKey) continue;
+            const dayLogs = { ...(nextLogs[ev.dateKey] || {}) };
+            const existing = dayLogs[ev.prayerKey] || { status: 'not_yet' as const };
+            dayLogs[ev.prayerKey] = {
+              ...existing,
+              status: ev.status === 'A' ? 'A' : 'not_yet',
+              timestamp: ev.timestamp || Date.now(),
+            };
+            nextLogs[ev.dateKey] = dayLogs;
+          }
+          return nextLogs;
+        });
+      }
+
+      if (tasbeehEvents.length > 0) {
+        setDhikrLogs((prev) => {
+          const nextLogs = { ...prev };
+          for (const ev of tasbeehEvents) {
+            if (!ev.dateKey || !ev.delta) continue;
+            const dayObj = { ...(nextLogs[ev.dateKey] || {}) };
+            const currentVal = dayObj.widget_tasbeeh || 0;
+            dayObj.widget_tasbeeh = Math.max(0, currentVal + ev.delta);
+            nextLogs[ev.dateKey] = dayObj;
+          }
+          return nextLogs;
+        });
+      }
     };
 
     syncFromWidget();
@@ -312,7 +331,7 @@ export default function App() {
     };
     document.addEventListener('visibilitychange', handleVis);
     return () => document.removeEventListener('visibilitychange', handleVis);
-  }, [isLoaded, setPrayerLogs]);
+  }, [isLoaded, setPrayerLogs, setDhikrLogs]);
 
   // Silent Background Smart Notifications System Sync (Android Ongoing Notification Shade + Android Homescreen Widget)
   useSmartNotificationsSystemSync({

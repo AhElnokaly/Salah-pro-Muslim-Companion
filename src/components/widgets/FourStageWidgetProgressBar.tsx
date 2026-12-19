@@ -5,58 +5,79 @@
 
 import React from 'react';
 
-const PROGRESS_STAGES = [
-  { start: 0, end: 25, fillClass: 'bg-accent', borderClass: 'border-accent' },
-  { start: 25, end: 50, fillClass: 'bg-info', borderClass: 'border-info' },
-  { start: 50, end: 75, fillClass: 'bg-gold', borderClass: 'border-gold' },
-  { start: 75, end: 100, fillClass: 'bg-danger', borderClass: 'border-danger' },
-] as const;
-
 export interface FourStageWidgetProgressBarProps {
   progressPct: number;
   compact?: boolean;
+  slim?: boolean;
 }
 
+const STAGES = [
+  { start: 0, end: 25, bg: 'bg-emerald-500', border: 'border-emerald-500' },
+  { start: 25, end: 50, bg: 'bg-sky-400', border: 'border-sky-400' },
+  { start: 50, end: 75, bg: 'bg-amber-400', border: 'border-amber-400' },
+  { start: 75, end: 100, bg: 'bg-rose-400', border: 'border-rose-400' },
+] as const;
+
+/**
+ * Mirrors the 4-stage color-coded quarter progress track with milestone dots
+ * used on the Home Screen ProgressBarBlock.
+ */
 export const FourStageWidgetProgressBar: React.FC<FourStageWidgetProgressBarProps> = ({
   progressPct,
   compact = false,
+  slim = false,
 }) => {
   const clamped = Math.min(100, Math.max(0, progressPct));
 
+  if (slim) {
+    return (
+      <div className="grid grid-cols-4 gap-1 items-center w-full" dir="rtl" aria-hidden="true">
+        {STAGES.map((stage) => {
+          const localPct = Math.min(100, Math.max(0, ((clamped - stage.start) / 25) * 100));
+          return (
+            <div
+              key={stage.start}
+              className="h-[2.5px] w-full bg-white/15 rounded-full overflow-hidden"
+            >
+              <div
+                className={`h-full rounded-full transition-all duration-700 ${stage.bg}`}
+                style={{ width: `${localPct}%` }}
+              />
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
   return (
     <div
-      className={`grid grid-cols-4 items-center w-full ${compact ? 'gap-1' : 'gap-1.5'}`}
+      className={`grid grid-cols-4 items-center ${compact ? 'gap-1' : 'gap-1.5'} w-full`}
+      dir="rtl"
       aria-hidden="true"
     >
-      {PROGRESS_STAGES.map((stage, index) => {
+      {STAGES.map((stage, idx) => {
         const localPct = Math.min(100, Math.max(0, ((clamped - stage.start) / 25) * 100));
         const isPassed = clamped >= stage.end;
-        const isActive =
-          (clamped >= stage.start && clamped < stage.end) ||
-          (index === 3 && clamped >= 100);
-
-        const dotSizePassed = compact ? 'w-1.5 h-1.5' : 'w-2 h-2';
-        const dotSizeActive = compact ? 'w-2.5 h-2.5' : 'w-3 h-3';
+        const isActive = (clamped >= stage.start && clamped < stage.end) || (idx === 3 && clamped >= 100);
 
         return (
           <div key={stage.start} className="flex items-center gap-1">
             <div
-              className={`flex-1 bg-black/35 rounded-full overflow-hidden border border-white/15 ${
-                compact ? 'h-1.5' : 'h-2'
-              }`}
+              className={`${compact ? 'h-1' : 'h-1.5'} flex-1 bg-white/15 rounded-full overflow-hidden`}
             >
               <div
-                className={`h-full ${stage.fillClass} rounded-full transition-all duration-700 ease-out`}
+                className={`h-full rounded-full transition-all duration-700 ${stage.bg}`}
                 style={{ width: `${localPct}%` }}
               />
             </div>
             <span
-              className={`rounded-full shrink-0 transition-colors ${
+              className={`rounded-full shrink-0 transition-all ${
                 isPassed
-                  ? `${dotSizePassed} ${stage.fillClass} border border-white/60`
+                  ? `${compact ? 'w-1.5 h-1.5' : 'w-2 h-2'} ${stage.bg}`
                   : isActive
-                  ? `${dotSizeActive} bg-white border-2 ${stage.borderClass}`
-                  : `${dotSizePassed} bg-black/45 border border-white/25`
+                  ? `${compact ? 'w-2 h-2' : 'w-2.5 h-2.5'} bg-white border-2 ${stage.border}`
+                  : `${compact ? 'w-1.5 h-1.5' : 'w-2 h-2'} bg-white/25`
               }`}
             />
           </div>

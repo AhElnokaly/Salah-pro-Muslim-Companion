@@ -38,6 +38,7 @@ export interface EvaluateTestKInput {
   manualMuteBaseAlarmId: string;
   manualMuteExpectedNativeKey: string;
   manualKhushuActivated?: boolean;
+  manualKhushuError?: string;
   windowStartMs: number;
   windowEndMs?: number;
   ringLogs: RingDiagnosticEvent[];
@@ -117,15 +118,15 @@ export function evaluateTestKLogs(input: EvaluateTestKInput): PureEvalOutcome {
 
   const manualNotifPost = manualRingEvents.find((e) => e.stage === 'custom_notif_post');
   const manualNotifKV = parseDetailsKV(manualNotifPost?.details);
-  const manualMpStarts = manualRingEvents.filter(
-    (e) => e.stage === 'native_mp_start' || e.stage === 'ring_coord_start'
-  );
+  const manualCoordStarts = manualRingEvents.filter((e) => e.stage === 'ring_coord_start');
+  const manualMpStarts = manualRingEvents.filter((e) => e.stage === 'native_mp_start');
+  const manualHasAudibleStart = manualCoordStarts.length > 0 || manualMpStarts.length > 0;
   const manualIsMuted =
     manualNotifPost !== undefined &&
     manualNotifKV.silent === 'true' &&
     manualNotifKV.coordinator === 'false' &&
     manualNotifKV.channelId === 'salah_custom_alarms_silent' &&
-    manualMpStarts.length === 0;
+    !manualHasAudibleStart;
 
   const autoMpEndMs = autoMpComplete?.timeMs ?? 0;
   const khushuActMs = autoKhushuResult?.timestampMs ?? 0;
@@ -135,7 +136,7 @@ export function evaluateTestKLogs(input: EvaluateTestKInput): PureEvalOutcome {
     [
       `auto_alarm: mp_start=${autoMpStart ? 'yes' : 'no'}, mp_complete=${autoMpComplete ? 'yes' : 'no'}, coord=${parseDetailsKV(autoNotifPost?.details).coordinator || 'unknown'}`,
       `auto_khushu: origin=${autoKhushuOrigin}, after_audio_end=${startedAfterAudioEnd ? 'yes' : 'no'}`,
-      `manual_khushu_mute: notif_silent=${manualNotifKV.silent || 'none'}, coordinator=${manualNotifKV.coordinator || 'none'}, audible_starts=${manualMpStarts.length}`,
+      `manual_khushu_mute: notif_silent=${manualNotifKV.silent || 'none'}, coordinator=${manualNotifKV.coordinator || 'none'}, coord_starts=${manualCoordStarts.length}, mp_starts=${manualMpStarts.length}, manual_activated=${input.manualKhushuActivated === undefined ? 'unknown' : input.manualKhushuActivated ? 'yes' : 'no'}, isKhushuActive=${manualNotifKV.isKhushuActive || 'none'}, khushuOrigin=${manualNotifKV.khushuOrigin || 'none'}, persistedOrigin=${manualNotifKV.persistedOrigin || 'none'}, policyReason=${manualNotifKV.policyReason || 'none'}`,
     ],
     'لم تتوفر أحداث كافية'
   );
@@ -157,20 +158,21 @@ export function evaluateTestKLogs(input: EvaluateTestKInput): PureEvalOutcome {
     };
   }
 
-  if (manualMpStarts.length > 0 || manualNotifKV.coordinator === 'true' || manualNotifKV.silent === 'false') {
+  if (input.manualKhushuActivated === false) {
+    const errSuffix = input.manualKhushuError ? ` (${input.manualKhushuError})` : '';
     return {
-      verdict: 'FAIL',
-      reason: 'لم يتم كتم المنبه المخصص أثناء الخشوع اليدوي (manual origin).',
+      verdict: 'INCONCLUSIVE',
+      reason: `تعذر تفعيل جلسة الخشوع اليدوية بدلاً من الجلسة التلقائية لاختبار الكتم${errSuffix}.`,
       evidenceLines: lines,
       expectedVsActual: [],
       evidenceList,
     };
   }
 
-  if (input.manualKhushuActivated === false) {
+  if (manualHasAudibleStart || manualNotifKV.coordinator === 'true' || manualNotifKV.silent === 'false') {
     return {
-      verdict: 'INCONCLUSIVE',
-      reason: 'لم يتم تفعيل جلسة الخشوع اليدوية لاختبار الكتم؛ أبقِ شاشة التشخيص مفتوحة أثناء الاختبار.',
+      verdict: 'FAIL',
+      reason: 'لم يتم كتم المنبه المخصص أثناء الخشوع اليدوي (manual origin).',
       evidenceLines: lines,
       expectedVsActual: [],
       evidenceList,
@@ -315,6 +317,9 @@ export const TEST_K_SPEC: DiagTestSpec = {
     const manualMuteBaseAlarmId = ctx.state.partialResults?.manualMuteBaseAlarmId || `${DIAG_ALARM_PREFIX}${ctx.runId}_k_manual`;
     const manualMuteExpectedNativeKey = ctx.state.partialResults?.manualMuteExpectedNativeKey || manualMuteBaseAlarmId;
     const manualKhushuActivated = Boolean(ctx.state.partialResults?.manualKhushuActivated);
+    const manualKhushuError = typeof ctx.state.partialResults?.manualKhushuError === 'string'
+      ? ctx.state.partialResults.manualKhushuError
+      : undefined;
 
     try {
       if (!preconditions.testsDevMode || !preconditions.ringCoordinatorEnabled || preconditions.blockedReason) {
@@ -327,6 +332,7 @@ export const TEST_K_SPEC: DiagTestSpec = {
           manualMuteBaseAlarmId,
           manualMuteExpectedNativeKey,
           manualKhushuActivated,
+          manualKhushuError,
           windowStartMs: ctx.state.startedAt,
           windowEndMs: collectedAt,
           ringLogs: [],
@@ -344,6 +350,7 @@ export const TEST_K_SPEC: DiagTestSpec = {
         manualMuteBaseAlarmId,
         manualMuteExpectedNativeKey,
         manualKhushuActivated,
+        manualKhushuError,
         windowStartMs: ctx.state.startedAt,
         windowEndMs: collectedAt,
         ringLogs,

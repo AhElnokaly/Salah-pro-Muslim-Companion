@@ -69,27 +69,20 @@ class DhikrWidgetProvider : AppWidgetProvider() {
                     )
                 )
 
+                // Honor all selected themes including auto (day/night/sunset/friday) and material_you
                 views.setImageViewResource(R.id.dhikr_mosque_bg, s.backdropResId)
-                val bg = if (s.widgetTheme.equals("material_you", ignoreCase = true) || s.widgetTheme.equals("system", ignoreCase = true)) {
-                    R.drawable.widget_card_bg_material_you
-                } else if (s.widgetTheme == "auto") {
-                    R.drawable.widget_card_bg_green
-                } else {
-                    s.bgResId
-                }
-                views.setInt(R.id.dhikr_widget_root, "setBackgroundResource", bg)
+                views.setInt(R.id.dhikr_widget_root, "setBackgroundResource", s.bgResId)
                 val showPhoto = !s.widgetTheme.equals("material_you", ignoreCase = true) && !s.widgetTheme.equals("system", ignoreCase = true)
                 views.setViewVisibility(R.id.dhikr_mosque_bg, if (showPhoto) View.VISIBLE else View.GONE)
 
+                views.setTextViewText(R.id.dhikr_widget_badge, "${s.dhikrPeriodLabel} (اضغط للتبديل)")
                 views.setTextViewText(R.id.dhikr_widget_quote, s.dhikrText)
                 views.setTextViewText(R.id.dhikr_widget_next_prayer, "${s.nextPrayerShortTitle} • ${s.nextPrayerTime}")
 
-                val tasbeehLabel = if (s.tasbeehCount > 0 && (s.tasbeehCount % 33 == 0 || s.tasbeehCount % 100 == 0)) {
-                    "📿 سبّح الآن (${WidgetRenderHelper.toArabicDigits(s.tasbeehCount)}) ✓"
-                } else {
-                    "📿 سبّح الآن (${WidgetRenderHelper.toArabicDigits(s.tasbeehCount)})"
-                }
-                views.setTextViewText(R.id.dhikr_widget_tasbeeh_btn, tasbeehLabel)
+                views.setTextViewText(
+                    R.id.dhikr_widget_tasbeeh_btn,
+                    WidgetRenderHelper.formatTasbeehButtonLabel("📿 سبّح الآن", s.tasbeehCount)
+                )
                 views.setViewVisibility(R.id.dhikr_widget_reset_btn, if (s.tasbeehCount > 0) View.VISIBLE else View.GONE)
 
                 manager.updateAppWidget(widgetId, views)
@@ -107,8 +100,7 @@ class DhikrWidgetProvider : AppWidgetProvider() {
         val prefs = context.getSharedPreferences(AthanAlarmPlugin.PREFS_NAME, Context.MODE_PRIVATE)
         when (intent.action) {
             ACTION_DHIKR_TASBEEH -> {
-                val count = prefs.getInt("widget_tasbeeh_count", 0)
-                prefs.edit().putInt("widget_tasbeeh_count", count + 1).apply()
+                WidgetRenderHelper.recordTasbeehIncrement(context, 1)
                 WidgetRenderHelper.updateAllHemmatyWidgets(context)
             }
             ACTION_DHIKR_RESET -> {
@@ -116,9 +108,7 @@ class DhikrWidgetProvider : AppWidgetProvider() {
                 WidgetRenderHelper.updateAllHemmatyWidgets(context)
             }
             ACTION_DHIKR_CYCLE -> {
-                val idx = prefs.getInt("widget_dhikr_index", 0)
-                val next = (idx + 1) % WidgetRenderHelper.CURATED_ADHKAR.size
-                prefs.edit().putInt("widget_dhikr_index", next).apply()
+                WidgetRenderHelper.cycleDhikr(context)
                 WidgetRenderHelper.updateAllHemmatyWidgets(context)
             }
             else -> super.onReceive(context, intent)

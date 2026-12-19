@@ -113,6 +113,7 @@ export default function Onboarding({ onComplete }: OnboardingProps) {
   const [madhab, setMadhab] = useState<'standard' | 'hanafi'>('standard');
   const [hijriOffset, setHijriOffset] = useState(0);
   const [gender, setGender] = useState<'male' | 'female'>('male');
+  const [userName, setUserName] = useState('');
 
   // Smart last prayer state
   const [lastPrayer, setLastPrayer] = useState<PrayerName>('Dhuhr');
@@ -251,6 +252,7 @@ export default function Onboarding({ onComplete }: OnboardingProps) {
       madhab,
       hijriOffset,
       gender,
+      userName: userName.trim() || undefined,
       theme: themeMode,
       adhanEnabled: {
         Fajr: true,
@@ -274,12 +276,12 @@ export default function Onboarding({ onComplete }: OnboardingProps) {
   return (
     <div
       id="onboarding-root"
-      className="min-h-screen bg-surface-page flex flex-col items-center justify-center p-4 transition-colors duration-300"
+      className="h-[100dvh] w-full overflow-hidden bg-surface-page flex flex-col items-center justify-center p-3 sm:p-4 transition-colors duration-300"
       dir="rtl"
     >
-      <div className="w-full max-w-md bg-surface-card rounded-[var(--radius-card)] shadow-2xl p-5 sm:p-6 border border-line transition-colors">
+      <div className="w-full max-w-md max-h-[calc(100dvh-1.5rem)] flex flex-col bg-surface-card rounded-[var(--radius-card)] shadow-2xl p-4 sm:p-5 border border-line transition-colors overflow-hidden">
         {/* App Logo, Branding & Quick Theme Preview Toggle */}
-        <div className="flex items-center justify-between gap-3 mb-4 pb-4 border-b border-line">
+        <div className="flex items-center justify-between gap-3 mb-3 pb-3 border-b border-line shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-[var(--radius-row)] overflow-hidden border border-gold/30 shrink-0 bg-surface-raised">
               <img
@@ -322,7 +324,7 @@ export default function Onboarding({ onComplete }: OnboardingProps) {
         </div>
 
         {/* 4-Step Progress Bar with Clear Step Names */}
-        <div className="mb-5 space-y-2">
+        <div className="mb-3.5 shrink-0">
           <div className="grid grid-cols-4 gap-1.5">
             {STEP_LABELS.map((label, index) => {
               const s = index + 1;
@@ -353,17 +355,17 @@ export default function Onboarding({ onComplete }: OnboardingProps) {
         </div>
 
         {/* Step Viewport with RTL Directional Transition */}
-        <div key={step} className={stepAnimClass}>
+        <div key={step} className={`${stepAnimClass} flex-1 min-h-0 flex flex-col overflow-hidden`}>
           {/* STEP 1: Location Setup */}
           {step === 1 && (
-            <div id="onboarding-step-1" className="space-y-4">
-              <div className="text-center space-y-1.5">
-                <div className="inline-flex p-3 bg-accent/12 text-accent-text rounded-2xl border border-accent/20">
-                  <MapPin className="w-6 h-6" />
+            <div id="onboarding-step-1" className="flex-1 min-h-0 flex flex-col gap-3">
+              <div className="text-center space-y-1 shrink-0">
+                <div className="inline-flex p-2 bg-accent/12 text-accent-text rounded-xl border border-accent/20">
+                  <MapPin className="w-5 h-5" />
                 </div>
-                <h2 className="text-lg font-black text-text-primary">تحديد موقعك لمواقيت دقيقة</h2>
-                <p className="text-xs text-text-secondary leading-relaxed">
-                  نستخدم مدينتك لحساب مواقيت الصلاة واتجاه القبلة واقتراح طريقة الحساب الأنسب لبلدك.
+                <h2 className="text-base font-black text-text-primary">تحديد موقعك لمواقيت دقيقة</h2>
+                <p className="text-[11px] text-text-secondary leading-snug">
+                  لحساب مواقيت الصلاة واتجاه القبلة وطريقة الحساب الأنسب لبلدك.
                 </p>
               </div>
 
@@ -437,7 +439,7 @@ export default function Onboarding({ onComplete }: OnboardingProps) {
                 />
               </div>
 
-              <div className="max-h-48 overflow-y-auto pe-1 no-scrollbar grid grid-cols-2 gap-2">
+              <div className="flex-1 min-h-0 overflow-y-auto pe-1 no-scrollbar grid grid-cols-2 gap-2 content-start">
                 {filteredCities.length > 0 ? (
                   filteredCities.map((city) => {
                     const isSelected = selectedCity?.name === city.name;
@@ -470,26 +472,42 @@ export default function Onboarding({ onComplete }: OnboardingProps) {
             </div>
           )}
 
-          {/* STEP 2: Calculation Method, Madhab, Hijri & Gender */}
+          {/* STEP 2: Name, Calculation Method, Madhab, Hijri & Gender */}
           {step === 2 && (
-            <div id="onboarding-step-2" className="space-y-4">
-              <div className="text-center space-y-1.5">
-                <div className="inline-flex p-3 bg-gold/12 text-gold-text rounded-2xl border border-gold/20">
-                  <Sun className="w-6 h-6" />
+            <div id="onboarding-step-2" className="flex-1 min-h-0 flex flex-col justify-between gap-2.5">
+              <div className="text-center space-y-1 shrink-0">
+                <div className="inline-flex p-2 bg-gold/12 text-gold-text rounded-xl border border-gold/20">
+                  <Sun className="w-5 h-5" />
                 </div>
-                <h2 className="text-lg font-black text-text-primary">طريقة الحساب والفقه</h2>
-                <p className="text-xs text-text-secondary">
-                  تم ضبط الإعدادات المبدئية لمدينة <strong className="text-text-primary">{customCoords.name}</strong> ويمكنك تعديلها بحرية.
+                <h2 className="text-base font-black text-text-primary">تخصيص حسابك والمواقيت</h2>
+                <p className="text-[11px] text-text-secondary">
+                  الإعدادات المبدئية لمدينة <strong className="text-text-primary">{customCoords.name}</strong> ويمكنك تعديلها لاحقاً.
                 </p>
               </div>
 
-              <div className="space-y-3.5">
+              <div className="space-y-2.5 overflow-y-auto min-h-0 no-scrollbar">
+                {/* Optional Personal Name */}
+                <div className="space-y-1">
+                  <label htmlFor="onboarding-user-name" className="text-[11px] font-black text-text-secondary block">
+                    اسمك (اختياري):
+                  </label>
+                  <input
+                    id="onboarding-user-name"
+                    type="text"
+                    value={userName}
+                    onChange={(e) => setUserName(e.target.value)}
+                    placeholder="مثلاً: أحمد أو سارة"
+                    maxLength={24}
+                    className="w-full min-h-10 px-3 py-1.5 bg-surface-raised border border-line rounded-[var(--radius-row)] text-xs font-bold text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent"
+                  />
+                </div>
+
                 {/* Calc Method */}
-                <div className="space-y-1.5">
+                <div className="space-y-1">
                   <div className="flex items-center justify-between gap-2">
-                    <label className="text-xs font-black text-text-secondary">طريقة الحساب:</label>
+                    <label className="text-[11px] font-black text-text-secondary">طريقة الحساب:</label>
                     {calcMethod === suggestedMethod && (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-accent/12 text-accent-text border border-accent/25">
+                      <span className="text-[10px] font-bold text-accent-text">
                         موصى به لمدينتك
                       </span>
                     )}
@@ -497,7 +515,7 @@ export default function Onboarding({ onComplete }: OnboardingProps) {
                   <select
                     value={calcMethod}
                     onChange={(e) => setCalcMethod(e.target.value)}
-                    className="w-full min-h-11 px-3.5 py-2 bg-surface-raised border border-line rounded-[var(--radius-row)] text-xs sm:text-sm text-text-primary font-bold focus:outline-none focus:border-accent"
+                    className="w-full min-h-10 px-3 py-1.5 bg-surface-raised border border-line rounded-[var(--radius-row)] text-xs text-text-primary font-bold focus:outline-none focus:border-accent"
                   >
                     {Object.entries(CALC_METHOD_LABELS).map(([key, label]) => (
                       <option key={key} value={key}>
@@ -633,18 +651,18 @@ export default function Onboarding({ onComplete }: OnboardingProps) {
 
           {/* STEP 3: Smart Start Point */}
           {step === 3 && (
-            <div id="onboarding-step-3" className="space-y-4">
-              <div className="text-center space-y-1.5">
-                <div className="inline-flex p-3 bg-accent/12 text-accent-text rounded-2xl border border-accent/20">
-                  <Heart className="w-6 h-6" />
+            <div id="onboarding-step-3" className="flex-1 min-h-0 flex flex-col justify-between gap-3">
+              <div className="text-center space-y-1 shrink-0">
+                <div className="inline-flex p-2 bg-accent/12 text-accent-text rounded-xl border border-accent/20">
+                  <Heart className="w-5 h-5" />
                 </div>
-                <h2 className="text-lg font-black text-text-primary">نقطة بداية ذكية للتتبع</h2>
-                <p className="text-xs text-text-secondary leading-relaxed">
-                  اخترنا تلقائياً آخر صلاة دخل وقتها اليوم؛ عدّلها إن شئت لنبدأ التتبع بدقة من هذه اللحظة.
+                <h2 className="text-base font-black text-text-primary">نقطة بداية ذكية للتتبع</h2>
+                <p className="text-[11px] text-text-secondary leading-snug">
+                  اخترنا تلقائياً آخر صلاة دخل وقتها اليوم؛ عدّلها إن شئت لنبدأ بدقة.
                 </p>
               </div>
 
-              <div className="space-y-3.5">
+              <div className="space-y-3">
                 <div className="space-y-2">
                   <label className="text-xs font-black text-text-secondary block">
                     ما هي آخر فريضة أدّيتها اليوم؟
@@ -735,14 +753,18 @@ export default function Onboarding({ onComplete }: OnboardingProps) {
 
           {/* STEP 4: Ready Summary & Direct Launch */}
           {step === 4 && (
-            <div id="onboarding-step-4" className="space-y-4">
-              <div className="text-center space-y-1.5">
-                <div className="inline-flex p-3 bg-accent/12 text-accent-text rounded-2xl border border-accent/20">
-                  <CheckCircle2 className="w-6 h-6" />
+            <div id="onboarding-step-4" className="flex-1 min-h-0 flex flex-col justify-between gap-3">
+              <div className="text-center space-y-1 shrink-0">
+                <div className="inline-flex p-2 bg-accent/12 text-accent-text rounded-xl border border-accent/20">
+                  <CheckCircle2 className="w-5 h-5" />
                 </div>
-                <h2 className="text-lg font-black text-text-primary">تطبيق هِمَّتِي جاهز لخدمتك</h2>
-                <p className="text-xs text-text-secondary">
-                  مواقيت اليوم في <strong className="text-text-primary">{customCoords.name}</strong> ({liveHijri.fullString})
+                <h2 className="text-base font-black text-text-primary">
+                  {userName.trim()
+                    ? `تطبيق هِمَّتِي جاهز لخدمتك يا ${userName.trim()}`
+                    : 'تطبيق هِمَّتِي جاهز لخدمتك'}
+                </h2>
+                <p className="text-[11px] text-text-secondary">
+                  مواقيت اليوم في <strong className="text-text-primary">{customCoords.name}</strong> · {liveHijri.fullString}
                 </p>
               </div>
 

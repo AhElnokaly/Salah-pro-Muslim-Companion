@@ -7,6 +7,8 @@ import React, { useState } from 'react';
 import { AppSettings, PrayerTimes } from '../../types';
 import { getMoonPhaseInfo } from '../../utils/moonPhase';
 import { BellOff, Bell, Compass, Moon, Clock, CircleDot } from 'lucide-react';
+import { FourStageWidgetProgressBar } from './FourStageWidgetProgressBar';
+import { getTasbeehMilestoneTarget } from './widgetContentHelpers';
 
 export interface CustomModularWidgetProps {
   pinnedWidget: NonNullable<AppSettings['pinnedWidget']>;
@@ -30,6 +32,8 @@ export interface CustomModularWidgetProps {
   getArabicNameLocal: (p: string) => string;
   getFormattedTimeRemaining: (tStr: string) => string;
   getPrayerProgressPercent: () => number;
+  dailyPrayedCount?: number;
+  contextBadge?: { text: string; isWarning: boolean } | null;
 }
 
 export const CustomModularWidget: React.FC<CustomModularWidgetProps> = ({
@@ -54,12 +58,15 @@ export const CustomModularWidget: React.FC<CustomModularWidgetProps> = ({
   getArabicNameLocal,
   getFormattedTimeRemaining,
   getPrayerProgressPercent,
+  dailyPrayedCount,
+  contextBadge,
 }) => {
   const [isKhushuActive, setIsKhushuActive] = useState(false);
 
   const cardSize = pinnedWidget.cardSize || 'medium';
   const isCompact = cardSize === 'compact';
   const isLarge = cardSize === 'large';
+  const tasbeehTarget = getTasbeehMilestoneTarget(subhaCount);
 
   return (
     <div
@@ -82,16 +89,19 @@ export const CustomModularWidget: React.FC<CustomModularWidgetProps> = ({
             </span>
           </span>
           {(pinnedWidget.showMoonPhase ?? true) && (
-            <span className="text-amber-300 bg-amber-400/15 px-1.5 py-0.5 rounded-full text-[7.5px] flex items-center gap-1 font-bold shrink-0 border border-amber-400/20">
+            <span
+              className="text-amber-300 bg-amber-400/15 px-1.5 py-0.5 rounded-full text-[7.5px] flex items-center gap-1 font-bold shrink-0 border border-amber-400/20"
+              title={getMoonPhaseInfo(currentDayDigit).name}
+              aria-label={getMoonPhaseInfo(currentDayDigit).name}
+            >
               <Moon className="w-2.5 h-2.5 shrink-0" />
-              <span>{getMoonPhaseInfo(currentDayDigit).name}</span>
             </span>
           )}
         </div>
       )}
 
       {/* CLOCK SECTION */}
-      {(pinnedWidget.clockStyle || 'digital') === 'digital' && (
+      {(pinnedWidget.clockStyle || 'none') === 'digital' && (
         <div className="text-center py-1 bg-black/25 rounded-xl border border-white/5">
           <span className="text-[17px] font-black tabular-nums tracking-widest text-white leading-none block">
             {toArabicNumbers(
@@ -177,24 +187,37 @@ export const CustomModularWidget: React.FC<CustomModularWidgetProps> = ({
 
           {(pinnedWidget.showProgressBar ?? true) && (
             <div className="space-y-1 pt-1 border-t border-white/5">
-              <div className="flex justify-between items-center text-[7.5px] font-bold">
-                <span className="text-amber-200/90 flex items-center gap-1">
+              <div className="flex justify-between items-center text-[7.5px] font-bold gap-1">
+                <span className="text-amber-200/90 flex items-center gap-1 min-w-0">
                   <Clock className="w-2.5 h-2.5 shrink-0" />
-                  <span>متبقي:</span>
-                  <span className="tabular-nums font-black text-amber-300">
+                  <span className="shrink-0">متبقي:</span>
+                  <span className="tabular-nums font-black text-amber-300 truncate">
                     {getFormattedTimeRemaining(timeRemainingStr)}
                   </span>
                 </span>
-                <span className="text-white/60 tabular-nums text-[7px]">
-                  ({toArabicNumbers(getPrayerProgressPercent())}٪)
-                </span>
+                <div className="flex items-center gap-1 shrink-0">
+                  {(pinnedWidget.showContextBadge ?? true) && contextBadge && (
+                    <span
+                      className={`text-[6.5px] font-bold px-1.5 py-0.5 rounded border truncate max-w-[96px] ${
+                        contextBadge.isWarning
+                          ? 'text-rose-200 bg-rose-500/20 border-rose-400/35'
+                          : 'text-amber-200 bg-amber-400/15 border-amber-400/25'
+                      }`}
+                    >
+                      {contextBadge.text}
+                    </span>
+                  )}
+                  {(pinnedWidget.showDailyCompletion ?? true) && typeof dailyPrayedCount === 'number' && (
+                    <span className="text-[6.5px] font-black tabular-nums text-emerald-200 bg-emerald-500/20 px-1.5 py-0.5 rounded border border-emerald-400/30">
+                      {toArabicNumbers(dailyPrayedCount)}/٥
+                    </span>
+                  )}
+                  <span className="text-white/60 tabular-nums text-[7px]">
+                    ({toArabicNumbers(getPrayerProgressPercent())}٪)
+                  </span>
+                </div>
               </div>
-              <div className="w-full bg-black/50 h-1.5 rounded-full overflow-hidden p-0.5 border border-white/10">
-                <div
-                  className="bg-gradient-to-r from-emerald-400 via-teal-400 to-amber-400 h-full rounded-full transition-all duration-700"
-                  style={{ width: `${getPrayerProgressPercent()}%` }}
-                />
-              </div>
+              <FourStageWidgetProgressBar progressPct={getPrayerProgressPercent()} compact />
             </div>
           )}
         </div>
@@ -268,7 +291,9 @@ export const CustomModularWidget: React.FC<CustomModularWidgetProps> = ({
               className="flex-1 bg-amber-400 hover:bg-amber-300 active:scale-95 text-zinc-950 font-black text-[8.5px] py-1 px-2 rounded-lg transition-all flex items-center justify-center gap-1 cursor-pointer"
             >
               <CircleDot className="w-2.5 h-2.5 shrink-0" />
-              <span>تسبيح ({toArabicNumbers(subhaCount)})</span>
+              <span>
+                تسبيح ({toArabicNumbers(subhaCount)}/{toArabicNumbers(tasbeehTarget)})
+              </span>
             </button>
           )}
 

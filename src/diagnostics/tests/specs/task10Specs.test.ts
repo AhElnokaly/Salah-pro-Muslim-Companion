@@ -23,7 +23,7 @@ import {
 import { evaluateTestGLogs, TEST_G_SPEC } from './testG_customAlarmCoordinator';
 import { evaluateTestHLogs, TEST_H_SPEC } from './testH_customAlarmNotifStop';
 import { evaluateTestILogs, TEST_I_SPEC } from './testI_customAlarmBehindAthan';
-import { evaluateTestJLogs, TEST_J_SPEC } from './testJ_sameMinuteListOrder';
+import { evaluateTestJLogs, TEST_J_SPEC, waitForTestJCompletion } from './testJ_sameMinuteListOrder';
 import { evaluateTestKLogs, TEST_K_ID, TEST_K_SPEC } from './testK_customAlarmAutoKhushu';
 
 class MockStorage implements Storage {
@@ -331,6 +331,9 @@ describe('Task 10 Device Diagnostic Specs (G-K)', () => {
       });
 
       assert.equal(res.verdict, 'PASS');
+      assert.match(res.evidenceLines[2], /gap_ms=2100/);
+      assert.match(res.evidenceLines[2], /timer_gap_ms=2040/);
+      assert.match(res.evidenceLines[2], /start_latency_ms=50/);
       assertEvidenceRange(res.evidenceLines);
     });
 
@@ -459,7 +462,7 @@ describe('Task 10 Device Diagnostic Specs (G-K)', () => {
       assert.equal(overlapRes.verdict, 'FAIL');
     });
 
-    test('INCONCLUSIVE when missing events or flag OFF', () => {
+    test('INCONCLUSIVE when missing events or flag OFF, reporting real reason for still_playing, never_started, stopped, error, timeout', () => {
       const incomplete = evaluateTestJLogs({
         testsDevMode: true,
         ringCoordinatorEnabled: true,
@@ -471,6 +474,126 @@ describe('Task 10 Device Diagnostic Specs (G-K)', () => {
         ringLogs: [ev({ timeMs: windowStartMs + 1000, source: 'NATIVE', alarmId: alarm0ExpectedNativeKey, stage: 'native_mp_start' })],
       });
       assert.equal(incomplete.verdict, 'INCONCLUSIVE');
+      assert.match(incomplete.reason, /still_playing/);
+      assert.match(incomplete.reason, /never_started/);
+
+      const stopped = evaluateTestJLogs({
+        testsDevMode: true,
+        ringCoordinatorEnabled: true,
+        alarm0BaseId,
+        alarm0ExpectedNativeKey,
+        alarm1BaseId,
+        alarm1ExpectedNativeKey,
+        windowStartMs,
+        ringLogs: [
+          ev({ timeMs: windowStartMs + 1000, source: 'NATIVE', alarmId: alarm0ExpectedNativeKey, stage: 'native_mp_start' }),
+          ev({ timeMs: windowStartMs + 8000, source: 'NATIVE', alarmId: alarm0ExpectedNativeKey, stage: 'native_mp_complete' }),
+          ev({ timeMs: windowStartMs + 24_000, source: 'NATIVE', alarmId: alarm1ExpectedNativeKey, stage: 'native_mp_start' }),
+          ev({ timeMs: windowStartMs + 26_000, source: 'NATIVE', alarmId: alarm1ExpectedNativeKey, stage: 'native_mp_stop', details: 'reason=user_stop' }),
+        ],
+      });
+      assert.equal(stopped.verdict, 'INCONCLUSIVE');
+      assert.match(stopped.reason, /native_mp_stop/);
+      assert.match(stopped.reason, /user_stop/);
+
+      const mpErr = evaluateTestJLogs({
+        testsDevMode: true,
+        ringCoordinatorEnabled: true,
+        alarm0BaseId,
+        alarm0ExpectedNativeKey,
+        alarm1BaseId,
+        alarm1ExpectedNativeKey,
+        windowStartMs,
+        ringLogs: [
+          ev({ timeMs: windowStartMs + 1000, source: 'NATIVE', alarmId: alarm0ExpectedNativeKey, stage: 'native_mp_start' }),
+          ev({ timeMs: windowStartMs + 8000, source: 'NATIVE', alarmId: alarm0ExpectedNativeKey, stage: 'native_mp_complete' }),
+          ev({ timeMs: windowStartMs + 24_000, source: 'NATIVE', alarmId: alarm1ExpectedNativeKey, stage: 'native_mp_start' }),
+          ev({ timeMs: windowStartMs + 24_500, source: 'NATIVE', alarmId: alarm1ExpectedNativeKey, stage: 'native_mp_error', details: 'reason=mp_error_1_-1004' }),
+        ],
+      });
+      assert.equal(mpErr.verdict, 'FAIL');
+      assert.match(mpErr.reason, /native_mp_error/);
+      assert.match(mpErr.reason, /mp_error_1_-1004/);
+      assert.match(mpErr.evidenceLines[2], /gap_ms=16000/);
+
+      const timeout = evaluateTestJLogs({
+        testsDevMode: true,
+        ringCoordinatorEnabled: true,
+        alarm0BaseId,
+        alarm0ExpectedNativeKey,
+        alarm1BaseId,
+        alarm1ExpectedNativeKey,
+        windowStartMs,
+        ringLogs: [
+          ev({ timeMs: windowStartMs + 1000, source: 'NATIVE', alarmId: alarm0ExpectedNativeKey, stage: 'native_mp_start' }),
+          ev({ timeMs: windowStartMs + 8000, source: 'NATIVE', alarmId: alarm0ExpectedNativeKey, stage: 'native_mp_complete' }),
+          ev({ timeMs: windowStartMs + 24_000, source: 'NATIVE', alarmId: alarm1ExpectedNativeKey, stage: 'native_mp_start' }),
+          ev({ timeMs: windowStartMs + 114_000, source: 'NATIVE', alarmId: alarm1ExpectedNativeKey, stage: 'ring_coord_timeout', details: 'reason=safety_timeout' }),
+        ],
+      });
+      assert.equal(timeout.verdict, 'FAIL');
+      assert.match(timeout.reason, /ring_coord_timeout/);
+    });
+
+    test('waitForTestJCompletion polls until order1 emits complete and stops at timeout if missing', async () => {
+      let fakeNow = windowStartMs + 30_000;
+      let calls = 0;
+      const baseEvents: RingDiagnosticEvent[] = [
+        ev({ timeMs: windowStartMs + 1000, source: 'NATIVE', alarmId: alarm0ExpectedNativeKey, stage: 'native_mp_start' }),
+        ev({ timeMs: windowStartMs + 8000, source: 'NATIVE', alarmId: alarm0ExpectedNativeKey, stage: 'native_mp_complete' }),
+        ev({ timeMs: windowStartMs + 24_000, source: 'NATIVE', alarmId: alarm1ExpectedNativeKey, stage: 'native_mp_start' }),
+      ];
+
+      const completedWait = await waitForTestJCompletion({
+        alarm0BaseId,
+        alarm0ExpectedNativeKey,
+        alarm1BaseId,
+        alarm1ExpectedNativeKey,
+        windowStartMs,
+        maxWaitMs: 10_000,
+        pollIntervalMs: 2_000,
+        now: () => fakeNow,
+        sleep: async (ms) => {
+          fakeNow += ms;
+        },
+        fetchLogs: async () => {
+          calls += 1;
+          if (calls >= 3) {
+            return {
+              ringLogs: [
+                ...baseEvents,
+                ev({ timeMs: fakeNow - 200, source: 'NATIVE', alarmId: alarm1ExpectedNativeKey, stage: 'native_mp_complete' }),
+              ],
+            };
+          }
+          return { ringLogs: baseEvents };
+        },
+      });
+      assert.equal(calls, 3);
+      assert.equal(completedWait.waitedMs, 4_000);
+      assert.ok(completedWait.ringLogs.some((e) => e.alarmId === alarm1ExpectedNativeKey && e.stage === 'native_mp_complete'));
+
+      let timeoutNow = windowStartMs + 30_000;
+      let timeoutCalls = 0;
+      const timedOut = await waitForTestJCompletion({
+        alarm0BaseId,
+        alarm0ExpectedNativeKey,
+        alarm1BaseId,
+        alarm1ExpectedNativeKey,
+        windowStartMs,
+        maxWaitMs: 5_000,
+        pollIntervalMs: 2_000,
+        now: () => timeoutNow,
+        sleep: async (ms) => {
+          timeoutNow += ms;
+        },
+        fetchLogs: async () => {
+          timeoutCalls += 1;
+          return { ringLogs: baseEvents };
+        },
+      });
+      assert.equal(timeoutCalls, 4);
+      assert.equal(timedOut.waitedMs, 5_000);
     });
   });
 
@@ -563,7 +686,78 @@ describe('Task 10 Device Diagnostic Specs (G-K)', () => {
       assert.equal(manualNotMuted.verdict, 'FAIL');
     });
 
-    test('INCONCLUSIVE when manual Khushu was not activated or flag OFF', () => {
+    test('surfaces isKhushuActive, khushuOrigin, persistedOrigin, and policyReason from K2 custom_notif_post', () => {
+      const res = evaluateTestKLogs({
+        testsDevMode: true,
+        ringCoordinatorEnabled: true,
+        autoBaseAlarmId,
+        autoExpectedNativeKey,
+        manualMuteBaseAlarmId,
+        manualMuteExpectedNativeKey,
+        manualKhushuActivated: true,
+        windowStartMs,
+        ringLogs: [
+          ev({ timeMs: windowStartMs + 1020, source: 'NATIVE', alarmId: autoExpectedNativeKey, stage: 'native_mp_start' }),
+          ev({ timeMs: windowStartMs + 8020, source: 'NATIVE', alarmId: autoExpectedNativeKey, stage: 'native_mp_complete' }),
+          ev({
+            timeMs: windowStartMs + 180_000,
+            source: 'NATIVE',
+            alarmId: manualMuteExpectedNativeKey,
+            stage: 'custom_notif_post',
+            details: 'silent=false,coordinator=true,channelId=salah_custom_alarms_istighfar,isKhushuActive=true,khushuOrigin=native_deferred_custom_alarm,persistedOrigin=native_deferred_custom_alarm,policyReason=khushu_overridden_by_custom_alarm',
+          }),
+          ev({ timeMs: windowStartMs + 180_010, source: 'NATIVE', alarmId: manualMuteExpectedNativeKey, stage: 'ring_coord_start' }),
+          ev({ timeMs: windowStartMs + 180_050, source: 'NATIVE', alarmId: manualMuteExpectedNativeKey, stage: 'native_mp_start' }),
+        ],
+        nativeLogs: [
+          {
+            timestampMs: windowStartMs + 12_050,
+            event: 'khushu_result',
+            details: `origin=native_deferred_custom_alarm,sourceKey=${autoExpectedNativeKey}`,
+          },
+        ],
+      });
+
+      assert.equal(res.verdict, 'FAIL');
+      assert.match(res.evidenceLines[2], /coord_starts=1/);
+      assert.match(res.evidenceLines[2], /mp_starts=1/);
+      assert.match(res.evidenceLines[2], /manual_activated=yes/);
+      assert.match(res.evidenceLines[2], /isKhushuActive=true/);
+      assert.match(res.evidenceLines[2], /khushuOrigin=native_deferred_custom_alarm/);
+      assert.match(res.evidenceLines[2], /persistedOrigin=native_deferred_custom_alarm/);
+      assert.match(res.evidenceLines[2], /policyReason=khushu_overridden_by_custom_alarm/);
+    });
+
+    test('INCONCLUSIVE when manual Khushu was not activated even if K2 played audibly, and surfaces manualKhushuError', () => {
+      const noManualWithAudible = evaluateTestKLogs({
+        testsDevMode: true,
+        ringCoordinatorEnabled: true,
+        autoBaseAlarmId,
+        autoExpectedNativeKey,
+        manualMuteBaseAlarmId,
+        manualMuteExpectedNativeKey,
+        manualKhushuActivated: false,
+        manualKhushuError: 'activate_returned_already_active',
+        windowStartMs,
+        ringLogs: [
+          ev({
+            timeMs: windowStartMs + 180_000,
+            source: 'NATIVE',
+            alarmId: manualMuteExpectedNativeKey,
+            stage: 'custom_notif_post',
+            details: 'silent=false,coordinator=true,isKhushuActive=true,khushuOrigin=native_deferred_custom_alarm,persistedOrigin=native_deferred_custom_alarm',
+          }),
+          ev({ timeMs: windowStartMs + 180_010, source: 'NATIVE', alarmId: manualMuteExpectedNativeKey, stage: 'ring_coord_start' }),
+          ev({ timeMs: windowStartMs + 180_050, source: 'NATIVE', alarmId: manualMuteExpectedNativeKey, stage: 'native_mp_start' }),
+        ],
+        nativeLogs: [],
+      });
+      assert.equal(noManualWithAudible.verdict, 'INCONCLUSIVE');
+      assert.match(noManualWithAudible.reason, /activate_returned_already_active/);
+      assert.match(noManualWithAudible.evidenceLines[2], /manual_activated=no/);
+      assert.match(noManualWithAudible.evidenceLines[2], /coord_starts=1/);
+      assert.match(noManualWithAudible.evidenceLines[2], /mp_starts=1/);
+
       const noManual = evaluateTestKLogs({
         testsDevMode: true,
         ringCoordinatorEnabled: true,

@@ -90,12 +90,20 @@ export function evaluateTestILogs(input: EvaluateTestIInput): PureEvalOutcome {
   const athanEndTime = athanComplete?.timeMs ?? athanCoordComplete?.timeMs ?? 0;
   const customStartTime = customMpStart?.timeMs ?? customCoordStart?.timeMs ?? 0;
   const gapMs = athanComplete && customMpStart ? (customMpStart.timeMs ?? 0) - (athanComplete.timeMs ?? 0) : null;
+  const timerGapMs =
+    athanCoordComplete && customCoordStart
+      ? (customCoordStart.timeMs ?? 0) - (athanCoordComplete.timeMs ?? 0)
+      : null;
+  const startLatencyMs =
+    customCoordStart && customMpStart
+      ? (customMpStart.timeMs ?? 0) - (customCoordStart.timeMs ?? 0)
+      : null;
 
   const lines = clampEvidenceLines(
     [
       `athan_mp=${athanStart ? 'started' : 'missing'}->${athanComplete ? 'completed' : 'missing'}, custom_defer=${customDefer ? 'queued_behind_athan' : 'none'}`,
       `custom_mp=${customMpStart ? 'started' : 'missing'}->${customMpComplete ? 'completed' : 'missing'}, skip=${customSkip ? 'yes' : 'no'}`,
-      `gap_ms=${gapMs !== null ? gapMs : 'unknown'} (athanEnd=${athanEndTime}, customStart=${customStartTime})`,
+      `gap_ms=${gapMs !== null ? gapMs : 'unknown'} (timer_gap_ms=${timerGapMs !== null ? timerGapMs : 'unknown'}, start_latency_ms=${startLatencyMs !== null ? startLatencyMs : 'unknown'}, athanEnd=${athanEndTime}, customStart=${customStartTime})`,
     ],
     'لم تتوفر أحداث كافية'
   );

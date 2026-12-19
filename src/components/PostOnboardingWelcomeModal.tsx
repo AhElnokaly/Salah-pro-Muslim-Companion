@@ -1,5 +1,6 @@
 import React from 'react';
-import { Sparkles, Compass, Check } from 'lucide-react';
+import { Compass, Check } from 'lucide-react';
+import companionIcon from '../assets/images/hemmaty_logo.png';
 
 interface PostOnboardingWelcomeModalProps {
   isOpen: boolean;
@@ -16,38 +17,44 @@ export default function PostOnboardingWelcomeModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm overflow-hidden"
       dir="rtl"
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label="نافذة الترحيب وبدء استخدام تطبيق هِمَّتِي"
-        className="bg-surface-card w-full max-w-md rounded-[var(--radius-card)] border border-line shadow-2xl p-6 text-right space-y-5 relative overflow-hidden"
+        className="bg-surface-card w-full max-w-sm max-h-[calc(100dvh-1.5rem)] rounded-[var(--radius-card)] border border-line shadow-2xl p-5 text-right flex flex-col gap-4 overflow-hidden"
       >
-        <div className="flex items-center gap-3">
-          <div className="w-12 h-12 bg-accent/15 text-accent-text rounded-[var(--radius-row)] flex items-center justify-center shrink-0">
-            <Sparkles className="w-6 h-6" aria-hidden="true" />
+        <div className="flex items-center gap-3 pb-3 border-b border-line shrink-0">
+          <div className="w-11 h-11 rounded-[var(--radius-row)] overflow-hidden border border-line bg-surface-raised shrink-0">
+            <img
+              src={companionIcon}
+              alt="شعار تطبيق هِمَّتِي"
+              onError={(e) => {
+                (e.currentTarget as HTMLImageElement).src = '/images/logo.jpg';
+              }}
+              className="w-full h-full object-cover"
+              referrerPolicy="no-referrer"
+            />
           </div>
-          <div>
-            <span className="text-[11px] font-black bg-accent/10 text-accent-text px-2.5 py-0.5 rounded-md border border-accent/25 inline-block">
-              مرحباً بك في تطبيق هِمَّتِي
-            </span>
-            <h2 className="text-lg font-black text-text-primary mt-1">
-              التطبيق جاهز للاستخدام!
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold text-accent-text">مرحباً بك في هِمَّتِي</p>
+            <h2 className="text-base font-black text-text-primary leading-tight">
+              التطبيق جاهز للاستخدام
             </h2>
           </div>
         </div>
 
-        <p className="text-xs text-text-secondary leading-relaxed font-semibold">
-          تم ضبط مواقيت مدينتك وإعداداتك بنجاح. هل ترغب في جولة تعارف سريعة (دقيقة واحدة) لمحتوى التطبيق أم تفضل الاستكشاف بنفسك؟
+        <p className="text-xs text-text-secondary leading-relaxed font-medium">
+          تم ضبط مواقيت مدينتك وإعداداتك بنجاح. هل ترغب في جولة سريعة للتعرف على مزايا التطبيق أم تفضل البدء مباشرة؟
         </p>
 
-        <div className="space-y-2 pt-1">
+        <div className="space-y-2 pt-1 shrink-0">
           <button
             type="button"
             onClick={onStartTour}
-            className="w-full min-h-11 py-3 px-4 bg-accent hover:opacity-90 text-white font-black text-xs rounded-[var(--radius-row)] transition-opacity flex items-center justify-center gap-2 cursor-pointer"
+            className="w-full min-h-11 py-2.5 px-4 bg-accent hover:bg-accent/90 text-white font-black text-xs rounded-[var(--radius-row)] transition-colors flex items-center justify-center gap-2 cursor-pointer"
           >
             <Compass className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>جولة سريعة (دقيقة واحدة)</span>
@@ -56,7 +63,7 @@ export default function PostOnboardingWelcomeModal({
           <button
             type="button"
             onClick={onExploreOnOwn}
-            className="w-full min-h-11 py-3 px-4 bg-surface-raised hover:bg-surface-page text-text-primary border border-line font-bold text-xs rounded-[var(--radius-row)] transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+            className="w-full min-h-11 py-2.5 px-4 bg-surface-raised hover:bg-surface-page text-text-primary border border-line font-bold text-xs rounded-[var(--radius-row)] transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>سأستكشف التطبيق بنفسي</span>

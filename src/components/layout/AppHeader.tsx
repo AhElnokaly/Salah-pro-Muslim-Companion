@@ -43,7 +43,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   setShowSpiritualModal,
   headerRippleActive,
   setHeaderRippleActive,
-  playSpiritualChime,
+  playSpiritualChime: _playSpiritualChime,
   isSyncing: _isSyncing,
   isOnline: _isOnline,
 }) => {
@@ -130,11 +130,10 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               whileTap={{ scale: 0.96 }}
               onClick={() => {
                 setHeaderRippleActive(true);
-                setTimeout(() => setHeaderRippleActive(false), 1400);
-                playSpiritualChime(523.25);
+                setTimeout(() => setHeaderRippleActive(false), 1100);
                 setTimeout(() => {
                   setShowSpiritualModal(true);
-                }, 250);
+                }, 160);
               }}
               className="relative w-9 h-9 rounded-row flex items-center justify-center shrink-0 cursor-pointer focus:outline-hidden z-10 transition-colors"
               title="اضغط لتفتح بوابة النفحات الإيمانية"

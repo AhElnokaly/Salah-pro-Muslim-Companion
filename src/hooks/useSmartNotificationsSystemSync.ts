@@ -144,6 +144,8 @@ export function useSmartNotificationsSystemSync({
             showMarkPrayedBtn: pinned.showMarkPrayedBtn,
             showLiveChronometer: pinned.showLiveChronometer,
             showProgressBar: pinned.showProgressBar,
+            showDailyCompletion: pinned.showDailyCompletion,
+            showContextBadge: pinned.showContextBadge,
             cardSize: pinned.cardSize,
             pinnedWidget: pinned,
           } : {}),

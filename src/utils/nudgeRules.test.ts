@@ -149,3 +149,53 @@ describe('nudgeRules — fasting count in last 7 days', () => {
     assert.equal(excludedOldDayNudge.ruleId, 'default_motivation');
   });
 });
+
+describe('nudgeRules — personalization and gentle event detection', () => {
+  const refDate = new Date(2026, 11, 19, 10, 0, 0);
+
+  test('personalizes greeting and gentle missed-yesterday reminder with userName', () => {
+    const twoDaysAgo = localOffset(refDate, 2);
+    const data: RecentUserData = {
+      prayerLogs: {
+        [twoDaysAgo]: {
+          Fajr: { status: 'A', jamaah: true },
+        },
+      },
+      pendingQadaPrayers: [],
+      fastingLogs: {},
+      quranSessions: [],
+      dhikrLogs: {},
+    };
+
+    const nudge = generateActiveNudge(data, refDate, { userName: 'أحمد', gender: 'male' });
+    assert.equal(nudge.ruleId, 'missed_yesterday_log');
+    assert.equal(nudge.actionKey, 'log_yesterday');
+    assert.match(nudge.message, /يا أحمد/);
+    assert.match(nudge.message, /أمس/);
+  });
+
+  test('suggests custom pre-Fajr alarm gently when >= 2 Fajr prayers missed jamaah', () => {
+    const d1 = localOffset(refDate, 1);
+    const d2 = localOffset(refDate, 2);
+    const data: RecentUserData = {
+      prayerLogs: {
+        [d1]: { Fajr: { status: 'A', jamaah: false } },
+        [d2]: { Fajr: { status: 'B', jamaah: false } },
+      },
+      pendingQadaPrayers: [],
+      fastingLogs: {},
+      quranSessions: [],
+      dhikrLogs: {},
+    };
+
+    const nudge = generateActiveNudge(data, refDate, { userName: 'أحمد', gender: 'male' });
+    assert.equal(nudge.ruleId, 'suggest_fajr_alarm');
+    assert.equal(nudge.actionKey, 'setup_fajr_alarm');
+    assert.match(nudge.message, /يا أحمد/);
+    assert.match(nudge.message, /منبه مخصص قبل الفجر/);
+
+    // Female users should not get the mosque-congregation Fajr alarm prompt
+    const femaleNudge = generateActiveNudge(data, refDate, { userName: 'سارة', gender: 'female' });
+    assert.notEqual(femaleNudge.ruleId, 'suggest_fajr_alarm');
+  });
+});

@@ -6,15 +6,7 @@
 import React, { useState } from 'react';
 import {
   Check,
-  Zap,
-  Star,
-  Clock,
-  CircleDot,
-  Gem,
-  Smartphone,
   SlidersHorizontal,
-  ArrowRight,
-  Pin,
   Lightbulb,
   ChevronUp,
   ChevronDown,
@@ -22,9 +14,9 @@ import {
 } from 'lucide-react';
 import { getMoonPhaseInfo } from '../utils/moonPhase';
 import { AppSettings, DailyPrayerLogs, PrayerTimes } from '../types';
+import type { NativeWidgetKind } from '../services/athanAlarmPlugin';
 import WidgetControls from './widgets/WidgetControls';
 import { WidgetSimulatorHeader } from './widgets/WidgetSimulatorHeader';
-import { WidgetPhoneFrame } from './widgets/WidgetPhoneFrame';
 import { AndroidWidgetsShowcase } from './widgets/AndroidWidgetsShowcase';
 import { useWidgetSimulatorLogic, WALLPAPERS } from './widgets/useWidgetSimulatorLogic';
 
@@ -36,6 +28,8 @@ interface WidgetSimulatorProps {
   setSettings?: React.Dispatch<React.SetStateAction<AppSettings>>;
   prayerLogs?: Record<string, DailyPrayerLogs>;
   setPrayerLogs?: React.Dispatch<React.SetStateAction<Record<string, DailyPrayerLogs>>>;
+  dhikrLogs?: Record<string, Record<string, number>>;
+  setDhikrLogs?: React.Dispatch<React.SetStateAction<Record<string, Record<string, number>>>>;
   currentPrayer?: string;
   nextPrayer?: string;
   timeRemainingStr?: string;
@@ -56,6 +50,8 @@ export default function WidgetSimulator({
   setSettings,
   prayerLogs,
   setPrayerLogs,
+  dhikrLogs,
+  setDhikrLogs,
   currentPrayer = 'Dhuhr',
   nextPrayer = 'Asr',
   timeRemainingStr = '02:15:30',
@@ -64,7 +60,6 @@ export default function WidgetSimulator({
   gregorianStr = '١٧ يوليو ٢٠٢٦',
 }: WidgetSimulatorProps) {
   const [viewMode, setViewMode] = useState<'showcase' | 'studio'>('showcase');
-  const [mobileTab, setMobileTab] = useState<'preview' | 'customize'>('preview');
   const [showGuide, setShowGuide] = useState<boolean>(false);
 
   const logic = useWidgetSimulatorLogic({
@@ -73,20 +68,20 @@ export default function WidgetSimulator({
     setSettings,
     prayerLogs,
     setPrayerLogs,
+    dhikrLogs,
+    setDhikrLogs,
     currentPrayer,
     nextPrayer,
     timeRemainingStr,
     hijri,
     dayNameArabic,
     gregorianStr,
+    onPinFallbackGuide: () => setShowGuide(true),
   });
 
-  const handleOpenStudioFromShowcase = (
-    preset?: 'hero' | 'digital' | 'spiritual' | 'minimal' | 'material'
-  ) => {
-    if (preset) {
-      logic.applyPreset(preset);
-    }
+  const handleOpenStudioFromShowcase = (kind: NativeWidgetKind) => {
+    // Non-destructive: keep user's saved toggles intact and just select target widget
+    logic.setActiveNativeWidget(kind);
     setViewMode('studio');
   };
 
@@ -119,9 +114,10 @@ export default function WidgetSimulator({
         wallpapers={WALLPAPERS}
         activeWallpaper={logic.activeWallpaper}
         onSelectWallpaper={logic.setActiveWallpaper}
+        saveState={logic.saveState}
       />
 
-      {/* TOP MODE SWITCHER: 4-Widget Android Showcase vs Detailed Studio */}
+      {/* TOP MODE SWITCHER */}
       <div className="px-4 sm:px-5 pt-3.5 pb-3 border-b border-line bg-surface-raised/35">
         <div className="flex items-center gap-1.5 p-1 bg-surface-raised rounded-[var(--radius-row)] border border-line max-w-xl mx-auto">
           <button
@@ -134,7 +130,7 @@ export default function WidgetSimulator({
             }`}
           >
             <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
-            <span>معرض الأشكال الـ ٤ (معاينة قبل التحميل)</span>
+            <span>معرض الويدجيتات المحدثة</span>
           </button>
           <button
             type="button"
@@ -146,7 +142,7 @@ export default function WidgetSimulator({
             }`}
           >
             <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
-            <span>استوديو التخصيص التفصيلي</span>
+            <span>تخصيص المحتوى والثيم</span>
           </button>
         </div>
       </div>
@@ -174,233 +170,78 @@ export default function WidgetSimulator({
           subhaCount={logic.subhaCount}
           setSubhaCount={logic.setSubhaCount}
           currentDhikrText={logic.currentDhikrText}
+          adhkarPeriodLabel={logic.adhkarPeriodLabel}
           onCycleDhikr={logic.cycleDhikr}
           prayedTodayMap={logic.prayedTodayMap}
+          dailyPrayedCount={logic.dailyPrayedCount}
+          contextBadge={logic.contextBadge}
           currentObligatoryPrayer={logic.currentObligatoryPrayer}
           onToggleMarkPrayed={logic.togglePrayerPrayed}
           isKhushuPreviewActive={logic.isKhushuPreviewActive}
           setIsKhushuPreviewActive={logic.setIsKhushuPreviewActive}
+          showDate={logic.showDate}
+          showMoonPhase={logic.showMoonPhase}
+          showDhikr={logic.showDhikr}
+          showSubhaBtn={logic.showSubhaBtn}
+          showKhushuBtn={logic.showKhushuBtn}
+          showMarkPrayedBtn={logic.showMarkPrayedBtn}
+          showProgressBar={logic.showProgressBar}
+          showDailyCompletion={logic.showDailyCompletion}
+          showContextBadge={logic.showContextBadge}
           showLiveChronometer={logic.showLiveChronometer}
+          clockStyle={logic.clockStyle}
+          prayerDisplay={logic.prayerDisplay}
           onOpenStudio={handleOpenStudioFromShowcase}
-          onPinWidget={logic.handlePinWidget}
+          onRequestPinWidget={logic.handleRequestPinWidget}
         />
       ) : (
-        <>
-          {/* 1-TAP PRESET STRIP */}
-          <div className="px-4 sm:px-5 pt-3.5 pb-3 border-b border-line">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-bold text-gold-text flex items-center gap-1.5">
-                <Zap className="w-3.5 h-3.5 shrink-0" />
-                <span>قوالب جاهزة بضغطة زر:</span>
-              </span>
-              <span className="text-[11px] font-medium text-text-muted">تطبيق نمط فوري</span>
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              <button
-                type="button"
-                onClick={() => logic.applyPreset('hero')}
-                className="p-2.5 rounded-[var(--radius-row)] bg-gold/10 hover:bg-gold/15 border border-gold/30 text-right transition-colors cursor-pointer"
-              >
-                <div className="flex items-center gap-1.5">
-                  <Star className="w-3.5 h-3.5 text-gold-text shrink-0" />
-                  <span className="text-xs font-bold text-gold-text truncate">الهيرو كارد الأصلي</span>
-                </div>
-                <p className="text-[11px] text-text-muted mt-0.5 truncate">مطابق للبطاقة الرئيسية</p>
-              </button>
+        <div className="p-4 sm:p-5 space-y-4">
+          <WidgetControls
+            isFaithBright={logic.isFaithBright}
+            activeNativeWidget={logic.activeNativeWidget}
+            setActiveNativeWidget={logic.setActiveNativeWidget}
+            widgetTheme={logic.widgetTheme}
+            setWidgetTheme={logic.setWidgetTheme}
+            clockStyle={logic.clockStyle}
+            setClockStyle={logic.setClockStyle}
+            prayerDisplay={logic.prayerDisplay}
+            setPrayerDisplay={logic.setPrayerDisplay}
+            showMoonPhase={logic.showMoonPhase}
+            setShowMoonPhase={logic.setShowMoonPhase}
+            showDate={logic.showDate}
+            setShowDate={logic.setShowDate}
+            showKhushuBtn={logic.showKhushuBtn}
+            setShowKhushuBtn={logic.setShowKhushuBtn}
+            showMarkPrayedBtn={logic.showMarkPrayedBtn}
+            setShowMarkPrayedBtn={logic.setShowMarkPrayedBtn}
+            showLiveChronometer={logic.showLiveChronometer}
+            setShowLiveChronometer={logic.setShowLiveChronometer}
+            showDailyCompletion={logic.showDailyCompletion}
+            setShowDailyCompletion={logic.setShowDailyCompletion}
+            showContextBadge={logic.showContextBadge}
+            setShowContextBadge={logic.setShowContextBadge}
+            showDhikr={logic.showDhikr}
+            setShowDhikr={logic.setShowDhikr}
+            showSubhaBtn={logic.showSubhaBtn}
+            setShowSubhaBtn={logic.setShowSubhaBtn}
+            showProgressBar={logic.showProgressBar}
+            setShowProgressBar={logic.setShowProgressBar}
+            onRequestPinWidget={logic.handleRequestPinWidget}
+            onSyncNow={logic.handlePinWidget}
+          />
 
-              <button
-                type="button"
-                onClick={() => logic.applyPreset('digital')}
-                className="p-2.5 rounded-[var(--radius-row)] bg-surface-raised hover:bg-line/40 border border-line text-right transition-colors cursor-pointer"
-              >
-                <div className="flex items-center gap-1.5">
-                  <Clock className="w-3.5 h-3.5 text-text-primary shrink-0" />
-                  <span className="text-xs font-bold text-text-primary truncate">الساعة الكلاسيكية</span>
-                </div>
-                <p className="text-[11px] text-text-muted mt-0.5 truncate">ساعة رقمية بارزة</p>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => logic.applyPreset('spiritual')}
-                className="p-2.5 rounded-[var(--radius-row)] bg-accent/10 hover:bg-accent/15 border border-accent/30 text-right transition-colors cursor-pointer"
-              >
-                <div className="flex items-center gap-1.5">
-                  <CircleDot className="w-3.5 h-3.5 text-accent-text shrink-0" />
-                  <span className="text-xs font-bold text-accent-text truncate">الأذكار والتسبيح</span>
-                </div>
-                <p className="text-[11px] text-text-muted mt-0.5 truncate">سبحة تفاعلية وذكر</p>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => logic.applyPreset('minimal')}
-                className="p-2.5 rounded-[var(--radius-row)] bg-info/10 hover:bg-info/15 border border-info/30 text-right transition-colors cursor-pointer"
-              >
-                <div className="flex items-center gap-1.5">
-                  <Gem className="w-3.5 h-3.5 text-info shrink-0" />
-                  <span className="text-xs font-bold text-info truncate">الزجاجي المصغر</span>
-                </div>
-                <p className="text-[11px] text-text-muted mt-0.5 truncate">مربع ٢×٢ للصلاة القادمة</p>
-              </button>
-            </div>
-          </div>
-
-          {/* MOBILE SEGMENTED VIEW SWITCHER */}
-          <div className="flex items-center justify-center p-1 bg-surface-raised rounded-[var(--radius-row)] mx-4 mt-3 md:hidden border border-line">
-            <button
-              type="button"
-              onClick={() => setMobileTab('preview')}
-              className={`flex-1 min-h-10 py-2 px-3 rounded-lg text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
-                mobileTab === 'preview'
-                  ? 'bg-accent text-white'
-                  : 'text-text-secondary hover:text-text-primary'
-              }`}
-            >
-              <Smartphone className="w-3.5 h-3.5 shrink-0" />
-              <span>المعاينة الحية</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setMobileTab('customize')}
-              className={`flex-1 min-h-10 py-2 px-3 rounded-lg text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
-                mobileTab === 'customize'
-                  ? 'bg-accent text-white'
-                  : 'text-text-secondary hover:text-text-primary'
-              }`}
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
-              <span>خيارات التخصيص</span>
-            </button>
-          </div>
-
-          {/* TWO COLUMN GRID LAB */}
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-5 p-4 sm:p-5">
-            <div className={`${mobileTab === 'customize' ? 'block' : 'hidden'} md:block md:col-span-7 space-y-4`}>
-              <WidgetControls
-                isFaithBright={logic.isFaithBright}
-                widgetType={logic.widgetType}
-                setWidgetType={logic.setWidgetType}
-                widgetTheme={logic.widgetTheme}
-                setWidgetTheme={logic.setWidgetTheme}
-                cardSize={logic.cardSize}
-                setCardSize={logic.setCardSize}
-                showKhushuBtn={logic.showKhushuBtn}
-                setShowKhushuBtn={logic.setShowKhushuBtn}
-                showMarkPrayedBtn={logic.showMarkPrayedBtn}
-                setShowMarkPrayedBtn={logic.setShowMarkPrayedBtn}
-                showLiveChronometer={logic.showLiveChronometer}
-                setShowLiveChronometer={logic.setShowLiveChronometer}
-                clockStyle={logic.clockStyle}
-                setClockStyle={logic.setClockStyle}
-                prayerDisplay={logic.prayerDisplay}
-                setPrayerDisplay={logic.setPrayerDisplay}
-                showMoonPhase={logic.showMoonPhase}
-                setShowMoonPhase={logic.setShowMoonPhase}
-                showDate={logic.showDate}
-                setShowDate={logic.setShowDate}
-                showDhikr={logic.showDhikr}
-                setShowDhikr={logic.setShowDhikr}
-                showAyah={logic.showAyah}
-                setShowAyah={logic.setShowAyah}
-                showQibla={logic.showQibla}
-                setShowQibla={logic.setShowQibla}
-                showSubhaBtn={logic.showSubhaBtn}
-                setShowSubhaBtn={logic.setShowSubhaBtn}
-                showProgressBar={logic.showProgressBar}
-                setShowProgressBar={logic.setShowProgressBar}
-                handlePinWidget={logic.handlePinWidget}
-                handleDownloadWidgetSVG={logic.handleDownloadWidgetSVG}
-              />
-
-              <div className="md:hidden pt-2">
-                <button
-                  type="button"
-                  onClick={() => setMobileTab('preview')}
-                  className="w-full min-h-10 py-2.5 px-3 rounded-[var(--radius-row)] bg-surface-raised hover:bg-line/40 text-xs font-bold text-accent-text border border-line flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <Smartphone className="w-3.5 h-3.5 shrink-0" />
-                  <span>معاينة التغييرات على شاشة الجوال</span>
-                  <ArrowRight className="w-3.5 h-3.5 shrink-0" />
-                </button>
-              </div>
-            </div>
-
-            <div className={`${mobileTab === 'preview' ? 'flex flex-col items-center' : 'hidden'} md:flex md:flex-col md:items-center md:col-span-5 space-y-3`}>
-              <WidgetPhoneFrame
-                currentWallpaper={logic.currentWallpaper}
-                internalTime={logic.internalTime}
-                widgetType={logic.widgetType}
-                widgetTheme={logic.widgetTheme}
-                cardSize={logic.cardSize}
-                showKhushuBtn={logic.showKhushuBtn}
-                showMarkPrayedBtn={logic.showMarkPrayedBtn}
-                showLiveChronometer={logic.showLiveChronometer}
-                prayedTodayMap={logic.prayedTodayMap}
-                currentObligatoryPrayer={logic.currentObligatoryPrayer}
-                onToggleMarkPrayed={logic.togglePrayerPrayed}
-                currentDhikrText={logic.currentDhikrText}
-                onCycleDhikr={logic.cycleDhikr}
-                getWidgetThemeClass={logic.getWidgetThemeClass}
-                showDate={logic.showDate}
-                dayNameArabic={dayNameArabic}
-                currentDayDigit={logic.currentDayDigit}
-                currentMonthName={logic.currentMonthName}
-                currentYear={logic.currentYear}
-                showMoonPhase={logic.showMoonPhase}
-                clockStyle={logic.clockStyle}
-                hrDeg={logic.hrDeg}
-                minDeg={logic.minDeg}
-                secDeg={logic.secDeg}
-                prayerDisplay={logic.prayerDisplay}
-                nextPrayer={nextPrayer}
-                currentPrayer={currentPrayer}
-                prayerTimes={prayerTimes}
-                showProgressBar={logic.showProgressBar}
-                timeRemainingStr={timeRemainingStr}
-                getFormattedTimeRemaining={logic.getFormattedTimeRemaining}
-                getChronometerClock={logic.getChronometerClock}
-                getPrayerProgressPercent={logic.getPrayerProgressPercent}
-                getArabicName={logic.getArabicName}
-                showDhikr={logic.showDhikr}
-                showAyah={logic.showAyah}
-                showQibla={logic.showQibla}
-                settings={settings}
-                showSubhaBtn={logic.showSubhaBtn}
-                subhaCount={logic.subhaCount}
-                setSubhaCount={logic.setSubhaCount}
-                gregorianStr={gregorianStr}
-                getCompactCountdown={logic.getCompactCountdown}
-              />
-
-              <div className="w-full max-w-[230px] md:hidden">
-                <button
-                  type="button"
-                  onClick={() => setMobileTab('customize')}
-                  className="w-full min-h-10 py-2 px-3 rounded-[var(--radius-row)] bg-surface-raised hover:bg-line/40 text-xs font-bold text-accent-text border border-line flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
-                  <span>تخصيص الألوان والمحتويات</span>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* PROMINENT ACTION BUTTON */}
-          <div className="px-4 sm:px-5 pb-3">
-            <button
-              type="button"
-              onClick={logic.handlePinWidget}
-              className="w-full min-h-11 py-3.5 px-4 bg-accent hover:opacity-95 active:scale-[0.99] text-white font-extrabold text-sm rounded-[var(--radius-row)] transition-all flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <Pin className="w-4 h-4 shrink-0" />
-              <span>تطبيق وتحديث على شاشة هاتفي الآن</span>
-            </button>
-          </div>
-        </>
+          <button
+            type="button"
+            onClick={() => setViewMode('showcase')}
+            className="w-full min-h-10 py-2 px-3 rounded-[var(--radius-row)] border border-line bg-surface-raised/60 hover:bg-surface-raised text-xs font-bold text-accent-text flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+            <span>العودة لمعاينة التصاميم المحدثة</span>
+          </button>
+        </div>
       )}
 
-      {/* INTERACTIVE GUIDE CARD */}
+      {/* MANUAL GUIDE CARD */}
       <div className="px-4 sm:px-5 pb-5">
         <div className="rounded-[var(--radius-row)] border border-line bg-surface-raised/60 p-3.5 space-y-2">
           <button
@@ -411,7 +252,7 @@ export default function WidgetSimulator({
             <div className="flex items-center gap-2 min-w-0">
               <Lightbulb className="w-4 h-4 text-gold-text shrink-0" />
               <span className="text-xs font-bold text-text-primary">
-                كيف تضيف الويدجيت (الأشكال الـ ٤) على الشاشة الرئيسية لجوالك؟
+                كيف تضيف الويدجيت (ومنها ويدجيت رمضان) يدوياً على الشاشة الرئيسية؟
               </span>
             </div>
             <span className="text-xs font-bold text-text-muted flex items-center gap-1 whitespace-nowrap shrink-0">
@@ -436,7 +277,7 @@ export default function WidgetSimulator({
               <div className="p-3 rounded-[var(--radius-row)] bg-surface-card border border-line text-xs">
                 <span className="font-bold text-gold-text block mb-1">٣. اسحب الشكل المناسب</span>
                 <p className="text-text-secondary leading-relaxed">
-                  اسحب الويدجيت وضعه على شاشتك، واضغط ✓ صليت أو التسبيح مباشرة من الشاشة.
+                  اسحب الويدجيت لشاشتك، واضغط على أي صلاة لتوثيقها أو التسبيح مباشرة.
                 </p>
               </div>
             </div>

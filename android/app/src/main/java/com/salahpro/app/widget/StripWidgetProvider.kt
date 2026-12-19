@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import android.view.View
 import android.widget.RemoteViews
 import com.salahpro.app.R
 import com.salahpro.app.plugins.KhushuActivationResult
@@ -18,6 +19,7 @@ class StripWidgetProvider : AppWidgetProvider() {
         private const val TAG = "StripWidgetProvider"
         const val ACTION_STRIP_TOGGLE_KHUSHU = "com.salahpro.app.widget.ACTION_STRIP_TOGGLE_KHUSHU"
         const val ACTION_STRIP_MARK_PRAYED = "com.salahpro.app.widget.ACTION_STRIP_MARK_PRAYED"
+        const val ACTION_STRIP_REFRESH = "com.salahpro.app.widget.ACTION_STRIP_REFRESH"
 
         fun updateAllWidgets(context: Context) {
             try {
@@ -56,16 +58,31 @@ class StripWidgetProvider : AppWidgetProvider() {
                         flags
                     )
                 )
+                views.setOnClickPendingIntent(
+                    R.id.strip_refresh_btn,
+                    PendingIntent.getBroadcast(
+                        context,
+                        3003,
+                        Intent(context, StripWidgetProvider::class.java).apply { action = ACTION_STRIP_REFRESH },
+                        flags
+                    )
+                )
 
-                if (s.widgetTheme.equals("material_you", ignoreCase = true) || s.widgetTheme.equals("system", ignoreCase = true)) {
-                    views.setInt(R.id.strip_widget_root, "setBackgroundResource", R.drawable.widget_card_bg_material_you)
-                } else {
-                    views.setInt(R.id.strip_widget_root, "setBackgroundResource", R.drawable.widget_strip_bg)
-                }
+                // Honor all selected themes (emerald, gold, amber, onyx, auto, material_you, dark-blue)
+                views.setInt(R.id.strip_widget_root, "setBackgroundResource", s.bgResId)
 
                 views.setTextViewText(R.id.strip_prayer_title, s.nextPrayerShortTitle)
                 views.setTextViewText(R.id.strip_prayer_time, s.nextPrayerTime)
                 WidgetRenderHelper.bindChronometer(views, R.id.strip_chronometer, R.id.strip_remaining_text, s, prefixOnlyText = true)
+
+                // 2dp 4-stage progress bar along bottom edge
+                views.setViewVisibility(R.id.strip_progress_bar, if (s.showProgressBar) View.VISIBLE else View.GONE)
+                WidgetRenderHelper.bindFourStageProgress(
+                    views,
+                    s.progressPercent,
+                    intArrayOf(R.id.strip_pb_q1, R.id.strip_pb_q2, R.id.strip_pb_q3, R.id.strip_pb_q4),
+                    null
+                )
 
                 if (s.isCurrentPrayed) {
                     views.setTextViewText(R.id.strip_mark_prayed_btn, "✓ تم")
@@ -103,6 +120,9 @@ class StripWidgetProvider : AppWidgetProvider() {
         when (intent.action) {
             ACTION_STRIP_MARK_PRAYED -> {
                 WidgetRenderHelper.toggleCurrentPrayerPrayed(context)
+                WidgetRenderHelper.updateAllHemmatyWidgets(context)
+            }
+            ACTION_STRIP_REFRESH -> {
                 WidgetRenderHelper.updateAllHemmatyWidgets(context)
             }
             ACTION_STRIP_TOGGLE_KHUSHU -> {

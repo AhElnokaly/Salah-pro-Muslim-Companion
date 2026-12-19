@@ -24,7 +24,14 @@ export const DashboardDailyShortcuts: React.FC<DashboardDailyShortcutsProps> = (
   const hasDuas = homeDuas.length > 0;
   const hasNudge = Boolean(activeNudge);
 
-  const [mode, setMode] = useState<'dua' | 'nudge'>(hasDuas ? 'dua' : 'nudge');
+  const isActionableNudge = Boolean(
+    activeNudge?.actionKey &&
+      activeNudge.actionKey !== 'general' &&
+      activeNudge.actionKey !== 'encourage'
+  );
+  const [mode, setMode] = useState<'dua' | 'nudge'>(
+    isActionableNudge ? 'nudge' : hasDuas ? 'dua' : 'nudge'
+  );
   const [duaIdx, setDuaIdx] = useState(0);
 
   if (!hasDuas && !hasNudge) return null;
@@ -140,13 +147,19 @@ export const DashboardDailyShortcuts: React.FC<DashboardDailyShortcutsProps> = (
           <p className="text-xs sm:text-sm text-text-secondary leading-relaxed font-medium text-right">
             {activeNudge.message}
           </p>
-          {activeNudge.actionKey && activeNudge.actionKey !== 'general' && (
+          {activeNudge.actionKey && activeNudge.actionKey !== 'general' && activeNudge.actionKey !== 'encourage' && (
             <button
               type="button"
               onClick={handleExecuteNudgeAction}
-              className="py-2 px-4 bg-accent hover:bg-accent/90 text-surface-page font-semibold rounded-xl text-xs transition-colors cursor-pointer"
+              className="min-h-10 py-2 px-4 bg-accent hover:bg-accent/90 text-white font-bold rounded-[var(--radius-row)] text-xs transition-colors cursor-pointer"
             >
-              {activeNudge.actionKey.startsWith('enable_alarm_') ? 'تفعيل تنبيهات الأذان' : 'موافق'}
+              {activeNudge.actionKey === 'setup_fajr_alarm'
+                ? 'ضبط منبه الفجر'
+                : activeNudge.actionKey === 'log_yesterday'
+                ? 'سجّلها الآن'
+                : activeNudge.actionKey.startsWith('enable_alarm_')
+                ? 'تفعيل تنبيهات الأذان'
+                : 'موافق'}
             </button>
           )}
         </div>

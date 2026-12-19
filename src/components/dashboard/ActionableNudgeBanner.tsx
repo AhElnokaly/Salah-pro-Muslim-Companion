@@ -27,13 +27,19 @@ export const ActionableNudgeBanner: React.FC<ActionableNudgeBannerProps> = ({
         <p className="text-xs sm:text-sm text-text-secondary leading-relaxed font-medium text-right">
           {activeNudge.message}
         </p>
-        {activeNudge.actionKey && activeNudge.actionKey !== 'general' && (
+        {activeNudge.actionKey && activeNudge.actionKey !== 'general' && activeNudge.actionKey !== 'encourage' && (
           <button
             type="button"
             onClick={onExecuteAction}
-            className="py-2 px-4 bg-accent hover:bg-accent/90 text-surface-page font-semibold rounded-xl text-xs transition-colors cursor-pointer"
+            className="min-h-10 py-2 px-4 bg-accent hover:bg-accent/90 text-white font-bold rounded-[var(--radius-row)] text-xs transition-colors cursor-pointer"
           >
-            {activeNudge.actionKey.startsWith('enable_alarm_') ? 'تفعيل تنبيهات الأذان' : 'موافق'}
+            {activeNudge.actionKey === 'setup_fajr_alarm'
+              ? 'ضبط منبه الفجر'
+              : activeNudge.actionKey === 'log_yesterday'
+              ? 'سجّلها الآن'
+              : activeNudge.actionKey.startsWith('enable_alarm_')
+              ? 'تفعيل تنبيهات الأذان'
+              : 'موافق'}
           </button>
         )}
       </div>

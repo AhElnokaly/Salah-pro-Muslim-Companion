@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.PowerManager
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.salahpro.app.plugins.AthanAlarmPlugin
@@ -51,6 +52,9 @@ object RingCoordinator {
     private var listenerRegistered = false
 
     private val eventListeners = CopyOnWriteArraySet<RingEventListener>()
+    private val wakeLockLock = Any()
+    private val wakeLockPolicy = RingWakeLockPolicy()
+    private var coordinatorWakeLock: PowerManager.WakeLock? = null
 
     private val playbackListener = object : RingPlaybackService.PlaybackListener {
         override fun onPlaybackStarted(requestId: String, playId: Long) {
@@ -64,6 +68,7 @@ object RingCoordinator {
 
         override fun onPlaybackCompleted(requestId: String, playId: Long, reason: String) {
             val ctx = appContext ?: return
+            acquireOrExtendWakeLock(ctx, RingWakeLockPolicy.computeGapTimeoutMs())
             ensureHandler().post {
                 val cmds = engine.onPlaybackCompleted(requestId, reason, System.currentTimeMillis())
                 audioActiveSnapshot = engine.isAudioActive()
@@ -74,6 +79,7 @@ object RingCoordinator {
 
         override fun onPlaybackError(requestId: String, playId: Long, reason: String, playbackStarted: Boolean) {
             val ctx = appContext ?: return
+            acquireOrExtendWakeLock(ctx, RingWakeLockPolicy.computeGapTimeoutMs())
             ensureHandler().post {
                 val failedRequest = engine.getActiveRequest()?.takeIf { it.requestId == requestId }
                 val cmds = engine.onPlaybackError(requestId, reason, System.currentTimeMillis())
@@ -119,6 +125,10 @@ object RingCoordinator {
             return
         }
         appContext = ctx
+        acquireOrExtendWakeLock(
+            ctx,
+            RingWakeLockPolicy.computeTimeoutMs(request.resolveSafetyTimeoutMs())
+        )
         val handler = ensureHandler()
         handler.post {
             ensurePlaybackListenerRegistered()
@@ -135,6 +145,7 @@ object RingCoordinator {
         val ctx = context.applicationContext
         val handler = workerHandler
         if (handler == null) {
+            forceReleaseCoordinatorWakeLock()
             if (RingPlaybackService.isServiceRunning) {
                 try {
                     ctx.startService(RingPlaybackService.buildShutdownIntent(ctx))
@@ -261,6 +272,10 @@ object RingCoordinator {
             when (cmd) {
                 is CoordinatorCommand.StartPlayback -> {
                     ensurePlaybackListenerRegistered()
+                    acquireOrExtendWakeLock(
+                        context,
+                        RingWakeLockPolicy.computeTimeoutMs(cmd.safetyTimeoutMs)
+                    )
                     val intent = RingPlaybackService.buildStartIntent(
                         context = context,
                         request = cmd.request,
@@ -310,6 +325,8 @@ object RingCoordinator {
 
                 is CoordinatorCommand.ScheduleGapTimer -> {
                     cancelGapTimer(handler)
+                    val delayMs = cmd.delayMs.coerceAtLeast(0L)
+                    acquireOrExtendWakeLock(context, RingWakeLockPolicy.computeGapTimeoutMs(delayMs))
                     val runnable = Runnable {
                         gapRunnable = null
                         val cmds = engine.onGapTimeout(System.currentTimeMillis())
@@ -318,7 +335,7 @@ object RingCoordinator {
                         stopServiceIfIdle(context)
                     }
                     gapRunnable = runnable
-                    handler.postDelayed(runnable, cmd.delayMs.coerceAtLeast(0L))
+                    handler.postDelayed(runnable, delayMs)
                 }
 
                 is CoordinatorCommand.CancelGapTimer -> {
@@ -327,6 +344,8 @@ object RingCoordinator {
 
                 is CoordinatorCommand.ScheduleCoalesceTimer -> {
                     cancelCoalesceTimer(handler)
+                    val delayMs = cmd.delayMs.coerceAtLeast(0L)
+                    acquireOrExtendWakeLock(context, RingWakeLockPolicy.computeGapTimeoutMs(delayMs))
                     val runnable = Runnable {
                         coalesceRunnable = null
                         val cmds = engine.onCoalesceTimeout(System.currentTimeMillis())
@@ -335,7 +354,7 @@ object RingCoordinator {
                         stopServiceIfIdle(context)
                     }
                     coalesceRunnable = runnable
-                    handler.postDelayed(runnable, cmd.delayMs.coerceAtLeast(0L))
+                    handler.postDelayed(runnable, delayMs)
                 }
 
                 is CoordinatorCommand.CancelCoalesceTimer -> {
@@ -389,22 +408,99 @@ object RingCoordinator {
     }
 
     private fun stopServiceIfIdle(context: Context) {
-        val isIdle = !engine.isAudioActive() &&
-            !engine.isInGap() &&
-            engine.getQueuedRequests().isEmpty()
-        if (isIdle && (serviceStarted || RingPlaybackService.isServiceRunning)) {
-            serviceStarted = false
-            try {
-                val shutdownIntent = RingPlaybackService.buildShutdownIntent(context)
-                if (RingPlaybackService.isServiceRunning) {
-                    context.startService(shutdownIntent)
-                } else {
-                    context.stopService(shutdownIntent)
+        val audioActive = engine.isAudioActive()
+        val inGap = engine.isInGap()
+        val queueEmpty = engine.getQueuedRequests().isEmpty()
+        val coalescePending = coalesceRunnable != null
+        val isIdle = !audioActive && !inGap && queueEmpty && !coalescePending
+        if (isIdle) {
+            releaseWakeLockIfIdle(
+                audioActive = audioActive,
+                inGap = inGap,
+                queueEmpty = queueEmpty,
+                coalescePending = coalescePending
+            )
+            if (serviceStarted || RingPlaybackService.isServiceRunning) {
+                serviceStarted = false
+                try {
+                    val shutdownIntent = RingPlaybackService.buildShutdownIntent(context)
+                    if (RingPlaybackService.isServiceRunning) {
+                        context.startService(shutdownIntent)
+                    } else {
+                        context.stopService(shutdownIntent)
+                    }
+                } catch (e: Exception) {
+                    Log.w(TAG, "Non-fatal: failed sending shutdown to RingPlaybackService", e)
                 }
-            } catch (e: Exception) {
-                Log.w(TAG, "Non-fatal: failed sending shutdown to RingPlaybackService", e)
             }
         }
+    }
+
+    private fun acquireOrExtendWakeLock(context: Context, timeoutMs: Long) {
+        synchronized(wakeLockLock) {
+            val action = wakeLockPolicy.onAcquire(System.currentTimeMillis(), timeoutMs)
+            if (action is RingWakeLockPolicy.WakeLockAction.Acquire) {
+                try {
+                    if (coordinatorWakeLock == null) {
+                        val pm = context.applicationContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
+                        coordinatorWakeLock = pm?.newWakeLock(
+                            PowerManager.PARTIAL_WAKE_LOCK,
+                            "SalahPro:RingCoordinatorWakeLock"
+                        )?.apply {
+                            setReferenceCounted(false)
+                        }
+                    }
+                    val wl = coordinatorWakeLock
+                    if (wl != null) {
+                        wl.acquire(action.timeoutMs)
+                    } else {
+                        wakeLockPolicy.onRelease()
+                    }
+                } catch (e: Exception) {
+                    wakeLockPolicy.onRelease()
+                    Log.e(TAG, "Error acquiring coordinator WakeLock", e)
+                }
+            }
+        }
+    }
+
+    private fun releaseWakeLockIfIdle(
+        audioActive: Boolean,
+        inGap: Boolean,
+        queueEmpty: Boolean,
+        coalescePending: Boolean
+    ) {
+        synchronized(wakeLockLock) {
+            val action = wakeLockPolicy.onReleaseIfIdle(
+                audioActive = audioActive,
+                inGap = inGap,
+                queueEmpty = queueEmpty,
+                coalescePending = coalescePending
+            )
+            if (action is RingWakeLockPolicy.WakeLockAction.Release) {
+                releaseCoordinatorWakeLockLocked()
+            }
+        }
+    }
+
+    private fun forceReleaseCoordinatorWakeLock() {
+        synchronized(wakeLockLock) {
+            val action = wakeLockPolicy.onRelease()
+            if (action is RingWakeLockPolicy.WakeLockAction.Release) {
+                releaseCoordinatorWakeLockLocked()
+            }
+        }
+    }
+
+    private fun releaseCoordinatorWakeLockLocked() {
+        try {
+            if (coordinatorWakeLock?.isHeld == true) {
+                coordinatorWakeLock?.release()
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error releasing coordinator WakeLock", e)
+        }
+        coordinatorWakeLock = null
     }
 
     private fun cancelGapTimer(handler: Handler) {

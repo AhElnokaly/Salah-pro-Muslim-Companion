@@ -20,23 +20,54 @@ import java.util.TimeZone
 
 object WidgetRenderHelper {
 
-    val CURATED_ADHKAR = listOf(
+    val GENERAL_ADHKAR = listOf(
         "«سُبْحَانَ اللَّهِ وَبِحَمْدِهِ ، سُبْحَانَ اللَّهِ الْعَظِيمِ»",
         "«أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ» [الرعد: ٢٨]",
         "«لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ»",
-        "«اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ ﷺ»",
         "«أَسْتَغْفِرُ اللَّهَ الْعَظِيمَ الَّذِي لَا إِلَهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ وَأَتُوبُ إِلَيْهِ»",
         "«فَاذْكُرُونِي أَذْكُرْكُمْ وَاشْكُرُوا لِي وَلَا تَكْفُرُونِ» [البقرة: ١٥٢]",
         "«لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ الْعَلِيِّ الْعَظِيمِ»",
-        "«رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذْابَ النَّارِ»"
+        "«رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ»"
     )
+
+    val MORNING_ADHKAR = listOf(
+        "«أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ»",
+        "«اللَّهُمَّ بِكَ أَصْبَحْنَا، وَبِكَ أَمْسَيْنَا، وَبِكَ نَحْيَا، وَبِكَ نَمُوتُ وَإِلَيْكَ النُّشُورُ»",
+        "«رَضِيتُ بِاللَّهِ رَبًّا، وَبِالْإِسْلَامِ دِينًا، وَبِمُحَمَّدٍ ﷺ نَبِيًّا»",
+        "«حَسْبِيَ اللَّهُ لَا إِلَهَ إِلَّا هُوَ عَلَيْهِ تَوَكَّلْتُ وَهُوَ رَبُّ الْعَرْشِ الْعَظِيمِ»",
+        "«بِسْمِ اللَّهِ الَّذِي لَا يَضُرُّ مَعَ اسْمِهِ شَيْءٌ فِي الْأَرْضِ وَلَا فِي السَّمَاءِ وَهُوَ السَّمِيعُ الْعَلِيمُ»",
+        "«اللَّهُمَّ إِنِّي أَسْأَلُكَ عِلْمًا نَافِعًا، وَرِزْقًا طَيِّبًا، وَعَمَلًا مُتَقَبَّلًا»"
+    )
+
+    val EVENING_ADHKAR = listOf(
+        "«أَمْسَيْنَا وَأَمْسَى الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ»",
+        "«اللَّهُمَّ بِكَ أَمْسَيْنَا، وَبِكَ أَصْبَحْنَا، وَبِكَ نَحْيَا، وَبِكَ نَمُوتُ وَإِلَيْكَ الْمَصِيرُ»",
+        "«أَعُوذُ بِكَلِمَاتِ اللَّهِ التَّامَّاتِ مِنْ شَرِّ مَا خَلَقَ»",
+        "«يَا حَيُّ يَا قَيُّومُ بِرَحْمَتِكَ أَسْتَغِيثُ أَصْلِحْ لِي شَأْنِي كُلَّهُ»",
+        "«اللَّهُمَّ عَالِمَ الْغَيْبِ وَالشَّهَادَةِ أَعُوذُ بِكَ مِنْ شَرِّ نَفْسِي وَمِنْ شَرِّ الشَّيْطَانِ»",
+        "«سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، عَدَدَ خَلْقِهِ، وَرِضَا نَفْسِهِ، وَزِنَةَ عَرْشِهِ، وَمِدَادَ كَلِمَاتِهِ»"
+    )
+
+    val FRIDAY_ADHKAR = listOf(
+        "«اللَّهُمَّ صَلِّ وَسَلِّمْ وَبَارِكْ عَلَى نَبِيِّنَا مُحَمَّدٍ وَعَلَى آلِهِ وَصَحْبِهِ أَجْمَعِينَ»",
+        "«إِنَّ اللَّهَ وَمَلَائِكَتَهُ يُصَلُّونَ عَلَى النَّبِيِّ يَا أَيُّهَا الَّذِينَ آمَنُوا صَلُّوا عَلَيْهِ وَسَلِّمُوا تَسْلِيمًا»",
+        "«مَنْ قَرَأَ سُورَةَ الْكَهْفِ فِي يَوْمِ الْجُمُعَةِ أَضَاءَ لَهُ مِنَ النُّورِ مَا بَيْنَ الْجُمُعَتَيْنِ»",
+        "«فِي الْجُمُعَةِ سَاعَةٌ لَا يُوَافِقُهَا عَبْدٌ مُسْلِمٌ يَسْأَلُ اللَّهَ شَيْئًا إِلَّا أَعْطَاهُ إِيَّاهُ»",
+        "«اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ كَمَا صَلَّيْتَ عَلَى إِبْرَاهِيمَ إِنَّكَ حَمِيدٌ مَجِيدٌ»"
+    )
+
+    // Backwards-compatible alias
+    val CURATED_ADHKAR = GENERAL_ADHKAR
 
     private const val PREF_PRAYED_LOGS = "widget_prayed_logs_json"
     private const val PREF_PENDING_SYNC = "widget_pending_sync_logs_json"
+    private const val PREF_PENDING_TASBEEH = "widget_pending_tasbeeh_logs_json"
 
     data class WidgetSnapshot(
         val hijriDate: String,
+        val shortHijriDate: String,
         val moonPhase: String,
+        val moonIcon: String,
         val cityName: String,
         val nextPrayerTitle: String,
         val nextPrayerShortTitle: String,
@@ -50,6 +81,9 @@ object WidgetRenderHelper {
         val currentObligatoryArabic: String,
         val isCurrentPrayed: Boolean,
         val prayedTodayMap: Map<String, Boolean>,
+        val dailyPrayedCount: Int,
+        val sunnahFastBadge: String,
+        val prohibitedWindowBadge: String,
         val fajr: String,
         val sunrise: String,
         val dhuhr: String,
@@ -58,7 +92,9 @@ object WidgetRenderHelper {
         val isha: String,
         val isJumuah: Boolean,
         val dhikrText: String,
+        val dhikrPeriodLabel: String,
         val tasbeehCount: Int,
+        val tasbeehTarget: Int,
         val backdropResId: Int,
         val bgResId: Int,
         val widgetTheme: String,
@@ -72,6 +108,8 @@ object WidgetRenderHelper {
         val showMarkPrayedBtn: Boolean,
         val showLiveChronometer: Boolean,
         val showProgressBar: Boolean,
+        val showDailyCompletion: Boolean,
+        val showContextBadge: Boolean,
         val cardSize: String,
         val widgetTimeZone: String
     )
@@ -131,6 +169,62 @@ object WidgetRenderHelper {
         if (isAM && hour == 12) hour = 0
         if (hour !in 0..23) return null
         return hour * 60 + minute
+    }
+
+    fun extractShortHijriDate(fullHijri: String): String {
+        val afterBullet = if (fullHijri.contains("•")) fullHijri.substringAfter("•").trim() else fullHijri.trim()
+        val withoutSuffix = afterBullet.replace(Regex("""\s*هـ\s*$"""), "").trim()
+        // Strip trailing 4-digit hijri year (Arabic or Western digits)
+        return withoutSuffix.replace(Regex("""\s+[0-9٠-٩]{4}$"""), "").trim().ifEmpty { withoutSuffix }
+    }
+
+    fun extractHijriDay(fullHijri: String): Int? {
+        val shortDate = extractShortHijriDate(fullHijri)
+        val match = Regex("""(\d{1,2})""").find(toWesternDigits(shortDate)) ?: return null
+        return match.groupValues[1].toIntOrNull()
+    }
+
+    fun extractMoonIcon(moonPhase: String): String {
+        val trimmed = moonPhase.trim()
+        if (trimmed.isEmpty()) return "🌙"
+        val firstSpace = trimmed.indexOf(' ')
+        return if (firstSpace > 0) trimmed.substring(0, firstSpace) else "🌙"
+    }
+
+    fun tasbeehMilestoneTarget(count: Int): Int {
+        return when {
+            count < 33 -> 33
+            count < 100 -> 100
+            else -> ((count / 100) + 1) * 100
+        }
+    }
+
+    fun formatTasbeehButtonLabel(prefix: String, count: Int): String {
+        val target = tasbeehMilestoneTarget(count)
+        val hitMilestone = count > 0 && (count % 33 == 0 || count % 100 == 0)
+        val suffix = if (hitMilestone) " ✓" else ""
+        return "$prefix (${toArabicDigits(count)}/${toArabicDigits(target)})$suffix"
+    }
+
+    fun resolveAdhkarContext(
+        nowMin: Int,
+        isFriday: Boolean,
+        fMin: Int?,
+        dMin: Int?,
+        aMin: Int?,
+        mMin: Int?,
+        iMin: Int?
+    ): Pair<String, List<String>> {
+        if (isFriday && (fMin == null || mMin == null || nowMin in fMin..mMin)) {
+            return "✨ سنن وذكر يوم الجمعة" to FRIDAY_ADHKAR
+        }
+        if (fMin != null && dMin != null && nowMin in fMin until dMin) {
+            return "☀️ أذكار الصباح" to MORNING_ADHKAR
+        }
+        if (aMin != null && iMin != null && nowMin in aMin until iMin) {
+            return "🌙 أذكار المساء" to EVENING_ADHKAR
+        }
+        return "✨ ذكر وآية اليوم" to GENERAL_ADHKAR
     }
 
     fun todayDateKey(timeZoneId: String = ""): String {
@@ -203,8 +297,14 @@ object WidgetRenderHelper {
 
     fun toggleCurrentPrayerPrayed(context: Context): Boolean {
         val snapshot = loadSnapshot(context)
+        return togglePrayerByKey(context, snapshot.currentObligatoryPrayer)
+    }
+
+    fun togglePrayerByKey(context: Context, prayerKey: String): Boolean {
+        val canonical = canonicalPrayerKey(prayerKey)
+        if (canonical == "Sunrise") return false
+        val snapshot = loadSnapshot(context)
         val dateKey = todayDateKey(snapshot.widgetTimeZone)
-        val pKey = canonicalPrayerKey(snapshot.currentObligatoryPrayer)
         val prefs = context.getSharedPreferences(AthanAlarmPlugin.PREFS_NAME, Context.MODE_PRIVATE)
 
         val root = try {
@@ -214,8 +314,8 @@ object WidgetRenderHelper {
             JSONObject()
         }
         val dayObj = root.optJSONObject(dateKey) ?: JSONObject()
-        val newValue = !dayObj.optBoolean(pKey, false)
-        dayObj.put(pKey, newValue)
+        val newValue = !dayObj.optBoolean(canonical, false)
+        dayObj.put(canonical, newValue)
         root.put(dateKey, dayObj)
         pruneOldDates(root, dateKey)
 
@@ -228,7 +328,7 @@ object WidgetRenderHelper {
         }
         pendingArr.put(JSONObject().apply {
             put("dateKey", dateKey)
-            put("prayerKey", pKey)
+            put("prayerKey", canonical)
             put("status", if (newValue) "A" else "not_yet")
             put("timestamp", System.currentTimeMillis())
         })
@@ -241,6 +341,38 @@ object WidgetRenderHelper {
         return newValue
     }
 
+    fun recordTasbeehIncrement(context: Context, delta: Int = 1) {
+        val prefs = context.getSharedPreferences(AthanAlarmPlugin.PREFS_NAME, Context.MODE_PRIVATE)
+        val currentCount = prefs.getInt("widget_tasbeeh_count", 0)
+        val nextCount = (currentCount + delta).coerceAtLeast(0)
+        val snapshot = loadSnapshot(context)
+        val dateKey = todayDateKey(snapshot.widgetTimeZone)
+
+        val pendingArr = try {
+            val raw = prefs.getString(PREF_PENDING_TASBEEH, null)
+            if (!raw.isNullOrBlank()) JSONArray(raw) else JSONArray()
+        } catch (_: Exception) {
+            JSONArray()
+        }
+        pendingArr.put(JSONObject().apply {
+            put("dateKey", dateKey)
+            put("delta", delta)
+            put("totalCount", nextCount)
+            put("timestamp", System.currentTimeMillis())
+        })
+
+        prefs.edit()
+            .putInt("widget_tasbeeh_count", nextCount)
+            .putString(PREF_PENDING_TASBEEH, pendingArr.toString())
+            .apply()
+    }
+
+    fun cycleDhikr(context: Context) {
+        val prefs = context.getSharedPreferences(AthanAlarmPlugin.PREFS_NAME, Context.MODE_PRIVATE)
+        val currentIdx = prefs.getInt("widget_dhikr_index", 0)
+        prefs.edit().putInt("widget_dhikr_index", currentIdx + 1).apply()
+    }
+
     fun consumePendingSyncLogs(context: Context): JSONArray {
         val prefs = context.getSharedPreferences(AthanAlarmPlugin.PREFS_NAME, Context.MODE_PRIVATE)
         val rawPending = prefs.getString(PREF_PENDING_SYNC, null)
@@ -251,6 +383,20 @@ object WidgetRenderHelper {
         }
         if (arr.length() > 0) {
             prefs.edit().remove(PREF_PENDING_SYNC).apply()
+        }
+        return arr
+    }
+
+    fun consumePendingTasbeehLogs(context: Context): JSONArray {
+        val prefs = context.getSharedPreferences(AthanAlarmPlugin.PREFS_NAME, Context.MODE_PRIVATE)
+        val rawPending = prefs.getString(PREF_PENDING_TASBEEH, null)
+        val arr = try {
+            if (!rawPending.isNullOrBlank()) JSONArray(rawPending) else JSONArray()
+        } catch (_: Exception) {
+            JSONArray()
+        }
+        if (arr.length() > 0) {
+            prefs.edit().remove(PREF_PENDING_TASBEEH).apply()
         }
         return arr
     }
@@ -273,7 +419,8 @@ object WidgetRenderHelper {
         chronometerId: Int,
         remainingTextId: Int,
         snapshot: WidgetSnapshot,
-        prefixOnlyText: Boolean = false
+        prefixOnlyText: Boolean = false,
+        hideRemainingWhenLive: Boolean = false
     ) {
         val useChronometer = snapshot.showLiveChronometer && snapshot.remainingMinutes in 1..90
         if (useChronometer) {
@@ -281,12 +428,18 @@ object WidgetRenderHelper {
             views.setViewVisibility(chronometerId, View.VISIBLE)
             views.setChronometerCountDown(chronometerId, true)
             views.setChronometer(chronometerId, base, null, true)
-            views.setTextViewText(
-                remainingTextId,
-                if (prefixOnlyText) "⏳ متبقي:" else "⏳ متبقي للنداء:"
-            )
+            if (hideRemainingWhenLive) {
+                views.setViewVisibility(remainingTextId, View.GONE)
+            } else {
+                views.setViewVisibility(remainingTextId, View.VISIBLE)
+                views.setTextViewText(
+                    remainingTextId,
+                    if (prefixOnlyText) "⏳ متبقي:" else "⏳ متبقي للنداء:"
+                )
+            }
         } else {
             views.setViewVisibility(chronometerId, View.GONE)
+            views.setViewVisibility(remainingTextId, View.VISIBLE)
             views.setTextViewText(remainingTextId, snapshot.remainingText)
         }
     }
@@ -295,7 +448,7 @@ object WidgetRenderHelper {
         views: RemoteViews,
         progressPercent: Int,
         pbIds: IntArray,
-        dotIds: IntArray
+        dotIds: IntArray? = null
     ) {
         val clamped = progressPercent.coerceIn(0, 100)
         val passedDrawables = intArrayOf(
@@ -317,14 +470,16 @@ object WidgetRenderHelper {
             val localPct = (((clamped - start) * 100f) / 25f).toInt().coerceIn(0, 100)
             views.setProgressBar(pbIds[i], 100, localPct, false)
 
-            val isPassed = clamped >= end
-            val isActive = (clamped in start until end) || (i == 3 && clamped >= 100)
-            val dotRes = when {
-                isPassed -> passedDrawables[i]
-                isActive -> activeDrawables[i]
-                else -> R.drawable.widget_dot_pending
+            if (dotIds != null && i < dotIds.size) {
+                val isPassed = clamped >= end
+                val isActive = (clamped in start until end) || (i == 3 && clamped >= 100)
+                val dotRes = when {
+                    isPassed -> passedDrawables[i]
+                    isActive -> activeDrawables[i]
+                    else -> R.drawable.widget_dot_pending
+                }
+                views.setImageViewResource(dotIds[i], dotRes)
             }
-            views.setImageViewResource(dotIds[i], dotRes)
         }
     }
 
@@ -333,7 +488,7 @@ object WidgetRenderHelper {
         val widgetDataJson = prefs.getString("widget_data_json", null)
         val savedCityName = prefs.getString("widget_city_name", "") ?: ""
         val tasbeehCount = prefs.getInt("widget_tasbeeh_count", 0)
-        val dhikrIndex = prefs.getInt("widget_dhikr_index", -1)
+        val dhikrIndex = prefs.getInt("widget_dhikr_index", 0)
 
         var hijriDate = "الجمعة • ١٢ ربيع الآخر ١٤٤٨"
         var moonPhase = "🌓 التربيع الأول"
@@ -351,7 +506,6 @@ object WidgetRenderHelper {
         var maghrib = "07:02 م"
         var isha = "08:21 م"
         var isJumuah = false
-        var dhikrText = CURATED_ADHKAR[0]
         var timePeriod = ""
         var widgetTimeZone = ""
 
@@ -360,12 +514,14 @@ object WidgetRenderHelper {
         var showMoonPhase = true
         var prayerDisplay = "all_prayers"
         var showDate = true
-        var showDhikr = false
-        var showSubhaBtn = false
-        var showKhushuBtn = false
+        var showDhikr = true
+        var showSubhaBtn = true
+        var showKhushuBtn = true
         var showMarkPrayedBtn = true
         var showLiveChronometer = true
         var showProgressBar = true
+        var showDailyCompletion = true
+        var showContextBadge = true
         var cardSize = "medium"
 
         if (widgetDataJson != null) {
@@ -385,11 +541,6 @@ object WidgetRenderHelper {
                 maghrib = json.optString("maghrib", maghrib)
                 isha = json.optString("isha", isha)
                 isJumuah = json.optBoolean("isJumuah", false)
-                dhikrText = if (dhikrIndex in CURATED_ADHKAR.indices) {
-                    CURATED_ADHKAR[dhikrIndex]
-                } else {
-                    json.optString("dhikrText", dhikrText)
-                }
                 timePeriod = json.optString("timePeriod", "")
                 widgetTimeZone = json.optString("timeZone", "")
 
@@ -406,11 +557,11 @@ object WidgetRenderHelper {
                 showMarkPrayedBtn = targetObj.optBoolean("showMarkPrayedBtn", showMarkPrayedBtn)
                 showLiveChronometer = targetObj.optBoolean("showLiveChronometer", showLiveChronometer)
                 showProgressBar = targetObj.optBoolean("showProgressBar", showProgressBar)
+                showDailyCompletion = targetObj.optBoolean("showDailyCompletion", showDailyCompletion)
+                showContextBadge = targetObj.optBoolean("showContextBadge", showContextBadge)
                 cardSize = targetObj.optString("cardSize", cardSize)
             } catch (_: Exception) {
             }
-        } else if (dhikrIndex in CURATED_ADHKAR.indices) {
-            dhikrText = CURATED_ADHKAR[dhikrIndex]
         }
 
         val tz = if (widgetTimeZone.isNotBlank()) TimeZone.getTimeZone(widgetTimeZone) else TimeZone.getDefault()
@@ -418,7 +569,8 @@ object WidgetRenderHelper {
         val hour = cal.get(Calendar.HOUR_OF_DAY)
         val nowMin = hour * 60 + cal.get(Calendar.MINUTE)
         val nowSec = cal.get(Calendar.SECOND)
-        val isFriday = cal.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
+        val dayOfWeek = cal.get(Calendar.DAY_OF_WEEK)
+        val isFriday = dayOfWeek == Calendar.FRIDAY
 
         val fMin = parseTimeStringToMinutes(fajr)
         val sMin = parseTimeStringToMinutes(sunrise)
@@ -429,6 +581,7 @@ object WidgetRenderHelper {
 
         var currentObligatoryPrayer = "Fajr"
         var remainingMs = remainingMinutes * 60_000L
+        var prohibitedWindowBadge = ""
 
         if (fMin != null && sMin != null && dMin != null && aMin != null && mMin != null && iMin != null) {
             data class Slot(val key: String, val label: String, val timeStr: String, val min: Int)
@@ -477,7 +630,6 @@ object WidgetRenderHelper {
                 }
             }
 
-            // Current obligatory prayer for quick "✓ صليت" check-off
             currentObligatoryPrayer = when {
                 nowMin >= iMin -> "Isha"
                 nowMin >= mMin -> "Maghrib"
@@ -486,10 +638,31 @@ object WidgetRenderHelper {
                 nowMin >= fMin -> "Fajr"
                 else -> "Isha"
             }
+
+            prohibitedWindowBadge = when {
+                nowMin in sMin until (sMin + 15) -> "وقت نهي (شروق)"
+                nowMin in (dMin - 10) until dMin -> "وقت نهي (استواء)"
+                nowMin in (aMin + 20) until mMin -> "وقت نهي"
+                else -> ""
+            }
+        }
+
+        val (dhikrPeriodLabel, contextualList) = resolveAdhkarContext(nowMin, isFriday, fMin, dMin, aMin, mMin, iMin)
+        val safeIdx = ((dhikrIndex % contextualList.size) + contextualList.size) % contextualList.size
+        val dhikrText = contextualList[safeIdx]
+
+        val hijriDay = extractHijriDay(hijriDate)
+        val sunnahFastBadge = when {
+            hijriDay in listOf(13, 14, 15) -> "الأيام البيض"
+            dayOfWeek == Calendar.MONDAY -> "صيام الإثنين"
+            dayOfWeek == Calendar.THURSDAY -> "صيام الخميس"
+            else -> ""
         }
 
         val dateKey = todayDateKey(widgetTimeZone)
         val prayedMap = getPrayedTodayMap(context, dateKey)
+        val obligatoryKeys = listOf("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha")
+        val dailyPrayedCount = obligatoryKeys.count { prayedMap[it] == true }
         val isCurrentPrayed = prayedMap[currentObligatoryPrayer] == true
         val currentObligatoryArabic = prayerArabicLabel(currentObligatoryPrayer, isFriday)
 
@@ -529,7 +702,9 @@ object WidgetRenderHelper {
 
         return WidgetSnapshot(
             hijriDate = hijriDate,
+            shortHijriDate = extractShortHijriDate(hijriDate),
             moonPhase = moonPhase,
+            moonIcon = extractMoonIcon(moonPhase),
             cityName = savedCityName.trim(),
             nextPrayerTitle = nextPrayerTitle,
             nextPrayerShortTitle = nextPrayerShortTitle,
@@ -543,6 +718,9 @@ object WidgetRenderHelper {
             currentObligatoryArabic = currentObligatoryArabic,
             isCurrentPrayed = isCurrentPrayed,
             prayedTodayMap = prayedMap,
+            dailyPrayedCount = dailyPrayedCount,
+            sunnahFastBadge = sunnahFastBadge,
+            prohibitedWindowBadge = prohibitedWindowBadge,
             fajr = fajr,
             sunrise = sunrise,
             dhuhr = dhuhr,
@@ -551,7 +729,9 @@ object WidgetRenderHelper {
             isha = isha,
             isJumuah = isJumuah,
             dhikrText = dhikrText,
+            dhikrPeriodLabel = dhikrPeriodLabel,
             tasbeehCount = tasbeehCount,
+            tasbeehTarget = tasbeehMilestoneTarget(tasbeehCount),
             backdropResId = backdropResId,
             bgResId = bgResId,
             widgetTheme = widgetTheme,
@@ -565,6 +745,8 @@ object WidgetRenderHelper {
             showMarkPrayedBtn = showMarkPrayedBtn,
             showLiveChronometer = showLiveChronometer,
             showProgressBar = showProgressBar,
+            showDailyCompletion = showDailyCompletion,
+            showContextBadge = showContextBadge,
             cardSize = cardSize,
             widgetTimeZone = widgetTimeZone
         )

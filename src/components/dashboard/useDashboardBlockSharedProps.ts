@@ -29,6 +29,7 @@ export interface UseDashboardBlockSharedPropsParams {
   times: PrayerTimes;
   current: any;
   timeRemainingStr: string;
+  userName?: string;
   khushuStatus?: ClockBlockKhushuStatus;
 }
 
@@ -49,6 +50,7 @@ export function useDashboardBlockSharedProps(params: UseDashboardBlockSharedProp
     times,
     current,
     timeRemainingStr,
+    userName,
     khushuStatus,
   } = params;
 
@@ -79,6 +81,7 @@ export function useDashboardBlockSharedProps(params: UseDashboardBlockSharedProp
     timeRemainingStr,
     current,
     getPrayerProgressPercentage: () => getPrayerProgressPercentage(now, times),
+    userName,
     khushuStatus,
   };
 }

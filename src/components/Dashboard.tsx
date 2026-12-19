@@ -270,14 +270,37 @@ export default function Dashboard({
   });
 
   // Active actionable nudge hook
+  const yesterdayDate = subtractDays(now, 1);
+  const yesterdayStr = formatDateKey(yesterdayDate);
+  const yesterdayLogs = prayerLogs[yesterdayStr] || {};
+  const fiveDailyPrayers: PrayerName[] = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
+  const missingYesterdayPrayers = fiveDailyPrayers.filter(p => {
+    const status = yesterdayLogs[p]?.status;
+    return !status || status === 'not_yet' || status === 'future';
+  });
+
   const { activeNudge, handleExecuteNudgeAction } = useDashboardActiveNudge({
     prayerLogs,
     pendingQadaPrayers,
     fastingLogs,
     quranSessions,
     dhikrLogs,
+    userName: settings.userName,
+    gender: settings.gender,
     setSettings,
     setAppModal,
+    onOpenYesterday: () => {
+      if (onOpenCalendarDay) {
+        onOpenCalendarDay(yesterdayStr);
+      } else if (setActiveTab) {
+        setActiveTab('calendar');
+      }
+    },
+    onOpenAlarms: () => {
+      if (setActiveTab) {
+        setActiveTab('alarms');
+      }
+    },
   });
 
   // Action handlers for prayer logging, sunnah, nafilah, and fasting
@@ -324,6 +347,7 @@ export default function Dashboard({
     times,
     current,
     timeRemainingStr,
+    userName: settings.userName,
     khushuStatus: {
       isActive: isKhushuActive,
       remainingTimeText: formatKhushuRemainingTime(),
@@ -348,15 +372,6 @@ export default function Dashboard({
       setKhatmat(res.state.khatmat);
     }
   };
-
-  const yesterdayDate = subtractDays(now, 1);
-  const yesterdayStr = formatDateKey(yesterdayDate);
-  const yesterdayLogs = prayerLogs[yesterdayStr] || {};
-  const fiveDailyPrayers: PrayerName[] = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
-  const missingYesterdayPrayers = fiveDailyPrayers.filter(p => {
-    const status = yesterdayLogs[p]?.status;
-    return !status || status === 'not_yet' || status === 'future';
-  });
 
   return (
     <div id="dashboard-root" className="space-y-2.5 sm:space-y-3" dir="rtl">
@@ -469,6 +484,9 @@ export default function Dashboard({
           gregorianClean={gregorianClean}
           toArabicNumbers={toArabicNumbers}
           isKhushuActive={isKhushuActive}
+          dailyPrayedCount={(['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'] as const).filter(
+            (p) => todayLogs[p]?.status === 'A' || todayLogs[p]?.status === 'B' || todayLogs[p]?.status === 'done'
+          ).length}
           onNavigateWidgets={() => setActiveTab && setActiveTab('widgets')}
         />
       )}

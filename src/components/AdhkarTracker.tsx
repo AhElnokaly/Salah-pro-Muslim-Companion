@@ -164,7 +164,7 @@ export default function AdhkarTracker({
   }, [targetCategoryId]);
 
   const [currentDhikrIdx, setCurrentDhikrIdx] = useState(0);
-  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [soundEnabled, setSoundEnabled] = useState(false);
   const [showCelebration, setShowCelebration] = useState(false);
 
   const searchResults = useMemo(() => {

@@ -1244,6 +1244,59 @@ class AthanAlarmPlugin : Plugin() {
     }
 
     @PluginMethod
+    fun consumeWidgetTasbeehLogs(call: PluginCall) {
+        val logsArr = com.salahpro.app.widget.WidgetRenderHelper.consumePendingTasbeehLogs(context)
+        val jsArr = JSArray()
+        for (i in 0 until logsArr.length()) {
+            val item = logsArr.optJSONObject(i) ?: continue
+            jsArr.put(JSObject().apply {
+                put("dateKey", item.optString("dateKey", ""))
+                put("delta", item.optInt("delta", 1))
+                put("totalCount", item.optInt("totalCount", 0))
+                put("timestamp", item.optLong("timestamp", System.currentTimeMillis()))
+            })
+        }
+        val ret = JSObject()
+        ret.put("logs", jsArr)
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun requestPinWidget(call: PluginCall) {
+        val kind = call.getString("kind", "main")?.lowercase() ?: "main"
+        val ret = JSObject()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            ret.put("supported", false)
+            ret.put("requested", false)
+            call.resolve(ret)
+            return
+        }
+        try {
+            val appWidgetManager = android.appwidget.AppWidgetManager.getInstance(context)
+            if (!appWidgetManager.isRequestPinAppWidgetSupported) {
+                ret.put("supported", false)
+                ret.put("requested", false)
+                call.resolve(ret)
+                return
+            }
+            val providerClass = when (kind) {
+                "compact" -> com.salahpro.app.widget.CompactCountdownWidgetProvider::class.java
+                "strip" -> com.salahpro.app.widget.StripWidgetProvider::class.java
+                "dhikr" -> com.salahpro.app.widget.DhikrWidgetProvider::class.java
+                else -> com.salahpro.app.widget.SalahWidgetProvider::class.java
+            }
+            val provider = android.content.ComponentName(context, providerClass)
+            val requested = appWidgetManager.requestPinAppWidget(provider, null, null)
+            ret.put("supported", true)
+            ret.put("requested", requested)
+        } catch (_: Exception) {
+            ret.put("supported", false)
+            ret.put("requested", false)
+        }
+        call.resolve(ret)
+    }
+
+    @PluginMethod
     fun updateOngoingPrayerNotification(call: PluginCall) {
         val enabled = call.getBoolean("enabled", true) ?: true
         val title = call.getString("title", "مواقيت الصلاة") ?: "مواقيت الصلاة"

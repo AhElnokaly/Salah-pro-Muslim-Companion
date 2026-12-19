@@ -5,6 +5,7 @@ import { parseTimeToMinutes } from '../utils/prayerCalc';
 import CustomModularWidget from './widgets/CustomModularWidget';
 import TimelineGridTealWidgets from './widgets/TimelineGridTealWidgets';
 import ExtraSpecialtyWidgets from './widgets/ExtraSpecialtyWidgets';
+import { getWidgetContextBadge } from './widgets/widgetContentHelpers';
 
 interface PinnedFavoriteWidgetProps {
   pinnedWidget?: AppSettings['pinnedWidget'];
@@ -25,6 +26,7 @@ interface PinnedFavoriteWidgetProps {
   gregorianClean?: string;
   toArabicNumbers?: (val: string | number) => string;
   isKhushuActive?: boolean;
+  dailyPrayedCount?: number;
   onNavigateWidgets?: () => void;
 }
 
@@ -41,10 +43,11 @@ export const PinnedFavoriteWidget: React.FC<PinnedFavoriteWidgetProps> = ({
   gregorianClean = '',
   toArabicNumbers = (val: string | number) => String(val),
   isKhushuActive = false,
+  dailyPrayedCount,
   onNavigateWidgets,
 }) => {
   const wType = pinnedWidget?.type || 'custom';
-  const wTheme = pinnedWidget?.theme || 'dark-blue';
+  const wTheme = pinnedWidget?.theme || 'auto';
   const [subhaCount, setSubhaCount] = useState(0);
 
   const themeClass = (() => {
@@ -52,12 +55,28 @@ export const PinnedFavoriteWidget: React.FC<PinnedFavoriteWidgetProps> = ({
       return 'bg-gradient-to-tr from-[#029587] via-[#05ab95] to-[#0ea185] text-white border border-teal-400/30';
     }
     switch (wTheme) {
+      case 'material_you':
+        return 'bg-gradient-to-br from-[#0F2E2C] via-[#13383B] to-[#172A3A] border border-teal-300/40 text-slate-50 shadow-xl';
+      case 'auto': {
+        const h = now.getHours();
+        const isFriday = now.getDay() === 5;
+        if (isFriday && h >= 6 && h <= 17) {
+          return 'bg-gradient-to-b from-[#064E3B] via-[#0F766E] to-[#115E59] border border-amber-300/40 text-white shadow-xl';
+        }
+        if (h >= 16 && h <= 18) {
+          return 'bg-gradient-to-tr from-[#2d1706] via-[#581c1c] to-[#1e1b4b] border border-amber-400/35 text-amber-50 shadow-xl';
+        }
+        if (h >= 6 && h <= 16) {
+          return 'bg-gradient-to-b from-[#0F4C5C] via-[#165B6D] to-[#0C2D48] border border-sky-300/35 text-white shadow-xl';
+        }
+        return 'bg-gradient-to-b from-[#070E20] via-[#0D1B36] to-[#050A18] border border-indigo-400/25 text-white shadow-xl';
+      }
       case 'green':
         return 'bg-gradient-to-b from-emerald-950/95 via-emerald-900/95 to-teal-950/95 border border-emerald-500/30 text-white shadow-xl';
       case 'gold':
         return 'bg-gradient-to-b from-[#1c1b18]/95 via-[#23201a]/95 to-[#2b2720]/95 border border-amber-500/30 text-amber-100 shadow-xl';
       case 'glass':
-        return 'bg-white/10 backdrop-blur-xl border border-white/20 text-white shadow-xl';
+        return 'bg-white/15 backdrop-blur-xl border border-white/25 text-white shadow-xl';
       case 'amber':
         return 'bg-gradient-to-tr from-[#2d1706]/95 via-[#452309]/95 to-[#1c0f04]/95 border border-amber-600/30 text-amber-100 shadow-xl';
       case 'onyx':
@@ -93,9 +112,11 @@ export const PinnedFavoriteWidget: React.FC<PinnedFavoriteWidgetProps> = ({
   const minDeg = min * 6 + sec * 0.1;
   const hrDeg = (hr % 12) * 30 + min * 0.5;
 
+  const contextBadge = getWidgetContextBadge(currentDayDigit, times, now);
+
   const getFormattedTimeRemaining = (tStr: string) => {
     if (!tStr) return '';
-    const clean = tStr.replace('-', '').trim();
+    const clean = tStr.replace(/^(متبقي|باقي)[:\s]*/g, '').replace('-', '').trim();
     const parts = clean.split(':');
     if (parts.length >= 2) {
       const h = parseInt(parts[0], 10);
@@ -199,6 +220,8 @@ export const PinnedFavoriteWidget: React.FC<PinnedFavoriteWidgetProps> = ({
                 getArabicNameLocal={getArabicNameLocal}
                 getFormattedTimeRemaining={getFormattedTimeRemaining}
                 getPrayerProgressPercent={getPrayerProgressPercent}
+                dailyPrayedCount={dailyPrayedCount}
+                contextBadge={contextBadge}
               />
             )}
 

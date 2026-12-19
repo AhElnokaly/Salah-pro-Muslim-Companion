@@ -184,10 +184,14 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
             return true
         }
 
-        fun getActiveKhushuOrigin(context: Context): String? {
-            if (!isKhushuActive(context)) return null
+        fun getPersistedKhushuOrigin(context: Context): String? {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             return prefs.getString(KEY_ORIGIN, null)?.trim()?.takeIf { it.isNotEmpty() }
+        }
+
+        fun getActiveKhushuOrigin(context: Context): String? {
+            if (!isKhushuActive(context)) return null
+            return getPersistedKhushuOrigin(context)
         }
 
         fun getRemainingMinutes(context: Context): Int {
@@ -439,18 +443,24 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
                         AthanAlarmPlugin.logNativeEvent(
                             context,
                             "khushu_result",
-                            "mode=$mode, sourceKey=$sourceKey, appliedRinger=$appliedRinger, appliedFilter=$appliedFilter, hasDndPermission=$hasDndPermission, fallback_vibrate=true",
+                            "mode=$mode, origin=$origin, sourceKey=$sourceKey, appliedRinger=$appliedRinger, appliedFilter=$appliedFilter, hasDndPermission=$hasDndPermission, fallback_vibrate=true",
                             ringerError
                         )
                     } else {
                         AthanAlarmPlugin.logNativeEvent(
                             context,
                             "khushu_result",
-                            "mode=$mode, durationMinutes=$durationMinutes, sourceKey=$sourceKey, appliedRinger=$appliedRinger, appliedFilter=$appliedFilter, hasDndPermission=$hasDndPermission, status=success"
+                            "mode=$mode, durationMinutes=$durationMinutes, origin=$origin, sourceKey=$sourceKey, appliedRinger=$appliedRinger, appliedFilter=$appliedFilter, hasDndPermission=$hasDndPermission, status=success"
                         )
                     }
                 } else if (result == KhushuActivationResult.ALREADY_ACTIVE) {
-                    Log.d(TAG, "Khushu is already active, returning ALREADY_ACTIVE")
+                    val existingOrigin = getPersistedKhushuOrigin(context) ?: "none"
+                    Log.d(TAG, "Khushu is already active (persistedOrigin=$existingOrigin, requestedOrigin=$origin), returning ALREADY_ACTIVE")
+                    AthanAlarmPlugin.logNativeEvent(
+                        context,
+                        "khushu_result",
+                        "mode=$mode, durationMinutes=$durationMinutes, requestedOrigin=$origin, persistedOrigin=$existingOrigin, sourceKey=$sourceKey, status=already_active"
+                    )
                 } else {
                     AthanAlarmPlugin.logNativeEvent(
                         context,

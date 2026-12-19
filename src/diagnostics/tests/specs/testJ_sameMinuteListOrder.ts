@@ -13,6 +13,7 @@ import {
   fetchTask10Logs,
   filterRingEventsForAlarm,
   formatLocalClockAndDate,
+  parseDetailsKV,
   prependSyntheticAlarms,
   PureEvalOutcome,
   readTask10EvalPreconditions,
@@ -20,6 +21,122 @@ import {
 } from './task10DiagHelpers';
 
 export const TEST_J_ID = 'task10-j-same-minute-order';
+export const TEST_J_COLLECT_AFTER_MS = 50_000;
+export const TEST_J_WAIT_FOR_COMPLETION_TIMEOUT_MS = 25_000;
+export const TEST_J_WAIT_POLL_INTERVAL_MS = 2_000;
+
+const TEST_J_TERMINAL_STAGES = new Set([
+  'native_mp_complete',
+  'native_mp_error',
+  'native_mp_stop',
+  'ring_coord_timeout',
+  'ring_coord_skip',
+]);
+
+function hasTerminalEvent(events: RingDiagnosticEvent[]): boolean {
+  return events.some((e) => TEST_J_TERMINAL_STAGES.has(e.stage));
+}
+
+function describeMissingTerminal(
+  label: string,
+  events: RingDiagnosticEvent[],
+  startEvt: RingDiagnosticEvent | undefined,
+  completeEvt: RingDiagnosticEvent | undefined,
+  nowMs?: number
+): { kind: 'complete' | 'error' | 'timeout' | 'stopped' | 'still_playing' | 'never_started'; detail: string } {
+  if (completeEvt) return { kind: 'complete', detail: `${label}: completed` };
+
+  const mpErr = events.find((e) => e.stage === 'native_mp_error');
+  if (mpErr) {
+    const r = parseDetailsKV(mpErr.details).reason || mpErr.details || 'unknown';
+    return { kind: 'error', detail: `${label}: native_mp_error (${r})` };
+  }
+
+  const coordTimeout = events.find((e) => e.stage === 'ring_coord_timeout');
+  if (coordTimeout) {
+    const r = parseDetailsKV(coordTimeout.details).reason || 'safety_timeout';
+    return { kind: 'timeout', detail: `${label}: ring_coord_timeout (${r})` };
+  }
+
+  const mpStop = events.find((e) => e.stage === 'native_mp_stop');
+  if (mpStop) {
+    const r = parseDetailsKV(mpStop.details).reason || 'stopped';
+    return { kind: 'stopped', detail: `${label}: native_mp_stop (${r})` };
+  }
+
+  if (startEvt) {
+    const elapsedSuffix =
+      nowMs && startEvt.timeMs ? ` after ${Math.max(0, nowMs - startEvt.timeMs)}ms` : '';
+    return { kind: 'still_playing', detail: `${label}: still_playing (no complete event${elapsedSuffix})` };
+  }
+
+  return { kind: 'never_started', detail: `${label}: never_started (no native_mp_start event)` };
+}
+
+export interface WaitForTestJCompletionParams {
+  alarm0BaseId: string;
+  alarm0ExpectedNativeKey: string;
+  alarm1BaseId: string;
+  alarm1ExpectedNativeKey: string;
+  windowStartMs: number;
+  maxWaitMs?: number;
+  pollIntervalMs?: number;
+  fetchLogs?: () => Promise<{ ringLogs: RingDiagnosticEvent[] }>;
+  sleep?: (ms: number) => Promise<void>;
+  now?: () => number;
+}
+
+export async function waitForTestJCompletion(
+  params: WaitForTestJCompletionParams
+): Promise<{ ringLogs: RingDiagnosticEvent[]; collectedAt: number; waitedMs: number }> {
+  const fetchLogs = params.fetchLogs ?? fetchTask10Logs;
+  const sleep = params.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const now = params.now ?? (() => Date.now());
+  const maxWaitMs = params.maxWaitMs ?? TEST_J_WAIT_FOR_COMPLETION_TIMEOUT_MS;
+  const pollIntervalMs = params.pollIntervalMs ?? TEST_J_WAIT_POLL_INTERVAL_MS;
+
+  const startWaitMs = now();
+  const deadlineMs = startWaitMs + Math.max(0, maxWaitMs);
+
+  let collectedAt = startWaitMs;
+  let { ringLogs } = await fetchLogs();
+
+  while (true) {
+    const events0 = filterRingEventsForAlarm(ringLogs, {
+      baseAlarmId: params.alarm0BaseId,
+      expectedNativeKey: params.alarm0ExpectedNativeKey,
+      windowStartMs: params.windowStartMs,
+      windowEndMs: collectedAt,
+    });
+    const events1 = filterRingEventsForAlarm(ringLogs, {
+      baseAlarmId: params.alarm1BaseId,
+      expectedNativeKey: params.alarm1ExpectedNativeKey,
+      windowStartMs: params.windowStartMs,
+      windowEndMs: collectedAt,
+    });
+
+    if (hasTerminalEvent(events0) && hasTerminalEvent(events1)) {
+      break;
+    }
+
+    const currentNow = now();
+    if (currentNow >= deadlineMs) {
+      collectedAt = currentNow;
+      break;
+    }
+
+    const delayMs = Math.min(pollIntervalMs, Math.max(0, deadlineMs - currentNow));
+    await sleep(delayMs);
+    collectedAt = now();
+    ({ ringLogs } = await fetchLogs());
+  }
+
+  return {
+    ringLogs,
+    collectedAt,
+    waitedMs: Math.max(0, collectedAt - startWaitMs),
+  };
+}
 
 export interface EvaluateTestJInput {
   testsDevMode: boolean;
@@ -84,12 +201,24 @@ export function evaluateTestJLogs(input: EvaluateTestJInput): PureEvalOutcome {
   const end0Time = complete0?.timeMs ?? coordComplete0?.timeMs ?? 0;
   const start0Time = start0?.timeMs ?? coordStart0?.timeMs ?? 0;
   const start1Time = start1?.timeMs ?? coordStart1?.timeMs ?? 0;
+  const gapMs = complete0 && start1 ? (start1.timeMs ?? 0) - (complete0.timeMs ?? 0) : null;
+  const timerGapMs =
+    coordComplete0 && coordStart1
+      ? (coordStart1.timeMs ?? 0) - (coordComplete0.timeMs ?? 0)
+      : null;
+  const startLatencyMs =
+    coordStart1 && start1
+      ? (start1.timeMs ?? 0) - (coordStart1.timeMs ?? 0)
+      : null;
+
+  const status0 = describeMissingTerminal('order0', events0, start0, complete0, input.windowEndMs);
+  const status1 = describeMissingTerminal('order1', events1, start1, complete1, input.windowEndMs);
 
   const lines = clampEvidenceLines(
     [
-      `order0: start=${start0Time || 'none'}, complete=${end0Time || 'none'}`,
-      `order1: start=${start1Time || 'none'}, complete=${complete1?.timeMs ?? coordComplete1?.timeMs ?? 'none'}`,
-      `sequential=${end0Time > 0 && start1Time >= end0Time ? 'yes' : 'no'}, skips=${skips.length}`,
+      `order0: start=${start0Time || 'none'}, complete=${end0Time || 'none'}${status0.kind !== 'complete' ? `, state=${status0.kind}` : ''}`,
+      `order1: start=${start1Time || 'none'}, complete=${complete1?.timeMs ?? coordComplete1?.timeMs ?? 'none'}${status1.kind !== 'complete' ? `, state=${status1.kind}` : ''}`,
+      `sequential=${end0Time > 0 && start1Time >= end0Time ? 'yes' : 'no'}, skips=${skips.length}, gap_ms=${gapMs !== null ? gapMs : 'unknown'}, timer_gap_ms=${timerGapMs !== null ? timerGapMs : 'unknown'}, start_latency_ms=${startLatencyMs !== null ? startLatencyMs : 'unknown'}`,
     ],
     'لم تتوفر أحداث كافية'
   );
@@ -132,9 +261,12 @@ export function evaluateTestJLogs(input: EvaluateTestJInput): PureEvalOutcome {
   }
 
   if (!start0 || !complete0 || !start1 || !complete1) {
+    const issues = [status0, status1].filter((s) => s.kind !== 'complete');
+    const detailSummary = issues.map((s) => s.detail).join('; ');
+    const hasFailure = issues.some((s) => s.kind === 'error' || s.kind === 'timeout');
     return {
-      verdict: 'INCONCLUSIVE',
-      reason: 'أحد المنبهين لم يكتمل تسجيل بدئه أو انتهائه في السجل.',
+      verdict: hasFailure ? 'FAIL' : 'INCONCLUSIVE',
+      reason: `أحد المنبهين لم يكتمل تسجيل انتهائه: ${detailSummary}.`,
       evidenceLines: lines,
       expectedVsActual: [],
       evidenceList,
@@ -216,8 +348,9 @@ export const TEST_J_SPEC: DiagTestSpec = {
       days: [dayOfWeek],
     };
 
-    // istighfar (~7s) x 2 + 2s gap = ~16s -> collect at +30s
-    const collectAt = targetMs + 30_000;
+    // istighfar is 7.236s x 2 + 2s nominal gap (~16.5s), but WakeLock release during the gap
+    // can stretch it to 16s+ (~32s+ total); collect at +50s and poll up to 25s more if needed.
+    const collectAt = targetMs + TEST_J_COLLECT_AFTER_MS;
     const expiresAt = collectAt + 15 * 60_000;
 
     // Prepending [alarm0, alarm1] guarantees array indices (listOrder) are 0 and 1
@@ -239,7 +372,7 @@ export const TEST_J_SPEC: DiagTestSpec = {
   },
 
   evaluate: async (ctx: DiagContext): Promise<DiagResult> => {
-    const collectedAt = Date.now();
+    const initialCollectedAt = Date.now();
     const preconditions = await readTask10EvalPreconditions(ctx);
     const alarm0BaseId = ctx.state.partialResults?.alarm0BaseId || `${DIAG_ALARM_PREFIX}${ctx.runId}_j0`;
     const alarm0ExpectedNativeKey = ctx.state.partialResults?.alarm0ExpectedNativeKey || alarm0BaseId;
@@ -256,13 +389,19 @@ export const TEST_J_SPEC: DiagTestSpec = {
         alarm1BaseId,
         alarm1ExpectedNativeKey,
         windowStartMs: ctx.state.startedAt,
-        windowEndMs: collectedAt,
+        windowEndMs: initialCollectedAt,
         ringLogs: [],
       });
-      return buildTask10DiagResult({ ctx, testId: TEST_J_ID, title: TEST_J_SPEC.title, collectedAt, outcome });
+      return buildTask10DiagResult({ ctx, testId: TEST_J_ID, title: TEST_J_SPEC.title, collectedAt: initialCollectedAt, outcome });
     }
 
-    const { ringLogs } = await fetchTask10Logs();
+    const { ringLogs, collectedAt } = await waitForTestJCompletion({
+      alarm0BaseId,
+      alarm0ExpectedNativeKey,
+      alarm1BaseId,
+      alarm1ExpectedNativeKey,
+      windowStartMs: ctx.state.startedAt,
+    });
     const outcome = evaluateTestJLogs({
       testsDevMode: true,
       ringCoordinatorEnabled: true,

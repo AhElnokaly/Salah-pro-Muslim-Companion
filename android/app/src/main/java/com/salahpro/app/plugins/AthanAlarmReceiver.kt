@@ -368,6 +368,10 @@ class AthanAlarmReceiver : BroadcastReceiver() {
         var canBypassDnd = false
         var chanExists = false
 
+        var earlyIsKhushuActiveForLog = false
+        var earlyKhushuOriginForLog = "none"
+        var earlyPersistedOriginForLog = "none"
+
         try {
             currentRingerMode = audioManager?.ringerMode ?: -1
             volAlarm = audioManager?.getStreamVolume(AudioManager.STREAM_ALARM) ?: -1
@@ -390,9 +394,13 @@ class AthanAlarmReceiver : BroadcastReceiver() {
                 }
             }
 
+            val earlyPersistedOrigin = KhushuRestoreReceiver.getPersistedKhushuOrigin(context)
             val isKhushuActiveEarly = KhushuRestoreReceiver.isKhushuActive(context)
             val earlyRingCoordinatorEnabled = RingFlags.isCoordinatorEnabled(context)
             val earlyKhushuOrigin = if (isKhushuActiveEarly) KhushuRestoreReceiver.getActiveKhushuOrigin(context) else null
+            earlyIsKhushuActiveForLog = isKhushuActiveEarly
+            earlyKhushuOriginForLog = earlyKhushuOrigin ?: "none"
+            earlyPersistedOriginForLog = earlyPersistedOrigin ?: "none"
             val earlyPolicy = AlertDuringKhushuPolicy.evaluate(
                 AlertDuringKhushuPolicy.AlertPolicyInput(
                     alarmType = if (prayerKey.startsWith("custom_")) "custom" else alarmType,
@@ -430,6 +438,7 @@ class AthanAlarmReceiver : BroadcastReceiver() {
                 context,
                 "fire_received",
                 "prayerKey=$prayerKey, alarmType=$alarmType, requestCode=$requestCode, soundType=$soundType, notifyMode=$notifyMode, autoKhushu=$autoKhushu, " +
+                    "isKhushuActive=$earlyIsKhushuActiveForLog, khushuOrigin=$earlyKhushuOriginForLog, persistedOrigin=$earlyPersistedOriginForLog, " +
                     "volAlarm=$volAlarm/$maxAlarm, volNotif=$volNotif/$maxNotif, volRing=$volRing/$maxRing, ringerMode=$currentRingerMode, " +
                     "filter=$interruptionFilter, notifId=$expectedNotifId, dupActive=$hasDuplicateActive, activeTotal=$activeTotal, " +
                     "chanId=$targetChannelId, chanExists=$chanExists, chanImp=$chanImportance, chanSound=$chanSoundUri, bypassDnd=$canBypassDnd"
@@ -512,6 +521,7 @@ class AthanAlarmReceiver : BroadcastReceiver() {
             }
 
             val ringCoordinatorEnabled = RingFlags.isCoordinatorEnabled(context)
+            val persistedKhushuOrigin = KhushuRestoreReceiver.getPersistedKhushuOrigin(context)
             val khushuOrigin = if (isKhushuActive) KhushuRestoreReceiver.getActiveKhushuOrigin(context) else null
             val listOrder = intent.getIntExtra(AthanAlarmPlugin.EXTRA_LIST_ORDER, 0)
             val scheduledTimeMs = intent.getLongExtra(EXTRA_PRAYER_TIME, 0L)
@@ -576,7 +586,7 @@ class AthanAlarmReceiver : BroadcastReceiver() {
                     alarmType = "custom",
                     alarmId = prayerKey,
                     stage = "custom_notif_post",
-                    details = "soundType=$soundType, notifyMode=$notifyMode, channelId=$channelId, isKhushuActive=$isKhushuActive, silent=$effectiveSilentNotification, coordinator=$enqueueSucceeded"
+                    details = "soundType=$soundType, notifyMode=$notifyMode, channelId=$channelId, isKhushuActive=$isKhushuActive, khushuOrigin=${khushuOrigin ?: "none"}, persistedOrigin=${persistedKhushuOrigin ?: "none"}, policyReason=${customPolicy.reason}, silent=$effectiveSilentNotification, coordinator=$enqueueSucceeded, flag=$ringCoordinatorEnabled"
                 )
             } catch (_: Exception) {}
 

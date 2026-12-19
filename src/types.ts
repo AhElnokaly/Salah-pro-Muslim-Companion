@@ -183,6 +183,7 @@ export interface AppSettings {
   clockStyle?: 'digital' | 'analog';
   cardCompactMode?: boolean;
   gender?: 'male' | 'female';
+  userName?: string;
   isWomenExcuse?: boolean;
   annualKhatmaGoal?: number;
   persistentNotificationEnabled?: boolean;
@@ -204,6 +205,8 @@ export interface AppSettings {
     showKhushuBtn?: boolean;
     showMarkPrayedBtn?: boolean;
     showLiveChronometer?: boolean;
+    showDailyCompletion?: boolean;
+    showContextBadge?: boolean;
   };
   mainCardLayout?: MainCardLayout;
   notifyHijriMonthStart?: boolean;

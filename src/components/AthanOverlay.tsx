@@ -1,11 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { Capacitor } from '@capacitor/core';
+import { motion, AnimatePresence } from 'motion/react';
 import { Volume2, VolumeX, X, Sparkles, RotateCcw, AlertTriangle, Moon, Sunrise } from 'lucide-react';
 import { defaultMuezzins, getCustomAudios, archiveMuezzins, getDownloadedTrackIds } from '../utils/audioStorage';
 import type { MuezzinOption } from '../types';
 import MosqueBackdrop, { BackdropType } from './MosqueBackdrop';
 import { resolveMuezzinId } from '../utils/muezzinResolver';
 import { getRingCoordinatorEnabled } from '../services/athanAlarmPlugin';
+import companionIcon from '../assets/images/hemmaty_logo.png';
+import { toArabicNumbers } from '../utils/hijri';
 
 export interface ShouldAttachBackgroundRetryOptions {
   isOpen: boolean;
@@ -94,6 +97,7 @@ export default function AthanOverlay({
   isOpen,
   onClose,
   prayerName,
+  prayerTime,
   audioRef,
   isPlaying,
   currentPhraseIdx,
@@ -310,40 +314,67 @@ export default function AthanOverlay({
     }
   };
 
+  const formattedTime = prayerTime ? toArabicNumbers(prayerTime) : '';
+
   return (
     <div
       id="athan-minimalist-overlay"
-      className="fixed inset-0 z-50 bg-[#070b11] flex flex-col justify-between p-6 sm:p-10 text-white font-sans overflow-hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-label={isSunrise ? 'تنبيه شروق الشمس' : `نداء صلاة ${prayerName}`}
+      className="fixed inset-0 z-50 h-[100dvh] bg-[#06110e] flex flex-col justify-between px-4 py-4 sm:px-8 sm:py-6 text-white font-sans overflow-hidden"
       dir="rtl"
     >
       {/* Mosque Backdrop */}
-      <div className="absolute inset-0 scale-105 opacity-70 pointer-events-none overflow-hidden">
-        <MosqueBackdrop type={backdropType} renderMode="illustrated" opacity={70} />
+      <div className="absolute inset-0 scale-105 opacity-55 pointer-events-none overflow-hidden">
+        <MosqueBackdrop type={backdropType} renderMode="illustrated" opacity={65} />
       </div>
 
-      {/* Spiritual gradient overlay */}
-      <div className="absolute inset-0 bg-gradient-to-t from-[#04060a] via-[#070b11]/80 to-[#0b121c]/85 pointer-events-none" />
+      {/* Unified Calm Emerald-Slate Atmospheric Scrim */}
+      <div className="absolute inset-0 bg-gradient-to-b from-[#06110e]/85 via-[#071512]/78 to-[#040b09]/95 pointer-events-none" />
 
-      {/* Top Bar */}
-      <div className="flex justify-between items-center z-10 w-full max-w-2xl mx-auto">
-        <div className="text-right">
-          <span className="text-[11px] tracking-wider text-emerald-400/80 font-black block">
-            {isSunrise ? 'تنبيه الشروق' : 'نداء الصلاة'}
-          </span>
-          <h2 className="text-sm font-black text-white/95">
-            {isSunrise ? 'شروق الشمس (نهاية وقت الفجر)' : `صلاة ${prayerName}`}
-          </h2>
+      {/* Top Bar: Brand Logo + Prayer Title + Quiet Controls */}
+      <header className="relative z-10 w-full max-w-xl mx-auto flex items-center justify-between gap-3 pb-3 border-b border-white/10 shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-9 h-9 rounded-[var(--radius-row)] overflow-hidden border border-white/12 bg-white/[0.06] shrink-0">
+            <img
+              src={companionIcon}
+              alt="هِمَّتِي"
+              onError={(e) => {
+                (e.currentTarget as HTMLImageElement).src = '/images/logo.jpg';
+              }}
+              className="w-full h-full object-cover select-none"
+              referrerPolicy="no-referrer"
+            />
+          </div>
+          <div className="min-w-0 text-right">
+            <span className="text-[11px] font-bold text-emerald-300/90 block leading-tight">
+              {isSunrise ? 'تنبيه الشروق' : 'نداء الصلاة'}
+            </span>
+            <h2 className="text-sm font-black text-white leading-tight truncate flex items-center gap-2">
+              <span>{isSunrise ? 'شروق الشمس' : `صلاة ${prayerName}`}</span>
+              {formattedTime && (
+                <span className="text-xs font-bold text-amber-200/90 tabular-nums">
+                  {formattedTime}
+                </span>
+              )}
+            </h2>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setIsMuted(!isMuted)}
-            className="min-h-10 min-w-10 p-2.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 cursor-pointer transition-colors text-white/80 hover:text-white flex items-center justify-center"
+            className="min-h-10 min-w-10 rounded-[var(--radius-row)] bg-white/[0.06] hover:bg-white/[0.12] border border-white/12 cursor-pointer transition-colors text-white/85 hover:text-white flex items-center justify-center"
             title={isMuted ? 'إلغاء الكتم' : 'كتم الصوت'}
             aria-label={isMuted ? 'إلغاء كتم صوت الأذان' : 'كتم صوت الأذان'}
           >
-            {isMuted ? <VolumeX className="w-4 h-4 text-danger" /> : <Volume2 className="w-4 h-4 text-emerald-400" />}
+            {isMuted ? (
+              <VolumeX className="w-4 h-4 text-rose-300" aria-hidden="true" />
+            ) : (
+              <Volume2 className="w-4 h-4 text-emerald-300" aria-hidden="true" />
+            )}
           </button>
 
           <button
@@ -352,80 +383,121 @@ export default function AthanOverlay({
               stopAthan();
               handleClose();
             }}
-            className="min-h-10 min-w-10 p-2.5 rounded-full bg-white/[0.06] hover:bg-danger/20 border border-white/10 hover:border-danger/35 cursor-pointer transition-colors text-white/80 hover:text-danger flex items-center justify-center"
+            className="min-h-10 min-w-10 rounded-[var(--radius-row)] bg-white/[0.06] hover:bg-rose-500/20 border border-white/12 hover:border-rose-400/40 cursor-pointer transition-colors text-white/85 hover:text-rose-200 flex items-center justify-center"
             title="إغلاق"
             aria-label="إغلاق نافذة الأذان"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
-      </div>
+      </header>
 
-      {/* Main Content Area */}
-      <div className="flex flex-col items-center justify-center text-center my-auto z-10 space-y-6 w-full max-w-xl mx-auto">
-        <div className="w-16 h-16 rounded-full bg-white/[0.05] border border-white/12 flex items-center justify-center text-amber-300 shadow-inner">
-          {isSunrise ? <Sunrise className="w-7 h-7" /> : <Moon className="w-7 h-7" />}
+      {/* Main Content Area: Balanced Centerpiece inside 100dvh */}
+      <main className="relative z-10 flex-1 min-h-0 flex flex-col items-center justify-center text-center gap-4 sm:gap-5 w-full max-w-lg mx-auto py-2">
+        {/* Serene Focal Orb with Compositor-Only Breathing Rings */}
+        <div className="relative flex items-center justify-center w-24 h-24 sm:w-28 sm:h-28 shrink-0">
+          {isPlaying && !isMuted && (
+            <>
+              <motion.span
+                aria-hidden="true"
+                initial={{ scale: 0.9, opacity: 0.45 }}
+                animate={{ scale: 1.5, opacity: 0 }}
+                transition={{ duration: 2.6, repeat: Infinity, ease: 'easeOut' }}
+                className="absolute inset-2 rounded-full border border-emerald-400/40 pointer-events-none"
+              />
+              <motion.span
+                aria-hidden="true"
+                initial={{ scale: 0.9, opacity: 0.35 }}
+                animate={{ scale: 1.38, opacity: 0 }}
+                transition={{ duration: 2.6, repeat: Infinity, delay: 1.1, ease: 'easeOut' }}
+                className="absolute inset-2 rounded-full border border-amber-300/35 pointer-events-none"
+              />
+            </>
+          )}
+          <div className="relative w-18 h-18 sm:w-20 sm:h-20 rounded-full bg-white/[0.06] border border-white/15 backdrop-blur-sm flex items-center justify-center text-amber-200">
+            {isSunrise ? (
+              <Sunrise className="w-8 h-8 sm:w-9 sm:h-9" aria-hidden="true" />
+            ) : (
+              <Moon className="w-8 h-8 sm:w-9 sm:h-9" aria-hidden="true" />
+            )}
+          </div>
         </div>
 
-        {/* Big Focal Phrase */}
-        {!showDua ? (
-          <div className="space-y-4 w-full py-4 min-h-[140px] flex flex-col justify-center">
-            <span className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-amber-200 tracking-wide block transition-all duration-500 leading-relaxed">
-              {activePhrase?.arabic}
-            </span>
-            <span className="text-xs text-white/45 font-medium tracking-wide max-w-md mx-auto block leading-normal">
-              {activePhrase?.english}
-            </span>
-          </div>
-        ) : (
-          <div className="space-y-4 w-full max-w-md py-6 px-7 bg-white/[0.04] border border-white/10 rounded-[var(--radius-card)] text-right shadow-xl">
-            <div className="flex items-center gap-1.5 text-amber-300">
-              <Sparkles className="w-3.5 h-3.5 shrink-0" />
-              <span className="text-[11px] tracking-wider font-extrabold block">دعاء ما بعد الأذان المبارك</span>
-            </div>
-            <p className="text-sm font-bold text-white/95 leading-relaxed">
-              &ldquo;اللَّهُمَّ رَبَّ هَذِهِ الدَّعْوَةِ التَّامَّةِ، وَالصَّلَاةِ الْقَائِمَةِ، آتِ مُحَمَّدًا الْوَسِيلَةَ وَالْفَضِيلَةَ، وَابْعَثْهُ مَقَامًا مَحْمُودًا الَّذِي وَعَدْتَهُ.&rdquo;
-            </p>
-            <p className="text-[11px] text-emerald-400/90 font-medium leading-relaxed border-t border-white/10 pt-2.5">
-              حلت لك شفاعة الحبيب المصطفى ﷺ يوم القيامة بإذن الله.
-            </p>
-          </div>
-        )}
-
-        {/* Audio Error Alert & Retry Action */}
-        <div className="space-y-3 w-full max-w-md pt-2">
-          {audioError && (
-            <div className="w-full p-4 bg-amber-500/15 border border-amber-500/35 rounded-[var(--radius-row)] text-right text-amber-200 text-xs space-y-2 shadow-lg">
-              <div className="flex items-center gap-2 font-bold text-amber-300">
-                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
-                <span>تنبيه خطأ تشغيل الصوت:</span>
+        {/* Big Focal Phrase or Post-Athan Dua (no nested card clutter) */}
+        <AnimatePresence mode="wait">
+          {!showDua ? (
+            <motion.div
+              key={`phrase-${activePhraseIdx}`}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
+              className="space-y-2.5 w-full min-h-[104px] flex flex-col justify-center px-2"
+            >
+              <p className="text-2xl sm:text-3xl md:text-4xl font-black text-amber-100 leading-relaxed tracking-normal">
+                {activePhrase?.arabic}
+              </p>
+              <p className="text-xs text-white/55 font-medium max-w-md mx-auto leading-relaxed">
+                {activePhrase?.english}
+              </p>
+            </motion.div>
+          ) : (
+            <motion.div
+              key="post-athan-dua"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+              className="w-full max-w-md py-4 px-5 bg-white/[0.05] border border-white/12 rounded-[var(--radius-card)] backdrop-blur-sm text-right space-y-3"
+            >
+              <div className="flex items-center gap-1.5 text-amber-200">
+                <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span className="text-[11px] font-extrabold">دعاء ما بعد الأذان</span>
               </div>
-              <p className="leading-relaxed text-[11px] opacity-95">{audioError}</p>
+              <p className="text-sm font-bold text-white/95 leading-relaxed">
+                &ldquo;اللَّهُمَّ رَبَّ هَذِهِ الدَّعْوَةِ التَّامَّةِ، وَالصَّلَاةِ الْقَائِمَةِ، آتِ مُحَمَّدًا الْوَسِيلَةَ وَالْفَضِيلَةَ، وَابْعَثْهُ مَقَامًا مَحْمُودًا الَّذِي وَعَدْتَهُ.&rdquo;
+              </p>
+              <p className="text-[11px] text-emerald-300/90 font-medium leading-relaxed border-t border-white/10 pt-2.5">
+                حلت لك شفاعة الحبيب المصطفى ﷺ يوم القيامة بإذن الله.
+              </p>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Playback Action & Muezzin Picker */}
+        <div className="w-full max-w-sm space-y-2.5">
+          {audioError && (
+            <div className="w-full p-3.5 bg-amber-500/15 border border-amber-400/35 rounded-[var(--radius-row)] text-right text-amber-100 text-xs space-y-2">
+              <div className="flex items-center gap-2 font-bold text-amber-200">
+                <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0" aria-hidden="true" />
+                <span>تعذر تشغيل الصوت</span>
+              </div>
+              <p className="leading-relaxed text-[11px] text-amber-100/90">{audioError}</p>
               <button
                 type="button"
                 onClick={handleRetry}
-                className="mt-2 w-full min-h-10 py-2.5 px-4 bg-amber-500 hover:bg-amber-600 text-zinc-950 font-black rounded-[var(--radius-row)] text-xs flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                className="w-full min-h-10 py-2 px-4 bg-amber-400 hover:bg-amber-300 text-slate-950 font-black rounded-[var(--radius-row)] text-xs flex items-center justify-center gap-2 cursor-pointer transition-colors"
               >
-                <RotateCcw className="w-4 h-4 shrink-0" />
-                <span>إعادة المحاولة (تحميل وتشغيل الصوت المدمج)</span>
+                <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>إعادة المحاولة</span>
               </button>
             </div>
           )}
 
-          {!isPlaying && !audioError && (
+          {!isPlaying && !audioError && !showDua && (
             <button
               type="button"
               onClick={handleRetry}
-              className="w-full min-h-11 py-3 px-5 bg-accent hover:bg-accent/90 text-white font-black rounded-[var(--radius-row)] text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              className="w-full min-h-11 py-2.5 px-5 bg-accent/90 hover:bg-accent text-white font-black rounded-[var(--radius-row)] text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
-              <Volume2 className="w-4 h-4 shrink-0" />
-              <span>انقر هنا لتشغيل الصوت فوراً</span>
+              <Volume2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>تشغيل صوت الأذان</span>
             </button>
           )}
 
           {!isSunrise && (
-            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-[var(--radius-row)] bg-white/[0.06] border border-white/12 text-xs text-amber-300 font-bold mx-auto">
-              <span className="text-white/60 font-medium">المؤذن:</span>
+            <div className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-[var(--radius-row)] bg-white/[0.06] border border-white/12 text-xs">
+              <span className="text-white/65 font-semibold shrink-0">المؤذن</span>
               <select
                 value={activeMuezzinId}
                 onChange={(e) => {
@@ -437,13 +509,13 @@ export default function AthanOverlay({
                   }, 50);
                 }}
                 aria-label="اختيار صوت المؤذن"
-                className="bg-transparent text-amber-300 font-bold cursor-pointer outline-none border-none pe-1 focus:ring-0"
+                className="bg-transparent text-amber-200 font-bold cursor-pointer outline-none border-none text-left min-w-0 flex-1 focus:ring-0"
               >
                 {muezzinOptions.map(m => {
                   const isDownloaded = downloadedTrackIds.has(m.id) || m.id.startsWith('custom_');
                   const tag = isDownloaded ? '[محفوظ] ' : '';
                   return (
-                    <option key={m.id} value={m.id} className="bg-zinc-900 text-white">
+                    <option key={m.id} value={m.id} className="bg-[#0b1a16] text-white">
                       {tag + m.name}
                     </option>
                   );
@@ -452,26 +524,26 @@ export default function AthanOverlay({
             </div>
           )}
         </div>
-      </div>
+      </main>
 
-      {/* Footer */}
-      <div className="mt-auto z-10 w-full max-w-2xl mx-auto border-t border-white/10 pt-5 flex flex-col sm:flex-row justify-between items-center gap-4">
-        <span className="text-[11px] text-white/55 font-medium text-center sm:text-right max-w-sm leading-relaxed">
+      {/* Footer: Gentle Reminder + Unified Primary CTA */}
+      <footer className="relative z-10 w-full max-w-xl mx-auto border-t border-white/10 pt-3.5 flex flex-col sm:flex-row justify-between items-center gap-3 shrink-0">
+        <p className="text-[11px] text-white/65 font-medium text-center sm:text-right leading-relaxed max-w-sm">
           {isSunrise
-            ? 'قال النبي ﷺ: "من صلى الفجر في جماعة ثم قعد يذكر الله حتى تطلع الشمس ثم صلى ركعتين كانت له كأجر حجة وعمرة تامّتين".'
-            : 'حضورك في الصف الأول صلاة جماعة تزيد عن صلاتك منفرداً بسبعٍ وعشرين درجة مباركة. تقبل الله طاعتك.'}
-        </span>
+            ? '«من صلى الفجر في جماعة ثم قعد يذكر الله حتى تطلع الشمس ثم صلى ركعتين كانت له كأجر حجة وعمرة تامّتين».'
+            : 'صلاة الجماعة تفضل صلاة الفذ بسبعٍ وعشرين درجة. تقبل الله طاعتك.'}
+        </p>
         <button
           type="button"
           onClick={() => {
             stopAthan();
             handleClose();
           }}
-          className="w-full sm:w-auto min-h-11 py-2.5 px-8 bg-white text-zinc-950 font-black rounded-full text-xs transition-colors cursor-pointer hover:bg-zinc-100 whitespace-nowrap shrink-0"
+          className="w-full sm:w-auto min-h-11 py-2.5 px-7 bg-accent hover:bg-accent/90 text-white font-black rounded-[var(--radius-row)] text-xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
         >
-          {isSunrise ? 'تمت القراءة / إغلاق' : 'تم الاستماع (الذهاب للمصلى)'}
+          {isSunrise ? 'تمت القراءة · إغلاق' : 'العودة للتطبيق'}
         </button>
-      </div>
+      </footer>
     </div>
   );
 }

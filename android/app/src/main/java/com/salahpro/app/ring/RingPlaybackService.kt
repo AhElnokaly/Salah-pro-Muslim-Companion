@@ -76,7 +76,6 @@ class RingPlaybackService : Service() {
 
         private const val FADE_STEP_INTERVAL_MS = 50L
         private const val FADE_MIN_VOLUME = 0.05f
-        private const val WAKE_LOCK_PADDING_MS = 5_000L
 
         @Volatile
         var isServiceRunning: Boolean = false
@@ -282,7 +281,7 @@ class RingPlaybackService : Service() {
         activeAthanSource = ""
         activeAthanTrack = ""
 
-        acquireWakeLock(safetyTimeoutMs + WAKE_LOCK_PADDING_MS)
+        acquireWakeLock(RingWakeLockPolicy.computeTimeoutMs(safetyTimeoutMs))
         requestAlarmAudioFocus()
 
         var mp: MediaPlayer? = null
@@ -323,7 +322,6 @@ class RingPlaybackService : Service() {
                     cancelFadeIn()
                     releaseMediaPlayerOnly()
                     abandonAlarmAudioFocus()
-                    releaseWakeLock()
                     try {
                         AthanAlarmPlugin.logRingDiagEvent(
                             context = applicationContext,
@@ -358,7 +356,11 @@ class RingPlaybackService : Service() {
                         track = endedAthanTrack,
                         timestampMs = nowMs
                     )
-                    playbackListener?.onPlaybackCompleted(requestId, playId, "completed")
+                    try {
+                        playbackListener?.onPlaybackCompleted(requestId, playId, "completed")
+                    } finally {
+                        releaseWakeLock()
+                    }
                 }
             }
 
@@ -370,7 +372,6 @@ class RingPlaybackService : Service() {
                     cancelFadeIn()
                     releaseMediaPlayerOnly()
                     abandonAlarmAudioFocus()
-                    releaseWakeLock()
                     try {
                         AthanAlarmPlugin.logRingDiagEvent(
                             context = applicationContext,
@@ -408,7 +409,11 @@ class RingPlaybackService : Service() {
                             timestampMs = nowMs
                         )
                     }
-                    playbackListener?.onPlaybackError(requestId, playId, "mp_error_${what}_${extra}", wasStartedBeforeError)
+                    try {
+                        playbackListener?.onPlaybackError(requestId, playId, "mp_error_${what}_${extra}", wasStartedBeforeError)
+                    } finally {
+                        releaseWakeLock()
+                    }
                 }
                 true
             }
@@ -459,34 +464,37 @@ class RingPlaybackService : Service() {
             mediaPlayer = null
             cancelFadeIn()
             abandonAlarmAudioFocus()
-            releaseWakeLock()
 
-            if (!activeTerminalLogged && activePlayId == playId) {
-                activeTerminalLogged = true
-                val nowMs = System.currentTimeMillis()
-                val errReason = "${e.javaClass.simpleName}: ${e.message ?: "prepare_failed"}"
-                try {
-                    AthanAlarmPlugin.logRingDiagEvent(
-                        context = applicationContext,
-                        source = "NATIVE",
-                        alarmType = alarmType,
-                        alarmId = alarmId,
-                        stage = "native_mp_error",
-                        timeMs = nowMs,
-                        details = RingDiagLogFormatter.formatPlaybackTerminalDetails(
-                            track = activeTrackLabel,
-                            prayerLogKey = prayerLogKey,
-                            reason = errReason,
-                            elapsedMs = 0L,
-                            playId = playId,
-                            triggerId = triggerId,
-                            requestId = requestId
+            try {
+                if (!activeTerminalLogged && activePlayId == playId) {
+                    activeTerminalLogged = true
+                    val nowMs = System.currentTimeMillis()
+                    val errReason = "${e.javaClass.simpleName}: ${e.message ?: "prepare_failed"}"
+                    try {
+                        AthanAlarmPlugin.logRingDiagEvent(
+                            context = applicationContext,
+                            source = "NATIVE",
+                            alarmType = alarmType,
+                            alarmId = alarmId,
+                            stage = "native_mp_error",
+                            timeMs = nowMs,
+                            details = RingDiagLogFormatter.formatPlaybackTerminalDetails(
+                                track = activeTrackLabel,
+                                prayerLogKey = prayerLogKey,
+                                reason = errReason,
+                                elapsedMs = 0L,
+                                playId = playId,
+                                triggerId = triggerId,
+                                requestId = requestId
+                            )
                         )
-                    )
-                } catch (_: Exception) {}
-                activeRequestId = ""
-                activePlayId = 0L
-                playbackListener?.onPlaybackError(requestId, playId, errReason, wasStartedBeforeError)
+                    } catch (_: Exception) {}
+                    activeRequestId = ""
+                    activePlayId = 0L
+                    playbackListener?.onPlaybackError(requestId, playId, errReason, wasStartedBeforeError)
+                }
+            } finally {
+                releaseWakeLock()
             }
         }
     }

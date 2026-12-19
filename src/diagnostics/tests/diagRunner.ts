@@ -716,7 +716,7 @@ export class DiagRunner {
    */
   async resetState(): Promise<void> {
     const state = this.getCurrentState();
-    if (state) {
+    if (state && (state.phase !== 'reported' || state.cleanup !== 'done')) {
       await this.compareAndRestore(state);
     }
     this.clearState();

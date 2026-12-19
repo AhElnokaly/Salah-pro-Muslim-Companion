@@ -56,7 +56,7 @@ export default function FeatureTourModal({ isOpen, onClose, onSelectTab }: Featu
           role="dialog"
           aria-modal="true"
           aria-label="جولة استكشاف مميزات التطبيق"
-          className="bg-surface-card w-full max-w-xl rounded-[var(--radius-card)] border border-line shadow-2xl overflow-hidden flex flex-col max-h-[90vh] text-right"
+          className="bg-surface-card w-full max-w-xl rounded-[var(--radius-card)] border border-line shadow-2xl overflow-hidden flex flex-col max-h-[calc(100dvh-1.5rem)] text-right"
         >
           <TourHeaderBanner
             currentStep={currentStep}

@@ -3,8 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
-import { X, ChevronRight, ChevronLeft, BookOpen, Sparkles, Check } from 'lucide-react';
+import React, { useState, useCallback } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { X, ChevronRight, ChevronLeft, BookOpen, Check } from 'lucide-react';
 import { DhikrCategory, DhikrItem } from '../../utils/adhkarData';
 import { PrayerKey } from '../../utils/adhkarCalc';
 import { toArabicNumbers } from '../../utils/hijri';
@@ -36,6 +37,20 @@ export const AdhkarFocusModal: React.FC<AdhkarFocusModalProps> = ({
   getItemTargetCount,
   getCategoryVisibleItems,
 }) => {
+  const [ripples, setRipples] = useState<number[]>([]);
+
+  const handleTap = useCallback(
+    (item: DhikrItem) => {
+      const id = Date.now() + Math.random();
+      setRipples((prev) => [...prev.slice(-2), id]);
+      window.setTimeout(() => {
+        setRipples((prev) => prev.filter((r) => r !== id));
+      }, 520);
+      onIncrementItem(item);
+    },
+    [onIncrementItem]
+  );
+
   if (!isOpen || !selectedCategory) return null;
 
   const visibleCategoryItems = getCategoryVisibleItems(selectedCategory, selectedPrayerForPostAdhkar);
@@ -49,7 +64,7 @@ export const AdhkarFocusModal: React.FC<AdhkarFocusModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-surface-page/98 backdrop-blur-md flex flex-col justify-between p-5 sm:p-6 text-text-primary text-right"
+      className="fixed inset-0 h-[100dvh] overflow-hidden z-50 bg-surface-page/98 backdrop-blur-md flex flex-col justify-between p-4 sm:p-6 text-text-primary text-right"
       dir="rtl"
     >
       {/* Header */}
@@ -83,35 +98,62 @@ export const AdhkarFocusModal: React.FC<AdhkarFocusModalProps> = ({
         </p>
 
         {currentItem.reward && (
-          <div className="text-xs text-accent-text bg-accent/10 p-3.5 rounded-[var(--radius-row)] border border-accent/25 text-center max-w-md flex items-center justify-center gap-2">
-            <Sparkles className="w-4 h-4 shrink-0" />
-            <span>{currentItem.reward}</span>
-          </div>
+          <p className="text-xs text-text-secondary text-center max-w-md leading-relaxed">
+            {currentItem.reward}
+          </p>
         )}
 
-        {/* Tap Counter Button */}
-        <button
-          type="button"
-          onClick={() => onIncrementItem(currentItem)}
-          className={`w-48 h-48 rounded-full text-white flex flex-col items-center justify-center transition-transform cursor-pointer border-4 border-line active:scale-95 tabular-nums ${
-            isCompleted ? 'bg-accent' : 'bg-info'
-          }`}
-        >
-          <span className="text-5xl font-black">{toArabicNumbers(currentCount)}</span>
-          <span className="text-xs font-extrabold mt-1 text-white/90">
-            من {toArabicNumbers(targetCount)}
-          </span>
-          <span className="text-[11px] font-extrabold mt-2 flex items-center gap-1 text-white/95">
-            {isCompleted ? (
-              <>
-                <Check className="w-3.5 h-3.5" />
-                <span>مكتمل</span>
-              </>
-            ) : (
-              <span>انقر للتسجيل</span>
-            )}
-          </span>
-        </button>
+        {/* Tap Counter Button with Subtle Expanding Ripple */}
+        <div className="relative flex items-center justify-center w-48 h-48">
+          <AnimatePresence>
+            {ripples.map((id) => (
+              <motion.span
+                key={id}
+                aria-hidden="true"
+                initial={{ scale: 0.9, opacity: 0.55 }}
+                animate={{ scale: 1.28, opacity: 0 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+                className="absolute inset-2 rounded-full border-2 border-accent pointer-events-none"
+              />
+            ))}
+          </AnimatePresence>
+
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.95 }}
+            transition={{ duration: 0.12 }}
+            onClick={() => handleTap(currentItem)}
+            className={`relative w-44 h-44 rounded-full flex flex-col items-center justify-center cursor-pointer border-2 tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+              isCompleted
+                ? 'bg-accent/15 border-accent text-accent-text'
+                : 'bg-surface-card border-line text-text-primary hover:bg-surface-raised'
+            }`}
+          >
+            <motion.span
+              key={currentCount}
+              initial={{ scale: 1.14, opacity: 0.8 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
+              className="text-5xl font-black"
+            >
+              {toArabicNumbers(currentCount)}
+            </motion.span>
+            <span className="text-xs font-bold mt-1 text-text-muted">
+              من {toArabicNumbers(targetCount)}
+            </span>
+            <span className="text-[11px] font-bold mt-2 flex items-center gap-1">
+              {isCompleted ? (
+                <>
+                  <Check className="w-3.5 h-3.5" />
+                  <span>مكتمل</span>
+                </>
+              ) : (
+                <span>انقر للذكر</span>
+              )}
+            </span>
+          </motion.button>
+        </div>
       </div>
 
       {/* Footer Controls */}

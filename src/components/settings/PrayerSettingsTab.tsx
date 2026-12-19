@@ -49,6 +49,33 @@ export default function PrayerSettingsTab({
 
       {/* Calc Method, Madhab, and Gender Card */}
       <div className="bg-surface-card rounded-[var(--radius-card)] p-4 sm:p-5 border border-line space-y-5">
+        {/* Personal Name Field */}
+        <div className="space-y-2 pb-4 border-b border-line">
+          <label
+            htmlFor="user-name-input"
+            className="text-xs font-black text-text-secondary block"
+          >
+            اسمك الشخصي (اختياري)
+          </label>
+          <input
+            id="user-name-input"
+            type="text"
+            value={settings.userName || ''}
+            onChange={(e) =>
+              setSettings((prev) => ({
+                ...prev,
+                userName: e.target.value,
+              }))
+            }
+            placeholder="مثلاً: أحمد أو سارة"
+            maxLength={24}
+            className="w-full min-h-11 bg-surface-raised border border-line text-text-primary placeholder:text-text-muted rounded-[var(--radius-row)] px-4 py-2.5 text-xs font-bold outline-none focus:ring-2 focus:ring-accent/40"
+          />
+          <p className="text-[11px] text-text-muted font-medium">
+            يُستخدم فقط لمخاطبتك بلطف في التحية والتذكيرات الشخصية داخل التطبيق.
+          </p>
+        </div>
+
         {/* Calculation Method Selection */}
         <div className="space-y-2">
           <label

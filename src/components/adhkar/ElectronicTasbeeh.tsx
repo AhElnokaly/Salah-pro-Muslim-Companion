@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
+import React, { useState, useCallback } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { RotateCcw, Trash2, CheckCircle2 } from 'lucide-react';
 import { FREE_TASBEEH_PRESETS } from '../../utils/adhkarData';
 import { toArabicNumbers } from '../../utils/hijri';
@@ -70,6 +71,16 @@ export const ElectronicTasbeeh: React.FC<ElectronicTasbeehProps> = ({ tasbeeh })
 
   const activeColor = TASBEEH_COLORS[tasbeehColor] || TASBEEH_COLORS.emerald;
   const isNeutralOrb = tasbeehColor === 'slate';
+  const [ripples, setRipples] = useState<number[]>([]);
+
+  const handleTapWithRipple = useCallback(() => {
+    const id = Date.now() + Math.random();
+    setRipples((prev) => [...prev.slice(-2), id]);
+    window.setTimeout(() => {
+      setRipples((prev) => prev.filter((r) => r !== id));
+    }, 520);
+    handleIncrementTasbeeh();
+  }, [handleIncrementTasbeeh]);
 
   return (
     <div className="space-y-5 text-right">
@@ -238,31 +249,57 @@ export const ElectronicTasbeeh: React.FC<ElectronicTasbeehProps> = ({ tasbeeh })
           </div>
         </div>
 
-        {/* Main Tasbeeh Button */}
-        <button
-          type="button"
-          onClick={handleIncrementTasbeeh}
-          aria-label={`تسبيح: ${toArabicNumbers(tasbeehCount)} من ${toArabicNumbers(tasbeehTarget)}`}
-          className={`w-52 h-52 rounded-full ${activeColor.bg} ${
-            isNeutralOrb ? 'text-text-primary border-accent' : 'text-white border-line'
-          } flex flex-col items-center justify-center border-4 cursor-pointer active:scale-95 transition-transform relative select-none tabular-nums`}
-        >
-          <span className="text-5xl font-black">{toArabicNumbers(tasbeehCount)}</span>
-          <span
-            className={`text-xs font-extrabold mt-1 border-t pt-1 px-4 ${
-              isNeutralOrb ? 'text-text-secondary border-line' : 'text-white/90 border-white/25'
-            }`}
+        {/* Main Tasbeeh Button with Subtle Visual Ripple */}
+        <div className="relative flex items-center justify-center w-56 h-56">
+          <AnimatePresence>
+            {ripples.map((id) => (
+              <motion.span
+                key={id}
+                aria-hidden="true"
+                initial={{ scale: 0.9, opacity: 0.5 }}
+                animate={{ scale: 1.24, opacity: 0 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+                className="absolute inset-2 rounded-full border-2 border-accent pointer-events-none"
+              />
+            ))}
+          </AnimatePresence>
+
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.95 }}
+            transition={{ duration: 0.12 }}
+            onClick={handleTapWithRipple}
+            aria-label={`تسبيح: ${toArabicNumbers(tasbeehCount)} من ${toArabicNumbers(tasbeehTarget)}`}
+            className={`relative w-52 h-52 rounded-full ${activeColor.bg} ${
+              isNeutralOrb ? 'text-text-primary border-accent' : 'text-white border-line'
+            } flex flex-col items-center justify-center border-4 cursor-pointer select-none tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-accent`}
           >
-            من {toArabicNumbers(tasbeehTarget)}
-          </span>
-          <span
-            className={`text-[11px] font-extrabold mt-2 px-3 py-0.5 rounded-full ${
-              isNeutralOrb ? 'bg-surface-card text-text-secondary' : 'bg-black/20 text-white'
-            }`}
-          >
-            اضغط للتسبيح
-          </span>
-        </button>
+            <motion.span
+              key={tasbeehCount}
+              initial={{ scale: 1.12, opacity: 0.8 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
+              className="text-5xl font-black"
+            >
+              {toArabicNumbers(tasbeehCount)}
+            </motion.span>
+            <span
+              className={`text-xs font-extrabold mt-1 border-t pt-1 px-4 ${
+                isNeutralOrb ? 'text-text-secondary border-line' : 'text-white/90 border-white/25'
+              }`}
+            >
+              من {toArabicNumbers(tasbeehTarget)}
+            </span>
+            <span
+              className={`text-[11px] font-extrabold mt-2 px-3 py-0.5 rounded-full ${
+                isNeutralOrb ? 'bg-surface-card text-text-secondary' : 'bg-black/20 text-white'
+              }`}
+            >
+              اضغط للتسبيح
+            </span>
+          </motion.button>
+        </div>
 
         {/* Current Text Display */}
         <p className="text-base font-black text-text-primary text-center max-w-sm">

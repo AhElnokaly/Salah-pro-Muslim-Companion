@@ -61,11 +61,30 @@ class CompactCountdownWidgetProvider : AppWidgetProvider() {
                 val showPhoto = !s.widgetTheme.equals("material_you", ignoreCase = true) && !s.widgetTheme.equals("system", ignoreCase = true)
                 views.setViewVisibility(R.id.compact_mosque_bg, if (showPhoto) View.VISIBLE else View.GONE)
 
-                views.setTextViewText(R.id.compact_hijri_badge, s.hijriDate)
+                // Short Hijri date (e.g. "١٢ ربيع الآخر") + optional X/5 daily prayer count
+                views.setTextViewText(R.id.compact_hijri_badge, s.shortHijriDate)
+                views.setViewVisibility(R.id.compact_daily_badge, if (s.showDailyCompletion) View.VISIBLE else View.GONE)
+                views.setTextViewText(
+                    R.id.compact_daily_badge,
+                    "${WidgetRenderHelper.toArabicDigits(s.dailyPrayedCount)}/٥"
+                )
+                views.setTextColor(
+                    R.id.compact_daily_badge,
+                    if (s.dailyPrayedCount >= 5) 0xFF34D399.toInt() else 0xFFA7F3D0.toInt()
+                )
+
                 views.setTextViewText(R.id.compact_next_name, s.nextPrayerShortTitle)
                 views.setTextViewText(R.id.compact_next_time, s.nextPrayerTime)
 
-                WidgetRenderHelper.bindChronometer(views, R.id.compact_chronometer, R.id.compact_remaining_text, s, prefixOnlyText = true)
+                // Hide redundant text line when live chronometer seconds countdown is active
+                WidgetRenderHelper.bindChronometer(
+                    views,
+                    R.id.compact_chronometer,
+                    R.id.compact_remaining_text,
+                    s,
+                    prefixOnlyText = true,
+                    hideRemainingWhenLive = true
+                )
                 WidgetRenderHelper.bindFourStageProgress(
                     views,
                     s.progressPercent,

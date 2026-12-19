@@ -3,31 +3,29 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useAuthoritativeClock } from '../../hooks/useAuthoritativeClock';
 import { toArabicNumbers } from '../../utils/hijri';
 import { parseTimeToMinutes } from '../../utils/prayerCalc';
 import { formatDateKey } from '../../utils/prayerDayBoundary';
 import { AppSettings, DailyPrayerLogs, PrayerTimes } from '../../types';
-import { updateNativeWidgetData } from '../../services/athanAlarmPlugin';
-import { generateWidgetSvg } from './widgetSvgGenerator';
+import {
+  updateNativeWidgetData,
+  requestPinNativeWidget,
+  type NativeWidgetKind,
+} from '../../services/athanAlarmPlugin';
+import {
+  getWidgetContextualAdhkar,
+  getWidgetContextBadge,
+  getTasbeehMilestoneTarget,
+} from './widgetContentHelpers';
 import { WidgetType, WidgetTheme } from './WidgetControls';
-
-export const CURATED_ADHKAR = [
-  '«سُبْحَانَ اللَّهِ وَبِحَمْدِهِ ، سُبْحَانَ اللَّهِ الْعَظِيمِ»',
-  '«أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ» [الرعد: ٢٨]',
-  '«لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ»',
-  '«اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ ﷺ»',
-  '«أَسْتَغْفِرُ اللَّهَ الْعَظِيمَ الَّذِي لَا إِلَهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ وَأَتُوبُ إِلَيْهِ»',
-  '«فَاذْكُرُونِي أَذْكُرْكُمْ وَاشْكُرُوا لِي وَلَا تَكْفُرُونِ» [البقرة: ١٥٢]',
-  '«لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ الْعَلِيِّ الْعَظِيمِ»',
-  '«رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ»',
-] as const;
 
 export interface WallpaperOption {
   id: string;
   name: string;
   style: string;
+  isLight?: boolean;
 }
 
 export const WALLPAPERS: WallpaperOption[] = [
@@ -35,7 +33,7 @@ export const WALLPAPERS: WallpaperOption[] = [
   { id: 'desert', name: 'صحراء', style: 'bg-gradient-to-tr from-[#1f1235] via-[#481d3d] to-[#99413b] border-pink-900/30' },
   { id: 'forest', name: 'غابة', style: 'bg-gradient-to-b from-[#061f18] via-[#0c2e26] to-[#143d34] border-emerald-950' },
   { id: 'slate', name: 'رمادي', style: 'bg-[#111720] border-zinc-700' },
-  { id: 'light', name: 'نهار', style: 'bg-gradient-to-br from-amber-50 via-sky-50 to-emerald-50 border-amber-200' },
+  { id: 'light', name: 'نهار', style: 'bg-gradient-to-br from-amber-50 via-sky-50 to-emerald-50 border-amber-200', isLight: true },
 ];
 
 export interface UseWidgetSimulatorLogicProps {
@@ -44,6 +42,8 @@ export interface UseWidgetSimulatorLogicProps {
   setSettings?: React.Dispatch<React.SetStateAction<AppSettings>>;
   prayerLogs?: Record<string, DailyPrayerLogs>;
   setPrayerLogs?: React.Dispatch<React.SetStateAction<Record<string, DailyPrayerLogs>>>;
+  dhikrLogs?: Record<string, Record<string, number>>;
+  setDhikrLogs?: React.Dispatch<React.SetStateAction<Record<string, Record<string, number>>>>;
   currentPrayer?: string;
   nextPrayer?: string;
   timeRemainingStr?: string;
@@ -56,6 +56,7 @@ export interface UseWidgetSimulatorLogicProps {
   };
   dayNameArabic?: string;
   gregorianStr?: string;
+  onPinFallbackGuide?: () => void;
 }
 
 export function useWidgetSimulatorLogic({
@@ -64,29 +65,34 @@ export function useWidgetSimulatorLogic({
   setSettings,
   prayerLogs,
   setPrayerLogs,
+  dhikrLogs,
+  setDhikrLogs,
   currentPrayer = 'Dhuhr',
   nextPrayer = 'Asr',
   timeRemainingStr = '02:15:30',
   hijri,
   dayNameArabic = 'الجمعة',
   gregorianStr = '١٧ يوليو ٢٠٢٦',
+  onPinFallbackGuide,
 }: UseWidgetSimulatorLogicProps) {
   const [widgetType, setWidgetType] = useState<WidgetType>('custom');
+  const [activeNativeWidget, setActiveNativeWidget] = useState<NativeWidgetKind>('main');
   const [widgetTheme, setWidgetTheme] = useState<WidgetTheme>(
-    (settings?.pinnedWidget?.theme as WidgetTheme) || 'dark-blue'
+    (settings?.pinnedWidget?.theme as WidgetTheme) || 'auto'
   );
   const [activeWallpaper, setActiveWallpaper] = useState(settings?.pinnedWidget?.wallpaper || 'starry');
   const internalTime = useAuthoritativeClock();
-  const [subhaCount, setSubhaCount] = useState<number>(0);
+  const [localSubhaCount, setLocalSubhaCount] = useState<number>(0);
   const [dhikrIndex, setDhikrIndex] = useState<number>(0);
   const [localPrayedMap, setLocalPrayedMap] = useState<Record<string, boolean>>({});
   const [isKhushuPreviewActive, setIsKhushuPreviewActive] = useState<boolean>(false);
-  const [, setIsPinned] = useState(false);
   const [showToast, setShowToast] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
+  const [saveState, setSaveState] = useState<'saved' | 'saving'>('saved');
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [clockStyle, setClockStyle] = useState<'none' | 'digital' | 'analog'>(
-    settings?.pinnedWidget?.clockStyle || 'none'
+    settings?.pinnedWidget?.clockStyle === 'digital' ? 'digital' : 'none'
   );
   const [showMoonPhase, setShowMoonPhase] = useState<boolean>(
     settings?.pinnedWidget?.showMoonPhase ?? true
@@ -98,7 +104,7 @@ export function useWidgetSimulatorLogic({
     settings?.pinnedWidget?.showDate ?? true
   );
   const [showDhikr, setShowDhikr] = useState<boolean>(
-    settings?.pinnedWidget?.showDhikr ?? false
+    settings?.pinnedWidget?.showDhikr ?? true
   );
   const [showAyah, setShowAyah] = useState<boolean>(
     settings?.pinnedWidget?.showAyah ?? false
@@ -107,16 +113,22 @@ export function useWidgetSimulatorLogic({
     settings?.pinnedWidget?.showQibla ?? false
   );
   const [showSubhaBtn, setShowSubhaBtn] = useState<boolean>(
-    settings?.pinnedWidget?.showSubhaBtn ?? false
+    settings?.pinnedWidget?.showSubhaBtn ?? true
   );
   const [showProgressBar, setShowProgressBar] = useState<boolean>(
     settings?.pinnedWidget?.showProgressBar ?? true
+  );
+  const [showDailyCompletion, setShowDailyCompletion] = useState<boolean>(
+    settings?.pinnedWidget?.showDailyCompletion ?? true
+  );
+  const [showContextBadge, setShowContextBadge] = useState<boolean>(
+    settings?.pinnedWidget?.showContextBadge ?? true
   );
   const [cardSize, setCardSize] = useState<'compact' | 'medium' | 'large'>(
     settings?.pinnedWidget?.cardSize || 'medium'
   );
   const [showKhushuBtn, setShowKhushuBtn] = useState<boolean>(
-    settings?.pinnedWidget?.showKhushuBtn ?? false
+    settings?.pinnedWidget?.showKhushuBtn ?? true
   );
   const [showMarkPrayedBtn, setShowMarkPrayedBtn] = useState<boolean>(
     settings?.pinnedWidget?.showMarkPrayedBtn ?? true
@@ -125,9 +137,41 @@ export function useWidgetSimulatorLogic({
     settings?.pinnedWidget?.showLiveChronometer ?? true
   );
 
+  const showToastNotice = (msg: string, ms = 4000) => {
+    setToastMessage(msg);
+    setShowToast(true);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setShowToast(false), ms);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
   const currentWallpaper = WALLPAPERS.find((w) => w.id === activeWallpaper) || WALLPAPERS[0];
 
   const todayKey = useMemo(() => formatDateKey(internalTime), [internalTime]);
+
+  // Tasbeeh count synced directly with today's dhikrLogs when provided
+  const subhaCount = dhikrLogs ? (dhikrLogs[todayKey]?.widget_tasbeeh || 0) : localSubhaCount;
+  const setSubhaCount: React.Dispatch<React.SetStateAction<number>> = (updater) => {
+    const nextVal = typeof updater === 'function' ? updater(subhaCount) : updater;
+    const clamped = Math.max(0, nextVal);
+    if (setDhikrLogs) {
+      setDhikrLogs((prev) => ({
+        ...prev,
+        [todayKey]: {
+          ...(prev[todayKey] || {}),
+          widget_tasbeeh: clamped,
+        },
+      }));
+    } else {
+      setLocalSubhaCount(clamped);
+    }
+  };
+  const tasbeehTarget = getTasbeehMilestoneTarget(subhaCount);
 
   const prayedTodayMap = useMemo<Record<string, boolean>>(() => {
     if (prayerLogs) {
@@ -142,6 +186,11 @@ export function useWidgetSimulatorLogic({
     }
     return localPrayedMap;
   }, [prayerLogs, todayKey, localPrayedMap]);
+
+  const dailyPrayedCount = useMemo(
+    () => (['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'] as const).filter((k) => prayedTodayMap[k]).length,
+    [prayedTodayMap]
+  );
 
   const currentObligatoryPrayer = useMemo(() => {
     if (currentPrayer === 'Sunrise') return 'Fajr';
@@ -178,11 +227,15 @@ export function useWidgetSimulatorLogic({
     }
   };
 
+  // Contextual adhkar matching Android WidgetRenderHelper
+  const adhkarContext = useMemo(
+    () => getWidgetContextualAdhkar(internalTime, prayerTimes),
+    [internalTime.getHours(), Math.floor(internalTime.getMinutes() / 5), internalTime.getDay(), prayerTimes]
+  );
+  const currentDhikrText = adhkarContext.list[dhikrIndex % adhkarContext.list.length] || adhkarContext.list[0];
   const cycleDhikr = () => {
-    setDhikrIndex((prev) => (prev + 1) % CURATED_ADHKAR.length);
+    setDhikrIndex((prev) => prev + 1);
   };
-
-  const currentDhikrText = CURATED_ADHKAR[dhikrIndex] || CURATED_ADHKAR[0];
 
   const getWidgetThemeClass = (overrideTheme?: WidgetTheme) => {
     if (widgetType === 'teal' && !overrideTheme) {
@@ -211,7 +264,7 @@ export function useWidgetSimulatorLogic({
       case 'gold':
         return 'bg-gradient-to-b from-[#1c1b18]/95 via-[#23201a]/95 to-[#2b2720]/95 border border-amber-500/30 text-amber-100 shadow-xl';
       case 'glass':
-        return 'bg-white/10 backdrop-blur-xl border border-white/20 text-white shadow-xl';
+        return 'bg-white/15 backdrop-blur-xl border border-white/25 text-white shadow-xl';
       case 'amber':
         return 'bg-gradient-to-tr from-[#2d1706]/95 via-[#452309]/95 to-[#1c0f04]/95 border border-amber-600/30 text-amber-100 shadow-xl';
       case 'onyx':
@@ -251,7 +304,6 @@ export function useWidgetSimulatorLogic({
   };
 
   const getChronometerClock = (tStr: string) => {
-    // Compute exact live ticking MM:SS or HH:MM:SS from nextPrayer time & internalTime
     const nextRaw = (prayerTimes as Record<string, string>)?.[nextPrayer] || '';
     const nextMin = parseTimeToMinutes(nextRaw);
     if (nextMin > 0 || nextRaw.includes(':')) {
@@ -321,7 +373,14 @@ export function useWidgetSimulatorLogic({
   const currentMonthName = hijri?.monthName || 'شوال';
   const currentYear = hijri?.year || 1448;
 
+  const contextBadge = useMemo(
+    () => getWidgetContextBadge(currentDayDigit, prayerTimes, internalTime),
+    [currentDayDigit, prayerTimes, internalTime.getMinutes(), internalTime.getHours(), internalTime.getDay()]
+  );
+
+  // Auto-save & sync to native Android widgets whenever any setting changes
   useEffect(() => {
+    setSaveState('saving');
     const pinned = {
       type: widgetType,
       theme: widgetTheme,
@@ -335,6 +394,8 @@ export function useWidgetSimulatorLogic({
       showQibla,
       showSubhaBtn,
       showProgressBar,
+      showDailyCompletion,
+      showContextBadge,
       cardSize,
       showKhushuBtn,
       showMarkPrayedBtn,
@@ -351,8 +412,8 @@ export function useWidgetSimulatorLogic({
       });
     }
 
-    if (prayerTimes) {
-      const timer = setTimeout(() => {
+    const timer = setTimeout(() => {
+      if (prayerTimes) {
         updateNativeWidgetData(prayerTimes, settings?.cityName || 'مواقيت الصلاة', {
           theme: widgetTheme,
           widgetTheme,
@@ -366,14 +427,18 @@ export function useWidgetSimulatorLogic({
           showMarkPrayedBtn,
           showLiveChronometer,
           showProgressBar,
+          showDailyCompletion,
+          showContextBadge,
           cardSize,
           pinnedWidget: pinned,
           prayedToday: prayedTodayMap,
           prayedDateKey: todayKey,
         }).catch(() => {});
-      }, 300);
-      return () => clearTimeout(timer);
-    }
+      }
+      setSaveState('saved');
+    }, 300);
+
+    return () => clearTimeout(timer);
   }, [
     widgetType,
     widgetTheme,
@@ -387,6 +452,8 @@ export function useWidgetSimulatorLogic({
     showQibla,
     showSubhaBtn,
     showProgressBar,
+    showDailyCompletion,
+    showContextBadge,
     cardSize,
     showKhushuBtn,
     showMarkPrayedBtn,
@@ -407,6 +474,8 @@ export function useWidgetSimulatorLogic({
       showQibla,
       showSubhaBtn,
       showProgressBar,
+      showDailyCompletion,
+      showContextBadge,
       cardSize,
       showKhushuBtn,
       showMarkPrayedBtn,
@@ -418,10 +487,6 @@ export function useWidgetSimulatorLogic({
         ...prev,
         pinnedWidget: pinned,
       }));
-      setIsPinned(true);
-      setToastMessage('تم حفظ وتحديث إعدادات الويدجيت على شاشة الهاتف بنجاح.');
-      setShowToast(true);
-      setTimeout(() => setShowToast(false), 5000);
     }
 
     if (prayerTimes) {
@@ -438,6 +503,8 @@ export function useWidgetSimulatorLogic({
         showMarkPrayedBtn,
         showLiveChronometer,
         showProgressBar,
+        showDailyCompletion,
+        showContextBadge,
         cardSize,
         pinnedWidget: pinned,
         prayedToday: prayedTodayMap,
@@ -446,144 +513,34 @@ export function useWidgetSimulatorLogic({
         console.warn('[useWidgetSimulatorLogic] Failed to update native widget data:', err);
       });
     }
+
+    setSaveState('saved');
+    showToastNotice('تم تحديث جميع ويدجيتات الأندرويد بنفس الإعدادات.');
   };
 
-  const handleDownloadWidgetSVG = () => {
-    const fullSvg = generateWidgetSvg({
-      widgetType,
-      widgetTheme,
-      settings,
-      prayerTimes,
-      currentPrayer,
-      nextPrayer,
-      timeRemainingStr,
-      currentDayDigit,
-      currentMonthName,
-      currentYear,
-      dayNameArabic,
-      gregorianStr,
-      hrDeg,
-      minDeg,
-      secDeg,
-      getArabicName,
-    });
-
-    const blob = new Blob([fullSvg], { type: 'image/svg+xml;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `hemmaty_${widgetType}_widget.svg`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-
-    setToastMessage('تم تحميل ملف الـ Widget كملف SVG عالي الدقة بنجاح.');
-    setShowToast(true);
-    setTimeout(() => setShowToast(false), 5000);
-  };
-
-  const applyPreset = (presetKey: 'hero' | 'digital' | 'spiritual' | 'minimal' | 'material') => {
-    if (presetKey === 'hero') {
-      setWidgetType('custom');
-      setClockStyle('none');
-      setPrayerDisplay('all_prayers');
-      setCardSize('medium');
-      setShowProgressBar(true);
-      setShowMoonPhase(true);
-      setShowDate(true);
-      setShowDhikr(false);
-      setShowAyah(false);
-      setShowQibla(false);
-      setShowSubhaBtn(false);
-      setShowKhushuBtn(false);
-      setShowMarkPrayedBtn(true);
-      setShowLiveChronometer(true);
-      setWidgetTheme('glass');
-      setToastMessage('تم تفعيل قالب: الهيرو كارد الأصلي بنجاح.');
-      setShowToast(true);
-    } else if (presetKey === 'digital') {
-      setWidgetType('custom');
-      setClockStyle('digital');
-      setPrayerDisplay('all_prayers');
-      setCardSize('medium');
-      setShowProgressBar(true);
-      setShowMoonPhase(true);
-      setShowDate(true);
-      setShowDhikr(false);
-      setShowAyah(false);
-      setShowQibla(false);
-      setShowSubhaBtn(false);
-      setShowKhushuBtn(false);
-      setShowMarkPrayedBtn(true);
-      setShowLiveChronometer(true);
-      setWidgetTheme('onyx');
-      setToastMessage('تم تفعيل قالب: الساعة الكلاسيكية.');
-      setShowToast(true);
-    } else if (presetKey === 'spiritual') {
-      setWidgetType('custom');
-      setClockStyle('none');
-      setPrayerDisplay('all_prayers');
-      setCardSize('large');
-      setShowProgressBar(true);
-      setShowMoonPhase(true);
-      setShowDate(true);
-      setShowDhikr(true);
-      setShowAyah(true);
-      setShowQibla(false);
-      setShowSubhaBtn(true);
-      setShowKhushuBtn(true);
-      setShowMarkPrayedBtn(true);
-      setShowLiveChronometer(true);
-      setWidgetTheme('green');
-      setToastMessage('تم تفعيل قالب: الأذكار والسبحة الروحانية.');
-      setShowToast(true);
-    } else if (presetKey === 'minimal') {
-      setWidgetType('custom');
-      setClockStyle('none');
-      setPrayerDisplay('next_only');
-      setCardSize('compact');
-      setShowProgressBar(true);
-      setShowMoonPhase(false);
-      setShowDate(true);
-      setShowDhikr(false);
-      setShowAyah(false);
-      setShowQibla(false);
-      setShowSubhaBtn(false);
-      setShowKhushuBtn(false);
-      setShowMarkPrayedBtn(true);
-      setShowLiveChronometer(true);
-      setWidgetTheme('glass');
-      setToastMessage('تم تفعيل قالب: الزجاجي المصغر.');
-      setShowToast(true);
-    } else if (presetKey === 'material') {
-      setWidgetType('custom');
-      setClockStyle('none');
-      setPrayerDisplay('all_prayers');
-      setCardSize('large');
-      setShowProgressBar(true);
-      setShowMoonPhase(true);
-      setShowDate(true);
-      setShowDhikr(true);
-      setShowAyah(false);
-      setShowQibla(false);
-      setShowSubhaBtn(true);
-      setShowKhushuBtn(true);
-      setShowMarkPrayedBtn(true);
-      setShowLiveChronometer(true);
-      setWidgetTheme('material_you');
-      setToastMessage('تم تفعيل نمط تدرج النظام (Material You).');
-      setShowToast(true);
+  const handleRequestPinWidget = async (kind: NativeWidgetKind) => {
+    const labels: Record<NativeWidgetKind, string> = {
+      main: 'الويدجيت المتكامل (٤×٣)',
+      compact: 'العد التنازلي المصغّر (٢×٢)',
+      strip: 'الشريط الموجز (٤×١)',
+      dhikr: 'الأذكار والتسبيح (٤×٢)',
+    };
+    const res = await requestPinNativeWidget(kind);
+    if (res.requested) {
+      showToastNotice(`تم إرسال طلب تثبيت ${labels[kind]} إلى الشاشة الرئيسية.`);
+    } else {
+      showToastNotice('اتبع الخطوات أسفل الصفحة لإضافة الويدجيت يدوياً على الشاشة الرئيسية.');
+      onPinFallbackGuide?.();
     }
-    setTimeout(() => setShowToast(false), 3500);
   };
 
   const isFaithBright = settings.appStyle === 'faith-bright';
 
   return {
-    applyPreset,
     widgetType,
     setWidgetType,
+    activeNativeWidget,
+    setActiveNativeWidget,
     widgetTheme,
     setWidgetTheme,
     cardSize,
@@ -594,16 +551,24 @@ export function useWidgetSimulatorLogic({
     setShowMarkPrayedBtn,
     showLiveChronometer,
     setShowLiveChronometer,
+    showDailyCompletion,
+    setShowDailyCompletion,
+    showContextBadge,
+    setShowContextBadge,
     activeWallpaper,
     setActiveWallpaper,
     currentWallpaper,
     internalTime,
     subhaCount,
     setSubhaCount,
+    tasbeehTarget,
     dhikrIndex,
     cycleDhikr,
     currentDhikrText,
+    adhkarPeriodLabel: adhkarContext.periodLabel,
     prayedTodayMap,
+    dailyPrayedCount,
+    contextBadge,
     currentObligatoryPrayer,
     togglePrayerPrayed,
     isKhushuPreviewActive,
@@ -611,6 +576,7 @@ export function useWidgetSimulatorLogic({
     showToast,
     setShowToast,
     toastMessage,
+    saveState,
     clockStyle,
     setClockStyle,
     showMoonPhase,
@@ -641,8 +607,9 @@ export function useWidgetSimulatorLogic({
     currentDayDigit,
     currentMonthName,
     currentYear,
+    gregorianStr,
     handlePinWidget,
-    handleDownloadWidgetSVG,
+    handleRequestPinWidget,
     isFaithBright,
   };
 }

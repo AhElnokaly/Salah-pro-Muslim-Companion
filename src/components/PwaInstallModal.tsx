@@ -22,7 +22,7 @@ export const PwaInstallModal: React.FC<PwaInstallModalProps> = ({
   return (
     <AnimatePresence>
       <div
-        className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto"
+        className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4 overflow-hidden"
         dir="rtl"
       >
         <motion.div
@@ -33,7 +33,7 @@ export const PwaInstallModal: React.FC<PwaInstallModalProps> = ({
           role="dialog"
           aria-modal="true"
           aria-label="نافذة تثبيت تطبيق هِمَّتِي"
-          className="bg-surface-card border border-line rounded-[var(--radius-card)] p-5 sm:p-6 max-w-sm w-full shadow-2xl relative text-right flex flex-col gap-4 text-text-primary"
+          className="bg-surface-card border border-line rounded-[var(--radius-card)] p-5 max-w-sm w-full max-h-[calc(100dvh-1.5rem)] overflow-y-auto shadow-2xl relative text-right flex flex-col gap-3.5 text-text-primary"
         >
           {/* Header */}
           <div className="flex items-center justify-between border-b border-line pb-3">
