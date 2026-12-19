@@ -40,105 +40,99 @@ export default function QuranTracker({
 
   return (
     <div id="quran-tracker-root" className="space-y-5 text-right" dir="rtl">
-      {/* CENTER TOP HEADER BAR & TABS */}
-      <div className="flex items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-1">
-        <div className="flex items-center gap-1 sm:gap-2">
-          <button
-            type="button"
-            onClick={() => logic.setActiveTab('khatma')}
-            className={`py-2.5 px-3 sm:px-4 text-xs sm:text-sm font-bold border-b-2 transition-all cursor-pointer ${
-              logic.activeTab === 'khatma'
-                ? 'border-emerald-600 text-emerald-700 dark:text-emerald-400'
-                : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400'
-            }`}
-          >
-            الختمة
-          </button>
-
-          <button
-            type="button"
-            onClick={() => logic.setActiveTab('memorization')}
-            className={`py-2.5 px-3 sm:px-4 text-xs sm:text-sm font-bold border-b-2 transition-all cursor-pointer ${
-              logic.activeTab === 'memorization'
-                ? 'border-emerald-600 text-emerald-700 dark:text-emerald-400'
-                : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400'
-            }`}
-          >
-            الحفظ والمراجعة
-          </button>
-
-          <button
-            type="button"
-            onClick={() => logic.setActiveTab('history')}
-            className={`py-2.5 px-3 sm:px-4 text-xs sm:text-sm font-bold border-b-2 transition-all cursor-pointer ${
-              logic.activeTab === 'history'
-                ? 'border-emerald-600 text-emerald-700 dark:text-emerald-400'
-                : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400'
-            }`}
-          >
-            السجل
-          </button>
+      {/* CENTER TOP HEADER BAR & UNIFIED SEGMENTED TABS */}
+      <div className="flex items-center justify-between gap-2">
+        <div
+          role="tablist"
+          aria-label="أقسام القرآن الكريم"
+          className="flex flex-1 items-center gap-1 p-1 bg-surface-raised border border-line rounded-[var(--radius-row)]"
+        >
+          {[
+            { id: 'khatma' as const, label: 'الختمة' },
+            { id: 'memorization' as const, label: 'الحفظ والمراجعة' },
+            { id: 'history' as const, label: 'السجل' },
+          ].map((tab) => {
+            const active = logic.activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => logic.setActiveTab(tab.id)}
+                className={`flex-1 min-h-10 py-2 px-2.5 text-xs font-black rounded-lg transition-all cursor-pointer whitespace-nowrap border ${
+                  active
+                    ? 'bg-surface-card text-accent-text border-line shadow-xs'
+                    : 'border-transparent text-text-muted hover:text-text-primary'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
         </div>
 
         {/* Standalone Button: Verse Card Maker */}
         <button
           type="button"
           onClick={() => logic.setShowVerseCardMaker(true)}
-          className="py-1.5 px-3 bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 rounded-xl text-xs font-bold flex items-center gap-1 transition-all cursor-pointer shrink-0"
+          className="min-h-11 py-2 px-2.5 sm:px-3 bg-gold/10 hover:bg-gold/20 text-gold-text border border-gold/30 rounded-[var(--radius-row)] text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer shrink-0 whitespace-nowrap"
+          aria-label="صانع البطاقات"
         >
-          <Sparkles className="w-3.5 h-3.5" />
+          <Sparkles className="w-4 h-4 shrink-0" />
+          <span className="sm:hidden">بطاقات</span>
           <span className="hidden sm:inline">صانع البطاقات</span>
         </button>
       </div>
 
-      {/* ==================== TAB 1: KHATMA ==================== */}
-      {logic.activeTab === 'khatma' && (
-        <KhatmaMainTab
-          currentHijriYear={logic.currentHijriYear}
-          annualGoal={logic.annualGoal}
-          currentYearKhatmatCount={logic.currentYearKhatmatCount}
-          previousHijriYears={logic.previousHijriYears}
-          khatmatByHijriYear={logic.khatmatByHijriYear}
-          onOpenGoalModal={() => {
-            logic.setGoalInput(logic.annualGoal);
-            logic.setShowGoalModal(true);
-          }}
-          activeKhatma={logic.activeKhatma}
-          setKhatmat={setKhatmat}
-          quranSessions={quranSessions}
-          setQuranSessions={setQuranSessions}
-          onOpenAddKhatma={() => logic.setShowAddKhatma(true)}
-          onOpenUpdatePage={(khatmaId, currentPage) => {
-            logic.setUpdatingKhatmaId(khatmaId);
-            logic.setNewPageVal(currentPage);
-          }}
-          onOpenCatchUpModal={() => logic.setShowCatchUpModal(true)}
-          showCatchUpSuccessToast={logic.showCatchUpSuccessToast}
-          setShowCatchUpSuccessToast={logic.setShowCatchUpSuccessToast}
-          setPendingUserChoiceKhatma={logic.setPendingUserChoiceKhatma}
-          setCelebrationKhatma={logic.setCelebrationKhatma}
-        />
-      )}
+      {/* ==================== TAB CONTENT WITH SMOOTH TRANSITIONS ==================== */}
+      <div key={logic.activeTab} className="hemmaty-page-enter-up">
+          {logic.activeTab === 'khatma' && (
+            <KhatmaMainTab
+              currentHijriYear={logic.currentHijriYear}
+              annualGoal={logic.annualGoal}
+              currentYearKhatmatCount={logic.currentYearKhatmatCount}
+              previousHijriYears={logic.previousHijriYears}
+              khatmatByHijriYear={logic.khatmatByHijriYear}
+              onOpenGoalModal={() => {
+                logic.setGoalInput(logic.annualGoal);
+                logic.setShowGoalModal(true);
+              }}
+              activeKhatma={logic.activeKhatma}
+              setKhatmat={setKhatmat}
+              quranSessions={quranSessions}
+              setQuranSessions={setQuranSessions}
+              onOpenAddKhatma={() => logic.setShowAddKhatma(true)}
+              onOpenUpdatePage={(khatmaId, currentPage) => {
+                logic.setUpdatingKhatmaId(khatmaId);
+                logic.setNewPageVal(currentPage);
+              }}
+              onOpenCatchUpModal={() => logic.setShowCatchUpModal(true)}
+              showCatchUpSuccessToast={logic.showCatchUpSuccessToast}
+              setShowCatchUpSuccessToast={logic.setShowCatchUpSuccessToast}
+              setPendingUserChoiceKhatma={logic.setPendingUserChoiceKhatma}
+              setCelebrationKhatma={logic.setCelebrationKhatma}
+            />
+          )}
 
-      {/* ==================== TAB 2: MEMORIZATION ==================== */}
-      {logic.activeTab === 'memorization' && (
-        <MemorizationTab
-          quranSessions={quranSessions}
-          setQuranSessions={setQuranSessions}
-          juzProgressList={logic.juzProgressList}
-          setJuzProgressList={logic.setJuzProgressList}
-          routines={logic.routines}
-          setRoutines={logic.setRoutines}
-        />
-      )}
+          {logic.activeTab === 'memorization' && (
+            <MemorizationTab
+              quranSessions={quranSessions}
+              setQuranSessions={setQuranSessions}
+              juzProgressList={logic.juzProgressList}
+              setJuzProgressList={logic.setJuzProgressList}
+              routines={logic.routines}
+              setRoutines={logic.setRoutines}
+            />
+          )}
 
-      {/* ==================== TAB 3: HISTORY LOG ==================== */}
-      {logic.activeTab === 'history' && (
-        <QuranHistoryTab
-          quranSessions={quranSessions}
-          setQuranSessions={setQuranSessions}
-        />
-      )}
+          {logic.activeTab === 'history' && (
+            <QuranHistoryTab
+              quranSessions={quranSessions}
+              setQuranSessions={setQuranSessions}
+            />
+          )}
+      </div>
 
       {/* ALL MODALS & CELEBRATIONS */}
       <QuranModalsContainer

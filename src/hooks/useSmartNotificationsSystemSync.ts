@@ -12,8 +12,9 @@ import {
 } from '../domain/smartNotifications/smartNotificationService';
 import { SmartNotificationsSettings } from '../domain/smartNotifications/smartNotificationTypes';
 import AthanAlarm, { updateNativeWidgetData } from '../services/athanAlarmPlugin';
-import { PrayerTimes } from '../types';
+import { AppSettings, PrayerTimes } from '../types';
 import { safeGetJSON, safeSetJSON } from '../utils/storage';
+import { getPushSettings, isInQuietHours } from '../utils/pushNotificationService';
 
 interface UseSmartNotificationsSystemSyncProps {
   cityName: string;
@@ -30,6 +31,9 @@ interface UseSmartNotificationsSystemSyncProps {
   timeRemainingFormatted?: string;
   progressPercent?: number;
   isJumuah?: boolean;
+  pinnedWidget?: AppSettings['pinnedWidget'];
+  prayedToday?: Record<string, boolean>;
+  prayedDateKey?: string;
 }
 
 const DISPATCHED_STORAGE_KEY = 'hemmaty_smart_notifications_dispatched_log';
@@ -62,6 +66,9 @@ export function useSmartNotificationsSystemSync({
   timeRemainingFormatted,
   progressPercent,
   isJumuah,
+  pinnedWidget,
+  prayedToday,
+  prayedDateKey,
 }: UseSmartNotificationsSystemSyncProps) {
   const lastOngoingUpdateRef = useRef<number>(0);
   const settingsRef = useRef<SmartNotificationsSettings>(getSmartNotificationsSettings());
@@ -111,7 +118,7 @@ export function useSmartNotificationsSystemSync({
           timePeriod = 'day';
         }
 
-        const pinned = settings.pinnedWidget;
+        const pinned = pinnedWidget;
         updateNativeWidgetData(times, cityName, {
           hijriDate: hDate,
           moonPhase: moonPhaseText || '🌓 التربيع الأول',
@@ -123,18 +130,25 @@ export function useSmartNotificationsSystemSync({
           activePrayer: (nextPrayerKey || 'dhuhr').toLowerCase(),
           isJumuah: Boolean(isJumuah),
           timePeriod,
-          theme: pinned?.theme,
-          widgetTheme: pinned?.theme,
-          clockStyle: pinned?.clockStyle,
-          showMoonPhase: pinned?.showMoonPhase,
-          prayerDisplay: pinned?.prayerDisplay,
-          showDate: pinned?.showDate,
-          showDhikr: pinned?.showDhikr,
-          showSubhaBtn: pinned?.showSubhaBtn,
-          showKhushuBtn: pinned?.showKhushuBtn,
-          showProgressBar: pinned?.showProgressBar,
-          cardSize: pinned?.cardSize,
-          pinnedWidget: pinned,
+          ...(prayedToday && prayedDateKey ? { prayedToday, prayedDateKey } : {}),
+          ...(pinned ? {
+            theme: pinned.theme,
+            widgetTheme: pinned.theme,
+            clockStyle: pinned.clockStyle,
+            showMoonPhase: pinned.showMoonPhase,
+            prayerDisplay: pinned.prayerDisplay,
+            showDate: pinned.showDate,
+            showDhikr: pinned.showDhikr,
+            showSubhaBtn: pinned.showSubhaBtn,
+            showKhushuBtn: pinned.showKhushuBtn,
+            showMarkPrayedBtn: pinned.showMarkPrayedBtn,
+            showLiveChronometer: pinned.showLiveChronometer,
+            showProgressBar: pinned.showProgressBar,
+            showDailyCompletion: pinned.showDailyCompletion,
+            showContextBadge: pinned.showContextBadge,
+            cardSize: pinned.cardSize,
+            pinnedWidget: pinned,
+          } : {}),
         }).catch(() => {});
       }
 
@@ -177,12 +191,18 @@ export function useSmartNotificationsSystemSync({
     timeRemainingFormatted,
     progressPercent,
     isJumuah,
+    pinnedWidget,
+    prayedToday,
+    prayedDateKey,
   ]);
 
-  // 2. Periodic Time Watcher for Scheduled Reminders (Quran Reading, Listening, Adhkar)
+  // 2. Periodic Time Watcher for Contextual Adhkar (Respects Quiet Hours; reading & listening are scheduled via unified alarm pipeline)
   useEffect(() => {
     const checkScheduledSmartReminders = () => {
       const settings = settingsRef.current;
+      const pushSettings = getPushSettings();
+      if (isInQuietHours(pushSettings)) return;
+
       const now = new Date();
       const todayStr = now.toISOString().split('T')[0];
       const currentHours = String(now.getHours()).padStart(2, '0');
@@ -191,27 +211,7 @@ export function useSmartNotificationsSystemSync({
 
       const dispatched = safeGetJSON<DispatchedLog>(DISPATCHED_STORAGE_KEY, {});
 
-      // A. Quran Reading Portion
-      if (settings.readingPortion.enabled && !settings.readingPortion.completedToday) {
-        const targetTime = settings.readingPortion.scheduledTime || '17:00';
-        if (currentTimeStr === targetTime && dispatched.readingDate !== todayStr) {
-          dispatchSmartNotification('reading', settings, {});
-          dispatched.readingDate = todayStr;
-          safeSetJSON(DISPATCHED_STORAGE_KEY, dispatched);
-        }
-      }
-
-      // B. Quran Listening Portion
-      if (settings.listeningPortion.enabled) {
-        const targetTime = settings.listeningPortion.scheduledTime || '20:00';
-        if (currentTimeStr === targetTime && dispatched.listeningDate !== todayStr) {
-          dispatchSmartNotification('listening', settings, {});
-          dispatched.listeningDate = todayStr;
-          safeSetJSON(DISPATCHED_STORAGE_KEY, dispatched);
-        }
-      }
-
-      // C. Morning Adhkar
+      // Contextual Morning & Evening Adhkar
       if (settings.contextualAdhkar.enabled) {
         const morningTime = settings.contextualAdhkar.morningTime || '05:15';
         if (currentTimeStr === morningTime && dispatched.morningAdhkarDate !== todayStr) {
@@ -220,7 +220,6 @@ export function useSmartNotificationsSystemSync({
           safeSetJSON(DISPATCHED_STORAGE_KEY, dispatched);
         }
 
-        // D. Evening Adhkar
         const eveningTime = settings.contextualAdhkar.eveningTime || '16:56';
         if (currentTimeStr === eveningTime && dispatched.eveningAdhkarDate !== todayStr) {
           dispatchSmartNotification('adhkar', settings, { adhkarType: 'evening' });
@@ -230,19 +229,19 @@ export function useSmartNotificationsSystemSync({
       }
     };
 
-    // Run check once on start, then every 30 seconds
     checkScheduledSmartReminders();
     const interval = setInterval(checkScheduledSmartReminders, 30000);
 
     return () => clearInterval(interval);
   }, []);
 
-  // 3. Sync schedule with Service Worker for background wake-ups (PWA only)
+  // 3. Sync smart + system schedule with Service Worker for background wake-ups (PWA only)
   useEffect(() => {
     if (Capacitor.isNativePlatform() || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
 
     const syncWithServiceWorker = () => {
       const settings = settingsRef.current;
+      const pushSettings = getPushSettings();
       navigator.serviceWorker.ready.then((reg) => {
         if (reg.active) {
           reg.active.postMessage({
@@ -251,6 +250,7 @@ export function useSmartNotificationsSystemSync({
               readingPortion: settings.readingPortion,
               listeningPortion: settings.listeningPortion,
               contextualAdhkar: settings.contextualAdhkar,
+              pushSettings,
             },
           });
         }
@@ -258,5 +258,11 @@ export function useSmartNotificationsSystemSync({
     };
 
     syncWithServiceWorker();
+    window.addEventListener('push-settings-changed', syncWithServiceWorker);
+    window.addEventListener('smart-notifications-settings-changed', syncWithServiceWorker);
+    return () => {
+      window.removeEventListener('push-settings-changed', syncWithServiceWorker);
+      window.removeEventListener('smart-notifications-settings-changed', syncWithServiceWorker);
+    };
   }, []);
 }

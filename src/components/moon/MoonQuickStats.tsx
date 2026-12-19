@@ -4,7 +4,7 @@
  */
 
 import React from 'react';
-import { Star, Sparkles, Compass, Eye } from 'lucide-react';
+import { Star, Sparkles, Eye } from 'lucide-react';
 import { LunarMansion } from './lunarMansionsData';
 
 interface MoonQuickStatsProps {
@@ -12,7 +12,6 @@ interface MoonQuickStatsProps {
   currentMansionIndex: number;
   isAyyamBeed: boolean;
   targetHijriDay: number;
-  estimatedDistance: string;
   toArabicNumbers: (val: string | number) => string;
 }
 
@@ -21,59 +20,58 @@ export default function MoonQuickStats({
   currentMansionIndex,
   isAyyamBeed,
   targetHijriDay,
-  estimatedDistance,
-  toArabicNumbers
+  toArabicNumbers,
 }: MoonQuickStatsProps) {
+  const daysToAyyamBeed = targetHijriDay < 13
+    ? 13 - targetHijriDay
+    : targetHijriDay <= 15
+    ? 0
+    : 30 - targetHijriDay + 13;
+
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-      {/* Card 1: Current Mansion */}
-      <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 space-y-1">
-        <span className="text-[10px] text-slate-400 font-bold block flex items-center gap-1">
-          <Star className="w-3.5 h-3.5 text-amber-400" />
-          <span>المنزلة القمرية ({toArabicNumbers(currentMansionIndex + 1)}/٢٨)</span>
+    <div className="grid grid-cols-3 gap-2.5">
+      {/* Card 1: Ayyam al-Beed Status */}
+      <div
+        className={`border rounded-[var(--radius-row)] p-3 space-y-1 ${
+          isAyyamBeed
+            ? 'bg-gold/10 border-gold/40 text-text-primary'
+            : 'bg-surface-card border-line text-text-secondary'
+        }`}
+      >
+        <span className="text-[11px] text-text-muted font-bold flex items-center gap-1">
+          <Sparkles className="w-3.5 h-3.5 text-gold-text shrink-0" />
+          <span className="truncate">أيام البيض</span>
         </span>
-        <p className="text-sm font-black text-amber-300">{currentMansion.name}</p>
-        <span className="text-[10px] text-slate-400 font-bold block truncate">{currentMansion.stars}</span>
-      </div>
-
-      {/* Card 2: Ayyam al-Beed Status */}
-      <div className={`border rounded-2xl p-3.5 space-y-1 ${
-        isAyyamBeed 
-          ? 'bg-amber-950/40 border-amber-500/50 text-amber-100' 
-          : 'bg-slate-900/90 border-slate-800 text-slate-300'
-      }`}>
-        <span className="text-[10px] font-bold block flex items-center gap-1">
-          <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-          <span>أيام البيض (١٣-١٤-١٥)</span>
-        </span>
-        <p className="text-sm font-black text-amber-300">
-          {isAyyamBeed ? '🌕 أيام البيض الآن!' : `متبقي ${toArabicNumbers(Math.max(1, 13 - targetHijriDay))} يوم`}
+        <p className="text-xs sm:text-sm font-black text-gold-text tabular-nums truncate">
+          {isAyyamBeed ? 'أيام البيض الآن' : `بعد ${toArabicNumbers(daysToAyyamBeed)} يوم`}
         </p>
-        <span className="text-[10px] opacity-80 block">
-          {isAyyamBeed ? 'يستحب الصيام اليوم' : 'استعد لصيام منتصف الشهر'}
+        <span className="text-[11px] text-text-muted block truncate">
+          {isAyyamBeed ? 'يستحب الصيام' : '١٣ - ١٤ - ١٥'}
         </span>
       </div>
 
-      {/* Card 3: Distance */}
-      <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 space-y-1">
-        <span className="text-[10px] text-slate-400 font-bold block flex items-center gap-1">
-          <Compass className="w-3.5 h-3.5 text-sky-400" />
-          <span>المسافة عن الأرض</span>
+      {/* Card 2: Current Mansion */}
+      <div className="bg-surface-card border border-line rounded-[var(--radius-row)] p-3 space-y-1">
+        <span className="text-[11px] text-text-muted font-bold flex items-center gap-1">
+          <Star className="w-3.5 h-3.5 text-gold-text shrink-0" />
+          <span className="truncate">المنزلة ({toArabicNumbers(currentMansionIndex + 1)}/٢٨)</span>
         </span>
-        <p className="text-sm font-black text-white font-mono">{toArabicNumbers(estimatedDistance)} كم</p>
-        <span className="text-[10px] text-slate-400 block font-bold">متوسط ٣٨٤,٤٠٠ كم</span>
+        <p className="text-xs sm:text-sm font-black text-text-primary truncate">{currentMansion.name}</p>
+        <span className="text-[11px] text-text-muted font-medium block truncate">{currentMansion.season}</span>
       </div>
 
-      {/* Card 4: Hilal Sighting */}
-      <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 space-y-1">
-        <span className="text-[10px] text-slate-400 font-bold block flex items-center gap-1">
-          <Eye className="w-3.5 h-3.5 text-emerald-400" />
-          <span>إمكانية الرؤية بالعين</span>
+      {/* Card 3: Hilal Sighting */}
+      <div className="bg-surface-card border border-line rounded-[var(--radius-row)] p-3 space-y-1">
+        <span className="text-[11px] text-text-muted font-bold flex items-center gap-1">
+          <Eye className="w-3.5 h-3.5 text-accent-text shrink-0" />
+          <span className="truncate">رؤية القمر</span>
         </span>
-        <p className="text-sm font-black text-emerald-400">
-          {targetHijriDay <= 2 ? 'ممكنة بالأجهزة' : targetHijriDay >= 28 ? 'صعبة في الفجر' : 'واضحة ممتازة'}
+        <p className="text-xs sm:text-sm font-black text-accent-text truncate">
+          {targetHijriDay <= 2 ? 'بالمناظير' : targetHijriDay >= 28 ? 'صعبة فجراً' : 'واضحة'}
         </p>
-        <span className="text-[10px] text-slate-400 block font-bold">زاوية الرصد مناسبة</span>
+        <span className="text-[11px] text-text-muted block font-medium truncate">
+          {targetHijriDay <= 15 ? 'جهة الغرب مساءً' : 'فجراً والليل'}
+        </span>
       </div>
     </div>
   );

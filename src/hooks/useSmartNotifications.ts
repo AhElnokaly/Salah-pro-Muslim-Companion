@@ -51,6 +51,7 @@ export function useSmartNotifications({
         readingPortion: { ...DEFAULT_SMART_NOTIFICATIONS_SETTINGS.readingPortion, ...saved.readingPortion },
         listeningPortion: { ...DEFAULT_SMART_NOTIFICATIONS_SETTINGS.listeningPortion, ...saved.listeningPortion },
         contextualAdhkar: { ...DEFAULT_SMART_NOTIFICATIONS_SETTINGS.contextualAdhkar, ...saved.contextualAdhkar },
+        deliveryControl: { ...DEFAULT_SMART_NOTIFICATIONS_SETTINGS.deliveryControl, ...saved.deliveryControl },
       };
     }
     return DEFAULT_SMART_NOTIFICATIONS_SETTINGS;

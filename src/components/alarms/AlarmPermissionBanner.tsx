@@ -20,15 +20,15 @@ export const AlarmPermissionBanner: React.FC<AlarmPermissionBannerProps> = ({
   }
 
   return (
-    <div className="flex items-center justify-between gap-3 p-3.5 sm:p-4 rounded-2xl bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200/70 dark:border-amber-800/40 text-amber-900 dark:text-amber-300">
-      <div className="flex items-center gap-2.5 text-xs font-bold">
-        <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+    <div className="flex items-center justify-between gap-3 p-3.5 sm:p-4 rounded-[var(--radius-card)] bg-gold/10 border border-gold/30 text-text-primary">
+      <div className="flex items-center gap-2.5 text-xs font-bold text-gold-text">
+        <AlertCircle className="w-4 h-4 shrink-0" />
         <span>لتلقي التنبيهات في الخلفية وعند قفل الشاشة، يُنصح بتفعيل إذن الإشعارات.</span>
       </div>
       <button
         type="button"
         onClick={onRequestPermission}
-        className="text-xs font-black px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white shrink-0 transition-colors cursor-pointer"
+        className="min-h-10 text-xs font-black px-3.5 py-1.5 rounded-[var(--radius-row)] bg-gold hover:bg-gold/90 text-white shrink-0 transition-colors cursor-pointer whitespace-nowrap"
       >
         تفعيل الإذن
       </button>

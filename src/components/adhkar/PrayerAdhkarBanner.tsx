@@ -4,7 +4,7 @@
  */
 
 import React from 'react';
-import { ChevronLeft } from 'lucide-react';
+import { ChevronLeft, Sparkles } from 'lucide-react';
 import { PrayerKey } from '../../utils/adhkarCalc';
 
 export interface PrayerAdhkarBannerProps {
@@ -12,24 +12,30 @@ export interface PrayerAdhkarBannerProps {
   onStartPrayerAdhkar: () => void;
 }
 
+const BANNER_TITLES: Record<PrayerKey, string> = {
+  fajr: 'قد حان وقت أذكار صلاة الفجر المكتوبة وأذكار الصباح',
+  dhuhr: 'قد حان وقت أذكار صلاة الظهر المكتوبة',
+  asr: 'قد حان وقت أذكار صلاة العصر وأذكار المساء',
+  maghrib: 'قد حان وقت أذكار صلاة المغرب المكتوبة',
+  isha: 'قد حان وقت أذكار صلاة العشاء المكتوبة',
+};
+
 export const PrayerAdhkarBanner: React.FC<PrayerAdhkarBannerProps> = ({
   activePrayerKey,
   onStartPrayerAdhkar,
 }) => {
   return (
-    <div className="p-4 bg-gradient-to-r from-indigo-900 via-indigo-800 to-slate-900 text-white rounded-3xl shadow-md border border-indigo-700/50 flex flex-wrap items-center justify-between gap-3">
-      <div className="flex items-center gap-3">
-        <div className="p-2.5 rounded-2xl bg-amber-400/20 text-amber-300 border border-amber-300/30 text-xl">
-          ✨
+    <div className="p-3.5 sm:p-4 bg-gradient-to-l from-[#312e81] via-[#3730a3] to-[#2e1065] text-white rounded-[var(--radius-card)] border border-indigo-400/35 shadow-sm flex flex-wrap items-center justify-between gap-2.5">
+      <div className="flex items-center gap-2.5 min-w-0">
+        <div className="w-9 h-9 rounded-[var(--radius-row)] bg-white/10 text-amber-300 border border-amber-300/25 flex items-center justify-center shrink-0">
+          <Sparkles className="w-4 h-4" />
         </div>
-        <div>
-          <span className="text-[11px] font-bold text-amber-300 block mb-0.5">المرشد الإيماني للوقت الحالي:</span>
-          <h4 className="text-sm font-black">
-            {activePrayerKey === 'fajr' && 'قد حان وقت أذكار صلاة الفجر المكتوبة وأذكار الصباح 🌅'}
-            {activePrayerKey === 'dhuhr' && 'قد حان وقت أذكار صلاة الظهر المكتوبة ☀️'}
-            {activePrayerKey === 'asr' && 'قد حان وقت أذكار صلاة العصر وأذكار المساء 🌆'}
-            {activePrayerKey === 'maghrib' && 'قد حان وقت أذكار صلاة المغرب المكتوبة 🌅'}
-            {activePrayerKey === 'isha' && 'قد حان وقت أذكار صلاة العشاء المكتوبة 🌌'}
+        <div className="min-w-0">
+          <span className="text-[11px] font-bold text-amber-300 block">
+            المرشد الإيماني للوقت الحالي
+          </span>
+          <h4 className="text-xs sm:text-sm font-black text-white leading-snug">
+            {BANNER_TITLES[activePrayerKey]}
           </h4>
         </div>
       </div>
@@ -37,10 +43,10 @@ export const PrayerAdhkarBanner: React.FC<PrayerAdhkarBannerProps> = ({
       <button
         type="button"
         onClick={onStartPrayerAdhkar}
-        className="py-2.5 px-4 bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold rounded-2xl text-xs shadow-md transition-all active:scale-95 cursor-pointer flex items-center gap-1.5"
+        className="min-h-9 py-2 px-3.5 bg-emerald-500 hover:bg-emerald-400 text-white font-extrabold rounded-[var(--radius-row)] text-xs transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-sm shadow-emerald-950/30"
       >
-        <span>ابدأ ورد الصلاة الحالي الآن</span>
-        <ChevronLeft className="w-4 h-4" />
+        <span>ابدأ الورد الآن</span>
+        <ChevronLeft className="w-4 h-4 shrink-0" />
       </button>
     </div>
   );

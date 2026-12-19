@@ -10,18 +10,18 @@ export interface CalendarGridCell {
 }
 
 export const getIslamicOccasion = (hDay: number, hMonth: number): string | null => {
-  if (hMonth === 1 && hDay === 1) return 'بداية السنة الهجرية الجديدة 🎉';
-  if (hMonth === 1 && hDay === 9) return 'يوم تاسوعاء 🌟';
-  if (hMonth === 1 && hDay === 10) return 'يوم عاشوراء (كفارة سنة ماضية) ✨';
-  if (hMonth === 3 && hDay === 12) return 'المولد النبوي الشريف 🌸';
-  if (hMonth === 7 && hDay === 27) return 'ذكرى الإسراء والمعراج 🕋';
-  if (hMonth === 8 && hDay === 15) return 'ليلة النصف من شعبان 🌙';
-  if (hMonth === 9 && hDay === 1) return 'أول أيام شهر رمضان المبارك 🌙';
-  if (hMonth === 9 && hDay >= 21 && hDay % 2 !== 0) return 'ليالي العشر الأواخر (تحرّوا ليلة القدر) ✨';
-  if (hMonth === 10 && hDay === 1) return 'أول أيام عيد الفطر المبارك 🎈';
-  if (hMonth === 12 && hDay === 9) return 'يوم عرفة (يكفر سنتين) 🙌';
-  if (hMonth === 12 && hDay === 10) return 'أول أيام عيد الأضحى المبارك 🐑';
-  if (hMonth === 12 && (hDay === 11 || hDay === 12 || hDay === 13)) return 'أيام التشريق المباركة ✨';
+  if (hMonth === 1 && hDay === 1) return 'بداية السنة الهجرية الجديدة';
+  if (hMonth === 1 && hDay === 9) return 'يوم تاسوعاء';
+  if (hMonth === 1 && hDay === 10) return 'يوم عاشوراء (كفارة سنة ماضية)';
+  if (hMonth === 3 && hDay === 12) return 'المولد النبوي الشريف';
+  if (hMonth === 7 && hDay === 27) return 'ذكرى الإسراء والمعراج';
+  if (hMonth === 8 && hDay === 15) return 'ليلة النصف من شعبان';
+  if (hMonth === 9 && hDay === 1) return 'أول أيام شهر رمضان المبارك';
+  if (hMonth === 9 && hDay >= 21 && hDay % 2 !== 0) return 'ليالي العشر الأواخر (تحرّوا ليلة القدر)';
+  if (hMonth === 10 && hDay === 1) return 'أول أيام عيد الفطر المبارك';
+  if (hMonth === 12 && hDay === 9) return 'يوم عرفة (يكفر سنتين)';
+  if (hMonth === 12 && hDay === 10) return 'أول أيام عيد الأضحى المبارك';
+  if (hMonth === 12 && (hDay === 11 || hDay === 12 || hDay === 13)) return 'أيام التشريق المباركة';
   return null;
 };
 

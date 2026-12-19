@@ -4,6 +4,7 @@
  */
 
 import React from 'react';
+import { BellOff, Settings, Landmark, Moon } from 'lucide-react';
 import { KhushuModeType } from '../../services/khushuModePlugin';
 import { toArabicNumbers } from '../../utils/hijri';
 import { IqamaWindowInfo } from '../../domain/khushu/khushuFlowUtils';
@@ -40,10 +41,10 @@ export const KhushuModeDashboardCard: React.FC<KhushuModeDashboardCardProps> = (
     <div
       id="khushu-mode-card"
       dir="rtl"
-      className={`w-full rounded-2xl p-3.5 sm:p-4 backdrop-blur-md border shadow-md transition-all duration-300 ${
+      className={`w-full rounded-[var(--radius-card)] p-3.5 sm:p-4 backdrop-blur-md border shadow-md transition-all duration-300 ${
         isInIqamaWindow
-          ? 'bg-gradient-to-r from-emerald-950/60 via-slate-900/80 to-slate-900/80 border-emerald-500/40 shadow-emerald-950/30'
-          : 'bg-slate-900/60 border-slate-800/80'
+          ? 'bg-accent/10 border-accent/40'
+          : 'bg-surface-card border-line'
       }`}
     >
       {isActive ? (
@@ -51,25 +52,22 @@ export const KhushuModeDashboardCard: React.FC<KhushuModeDashboardCardProps> = (
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <div className="relative shrink-0">
-              <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center justify-center text-lg">
-                🔕
+              <div className="w-10 h-10 rounded-[var(--radius-row)] bg-accent/15 text-accent-text border border-accent/30 flex items-center justify-center">
+                <BellOff className="w-5 h-5" aria-hidden="true" />
               </div>
-              <span className="absolute -top-1 -right-1 flex h-3 w-3">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500"></span>
-              </span>
+              <span className="absolute -top-1 -end-1 inline-flex rounded-full h-2.5 w-2.5 bg-accent border border-surface-card" />
             </div>
 
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-slate-200">وضع الخشوع نشط</span>
-                <span className="text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-md font-mono font-bold">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-bold text-text-primary">وضع الخشوع نشط</span>
+                <span className="text-[10px] bg-accent/15 text-accent-text border border-accent/30 px-2 py-0.5 rounded-md font-bold">
                   {mode === 'dnd' ? 'عدم إزعاج' : 'صامت'}
                 </span>
               </div>
               <div className="flex items-center gap-1.5 mt-0.5">
-                <span className="text-xs text-slate-400">الوقت المتبقي:</span>
-                <span className="text-sm font-black font-mono tracking-wider text-emerald-400">
+                <span className="text-xs text-text-muted">الوقت المتبقي:</span>
+                <span className="text-sm font-black tracking-wider text-accent-text tabular-nums">
                   {formatRemainingTime()}
                 </span>
               </div>
@@ -81,17 +79,18 @@ export const KhushuModeDashboardCard: React.FC<KhushuModeDashboardCardProps> = (
               type="button"
               onClick={onDeactivate}
               disabled={isLoading}
-              className="px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 text-xs font-bold transition-all active:scale-95 cursor-pointer"
+              className="min-h-10 px-3 py-1.5 rounded-[var(--radius-row)] bg-danger/15 hover:bg-danger/25 text-danger border border-danger/35 text-xs font-bold transition-all active:scale-95 cursor-pointer whitespace-nowrap"
             >
               {isLoading ? '...' : 'استعادة'}
             </button>
             <button
               type="button"
               onClick={onOpenSheet}
-              className="p-1.5 rounded-xl text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition-colors"
+              className="min-h-10 min-w-10 rounded-[var(--radius-row)] bg-surface-raised border border-line text-text-secondary hover:text-text-primary transition-colors flex items-center justify-center cursor-pointer"
               title="تعديل الإعدادات"
+              aria-label="تعديل إعدادات وضع الخشوع"
             >
-              ⚙️
+              <Settings className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -100,23 +99,20 @@ export const KhushuModeDashboardCard: React.FC<KhushuModeDashboardCardProps> = (
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <div className="relative shrink-0">
-              <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center justify-center text-lg">
-                🕌
+              <div className="w-10 h-10 rounded-[var(--radius-row)] bg-gold/15 text-gold-text border border-gold/30 flex items-center justify-center">
+                <Landmark className="w-5 h-5" aria-hidden="true" />
               </div>
-              <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-500"></span>
-              </span>
+              <span className="absolute -top-1 -end-1 inline-flex rounded-full h-2.5 w-2.5 bg-gold border border-surface-card" />
             </div>
 
             <div className="min-w-0">
-              <div className="text-xs font-bold text-white flex items-center gap-2">
+              <div className="text-xs font-bold text-text-primary flex items-center gap-2 flex-wrap">
                 <span>أُذّن لصلاة {iqamaInfo.prayerName}</span>
-                <span className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/30 px-1.5 py-0.5 rounded font-bold">
+                <span className="text-[10px] bg-gold/15 text-gold-text border border-gold/30 px-1.5 py-0.5 rounded-md font-bold tabular-nums">
                   الإقامة بعد {toArabicNumbers(iqamaInfo.minutesToIqama)} د
                 </span>
               </div>
-              <p className="text-[11px] text-slate-300 truncate mt-0.5">
+              <p className="text-[11px] text-text-secondary truncate mt-0.5">
                 {autoWithIqama
                   ? 'سيتفعل وضع الخشوع تلقائياً مع الإقامة'
                   : 'استعد للصلاة واكتم الهاتف الآن لحضور القلب'}
@@ -129,18 +125,19 @@ export const KhushuModeDashboardCard: React.FC<KhushuModeDashboardCardProps> = (
               type="button"
               onClick={() => onQuickActivate(iqamaInfo.suggestedDuration)}
               disabled={isLoading}
-              className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-all shadow-md active:scale-95 cursor-pointer flex items-center gap-1"
+              className="min-h-10 px-3.5 py-1.5 rounded-[var(--radius-row)] bg-accent hover:opacity-90 text-white text-xs font-bold transition-all active:scale-95 cursor-pointer flex items-center gap-1 whitespace-nowrap"
             >
               <span>{isLoading ? '...' : 'تفعيل الخشوع'}</span>
-              <span className="text-[10px] opacity-80">({toArabicNumbers(iqamaInfo.suggestedDuration)}د)</span>
+              <span className="text-[10px] opacity-85 tabular-nums">({toArabicNumbers(iqamaInfo.suggestedDuration)}د)</span>
             </button>
             <button
               type="button"
               onClick={onOpenSheet}
-              className="p-1.5 rounded-xl text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition-colors"
+              className="min-h-10 min-w-10 rounded-[var(--radius-row)] bg-surface-raised border border-line text-text-secondary hover:text-text-primary transition-colors flex items-center justify-center cursor-pointer"
               title="خيارات"
+              aria-label="خيارات وضع الخشوع"
             >
-              ⚙️
+              <Settings className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -148,14 +145,14 @@ export const KhushuModeDashboardCard: React.FC<KhushuModeDashboardCardProps> = (
         /* Inactive State - Quick Access */
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-slate-800/80 text-slate-400 border border-slate-700/60 flex items-center justify-center text-lg shrink-0">
-              🌙
+            <div className="w-10 h-10 rounded-[var(--radius-row)] bg-surface-raised text-text-muted border border-line flex items-center justify-center shrink-0">
+              <Moon className="w-5 h-5" aria-hidden="true" />
             </div>
             <div className="min-w-0">
-              <div className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
-                <span>وضع الخشوع للصلاة</span>
+              <div className="text-xs font-bold text-text-primary">
+                وضع الخشوع للصلاة
               </div>
-              <p className="text-[11px] text-slate-400 truncate mt-0.5">
+              <p className="text-[11px] text-text-secondary truncate mt-0.5">
                 كتم مشتتات الهاتف لضمان السكينة واستعادتها تلقائياً
               </p>
             </div>
@@ -166,15 +163,15 @@ export const KhushuModeDashboardCard: React.FC<KhushuModeDashboardCardProps> = (
               type="button"
               onClick={() => onQuickActivate()}
               disabled={isLoading}
-              className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-all shadow-sm active:scale-95 cursor-pointer flex items-center gap-1"
+              className="min-h-10 px-3 py-1.5 rounded-[var(--radius-row)] bg-accent hover:opacity-90 text-white text-xs font-bold transition-all active:scale-95 cursor-pointer flex items-center gap-1 whitespace-nowrap"
             >
               <span>{isLoading ? '...' : 'كتم'}</span>
-              <span className="text-[10px] opacity-80">({toArabicNumbers(durationMinutes)}د)</span>
+              <span className="text-[10px] opacity-85 tabular-nums">({toArabicNumbers(durationMinutes)}د)</span>
             </button>
             <button
               type="button"
               onClick={onOpenSheet}
-              className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700/60 text-xs font-medium transition-all"
+              className="min-h-10 px-2.5 py-1.5 rounded-[var(--radius-row)] bg-surface-raised hover:bg-surface-page text-text-secondary hover:text-text-primary border border-line text-xs font-medium transition-all cursor-pointer whitespace-nowrap"
             >
               خيارات
             </button>

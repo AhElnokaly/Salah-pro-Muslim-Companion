@@ -1,18 +1,127 @@
 import { useState, useEffect, useRef, useCallback, MutableRefObject } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { PrayerName, AppSettings } from '../types';
 import { getArabicPrayerName } from '../utils/prayerCalc';
 import { defaultMuezzins, archiveMuezzins, getAudioUrl, AudioTrack, LOCAL_FALLBACK_AUDIO, revokeAudioBlobUrl } from '../utils/audioStorage';
 import { showAppNotification } from '../utils/pushNotificationService';
-import { safeSetItem, safeGetItem } from '../utils/storage';
+import { safeSetItem } from '../utils/storage';
 import { formatDateKey } from '../utils/prayerDayBoundary';
-import { athanPhrases, computePhraseTimings } from './athanPhraseTimings';
+import { computePhraseTimings } from './athanPhraseTimings';
 import { useMuezzinSettings } from './useMuezzinSettings';
 import { useAudioUnlocker } from './useAudioUnlocker';
-import { stopNativeAthan } from '../services/athanAlarmPlugin';
+import { stopNativeAthan, logRingDiagnosticEvent, getRingCoordinatorEnabled } from '../services/athanAlarmPlugin';
 import { stopAudioSafely } from '../utils/audioUtils';
 import { resolveMuezzinId } from '../utils/muezzinResolver';
 
 export { athanPhrases, computePhraseTimings } from './athanPhraseTimings';
+
+export interface ExecuteAthanTriggerOptions {
+  prayer: PrayerName;
+  timeStr: string;
+  settings: AppSettings;
+  setToastMessage?: (msg: string) => void;
+  customMuezzins: AudioTrack[];
+  audioVolume: number;
+  setOverrideMuezzinId: (id: string | null) => void;
+  resetUserDismissed: () => void;
+  setAudioError: (err: string | null) => void;
+  setAthanOverlayPrayer: (prayer: PrayerName) => void;
+  setShowAthanOverlay: (show: boolean) => void;
+  playAudioTrack: (srcUrl: string, isFajr: boolean, prayer: PrayerName, vol: number) => void;
+  stopNativeAthanImpl?: typeof stopNativeAthan;
+  getRingCoordinatorEnabledImpl?: typeof getRingCoordinatorEnabled;
+  logRingDiagnosticEventImpl?: typeof logRingDiagnosticEvent;
+  showAppNotificationImpl?: typeof showAppNotification;
+  getAudioUrlImpl?: typeof getAudioUrl;
+  resolveMuezzinIdImpl?: typeof resolveMuezzinId;
+}
+
+export async function executeAthanTrigger({
+  prayer,
+  timeStr,
+  settings,
+  setToastMessage,
+  customMuezzins,
+  audioVolume,
+  setOverrideMuezzinId,
+  resetUserDismissed,
+  setAudioError,
+  setAthanOverlayPrayer,
+  setShowAthanOverlay,
+  playAudioTrack,
+  stopNativeAthanImpl = stopNativeAthan,
+  getRingCoordinatorEnabledImpl = getRingCoordinatorEnabled,
+  logRingDiagnosticEventImpl = logRingDiagnosticEvent,
+  showAppNotificationImpl = showAppNotification,
+  getAudioUrlImpl = getAudioUrl,
+  resolveMuezzinIdImpl = resolveMuezzinId,
+}: ExecuteAthanTriggerOptions): Promise<void> {
+  // Real Athan trigger: always reset simulator override and NEVER read override
+  setOverrideMuezzinId(null);
+  resetUserDismissed();
+  setAudioError(null);
+
+  // Open full screen Athan overlay immediately
+  setAthanOverlayPrayer(prayer);
+  setShowAthanOverlay(true);
+
+  // 1. Native Browser Notification (Safe for Android & ServiceWorker)
+  if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+    showAppNotificationImpl(`حان الآن موعد صلاة ${getArabicPrayerName(prayer)} 🕌`, {
+      body: `حسب توقيت مدينة ${settings.cityName || 'القاهرة'}. تقبل الله صلاتكم.`,
+      icon: '/icon-192.png',
+      dir: 'rtl'
+    }).catch((e) => {
+      console.warn('Notification display non-fatal warning:', e);
+    });
+  }
+
+  // 2. Interactive In-App Toast Alert
+  if (setToastMessage) {
+    setToastMessage(`🕌 حان الآن موعد صلاة ${getArabicPrayerName(prayer)} حسب توقيت ${settings.cityName || 'القاهرة'}!`);
+  }
+
+  let skipWebAudioForNativeCoordinator = false;
+  if (Capacitor.isNativePlatform()) {
+    try {
+      skipWebAudioForNativeCoordinator = Boolean(await getRingCoordinatorEnabledImpl());
+    } catch {
+      skipWebAudioForNativeCoordinator = false;
+    }
+  }
+
+  if (skipWebAudioForNativeCoordinator) {
+    return;
+  }
+
+  // Crucial: Stop native background athan if running so there is never two adhans playing at the same time!
+  try {
+    logRingDiagnosticEventImpl({
+      source: 'JS',
+      alarmType: 'athan',
+      alarmId: prayer,
+      stage: 'stop_native_called',
+      details: `timeStr=${timeStr}`,
+    });
+  } catch {}
+  stopNativeAthanImpl().catch(() => {});
+
+  const isFajr = prayer === 'Fajr';
+  const activeMuezzinId = resolveMuezzinIdImpl(prayer);
+  const tracks = [...defaultMuezzins, ...archiveMuezzins, ...customMuezzins];
+  const muezzinObj = tracks.find(m => m.id === activeMuezzinId) || defaultMuezzins[0];
+
+  try {
+    const resolvedUrl = await getAudioUrlImpl(muezzinObj.url, muezzinObj.id);
+    playAudioTrack(resolvedUrl, isFajr, prayer, audioVolume);
+  } catch (err) {
+    console.error("Error resolving audio URL:", err);
+    const onlineFallback = isFajr
+      ? 'https://archive.org/download/90---azan---90---azan--many----sound----mp3---alazan/020--.mp3'
+      : 'https://archive.org/download/90---azan---90---azan--many----sound----mp3---alazan/003--.mp3';
+    playAudioTrack(onlineFallback, isFajr, prayer, audioVolume);
+  }
+}
 
 export interface UseAthanPlayerReturn {
   globalAudioRef: MutableRefObject<HTMLAudioElement | null>;
@@ -262,6 +371,15 @@ export function useAthanPlayer(): UseAthanPlayerReturn {
       setShowAthanOverlay(true);
     }
 
+    try {
+      logRingDiagnosticEvent({
+        source: 'JS',
+        alarmType: 'athan',
+        alarmId: prayer,
+        stage: 'html_audio_play',
+        details: `isFajr=${isFajr}, fallback=${srcUrl === localFallback}`,
+      });
+    } catch {}
     audio.play().then(() => {
       if (userDismissedRef.current) return;
       setIsAthanPlaying(true);
@@ -356,52 +474,27 @@ export function useAthanPlayer(): UseAthanPlayerReturn {
   }, [athanOverlayPrayer, overrideMuezzinId, customMuezzins, audioVolume, playAudioTrack]);
 
   const triggerAthan = useCallback(async (
-    prayer: PrayerName, 
-    timeStr: string, 
-    settings: AppSettings, 
+    prayer: PrayerName,
+    timeStr: string,
+    settings: AppSettings,
     setToastMessage?: (msg: string) => void
   ) => {
-    // Real Athan trigger: always reset simulator override and NEVER read override
-    setOverrideMuezzinId(null);
-    userDismissedRef.current = false;
-    setAudioError(null);
-    // Crucial: Stop native background athan if running so there is never two adhans playing at the same time!
-    stopNativeAthan().catch(() => {});
-    // Open full screen Athan overlay immediately
-    setAthanOverlayPrayer(prayer);
-    setShowAthanOverlay(true);
-
-    // 1. Native Browser Notification (Safe for Android & ServiceWorker)
-    if ('Notification' in window && Notification.permission === 'granted') {
-      showAppNotification(`حان الآن موعد صلاة ${getArabicPrayerName(prayer)} 🕌`, {
-        body: `حسب توقيت مدينة ${settings.cityName || 'القاهرة'}. تقبل الله صلاتكم.`,
-        icon: '/icon-192.png',
-        dir: 'rtl'
-      }).catch((e) => {
-        console.warn('Notification display non-fatal warning:', e);
-      });
-    }
-
-    // 2. Interactive In-App Toast Alert
-    if (setToastMessage) {
-      setToastMessage(`🕌 حان الآن موعد صلاة ${getArabicPrayerName(prayer)} حسب توقيت ${settings.cityName || 'القاهرة'}!`);
-    }
-
-    const isFajr = prayer === 'Fajr';
-    const activeMuezzinId = resolveMuezzinId(prayer);
-    const tracks = [...defaultMuezzins, ...archiveMuezzins, ...customMuezzins];
-    const muezzinObj = tracks.find(m => m.id === activeMuezzinId) || defaultMuezzins[0];
-
-    try {
-      const resolvedUrl = await getAudioUrl(muezzinObj.url, muezzinObj.id);
-      playAudioTrack(resolvedUrl, isFajr, prayer, audioVolume);
-    } catch (err) {
-      console.error("Error resolving audio URL:", err);
-      const onlineFallback = isFajr 
-        ? 'https://archive.org/download/90---azan---90---azan--many----sound----mp3---alazan/020--.mp3' 
-        : 'https://archive.org/download/90---azan---90---azan--many----sound----mp3---alazan/003--.mp3';
-      playAudioTrack(onlineFallback, isFajr, prayer, audioVolume);
-    }
+    await executeAthanTrigger({
+      prayer,
+      timeStr,
+      settings,
+      setToastMessage,
+      customMuezzins,
+      audioVolume,
+      setOverrideMuezzinId,
+      resetUserDismissed: () => {
+        userDismissedRef.current = false;
+      },
+      setAudioError,
+      setAthanOverlayPrayer,
+      setShowAthanOverlay,
+      playAudioTrack,
+    });
   }, [customMuezzins, audioVolume, playAudioTrack]);
 
   return {

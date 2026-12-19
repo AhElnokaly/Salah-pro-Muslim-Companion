@@ -8,6 +8,7 @@ import {
   DEFAULT_SMART_NOTIFICATIONS_SETTINGS,
   QuranReadingPortionConfig,
   QuranListeningPortionConfig,
+  NotificationDeliveryConfig,
   QURAN_RECITERS
 } from './smartNotificationTypes';
 import { getSurahForPage } from '../../data/quranSurahPageRanges';
@@ -18,9 +19,10 @@ import { Capacitor } from '@capacitor/core';
 import AthanAlarm from '../../services/athanAlarmPlugin';
 
 export const SMART_NOTIFICATIONS_STORAGE_KEY = 'hemmaty_smart_notifications_config';
+export const SMART_NOTIFICATIONS_DAILY_COUNT_KEY = 'hemmaty_smart_notif_daily_count';
 
 export function getSmartNotificationsSettings(): SmartNotificationsSettings {
-  const saved = safeGetJSON<SmartNotificationsSettings | null>(SMART_NOTIFICATIONS_STORAGE_KEY, null);
+  const saved = safeGetJSON<Partial<SmartNotificationsSettings> | null>(SMART_NOTIFICATIONS_STORAGE_KEY, null);
   if (saved) {
     return {
       ...DEFAULT_SMART_NOTIFICATIONS_SETTINGS,
@@ -29,9 +31,195 @@ export function getSmartNotificationsSettings(): SmartNotificationsSettings {
       readingPortion: { ...DEFAULT_SMART_NOTIFICATIONS_SETTINGS.readingPortion, ...saved.readingPortion },
       listeningPortion: { ...DEFAULT_SMART_NOTIFICATIONS_SETTINGS.listeningPortion, ...saved.listeningPortion },
       contextualAdhkar: { ...DEFAULT_SMART_NOTIFICATIONS_SETTINGS.contextualAdhkar, ...saved.contextualAdhkar },
+      deliveryControl: { ...DEFAULT_SMART_NOTIFICATIONS_SETTINGS.deliveryControl, ...saved.deliveryControl },
     };
   }
   return DEFAULT_SMART_NOTIFICATIONS_SETTINGS;
+}
+
+export type SmartNotificationType = 'ongoing_prayer' | 'listening' | 'reading' | 'adhkar' | 'daily_digest';
+
+export type DeliverySuppressionReason = 'quiet_hours' | 'daily_cap' | 'already_completed';
+
+export interface NotificationDeliveryEvaluation {
+  allowed: boolean;
+  reason?: DeliverySuppressionReason;
+}
+
+export interface DailyDigestSummary {
+  title: string;
+  body: string;
+  items: string[];
+  timeStr: string;
+}
+
+function parseHHMMToMinutes(timeStr: string): number {
+  const [hRaw, mRaw] = (timeStr || '00:00').split(':');
+  const h = Number.parseInt(hRaw, 10);
+  const m = Number.parseInt(mRaw, 10);
+  if (Number.isNaN(h) || Number.isNaN(m)) return 0;
+  return Math.max(0, Math.min(23, h)) * 60 + Math.max(0, Math.min(59, m));
+}
+
+function formatDateKey(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * Checks whether a given timestamp falls within the configured quiet hours window.
+ * Supports overnight windows (e.g. 22:00 -> 05:00) and same-day windows (e.g. 13:00 -> 15:00).
+ */
+export function isWithinQuietHours(date: Date, config: NotificationDeliveryConfig): boolean {
+  if (!config.quietHoursEnabled) return false;
+  const start = parseHHMMToMinutes(config.quietHoursStart);
+  const end = parseHHMMToMinutes(config.quietHoursEnd);
+  if (start === end) return false;
+  const current = date.getHours() * 60 + date.getMinutes();
+  if (start > end) {
+    return current >= start || current < end;
+  }
+  return current >= start && current < end;
+}
+
+/**
+ * Returns how many optional smart notifications have been sent today.
+ */
+export function getOptionalNotificationsSentToday(now: Date = new Date()): number {
+  const todayKey = formatDateKey(now);
+  const record = safeGetJSON<{ date?: string; count?: number }>(SMART_NOTIFICATIONS_DAILY_COUNT_KEY, {});
+  return record.date === todayKey && typeof record.count === 'number' ? record.count : 0;
+}
+
+export function incrementOptionalNotificationsSentToday(now: Date = new Date()): number {
+  const todayKey = formatDateKey(now);
+  const nextCount = getOptionalNotificationsSentToday(now) + 1;
+  safeSetJSON(SMART_NOTIFICATIONS_DAILY_COUNT_KEY, { date: todayKey, count: nextCount });
+  return nextCount;
+}
+
+/**
+ * Evaluates whether an optional smart notification should be dispatched right now.
+ * The ongoing prayer bar is on the essential prayer channel and bypasses optional throttling.
+ */
+export function evaluateNotificationDelivery(
+  type: SmartNotificationType,
+  settings: SmartNotificationsSettings,
+  options?: {
+    now?: Date;
+    sentTodayCount?: number;
+    completedFlags?: {
+      reading?: boolean;
+      listening?: boolean;
+      adhkar?: boolean;
+    };
+  }
+): NotificationDeliveryEvaluation {
+  // Essential prayer channel stays immediate and separate from optional reminders
+  if (type === 'ongoing_prayer') {
+    return { allowed: true };
+  }
+
+  const delivery = settings.deliveryControl || DEFAULT_SMART_NOTIFICATIONS_SETTINGS.deliveryControl;
+  const now = options?.now ?? new Date();
+  const sentToday = options?.sentTodayCount ?? getOptionalNotificationsSentToday(now);
+
+  if (delivery.autoSuppressCompleted) {
+    const todayStr = formatDateKey(now);
+    const readingDone =
+      options?.completedFlags?.reading ??
+      (settings.readingPortion.completedToday && settings.readingPortion.lastCompletedDate === todayStr);
+    const listeningDone =
+      options?.completedFlags?.listening ??
+      (settings.listeningPortion.completedToday && settings.listeningPortion.lastCompletedDate === todayStr);
+    const adhkarDone = options?.completedFlags?.adhkar ?? false;
+
+    if (type === 'reading' && readingDone) {
+      return { allowed: false, reason: 'already_completed' };
+    }
+    if (type === 'listening' && listeningDone) {
+      return { allowed: false, reason: 'already_completed' };
+    }
+    if (type === 'adhkar' && adhkarDone) {
+      return { allowed: false, reason: 'already_completed' };
+    }
+  }
+
+  if (isWithinQuietHours(now, delivery)) {
+    return { allowed: false, reason: 'quiet_hours' };
+  }
+
+  if (sentToday >= delivery.maxDailyOptional) {
+    return { allowed: false, reason: 'daily_cap' };
+  }
+
+  return { allowed: true };
+}
+
+/**
+ * Builds a single consolidated daily digest combining remaining optional reminders.
+ */
+export function getDailyDigestSummary(
+  settings: SmartNotificationsSettings,
+  options?: {
+    now?: Date;
+    completedFlags?: {
+      reading?: boolean;
+      listening?: boolean;
+      adhkar?: boolean;
+    };
+  }
+): DailyDigestSummary {
+  const now = options?.now ?? new Date();
+  const todayStr = formatDateKey(now);
+  const items: string[] = [];
+  const suppressCompleted = settings.deliveryControl?.autoSuppressCompleted ?? true;
+
+  if (settings.contextualAdhkar.enabled) {
+    const adhkarDone = options?.completedFlags?.adhkar ?? false;
+    if (!suppressCompleted || !adhkarDone) {
+      items.push('أذكار الصباح والمساء');
+    }
+  }
+
+  if (settings.readingPortion.enabled) {
+    const readingDone =
+      options?.completedFlags?.reading ??
+      (settings.readingPortion.completedToday && settings.readingPortion.lastCompletedDate === todayStr);
+    if (!suppressCompleted || !readingDone) {
+      const info = getReadingPortionInfo(settings.readingPortion);
+      items.push(`ورد القراءة (${info.surahName} · ص ${info.startPage})`);
+    }
+  }
+
+  if (settings.listeningPortion.enabled) {
+    const listeningDone =
+      options?.completedFlags?.listening ??
+      (settings.listeningPortion.completedToday && settings.listeningPortion.lastCompletedDate === todayStr);
+    if (!suppressCompleted || !listeningDone) {
+      const info = getListeningPortionInfo(settings.listeningPortion);
+      items.push(`ورد الاستماع (${info.surahName})`);
+    }
+  }
+
+  const timeStr = settings.deliveryControl?.dailyDigestTime || '08:30';
+  if (items.length === 0) {
+    return {
+      title: 'ملخصك اليومي — هِمَّتِي',
+      body: 'أنجزت أوراد اليوم بالفعل، تقبل الله طاعتك.',
+      items,
+      timeStr,
+    };
+  }
+
+  return {
+    title: 'ملخصك اليومي — هِمَّتِي',
+    body: `بانتظارك اليوم: ${items.join(' • ')}`,
+    items,
+    timeStr,
+  };
 }
 
 export function saveSmartNotificationsSettings(settings: SmartNotificationsSettings): void {
@@ -263,7 +451,7 @@ export function getOngoingPrayerBarData(
  * Triggers a real interactive native/browser push notification for any of the smart items.
  */
 export async function dispatchSmartNotification(
-  type: 'ongoing_prayer' | 'listening' | 'reading' | 'adhkar',
+  type: SmartNotificationType,
   settings: SmartNotificationsSettings,
   contextData: {
     locationName?: string;
@@ -273,9 +461,17 @@ export async function dispatchSmartNotification(
     remainingMs?: number;
     targetTimestamp?: number;
     adhkarType?: 'morning' | 'evening';
+    bypassDeliveryRules?: boolean;
   }
 ): Promise<boolean> {
   try {
+    if (!contextData.bypassDeliveryRules) {
+      const decision = evaluateNotificationDelivery(type, settings);
+      if (!decision.allowed) {
+        return false;
+      }
+    }
+
     let title = '';
     let body = '';
     let tag = 'smart_spiritual_notification';
@@ -325,6 +521,15 @@ export async function dispatchSmartNotification(
         // Never fall through to generic sendPushNotification to avoid notification spam.
         return true;
       }
+      case 'daily_digest': {
+        const digest = getDailyDigestSummary(settings);
+        title = digest.title;
+        body = digest.body;
+        tag = 'hemmaty_daily_digest';
+        targetUrl = './?tab=today';
+        targetTab = 'today';
+        break;
+      }
       case 'reading': {
         const reading = getReadingPortionInfo(settings.readingPortion);
         title = reading.title;
@@ -370,6 +575,10 @@ export async function dispatchSmartNotification(
       ],
     } as any);
 
+    if (!contextData.bypassDeliveryRules) {
+      incrementOptionalNotificationsSentToday();
+    }
+
     return true;
   } catch (err) {
     console.error('[SmartNotificationService] Failed to dispatch notification:', err);
@@ -381,7 +590,7 @@ export async function dispatchSmartNotification(
  * Convenient helper to trigger a test notification for a given smart feature.
  */
 export async function triggerSmartNotificationTest(
-  type: 'ongoing_prayer' | 'listening' | 'reading' | 'adhkar',
+  type: SmartNotificationType,
   settings: SmartNotificationsSettings
 ): Promise<boolean> {
   return dispatchSmartNotification(type, settings, {
@@ -391,6 +600,7 @@ export async function triggerSmartNotificationTest(
     prayerTimeFormatted: '08:27 م',
     remainingMs: 4864000,
     adhkarType: 'evening',
+    bypassDeliveryRules: true,
   });
 }
 

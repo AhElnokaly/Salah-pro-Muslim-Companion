@@ -4,6 +4,7 @@
  */
 
 import React from 'react';
+import { Smartphone, Check } from 'lucide-react';
 import { WallpaperOption } from './useWidgetSimulatorLogic';
 
 interface WidgetSimulatorHeaderProps {
@@ -11,53 +12,50 @@ interface WidgetSimulatorHeaderProps {
   wallpapers: WallpaperOption[];
   activeWallpaper: string;
   onSelectWallpaper: (id: string) => void;
+  saveState?: 'saved' | 'saving';
 }
 
 export const WidgetSimulatorHeader: React.FC<WidgetSimulatorHeaderProps> = ({
-  isFaithBright,
   wallpapers,
   activeWallpaper,
   onSelectWallpaper,
+  saveState = 'saved',
 }) => {
   return (
-    <div
-      className={`p-4 sm:p-5 flex flex-col md:flex-row justify-between items-start md:items-center gap-3 border-b ${
-        isFaithBright ? 'border-slate-200/60' : 'border-white/5'
-      }`}
-    >
-      <div className="flex items-center gap-2.5">
-        <div
-          className={`w-9 h-9 rounded-xl flex items-center justify-center text-lg ${
-            isFaithBright ? 'bg-amber-100 text-amber-700' : 'bg-indigo-500/10 text-indigo-400'
-          }`}
-        >
-          📱
+    <div className="p-4 sm:p-5 flex flex-col md:flex-row justify-between items-start md:items-center gap-3 border-b border-line">
+      <div className="flex items-center gap-3 min-w-0">
+        <div className="w-10 h-10 rounded-xl bg-accent/10 border border-accent/25 text-accent-text flex items-center justify-center shrink-0">
+          <Smartphone className="w-5 h-5" />
         </div>
-        <div className="text-right">
-          <h3 className="text-sm font-black leading-tight">تطبيقات شاشة الهاتف (Widgets Lab)</h3>
-          <p className="text-[10.5px] text-slate-400 dark:text-slate-500 font-bold mt-0.5">
-            صمّم، جرب، وحمل المكونات الذكية التفاعلية الخاصة بهاتفك مباشرة بالأسفل
+        <div className="text-right min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <h3 className="text-sm sm:text-base font-extrabold text-text-primary leading-tight">
+              ويدجيتات الشاشة الرئيسية
+            </h3>
+            <span className="text-[10.5px] font-bold text-accent-text inline-flex items-center gap-1">
+              <Check className="w-3 h-3 shrink-0" />
+              <span>{saveState === 'saving' ? 'جارٍ الحفظ...' : 'محفوظ تلقائياً'}</span>
+            </span>
+          </div>
+          <p className="text-xs text-text-muted font-medium mt-0.5">
+            عاين الويدجيتات الـ ٤ الحقيقية للأندرويد وجرّب أزرارها التفاعلية مباشرة
           </p>
         </div>
       </div>
 
-      {/* Wallpapers selector inside header */}
-      <div
-        className={`flex items-center gap-1.5 p-1 rounded-xl border ${
-          isFaithBright ? 'bg-slate-100/85 border-slate-200' : 'bg-slate-900/65 border-white/5'
-        }`}
-      >
-        <span className="text-[9px] font-bold text-slate-400 dark:text-slate-500 px-1">الخلفية:</span>
-        <div className="flex gap-1">
+      {/* Wallpapers selector (dark & light preview) */}
+      <div className="flex items-center gap-2 px-3 py-1.5 rounded-[var(--radius-row)] border border-line bg-surface-raised/70 shrink-0">
+        <span className="text-xs font-bold text-text-secondary">خلفية المعاينة:</span>
+        <div className="flex items-center gap-1.5">
           {wallpapers.map((w) => (
             <button
               key={w.id}
               type="button"
               onClick={() => onSelectWallpaper(w.id)}
               aria-label={`اختيار خلفية الشاشة: ${w.name}`}
-              className={`w-4 h-4 rounded-full border transition-all hover:scale-125 cursor-pointer ${
+              className={`w-5 h-5 rounded-full border transition-transform hover:scale-110 cursor-pointer ${
                 w.style
-              } ${activeWallpaper === w.id ? 'ring-2 ring-indigo-500 scale-110' : ''}`}
+              } ${activeWallpaper === w.id ? 'ring-2 ring-accent scale-110' : ''}`}
               title={w.name}
             />
           ))}

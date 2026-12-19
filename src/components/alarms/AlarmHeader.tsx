@@ -31,22 +31,22 @@ export const AlarmHeader: React.FC<AlarmHeaderProps> = ({
   const [showMoreMenu, setShowMoreMenu] = useState(false);
 
   return (
-    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 p-4 sm:p-5 bg-white dark:bg-[#141b24] rounded-2xl sm:rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
-      <div className="space-y-1">
+    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 p-4 sm:p-5 bg-surface-card rounded-[var(--radius-card)] border border-line">
+      <div className="space-y-1 min-w-0">
         <div className="flex items-center gap-2.5 flex-wrap">
-          <h1 className="text-lg sm:text-2xl font-black text-slate-850 dark:text-slate-100">
+          <h1 className="text-lg sm:text-2xl font-black text-text-primary">
             تنبيهات العبادة
           </h1>
-          <span className="text-xs font-black px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800/40">
+          <span className="text-xs font-black px-2.5 py-0.5 rounded-[var(--radius-row)] bg-accent/10 text-accent-text border border-accent/25 tabular-nums whitespace-nowrap">
             {toArabicNumbers(enabledCount)} مفعل من {toArabicNumbers(totalCount)}
           </span>
         </div>
-        <p className="text-xs sm:text-sm font-bold text-slate-500 dark:text-slate-400">
+        <p className="text-xs sm:text-sm font-medium text-text-muted">
           تنبيهات مخصصة بدقة عالية مرتبطة بمواقيت الصلاة، السنن، والورد اليومي
         </p>
       </div>
 
-      {/* Action Controls — just "more" + Add, so the primary action stands out */}
+      {/* Action Controls */}
       <div className="flex items-center gap-2 self-start sm:self-center shrink-0">
         <div className="relative">
           <button
@@ -54,32 +54,34 @@ export const AlarmHeader: React.FC<AlarmHeaderProps> = ({
             onClick={() => setShowMoreMenu(prev => !prev)}
             aria-label="خيارات إضافية"
             title="خيارات إضافية"
-            className="p-2.5 rounded-2xl border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer transition-colors"
+            className="min-h-11 min-w-11 p-2.5 rounded-[var(--radius-row)] bg-surface-raised border border-line text-text-secondary hover:text-text-primary flex items-center justify-center cursor-pointer transition-colors"
           >
             <MoreVertical className="w-5 h-5" />
           </button>
 
           {showMoreMenu && (
             <div
-              className="absolute left-0 mt-2 p-2 bg-white dark:bg-[#1a232e] border border-slate-200 dark:border-slate-750 rounded-2xl shadow-xl z-30 w-56 space-y-1"
+              className="absolute left-0 mt-2 p-2 bg-surface-card border border-line rounded-[var(--radius-card)] shadow-2xl z-30 w-60 space-y-1"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Volume row */}
               <button
                 type="button"
                 onClick={() => setShowVolumeSlider(prev => !prev)}
-                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer"
+                className="w-full min-h-10 flex items-center gap-2 px-2.5 py-2 rounded-[var(--radius-row)] text-xs font-bold text-text-primary hover:bg-surface-raised cursor-pointer transition-colors"
               >
                 {audioVolume === 0 ? (
-                  <VolumeX className="w-4 h-4 text-rose-500 shrink-0" />
+                  <VolumeX className="w-4 h-4 text-danger shrink-0" />
                 ) : (
-                  <Volume2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <Volume2 className="w-4 h-4 text-accent-text shrink-0" />
                 )}
                 <span className="flex-1 text-right">مستوى صوت التنبيهات</span>
-                <span className="font-mono text-slate-400">{toArabicNumbers(Math.round(audioVolume * 100))}%</span>
+                <span className="font-mono text-text-muted tabular-nums">
+                  {toArabicNumbers(Math.round(audioVolume * 100))}%
+                </span>
               </button>
               {showVolumeSlider && (
-                <div className="px-2.5 pb-1.5">
+                <div className="px-2.5 pb-2 pt-1">
                   <input
                     type="range"
                     min="0"
@@ -87,7 +89,7 @@ export const AlarmHeader: React.FC<AlarmHeaderProps> = ({
                     step="0.05"
                     value={audioVolume}
                     onChange={(e) => setAudioVolume(parseFloat(e.target.value))}
-                    className="w-full accent-emerald-600 h-2 bg-slate-200 dark:bg-slate-700 rounded-lg cursor-pointer"
+                    className="w-full accent-accent h-2 bg-surface-raised rounded-lg cursor-pointer"
                   />
                 </div>
               )}
@@ -101,9 +103,9 @@ export const AlarmHeader: React.FC<AlarmHeaderProps> = ({
                     setShowMoreMenu(false);
                     onOpenDiagnostics();
                   }}
-                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer"
+                  className="w-full min-h-10 flex items-center gap-2 px-2.5 py-2 rounded-[var(--radius-row)] text-xs font-bold text-text-primary hover:bg-surface-raised cursor-pointer transition-colors"
                 >
-                  <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <ShieldCheck className="w-4 h-4 text-accent-text shrink-0" />
                   <span>فحص وتشخيص أداء المنبهات</span>
                 </button>
               )}
@@ -111,12 +113,12 @@ export const AlarmHeader: React.FC<AlarmHeaderProps> = ({
           )}
         </div>
 
-        {/* Add Alarm Button — the one action that stays primary */}
+        {/* Add Alarm Button */}
         <button
           id="add-new-alarm-btn"
           type="button"
           onClick={onOpenAddModal}
-          className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl text-xs sm:text-sm font-black shadow-md transition-all active:scale-98 cursor-pointer"
+          className="min-h-11 inline-flex items-center gap-1.5 px-4 py-2.5 bg-accent hover:bg-accent/90 text-white rounded-[var(--radius-row)] text-xs sm:text-sm font-black transition-colors cursor-pointer whitespace-nowrap"
         >
           <Plus className="w-4 h-4 stroke-[3]" />
           <span>إضافة تنبيه</span>

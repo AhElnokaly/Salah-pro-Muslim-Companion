@@ -10,7 +10,7 @@ export type FeedbackType = 'tap' | 'completed_dhikr' | 'completed_category';
 /**
  * Custom hook for audio and haptic feedback during dhikr recitation and tasbeeh
  */
-export function useAdhkarFeedback(soundEnabled: boolean = true) {
+export function useAdhkarFeedback(soundEnabled: boolean = false) {
   const triggerFeedback = useCallback(
     (type: FeedbackType = 'tap') => {
       // Haptic feedback

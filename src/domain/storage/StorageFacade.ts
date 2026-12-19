@@ -19,6 +19,7 @@ export const CANONICAL_STORAGE_KEYS = {
   DHIKR_LOGS: 'mc_dhikr_logs',
   CUSTOM_DUAS: 'mc_custom_duas',
   ANALYTICS: 'rafiq_feature_analytics_v1',
+  WORSHIP_ARCHIVE: 'mc_worship_archive_v1',
 } as const;
 
 /**

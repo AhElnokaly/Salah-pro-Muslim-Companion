@@ -7,6 +7,9 @@ interface EventTagBlockProps {
   getIslamicEventLabel: () => { text: string; icon?: string } | null;
 }
 
+const stripEmojis = (text: string): string =>
+  text.replace(/\p{Extended_Pictographic}\uFE0F?\s*/gu, '').trim();
+
 const EventTagBlock: React.FC<EventTagBlockProps> = ({
   size = 'compact',
   getIslamicEventLabel
@@ -14,15 +17,18 @@ const EventTagBlock: React.FC<EventTagBlockProps> = ({
   const ev = getIslamicEventLabel();
   if (!ev) return null;
 
+  const cleanText = stripEmojis(ev.text);
+  if (!cleanText) return null;
+
   const sizeClasses = {
-    compact: 'text-[9px] px-2.5 py-0.5',
-    normal: 'text-[10px] px-3 py-0.5',
-    large: 'text-[11px] px-3.5 py-1'
+    compact: 'text-xs px-2.5 py-0.5',
+    normal: 'text-xs px-3 py-0.5',
+    large: 'text-xs sm:text-sm px-3.5 py-1'
   }[size];
 
   return (
-    <div className="bg-gradient-to-r from-amber-500/10 via-emerald-600/25 to-amber-500/10 border border-amber-400/15 rounded-full text-center animate-pulse my-0.5">
-      <span className={`font-black text-amber-300 block leading-normal ${sizeClasses}`}>{ev.text}</span>
+    <div className="bg-black/25 border border-white/10 rounded-full text-center my-0.5">
+      <span className={`font-semibold text-white dark:text-gold block leading-tight ${sizeClasses}`}>{cleanText}</span>
     </div>
   );
 };

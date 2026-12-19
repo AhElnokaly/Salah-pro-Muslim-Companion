@@ -6,317 +6,336 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.os.Build
+import android.os.Bundle
+import android.util.Log
 import android.view.View
 import android.widget.RemoteViews
-import com.salahpro.app.MainActivity
 import com.salahpro.app.R
 import com.salahpro.app.plugins.AthanAlarmPlugin
+import com.salahpro.app.plugins.KhushuActivationResult
 import com.salahpro.app.plugins.KhushuRestoreReceiver
-import org.json.JSONObject
-import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Date
-import java.util.Locale
+import java.util.TimeZone
 
 class SalahWidgetProvider : AppWidgetProvider() {
 
     companion object {
+        private const val TAG = "SalahWidgetProvider"
         const val ACTION_TOGGLE_KHUSHU = "com.salahpro.app.widget.ACTION_TOGGLE_KHUSHU"
         const val ACTION_INCREMENT_TASBEEH = "com.salahpro.app.widget.ACTION_INCREMENT_TASBEEH"
+        const val ACTION_RESET_TASBEEH = "com.salahpro.app.widget.ACTION_RESET_TASBEEH"
+        const val ACTION_CYCLE_DHIKR = "com.salahpro.app.widget.ACTION_CYCLE_DHIKR"
+        const val ACTION_REFRESH_WIDGET = "com.salahpro.app.widget.ACTION_REFRESH_WIDGET"
+        const val ACTION_TOGGLE_MARK_PRAYED = "com.salahpro.app.widget.ACTION_TOGGLE_MARK_PRAYED"
+        const val ACTION_TOGGLE_PRAYER_CELL = "com.salahpro.app.widget.ACTION_TOGGLE_PRAYER_CELL"
+        const val EXTRA_PRAYER_KEY = "extra_prayer_key"
 
         private const val KHUSHU_TOGGLE_REQUEST_CODE = 1001
         private const val TASBEEH_REQUEST_CODE = 1002
+        private const val TASBEEH_RESET_REQUEST_CODE = 1003
+        private const val CYCLE_DHIKR_REQUEST_CODE = 1004
+        private const val REFRESH_WIDGET_REQUEST_CODE = 1005
+        private const val MARK_PRAYED_REQUEST_CODE = 1006
+        private const val PRAYER_CELL_BASE_REQUEST_CODE = 1010
 
         fun updateAllWidgets(context: Context) {
-            val appWidgetManager = AppWidgetManager.getInstance(context)
-            val componentName = ComponentName(context, SalahWidgetProvider::class.java)
-            val widgetIds = appWidgetManager.getAppWidgetIds(componentName)
-            for (widgetId in widgetIds) {
-                updateWidget(context, appWidgetManager, widgetId)
-            }
-        }
-
-        private fun toArabicDigits(number: Any): String {
-            val str = number.toString()
-            val arabicDigits = charArrayOf('٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩')
-            val sb = StringBuilder()
-            for (ch in str) {
-                if (ch in '0'..'9') {
-                    sb.append(arabicDigits[ch - '0'])
-                } else {
-                    sb.append(ch)
+            try {
+                val appWidgetManager = AppWidgetManager.getInstance(context)
+                val componentName = ComponentName(context, SalahWidgetProvider::class.java)
+                val widgetIds = appWidgetManager.getAppWidgetIds(componentName)
+                for (widgetId in widgetIds) {
+                    val options = appWidgetManager.getAppWidgetOptions(widgetId)
+                    updateWidget(context, appWidgetManager, widgetId, options)
                 }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed updating all widgets", e)
             }
-            return sb.toString()
         }
 
         private fun updateWidget(
             context: Context,
             appWidgetManager: AppWidgetManager,
-            appWidgetId: Int
+            appWidgetId: Int,
+            options: Bundle? = null
         ) {
-            val views = RemoteViews(context.packageName, R.layout.salah_widget_layout)
+            try {
+                val views = RemoteViews(context.packageName, R.layout.salah_widget_layout)
+                val flags = WidgetRenderHelper.pendingIntentFlags()
 
-            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            } else {
-                PendingIntent.FLAG_UPDATE_CURRENT
-            }
+                val appPendingIntent = WidgetRenderHelper.launchAppPendingIntent(context, 0)
+                views.setOnClickPendingIntent(R.id.widget_root, appPendingIntent)
+                views.setOnClickPendingIntent(R.id.widget_clock_box, appPendingIntent)
+                views.setOnClickPendingIntent(R.id.widget_next_prayer_box, appPendingIntent)
 
-            // 1. Open App on widget root click
-            val appIntent = Intent(context, MainActivity::class.java)
-            val appPendingIntent = PendingIntent.getActivity(context, 0, appIntent, flags)
-            views.setOnClickPendingIntent(R.id.widget_root, appPendingIntent)
-            views.setOnClickPendingIntent(R.id.widget_clock_box, appPendingIntent)
-            views.setOnClickPendingIntent(R.id.widget_next_prayer_box, appPendingIntent)
-            views.setOnClickPendingIntent(R.id.widget_dhikr_text, appPendingIntent)
+                views.setOnClickPendingIntent(
+                    R.id.widget_khushu_btn,
+                    PendingIntent.getBroadcast(
+                        context,
+                        KHUSHU_TOGGLE_REQUEST_CODE,
+                        Intent(context, SalahWidgetProvider::class.java).apply { action = ACTION_TOGGLE_KHUSHU },
+                        flags
+                    )
+                )
 
-            // 2. Khushu quick toggle PendingIntent
-            val toggleKhushuIntent = Intent(context, SalahWidgetProvider::class.java).apply {
-                action = ACTION_TOGGLE_KHUSHU
-            }
-            val khushuPendingIntent = PendingIntent.getBroadcast(
-                context,
-                KHUSHU_TOGGLE_REQUEST_CODE,
-                toggleKhushuIntent,
-                flags
-            )
-            views.setOnClickPendingIntent(R.id.widget_khushu_btn, khushuPendingIntent)
+                views.setOnClickPendingIntent(
+                    R.id.widget_tasbeeh_btn,
+                    PendingIntent.getBroadcast(
+                        context,
+                        TASBEEH_REQUEST_CODE,
+                        Intent(context, SalahWidgetProvider::class.java).apply { action = ACTION_INCREMENT_TASBEEH },
+                        flags
+                    )
+                )
 
-            // 3. Tasbeeh counter increment PendingIntent
-            val tasbeehIntent = Intent(context, SalahWidgetProvider::class.java).apply {
-                action = ACTION_INCREMENT_TASBEEH
-            }
-            val tasbeehPendingIntent = PendingIntent.getBroadcast(
-                context,
-                TASBEEH_REQUEST_CODE,
-                tasbeehIntent,
-                flags
-            )
-            views.setOnClickPendingIntent(R.id.widget_tasbeeh_btn, tasbeehPendingIntent)
+                views.setOnClickPendingIntent(
+                    R.id.widget_tasbeeh_reset_btn,
+                    PendingIntent.getBroadcast(
+                        context,
+                        TASBEEH_RESET_REQUEST_CODE,
+                        Intent(context, SalahWidgetProvider::class.java).apply { action = ACTION_RESET_TASBEEH },
+                        flags
+                    )
+                )
 
-            // 4. Read stored data from SharedPreferences
-            val prefs = context.getSharedPreferences(AthanAlarmPlugin.PREFS_NAME, Context.MODE_PRIVATE)
-            val widgetDataJson = prefs.getString("widget_data_json", null)
-            val tasbeehCount = prefs.getInt("widget_tasbeeh_count", 0)
+                views.setOnClickPendingIntent(
+                    R.id.widget_dhikr_text,
+                    PendingIntent.getBroadcast(
+                        context,
+                        CYCLE_DHIKR_REQUEST_CODE,
+                        Intent(context, SalahWidgetProvider::class.java).apply { action = ACTION_CYCLE_DHIKR },
+                        flags
+                    )
+                )
 
-            // Default values matching in-app widget appearance
-            var hijriDate = "الجمعة • ٨ ربيع الآخر ١٤٤٨"
-            var moonPhase = "🌓 التربيع الأول"
-            var currentTime = ""
-            var nextPrayerTitle = "الصلاة القادمة: صلاة الجمعة"
-            var nextPrayerTime = "12:54 م"
-            var remainingText = "⏳ متبقي: باقي ١ س و ١٢ د"
-            var progressPercent = 80
-            var activePrayer = "dhuhr" // fajr, sunrise, dhuhr, asr, maghrib, isha
-            var fajr = "05:18 ص"
-            var sunrise = "06:40 ص"
-            var dhuhr = "12:54 م"
-            var asr = "04:23 م"
-            var maghrib = "07:02 م"
-            var isha = "08:21 م"
-            var isJumuah = false
-            var dhikrText = "«سُبْحَانَ اللَّهِ وَبِحَمْدِهِ ، سُبْحَانَ اللَّهِ الْعَظِيمِ»"
-            var timePeriod = ""
+                views.setOnClickPendingIntent(
+                    R.id.widget_refresh_btn,
+                    PendingIntent.getBroadcast(
+                        context,
+                        REFRESH_WIDGET_REQUEST_CODE,
+                        Intent(context, SalahWidgetProvider::class.java).apply { action = ACTION_REFRESH_WIDGET },
+                        flags
+                    )
+                )
 
-            // Customization options from in-app Widget Simulator (Pure Hero Card defaults)
-            var widgetTheme = "auto"
-            var clockStyle = "none"
-            var showMoonPhase = true
-            var prayerDisplay = "all_prayers"
-            var showDate = true
-            var showDhikr = false
-            var showSubhaBtn = false
-            var showKhushuBtn = false
-            var showProgressBar = true
-            var cardSize = "medium"
+                views.setOnClickPendingIntent(
+                    R.id.widget_mark_prayed_btn,
+                    PendingIntent.getBroadcast(
+                        context,
+                        MARK_PRAYED_REQUEST_CODE,
+                        Intent(context, SalahWidgetProvider::class.java).apply { action = ACTION_TOGGLE_MARK_PRAYED },
+                        flags
+                    )
+                )
 
-            if (widgetDataJson != null) {
-                try {
-                    val json = JSONObject(widgetDataJson)
-                    hijriDate = json.optString("hijriDate", hijriDate)
-                    moonPhase = json.optString("moonPhase", moonPhase)
-                    currentTime = json.optString("currentTime", "")
-                    nextPrayerTitle = json.optString("nextPrayerTitle", nextPrayerTitle)
-                    nextPrayerTime = json.optString("nextPrayerTime", nextPrayerTime)
-                    remainingText = json.optString("remainingText", remainingText)
-                    progressPercent = json.optInt("progressPercent", progressPercent)
-                    activePrayer = json.optString("activePrayer", json.optString("nextPrayer", "dhuhr")).lowercase()
-                    fajr = json.optString("fajr", fajr)
-                    sunrise = json.optString("sunrise", sunrise)
-                    dhuhr = json.optString("dhuhr", dhuhr)
-                    asr = json.optString("asr", asr)
-                    maghrib = json.optString("maghrib", maghrib)
-                    isha = json.optString("isha", isha)
-                    isJumuah = json.optBoolean("isJumuah", false)
-                    dhikrText = json.optString("dhikrText", dhikrText)
-                    timePeriod = json.optString("timePeriod", "")
+                val s = WidgetRenderHelper.loadSnapshot(context)
 
-                    // Read customization properties (direct or nested in pinnedWidget)
-                    val pinnedObj = json.optJSONObject("pinnedWidget")
-                    val targetObj = pinnedObj ?: json
-                    widgetTheme = targetObj.optString("theme", targetObj.optString("widgetTheme", widgetTheme))
-                    clockStyle = targetObj.optString("clockStyle", clockStyle)
-                    showMoonPhase = targetObj.optBoolean("showMoonPhase", showMoonPhase)
-                    prayerDisplay = targetObj.optString("prayerDisplay", prayerDisplay)
-                    showDate = targetObj.optBoolean("showDate", showDate)
-                    showDhikr = targetObj.optBoolean("showDhikr", showDhikr)
-                    showSubhaBtn = targetObj.optBoolean("showSubhaBtn", showSubhaBtn)
-                    showKhushuBtn = targetObj.optBoolean("showKhushuBtn", showKhushuBtn)
-                    showProgressBar = targetObj.optBoolean("showProgressBar", showProgressBar)
-                    cardSize = targetObj.optString("cardSize", cardSize)
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                }
-            }
+                views.setImageViewResource(R.id.widget_mosque_bg, s.backdropResId)
+                views.setInt(R.id.widget_root, "setBackgroundResource", s.bgResId)
 
-            // Dynamic Spiritual Real Mosque Backdrop (Hero Card Parity, Real Images, No SVG)
-            val cal = Calendar.getInstance()
-            val hour = cal.get(Calendar.HOUR_OF_DAY)
-            val isDaytime = hour in 6..17
+                val showBackdropPhoto = !s.widgetTheme.equals("material_you", ignoreCase = true) &&
+                    !s.widgetTheme.equals("system", ignoreCase = true)
+                views.setViewVisibility(R.id.widget_mosque_bg, if (showBackdropPhoto) View.VISIBLE else View.GONE)
 
-            val backdropResId = when {
-                timePeriod.equals("friday", ignoreCase = true) || (isJumuah && isDaytime) -> R.drawable.widget_backdrop_friday
-                timePeriod.equals("day", ignoreCase = true) || (isDaytime && (activePrayer == "dhuhr" || activePrayer == "asr")) -> R.drawable.widget_backdrop_light
-                else -> R.drawable.widget_backdrop_hero
-            }
-            views.setImageViewResource(R.id.widget_mosque_bg, backdropResId)
+                val minWidthDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) ?: 0
+                val minHeightDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) ?: 0
+                val isHeightTight = minHeightDp in 1..129
+                val isWidthNarrow = minWidthDp in 1..219
 
-            val bgResId = when (widgetTheme.lowercase()) {
-                "green", "emerald", "emerald_royal" -> R.drawable.widget_card_bg_green
-                "gold", "gold_luxury" -> R.drawable.widget_card_bg_gold
-                "amber", "sunset_amber" -> R.drawable.widget_card_bg_amber
-                "onyx", "dark_onyx" -> R.drawable.widget_card_bg_onyx
-                "teal", "cyan_dome" -> R.drawable.widget_card_bg_teal
-                "dark-blue", "dark_blue", "velvet_night" -> R.drawable.widget_card_bg_dark_blue
-                "glass" -> R.drawable.widget_card_bg
-                "day", "pure_light" -> R.drawable.widget_card_bg_day
-                "night" -> R.drawable.widget_card_bg_night
-                "fajr" -> R.drawable.widget_card_bg_fajr
-                "sunset" -> R.drawable.widget_card_bg_sunset
-                "friday" -> R.drawable.widget_card_bg_friday
-                else -> {
-                    // "auto" or dynamic time-of-day
-                    when {
-                        timePeriod.equals("friday", ignoreCase = true) || (isJumuah && isDaytime) -> R.drawable.widget_card_bg_friday
-                        timePeriod.equals("fajr", ignoreCase = true) || activePrayer == "fajr" -> R.drawable.widget_card_bg_fajr
-                        timePeriod.equals("sunset", ignoreCase = true) || activePrayer == "maghrib" -> R.drawable.widget_card_bg_sunset
-                        timePeriod.equals("day", ignoreCase = true) || (isDaytime && (activePrayer == "dhuhr" || activePrayer == "asr")) -> R.drawable.widget_card_bg_day
-                        else -> R.drawable.widget_card_bg_night
+                if (s.widgetTimeZone.isNotEmpty()) {
+                    try {
+                        views.setString(R.id.widget_clock_time, "setTimeZone", s.widgetTimeZone)
+                    } catch (_: Exception) {
                     }
                 }
-            }
-            views.setInt(R.id.widget_root, "setBackgroundResource", bgResId)
+                views.setTextViewText(R.id.widget_clock_label, "التوقيت المحلي")
+                val isClockVisible = s.clockStyle.equals("digital", ignoreCase = true) && !isHeightTight
+                views.setViewVisibility(R.id.widget_clock_box, if (isClockVisible) View.VISIBLE else View.GONE)
 
-            // 1. TextClock ticks autonomously via the Android OS system clock.
-            // If custom timeZone is provided, configure it.
-            val widgetTimeZone = if (widgetDataJson != null) {
-                try { JSONObject(widgetDataJson).optString("timeZone", "") } catch (_: Exception) { "" }
-            } else ""
-            if (widgetTimeZone.isNotEmpty()) {
-                views.setString(R.id.widget_clock_time, "setTimeZone", widgetTimeZone)
-            }
-            views.setTextViewText(R.id.widget_clock_label, "التوقيت المحلي")
+                // Spacious Header: full Hijri date + optional city + compact moon icon
+                views.setTextViewText(R.id.widget_date_text, s.hijriDate)
+                views.setViewVisibility(R.id.widget_date_text, if (s.showDate) View.VISIBLE else View.GONE)
 
-            // Clock visibility based on in-app clockStyle
-            val isClockVisible = !clockStyle.equals("none", ignoreCase = true)
-            views.setViewVisibility(R.id.widget_clock_box, if (isClockVisible) View.VISIBLE else View.GONE)
+                val showCity = s.cityName.isNotEmpty() && s.cityName != "مواقيت الصلاة" && !isWidthNarrow
+                views.setTextViewText(R.id.widget_city_text, "📍 ${s.cityName}")
+                views.setViewVisibility(R.id.widget_city_text, if (showCity) View.VISIBLE else View.GONE)
 
-            // Header Row (Date & Moon Phase) visibility
-            views.setTextViewText(R.id.widget_date_text, hijriDate)
-            views.setViewVisibility(R.id.widget_date_text, if (showDate) View.VISIBLE else View.GONE)
-            views.setTextViewText(R.id.widget_moon_phase, moonPhase)
-            views.setViewVisibility(R.id.widget_moon_phase, if (showMoonPhase) View.VISIBLE else View.GONE)
-            val isHeaderVisible = showDate || showMoonPhase
-            views.setViewVisibility(R.id.widget_header_row, if (isHeaderVisible) View.VISIBLE else View.GONE)
+                views.setTextViewText(R.id.widget_moon_phase, s.moonIcon)
+                views.setViewVisibility(R.id.widget_moon_phase, if (s.showMoonPhase) View.VISIBLE else View.GONE)
+                val isHeaderVisible = s.showDate || s.showMoonPhase || showCity
+                views.setViewVisibility(R.id.widget_header_row, if (isHeaderVisible) View.VISIBLE else View.GONE)
 
-            // Next Prayer Box visibility
-            val isNextPrayerVisible = !prayerDisplay.equals("none", ignoreCase = true)
-            views.setViewVisibility(R.id.widget_next_prayer_box, if (isNextPrayerVisible) View.VISIBLE else View.GONE)
-            views.setTextViewText(R.id.widget_next_prayer_title, nextPrayerTitle)
-            views.setTextViewText(R.id.widget_next_prayer_time_badge, nextPrayerTime)
-            views.setTextViewText(R.id.widget_remaining_text, remainingText)
+                // Next Prayer Row + Daily Progress (X/5) + Context Badge (Sunnah Fast / Prohibited Window)
+                val isNextPrayerVisible = !s.prayerDisplay.equals("none", ignoreCase = true)
+                views.setViewVisibility(R.id.widget_next_prayer_box, if (isNextPrayerVisible) View.VISIBLE else View.GONE)
+                views.setTextViewText(R.id.widget_next_prayer_title, s.nextPrayerTitle)
+                views.setTextViewText(R.id.widget_next_prayer_time_badge, s.nextPrayerTime)
 
-            // Progress bar visibility
-            val isProgressVisible = showProgressBar && isNextPrayerVisible
-            views.setViewVisibility(R.id.widget_progress_bar, if (isProgressVisible) View.VISIBLE else View.GONE)
-            views.setViewVisibility(R.id.widget_progress_percent, if (isProgressVisible) View.VISIBLE else View.GONE)
-            views.setTextViewText(R.id.widget_progress_percent, "(%${toArabicDigits(progressPercent)})")
-            views.setProgressBar(R.id.widget_progress_bar, 100, progressPercent.coerceIn(0, 100), false)
+                val contextBadgeText = s.prohibitedWindowBadge.ifEmpty { s.sunnahFastBadge }
+                val showContext = s.showContextBadge && contextBadgeText.isNotEmpty() && !isWidthNarrow
+                views.setViewVisibility(R.id.widget_context_badge, if (showContext) View.VISIBLE else View.GONE)
+                if (showContext) {
+                    views.setTextViewText(R.id.widget_context_badge, contextBadgeText)
+                    val ctxColor = if (s.prohibitedWindowBadge.isNotEmpty()) 0xFFFCA5A5.toInt() else 0xFFFCD34D.toInt()
+                    views.setTextColor(R.id.widget_context_badge, ctxColor)
+                }
 
-            // Prayers Grid visibility: all_prayers, or medium/large cards
-            val isAllPrayersVisible = prayerDisplay.equals("all_prayers", ignoreCase = true) || (!prayerDisplay.equals("none", ignoreCase = true) && !cardSize.equals("compact", ignoreCase = true))
-            views.setViewVisibility(R.id.widget_prayers_grid, if (isAllPrayersVisible) View.VISIBLE else View.GONE)
+                val showDaily = s.showDailyCompletion && isNextPrayerVisible
+                views.setViewVisibility(R.id.widget_daily_badge, if (showDaily) View.VISIBLE else View.GONE)
+                if (showDaily) {
+                    views.setTextViewText(
+                        R.id.widget_daily_badge,
+                        "${WidgetRenderHelper.toArabicDigits(s.dailyPrayedCount)}/٥"
+                    )
+                    val dailyColor = if (s.dailyPrayedCount >= 5) 0xFF34D399.toInt() else 0xFFA7F3D0.toInt()
+                    views.setTextColor(R.id.widget_daily_badge, dailyColor)
+                }
 
-            views.setTextViewText(R.id.widget_time_fajr, fajr)
-            views.setTextViewText(R.id.widget_time_sunrise, sunrise)
-            views.setTextViewText(R.id.widget_time_dhuhr, dhuhr)
-            views.setTextViewText(R.id.widget_time_asr, asr)
-            views.setTextViewText(R.id.widget_time_maghrib, maghrib)
-            views.setTextViewText(R.id.widget_time_isha, isha)
+                // Live Chronometer countdown for <= 90m, or clean Arabic text otherwise
+                WidgetRenderHelper.bindChronometer(views, R.id.widget_chronometer, R.id.widget_remaining_text, s)
 
-            val dhuhrLabel = if (isJumuah) "الجمعة" else "الظهر"
-            views.setTextViewText(R.id.text_dhuhr_name, dhuhrLabel)
+                val isProgressVisible = s.showProgressBar && isNextPrayerVisible
+                views.setViewVisibility(R.id.widget_progress_bar, if (isProgressVisible) View.VISIBLE else View.GONE)
+                views.setViewVisibility(R.id.widget_progress_percent, if (isProgressVisible) View.VISIBLE else View.GONE)
+                views.setTextViewText(R.id.widget_progress_percent, "(%${WidgetRenderHelper.toArabicDigits(s.progressPercent)})")
+                WidgetRenderHelper.bindFourStageProgress(
+                    views,
+                    s.progressPercent,
+                    intArrayOf(R.id.widget_pb_q1, R.id.widget_pb_q2, R.id.widget_pb_q3, R.id.widget_pb_q4),
+                    intArrayOf(R.id.widget_dot_q1, R.id.widget_dot_q2, R.id.widget_dot_q3, R.id.widget_dot_q4)
+                )
 
-            // Highlight Active Prayer Cell in Gold/white and rest in translucent dark
-            val prayers = listOf(
-                PrayerCellInfo("fajr", R.id.cell_fajr, R.id.text_fajr_name, R.id.widget_time_fajr),
-                PrayerCellInfo("sunrise", R.id.cell_sunrise, R.id.text_sunrise_name, R.id.widget_time_sunrise),
-                PrayerCellInfo("dhuhr", R.id.cell_dhuhr, R.id.text_dhuhr_name, R.id.widget_time_dhuhr),
-                PrayerCellInfo("asr", R.id.cell_asr, R.id.text_asr_name, R.id.widget_time_asr),
-                PrayerCellInfo("maghrib", R.id.cell_maghrib, R.id.text_maghrib_name, R.id.widget_time_maghrib),
-                PrayerCellInfo("isha", R.id.cell_isha, R.id.text_isha_name, R.id.widget_time_isha)
-            )
+                val isAllPrayersVisible = !isHeightTight && s.prayerDisplay.equals("all_prayers", ignoreCase = true)
+                views.setViewVisibility(R.id.widget_prayers_grid, if (isAllPrayersVisible) View.VISIBLE else View.GONE)
 
-            for (cell in prayers) {
-                val isActive = cell.key.equals(activePrayer, ignoreCase = true)
-                if (isActive) {
-                    views.setInt(cell.containerId, "setBackgroundResource", R.drawable.widget_highlight_prayer_bg)
-                    views.setTextColor(cell.nameId, 0xFF0F172A.toInt())
-                    views.setTextColor(cell.timeId, 0xFF0F172A.toInt())
+                views.setTextViewText(R.id.widget_time_fajr, s.fajr)
+                views.setTextViewText(R.id.widget_time_sunrise, s.sunrise)
+                views.setTextViewText(R.id.widget_time_dhuhr, s.dhuhr)
+                views.setTextViewText(R.id.widget_time_asr, s.asr)
+                views.setTextViewText(R.id.widget_time_maghrib, s.maghrib)
+                views.setTextViewText(R.id.widget_time_isha, s.isha)
+
+                val tz = if (s.widgetTimeZone.isNotBlank()) TimeZone.getTimeZone(s.widgetTimeZone) else TimeZone.getDefault()
+                val cal = Calendar.getInstance(tz)
+                val isFriday = s.isJumuah || cal.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
+
+                val prayers = listOf(
+                    PrayerCellInfo("fajr", "Fajr", "الفجر", R.id.cell_fajr, R.id.text_fajr_name, R.id.widget_time_fajr, 1),
+                    PrayerCellInfo("sunrise", "Sunrise", "الشروق", R.id.cell_sunrise, R.id.text_sunrise_name, R.id.widget_time_sunrise, 2),
+                    PrayerCellInfo("dhuhr", "Dhuhr", if (isFriday) "الجمعة" else "الظهر", R.id.cell_dhuhr, R.id.text_dhuhr_name, R.id.widget_time_dhuhr, 3),
+                    PrayerCellInfo("asr", "Asr", "العصر", R.id.cell_asr, R.id.text_asr_name, R.id.widget_time_asr, 4),
+                    PrayerCellInfo("maghrib", "Maghrib", "المغرب", R.id.cell_maghrib, R.id.text_maghrib_name, R.id.widget_time_maghrib, 5),
+                    PrayerCellInfo("isha", "Isha", "العشاء", R.id.cell_isha, R.id.text_isha_name, R.id.widget_time_isha, 6)
+                )
+
+                for (cell in prayers) {
+                    val isActive = cell.key.equals(s.activePrayer, ignoreCase = true)
+                    val isPrayed = s.prayedTodayMap[cell.canonicalKey] == true && cell.key != "sunrise"
+                    views.setTextViewText(cell.nameId, if (isPrayed) "${cell.label} ✓" else cell.label)
+
+                    // Make each obligatory prayer cell tappable to mark prayed directly from the home screen!
+                    if (cell.key != "sunrise") {
+                        views.setOnClickPendingIntent(
+                            cell.containerId,
+                            PendingIntent.getBroadcast(
+                                context,
+                                PRAYER_CELL_BASE_REQUEST_CODE + cell.requestOffset,
+                                Intent(context, SalahWidgetProvider::class.java).apply {
+                                    action = ACTION_TOGGLE_PRAYER_CELL
+                                    putExtra(EXTRA_PRAYER_KEY, cell.canonicalKey)
+                                },
+                                flags
+                            )
+                        )
+                    }
+
+                    when {
+                        isActive -> {
+                            views.setInt(cell.containerId, "setBackgroundResource", R.drawable.widget_highlight_prayer_bg)
+                            views.setTextColor(cell.nameId, 0xFF0F172A.toInt())
+                            views.setTextColor(cell.timeId, 0xFF0F172A.toInt())
+                        }
+                        isPrayed -> {
+                            views.setInt(cell.containerId, "setBackgroundResource", R.drawable.widget_prayed_cell_bg)
+                            views.setTextColor(cell.nameId, 0xFF6EE7B7.toInt())
+                            views.setTextColor(cell.timeId, 0xFFFFFFFF.toInt())
+                        }
+                        else -> {
+                            views.setInt(cell.containerId, "setBackgroundResource", R.drawable.widget_normal_prayer_bg)
+                            val nameColor = if (cell.key == "sunrise") 0xFFFCD34D.toInt() else 0xFFCBD5E1.toInt()
+                            views.setTextColor(cell.nameId, nameColor)
+                            views.setTextColor(cell.timeId, 0xFFFFFFFF.toInt())
+                        }
+                    }
+                }
+
+                // Contextual Dhikr Quote (hidden only on tight height)
+                val isDhikrVisible = s.showDhikr && !isHeightTight
+                views.setViewVisibility(R.id.widget_dhikr_text, if (isDhikrVisible) View.VISIBLE else View.GONE)
+                views.setTextViewText(R.id.widget_dhikr_text, s.dhikrText)
+
+                // Tasbeeh Button with Milestone Target (e.g. 12/33) & Reset
+                val showTasbeehControls = s.showSubhaBtn && !isHeightTight
+                views.setViewVisibility(R.id.widget_tasbeeh_btn, if (showTasbeehControls) View.VISIBLE else View.GONE)
+                views.setViewVisibility(
+                    R.id.widget_tasbeeh_reset_btn,
+                    if (showTasbeehControls && s.tasbeehCount > 0) View.VISIBLE else View.GONE
+                )
+                views.setTextViewText(
+                    R.id.widget_tasbeeh_btn,
+                    WidgetRenderHelper.formatTasbeehButtonLabel("📿 تسبيح", s.tasbeehCount)
+                )
+
+                // Quick Mark Prayed Button
+                val showMarkPrayed = s.showMarkPrayedBtn && !isHeightTight
+                views.setViewVisibility(R.id.widget_mark_prayed_btn, if (showMarkPrayed) View.VISIBLE else View.GONE)
+                if (s.isCurrentPrayed) {
+                    views.setTextViewText(R.id.widget_mark_prayed_btn, "✓ تم (${s.currentObligatoryArabic})")
+                    views.setInt(R.id.widget_mark_prayed_btn, "setBackgroundResource", R.drawable.widget_prayed_active_btn_bg)
+                    views.setTextColor(R.id.widget_mark_prayed_btn, 0xFF0F172A.toInt())
                 } else {
-                    views.setInt(cell.containerId, "setBackgroundResource", R.drawable.widget_normal_prayer_bg)
-                    views.setTextColor(cell.nameId, 0xFF94A3B8.toInt())
-                    views.setTextColor(cell.timeId, 0xFFFFFFFF.toInt())
+                    views.setTextViewText(R.id.widget_mark_prayed_btn, "✓ صليت ${s.currentObligatoryArabic}")
+                    views.setInt(R.id.widget_mark_prayed_btn, "setBackgroundResource", R.drawable.widget_prayed_btn_bg)
+                    views.setTextColor(R.id.widget_mark_prayed_btn, 0xFFA7F3D0.toInt())
+                }
+
+                // Khushu Button
+                val showKhushuControl = s.showKhushuBtn && !isHeightTight
+                views.setViewVisibility(R.id.widget_khushu_btn, if (showKhushuControl) View.VISIBLE else View.GONE)
+                val isKhushuActive = KhushuRestoreReceiver.isKhushuActive(context)
+                if (isKhushuActive) {
+                    views.setTextViewText(R.id.widget_khushu_btn, "الخشوع نشط 🔕")
+                    views.setInt(R.id.widget_khushu_btn, "setBackgroundResource", R.drawable.widget_khushu_active_btn_bg)
+                    views.setTextColor(R.id.widget_khushu_btn, 0xFF0F172A.toInt())
+                } else {
+                    views.setTextViewText(R.id.widget_khushu_btn, "🔔 الخشوع")
+                    views.setInt(R.id.widget_khushu_btn, "setBackgroundResource", R.drawable.widget_khushu_btn_bg)
+                    views.setTextColor(R.id.widget_khushu_btn, 0xFFFFFFFF.toInt())
+                }
+
+                val isBottomActionsVisible = showTasbeehControls || showKhushuControl || showMarkPrayed
+                views.setViewVisibility(R.id.widget_bottom_actions_row, if (isBottomActionsVisible) View.VISIBLE else View.GONE)
+
+                appWidgetManager.updateAppWidget(appWidgetId, views)
+            } catch (e: Exception) {
+                Log.e(TAG, "Error rendering SalahWidgetProvider, applying safe fallback", e)
+                try {
+                    val fallback = RemoteViews(context.packageName, R.layout.salah_widget_layout)
+                    appWidgetManager.updateAppWidget(appWidgetId, fallback)
+                } catch (inner: Exception) {
+                    Log.e(TAG, "Fallback widget render failed", inner)
                 }
             }
-
-            // Spiritual Dhikr Quote visibility
-            val isDhikrVisible = showDhikr && !cardSize.equals("compact", ignoreCase = true)
-            views.setViewVisibility(R.id.widget_dhikr_text, if (isDhikrVisible) View.VISIBLE else View.GONE)
-            views.setTextViewText(R.id.widget_dhikr_text, dhikrText)
-
-            // Tasbeeh Button visibility & text
-            views.setViewVisibility(R.id.widget_tasbeeh_btn, if (showSubhaBtn) View.VISIBLE else View.GONE)
-            views.setTextViewText(R.id.widget_tasbeeh_btn, "📿 تسبيح (${toArabicDigits(tasbeehCount)})")
-
-            // Khushu Button State & visibility
-            views.setViewVisibility(R.id.widget_khushu_btn, if (showKhushuBtn) View.VISIBLE else View.GONE)
-            val isKhushuActive = KhushuRestoreReceiver.isKhushuActive(context)
-            if (isKhushuActive) {
-                views.setTextViewText(R.id.widget_khushu_btn, "الخشوع نشط 🔕")
-                views.setInt(R.id.widget_khushu_btn, "setBackgroundResource", R.drawable.widget_khushu_active_btn_bg)
-                views.setTextColor(R.id.widget_khushu_btn, 0xFF0F172A.toInt())
-            } else {
-                views.setTextViewText(R.id.widget_khushu_btn, "🔔 وضع الخشوع")
-                views.setInt(R.id.widget_khushu_btn, "setBackgroundResource", R.drawable.widget_khushu_btn_bg)
-                views.setTextColor(R.id.widget_khushu_btn, 0xFFFFFFFF.toInt())
-            }
-
-            // Action row visibility
-            val isBottomActionsVisible = showSubhaBtn || showKhushuBtn
-            views.setViewVisibility(R.id.widget_bottom_actions_row, if (isBottomActionsVisible) View.VISIBLE else View.GONE)
-
-            appWidgetManager.updateAppWidget(appWidgetId, views)
         }
     }
 
     private data class PrayerCellInfo(
         val key: String,
+        val canonicalKey: String,
+        val label: String,
         val containerId: Int,
         val nameId: Int,
-        val timeId: Int
+        val timeId: Int,
+        val requestOffset: Int
     )
 
     override fun onUpdate(
@@ -325,8 +344,19 @@ class SalahWidgetProvider : AppWidgetProvider() {
         appWidgetIds: IntArray
     ) {
         for (appWidgetId in appWidgetIds) {
-            updateWidget(context, appWidgetManager, appWidgetId)
+            val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
+            updateWidget(context, appWidgetManager, appWidgetId, options)
         }
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle
+    ) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        updateWidget(context, appWidgetManager, appWidgetId, newOptions)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -336,15 +366,37 @@ class SalahWidgetProvider : AppWidgetProvider() {
                 if (isActive) {
                     KhushuRestoreReceiver.restoreOriginalState(context)
                 } else {
-                    KhushuRestoreReceiver.activateKhushuDirectly(context, "silent", 30)
+                    val result = KhushuRestoreReceiver.activateKhushuDirectly(context, "silent", 30, sourceKey = "", origin = "widget_ui")
+                    if (result != KhushuActivationResult.ACTIVATED && result != KhushuActivationResult.ALREADY_ACTIVE) {
+                        Log.e(TAG, "Failed activating Khushu from widget: $result")
+                    }
                 }
-                updateAllWidgets(context)
+                WidgetRenderHelper.updateAllHemmatyWidgets(context)
             }
             ACTION_INCREMENT_TASBEEH -> {
+                WidgetRenderHelper.recordTasbeehIncrement(context, 1)
+                WidgetRenderHelper.updateAllHemmatyWidgets(context)
+            }
+            ACTION_RESET_TASBEEH -> {
                 val prefs = context.getSharedPreferences(AthanAlarmPlugin.PREFS_NAME, Context.MODE_PRIVATE)
-                val currentCount = prefs.getInt("widget_tasbeeh_count", 0)
-                prefs.edit().putInt("widget_tasbeeh_count", currentCount + 1).apply()
-                updateAllWidgets(context)
+                prefs.edit().putInt("widget_tasbeeh_count", 0).apply()
+                WidgetRenderHelper.updateAllHemmatyWidgets(context)
+            }
+            ACTION_CYCLE_DHIKR -> {
+                WidgetRenderHelper.cycleDhikr(context)
+                WidgetRenderHelper.updateAllHemmatyWidgets(context)
+            }
+            ACTION_TOGGLE_MARK_PRAYED -> {
+                WidgetRenderHelper.toggleCurrentPrayerPrayed(context)
+                WidgetRenderHelper.updateAllHemmatyWidgets(context)
+            }
+            ACTION_TOGGLE_PRAYER_CELL -> {
+                val prayerKey = intent.getStringExtra(EXTRA_PRAYER_KEY) ?: return
+                WidgetRenderHelper.togglePrayerByKey(context, prayerKey)
+                WidgetRenderHelper.updateAllHemmatyWidgets(context)
+            }
+            ACTION_REFRESH_WIDGET -> {
+                WidgetRenderHelper.updateAllHemmatyWidgets(context)
             }
             else -> {
                 super.onReceive(context, intent)

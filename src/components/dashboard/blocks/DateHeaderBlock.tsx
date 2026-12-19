@@ -1,5 +1,5 @@
 import React from 'react';
-import { Calendar } from 'lucide-react';
+import { Calendar, Pencil } from 'lucide-react';
 import { CardBlockSize, CardBlockAccent } from '../../../types';
 
 interface DateHeaderBlockProps {
@@ -27,14 +27,14 @@ const DateHeaderBlock: React.FC<DateHeaderBlockProps> = React.memo(({
   const moonInfo = getMoonPhaseInfo(hijri.day);
 
   const sizeClasses = {
-    compact: 'text-[10px] sm:text-[11px] px-2.5 py-1',
-    normal: 'text-[11px] sm:text-xs px-3 sm:px-4 py-1.5',
-    large: 'text-xs sm:text-sm px-4 sm:px-5 py-2'
+    compact: 'text-xs px-2 py-0.5',
+    normal: 'text-xs px-2.5 py-1',
+    large: 'text-xs sm:text-sm px-3 py-1'
   }[size];
 
   return (
-    <div className="flex flex-col items-center justify-center text-center gap-2 z-10 w-full border-b border-white/10 pb-2.5">
-      <div className={`flex items-center justify-center gap-2 sm:gap-3 bg-black/20 rounded-full border border-white/10 text-white shadow-xs max-w-full overflow-x-auto whitespace-nowrap scrollbar-none ${sizeClasses}`}>
+    <div className="flex flex-col items-center justify-center text-center gap-1 z-10 w-full">
+      <div className={`flex items-center justify-center gap-1.5 sm:gap-2 bg-black/25 rounded-full border border-white/10 text-white max-w-full whitespace-nowrap ${sizeClasses}`}>
         {/* Clickable Hijri Date */}
         <button
           id="date-header-hijri-quick-adjust-btn"
@@ -46,38 +46,57 @@ const DateHeaderBlock: React.FC<DateHeaderBlockProps> = React.memo(({
               window.dispatchEvent(new CustomEvent('open-hijri-adjust'));
             }
           }}
-          className="flex items-center gap-1.5 font-extrabold text-white hover:text-amber-300 transition-colors cursor-pointer shrink-0 group"
+          className="relative flex items-center gap-1 font-semibold text-white hover:text-white/90 transition-colors cursor-pointer shrink-0 group"
           title="اضغط لضبط وتعديل التاريخ الهجري فوراً"
-          aria-label={`التاريخ الهجري: ${hijri.fullString} - اضغط لضبط التاريخ الهجري`}
+          aria-label={`ضبط التاريخ الهجري: ${hijri.fullString}`}
         >
-          <Calendar className="w-3.5 h-3.5 text-amber-300 shrink-0 group-hover:scale-110 transition-transform" />
-          <span className="leading-none drop-shadow-xs">{hijri.fullString}</span>
-          <span className="text-[9px] px-1 py-0.5 rounded-md bg-white/10 text-amber-300/80 group-hover:text-amber-200 group-hover:bg-white/20 transition-all font-medium">
-            ضبط ✏️
+          <span
+            aria-hidden="true"
+            data-touch-target="true"
+            className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 min-h-11 min-w-11 w-full"
+          />
+          <Calendar className="w-3 h-3 text-white dark:text-gold shrink-0" aria-hidden="true" />
+          <span className="leading-none">{hijri.fullString}</span>
+          <span className="inline-flex items-center gap-0.5 text-xs font-medium text-white/85 group-hover:text-white transition-colors leading-none ps-0.5">
+            <span>ضبط</span>
+            <Pencil className="w-3 h-3 text-white dark:text-gold shrink-0" aria-hidden="true" />
           </span>
         </button>
+
+        <span className="h-3 w-px bg-white/20 shrink-0" aria-hidden="true" />
 
         {/* Clickable Sleek Moon Phase Circle */}
         <button
           type="button"
           onClick={() => setActiveTab && setActiveTab('moon')}
-          className="w-6 h-6 sm:w-6.5 sm:h-6.5 rounded-full bg-amber-400/25 hover:bg-amber-400/45 border border-amber-300/40 hover:border-amber-300 flex items-center justify-center text-xs sm:text-sm hover:scale-110 active:scale-95 transition-all cursor-pointer shadow-xs shrink-0 group"
+          className="relative w-6 h-6 rounded-full bg-black/25 hover:bg-black/40 border border-white/15 flex items-center justify-center text-xs active:scale-95 transition-colors cursor-pointer shrink-0"
           title={`طور القمر اليوم: ${moonInfo.name} (${toArabicNumbers(moonInfo.illumination)}% إضاءة) - اضغط لعرض صفحة أطوار القمر`}
           aria-label={`طور القمر اليوم: ${moonInfo.name} - فتح صفحة أطوار القمر`}
         >
-          <span className="leading-none group-hover:rotate-12 transition-transform filter drop-shadow-xs">{moonInfo.icon}</span>
+          <span
+            aria-hidden="true"
+            data-touch-target="true"
+            className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 min-h-11 min-w-11"
+          />
+          <span className="leading-none">{moonInfo.icon}</span>
         </button>
+
+        <span className="h-3 w-px bg-white/20 shrink-0" aria-hidden="true" />
 
         {/* Clickable Gregorian Date & Day Name */}
         <button
           type="button"
           onClick={() => setActiveTab && setActiveTab('calendar')}
-          className="flex items-center gap-1.5 font-bold text-white/90 hover:text-amber-200 transition-colors cursor-pointer shrink-0"
+          className="relative flex items-center gap-1.5 font-medium text-white/95 hover:text-white transition-colors cursor-pointer shrink-0"
           title="اضغط لعرض التقويم الكامل"
           aria-label={`اليوم والتاريخ الميلادي: ${dayNameArabic} ${gregorianClean} - فتح التقويم`}
         >
-          <span className="font-black text-amber-200 leading-none">{dayNameArabic}</span>
-          <span className="text-white/25 font-light">•</span>
+          <span
+            aria-hidden="true"
+            data-touch-target="true"
+            className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 min-h-11 min-w-11 w-full"
+          />
+          <span className="font-semibold text-white dark:text-gold leading-none">{dayNameArabic}</span>
           <span className="leading-none">{gregorianClean}</span>
         </button>
       </div>

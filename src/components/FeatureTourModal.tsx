@@ -25,7 +25,7 @@ export default function FeatureTourModal({ isOpen, onClose, onSelectTab }: Featu
 
   const handleNext = () => {
     if (currentStepIndex < TOUR_STEPS.length - 1) {
-      setCurrentStepIndex(prev => prev + 1);
+      setCurrentStepIndex((prev) => prev + 1);
     } else {
       onClose();
     }
@@ -33,7 +33,7 @@ export default function FeatureTourModal({ isOpen, onClose, onSelectTab }: Featu
 
   const handlePrev = () => {
     if (currentStepIndex > 0) {
-      setCurrentStepIndex(prev => prev - 1);
+      setCurrentStepIndex((prev) => prev - 1);
     }
   };
 
@@ -45,20 +45,19 @@ export default function FeatureTourModal({ isOpen, onClose, onSelectTab }: Featu
   return (
     <AnimatePresence>
       <div
-        className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/80 backdrop-blur-md animate-fade-in"
+        className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/75 backdrop-blur-sm"
         dir="rtl"
       >
         <motion.div
-          initial={{ opacity: 0, scale: 0.92, y: 15 }}
+          initial={{ opacity: 0, scale: 0.94, y: 12 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.92, y: 15 }}
-          transition={{ duration: 0.25, ease: 'easeOut' }}
+          exit={{ opacity: 0, scale: 0.94, y: 12 }}
+          transition={{ duration: 0.22, ease: 'easeOut' }}
           role="dialog"
           aria-modal="true"
           aria-label="جولة استكشاف مميزات التطبيق"
-          className="bg-white dark:bg-[#131922] w-full max-w-xl rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[90vh] text-right"
+          className="bg-surface-card w-full max-w-xl rounded-[var(--radius-card)] border border-line shadow-2xl overflow-hidden flex flex-col max-h-[calc(100dvh-1.5rem)] text-right"
         >
-          {/* Header Banner */}
           <TourHeaderBanner
             currentStep={currentStep}
             currentStepIndex={currentStepIndex}
@@ -66,10 +65,8 @@ export default function FeatureTourModal({ isOpen, onClose, onSelectTab }: Featu
             onClose={onClose}
           />
 
-          {/* Modal Body */}
           <TourStepBody currentStep={currentStep} />
 
-          {/* Footer Controls */}
           <TourFooterControls
             steps={TOUR_STEPS}
             currentStepIndex={currentStepIndex}

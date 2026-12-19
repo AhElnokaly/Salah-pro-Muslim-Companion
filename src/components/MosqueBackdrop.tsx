@@ -377,13 +377,13 @@ export const IllustratedBackdrop = memo(function IllustratedBackdrop({
 
   return (
     <div 
-      className={`w-full h-full relative overflow-hidden pointer-events-none select-none transition-opacity duration-200 ${className}`}
+      className={`w-full h-full relative overflow-hidden pointer-events-none select-none shrink-0 transition-opacity duration-200 ${className}`}
       style={{ opacity: alphaVal }}
     >
       <img
         src={imagePath}
         alt={`Islamic Backdrop ${backdropKey}`}
-        className="w-full h-full object-cover object-center transition-all duration-300 pointer-events-none"
+        className="w-full h-full object-cover object-top shrink-0 transition-all duration-300 pointer-events-none"
         referrerPolicy="no-referrer"
         onError={(e) => {
           // Hide broken image gracefully if file fails to load

@@ -4,15 +4,18 @@
  */
 
 import React, { useState, useRef, useEffect } from 'react';
+import { AlertTriangle } from 'lucide-react';
 import { AppSettings, ClockFace, PrayerName, PrayerLog, PrayerStatus } from '../../types';
 import { getArabicPrayerName } from '../../utils/prayerCalc';
 import { getHijriDate } from '../../utils/hijri';
-import { safeSetItem, safeGetItem, safeGetJSON } from '../../utils/storage';
+import { safeSetItem, safeGetJSON } from '../../utils/storage';
 import { StorageFacade } from '../../domain/storage/StorageFacade';
-import { AudioTrack, getAudioUrl, LOCAL_FALLBACK_AUDIO } from '../../utils/audioStorage';
+import { AudioTrack, getAudioUrl, LOCAL_FALLBACK_AUDIO, revokeAudioBlobUrl } from '../../utils/audioStorage';
 import { stopAudioSafely } from '../../utils/audioUtils';
+import { resolvePreviewSource, describePreviewSource, PreviewSourceKind } from '../../utils/previewSource';
 import { resolveMuezzinId } from '../../utils/muezzinResolver';
 import { syncPrayerMuezzinsToNative } from '../../services/athanAlarmPlugin';
+import type { ProhibitedPrayerWindow } from '../../utils/prohibitedPrayerWindows';
 import { getExactCountdown } from './prayerUtils';
 import { PrayerCityCountdownCard } from './PrayerCityCountdownCard';
 import { PrayerTimeRowItem } from './PrayerTimeRowItem';
@@ -57,6 +60,7 @@ interface PrayerTimesViewProps {
   dayLogs?: Record<string, PrayerLog>;
   handleLogPrayerStatus?: (prayer: PrayerName, status: PrayerStatus) => void;
   onNavigateTab?: (tab: string, subTab?: string) => void;
+  activeProhibitedWindow?: ProhibitedPrayerWindow | null;
 }
 
 export const PrayerTimesView: React.FC<PrayerTimesViewProps> = ({
@@ -87,6 +91,8 @@ export const PrayerTimesView: React.FC<PrayerTimesViewProps> = ({
   setLogSuccessMessage = (_msg: string) => {},
   setShowDuhaModal = (_show: boolean) => {},
   setShowNightPrayersModal = (_show: boolean) => {},
+  onNavigateTab,
+  activeProhibitedWindow,
 }) => {
   const activeTargetDate = targetDate || new Date();
   const activeHijri = hijri || getHijriDate(activeTargetDate, settings.hijriOffset);
@@ -110,9 +116,13 @@ export const PrayerTimesView: React.FC<PrayerTimesViewProps> = ({
   const activeFajrMuezzin = propFajrMuezzin || activePrayerMuezzins.Fajr || resolveMuezzinId('Fajr');
   const activeCurrentMuezzin = propCurrentMuezzin || activePrayerMuezzins.Dhuhr || resolveMuezzinId('Dhuhr');
 
-  // Dedicated Audio Preview Controller for Responsive Playback
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
   const previewReqRef = useRef<number>(0);
+  const previewBlobUrlRef = useRef<string | null>(null);
+  const releasePreviewBlob = () => {
+    revokeAudioBlobUrl(previewBlobUrlRef.current);
+    previewBlobUrlRef.current = null;
+  };
   const [playingPrayer, setPlayingPrayer] = useState<string | null>(null);
 
   useEffect(() => {
@@ -122,6 +132,8 @@ export const PrayerTimesView: React.FC<PrayerTimesViewProps> = ({
         stopAudioSafely(previewAudioRef.current);
         previewAudioRef.current = null;
       }
+      revokeAudioBlobUrl(previewBlobUrlRef.current);
+      previewBlobUrlRef.current = null;
     };
   }, []);
 
@@ -139,6 +151,7 @@ export const PrayerTimesView: React.FC<PrayerTimesViewProps> = ({
         stopAudioSafely(previewAudioRef.current);
         previewAudioRef.current = null;
       }
+      releasePreviewBlob();
       setPlayingPrayer(null);
       setLogSuccessMessage(`تم إيقاف صوت ${arabicName}`);
       return;
@@ -148,27 +161,29 @@ export const PrayerTimesView: React.FC<PrayerTimesViewProps> = ({
       stopAudioSafely(previewAudioRef.current);
       previewAudioRef.current = null;
     }
+    releasePreviewBlob();
 
-    // Call setPlayingPrayer(pName) IMMEDIATELY (before any await) so a second tap hits the stop branch
     setPlayingPrayer(pName);
 
-    // Stop global athan player if active so preview never clashes
     if (isPlaying && togglePlayAthan) {
       togglePlayAthan();
     }
 
     const isFajr = pName === 'Fajr';
     const track = muezzins.find(m => m.id === activeMuezzinId) || muezzins[0];
-    const initialUrl = track?.url || (isFajr ? LOCAL_FALLBACK_AUDIO.fajr : LOCAL_FALLBACK_AUDIO.general);
+    const fallbackPath = isFajr ? LOCAL_FALLBACK_AUDIO.fajr : LOCAL_FALLBACK_AUDIO.general;
+    const initialUrl = track?.url || fallbackPath;
+    const needsResolve = !initialUrl.startsWith('/audio/');
+    let sourceKind: PreviewSourceKind = needsResolve ? 'default' : 'bundled';
 
-    // Create Audio synchronously within user gesture to prevent browser autoplay block
-    let finalSrc = initialUrl.startsWith('db://') ? (isFajr ? LOCAL_FALLBACK_AUDIO.fajr : LOCAL_FALLBACK_AUDIO.general) : initialUrl;
+    let finalSrc = needsResolve ? fallbackPath : initialUrl;
     const audio = new Audio(finalSrc);
     audio.volume = Math.max(0, Math.min(1, prayerVol));
 
     audio.onended = () => {
       if (previewAudioRef.current !== audio || req !== previewReqRef.current) return;
       setPlayingPrayer(null);
+      releasePreviewBlob();
     };
 
     audio.onerror = () => {
@@ -179,7 +194,7 @@ export const PrayerTimesView: React.FC<PrayerTimesViewProps> = ({
         audio.src = fallbackSrc;
         audio.play().then(() => {
           if (previewAudioRef.current !== audio || req !== previewReqRef.current) return;
-          setLogSuccessMessage(`جارٍ تشغيل الصوت المدمج لـ ${arabicName}...`);
+          setLogSuccessMessage(`جارٍ تشغيل صوت ${arabicName} للتجربة (${describePreviewSource('default')})...`);
         }).catch((err: any) => {
           if (err?.name === 'AbortError' || previewAudioRef.current !== audio || req !== previewReqRef.current) return;
           setPlayingPrayer(null);
@@ -193,37 +208,39 @@ export const PrayerTimesView: React.FC<PrayerTimesViewProps> = ({
 
     previewAudioRef.current = audio;
 
-    // Resolve db:// asynchronously if needed
-    if (initialUrl.startsWith('db://')) {
-      try {
-        const resolved = await getAudioUrl(initialUrl, track?.id);
-        if (req !== previewReqRef.current || previewAudioRef.current !== audio) return;
-        if (resolved) {
-          finalSrc = resolved;
-          audio.src = resolved;
-        }
-      } catch {
-        if (req !== previewReqRef.current || previewAudioRef.current !== audio) return;
-        // Keep initial fallback
+    if (needsResolve) {
+      const resolved = await resolvePreviewSource(
+        track ? { id: track.id, url: initialUrl } : { url: initialUrl },
+        isFajr,
+        getAudioUrl,
+        LOCAL_FALLBACK_AUDIO,
+        typeof navigator !== 'undefined' ? navigator.onLine : true
+      );
+      if (req !== previewReqRef.current || previewAudioRef.current !== audio) {
+        if (resolved.kind === 'local') revokeAudioBlobUrl(resolved.src);
+        return;
       }
+      finalSrc = resolved.src;
+      sourceKind = resolved.kind;
+      previewBlobUrlRef.current = resolved.kind === 'local' ? resolved.src : null;
+      audio.src = resolved.src;
     }
 
     try {
       await audio.play();
       if (req !== previewReqRef.current || previewAudioRef.current !== audio) return;
-      setLogSuccessMessage(`جارٍ تشغيل صوت ${arabicName} للتجربة...`);
+      setLogSuccessMessage(`جارٍ تشغيل صوت ${arabicName} للتجربة (${describePreviewSource(sourceKind)})...`);
     } catch (err: any) {
       if (err?.name === 'AbortError') return;
       if (req !== previewReqRef.current || previewAudioRef.current !== audio) return;
 
       console.warn('Direct preview play error:', err);
-      // Attempt local fallback directly without ever triggering global AthanOverlay
       if (!finalSrc.startsWith('/audio/')) {
         const fallbackSrc = isFajr ? LOCAL_FALLBACK_AUDIO.fajr : LOCAL_FALLBACK_AUDIO.general;
         audio.src = fallbackSrc;
         audio.play().then(() => {
           if (req !== previewReqRef.current || previewAudioRef.current !== audio) return;
-          setLogSuccessMessage(`جارٍ تشغيل الصوت المدمج لـ ${arabicName}...`);
+          setLogSuccessMessage(`جارٍ تشغيل صوت ${arabicName} للتجربة (${describePreviewSource('default')})...`);
         }).catch((fallbackErr: any) => {
           if (fallbackErr?.name === 'AbortError' || req !== previewReqRef.current || previewAudioRef.current !== audio) return;
           setPlayingPrayer(null);
@@ -265,7 +282,7 @@ export const PrayerTimesView: React.FC<PrayerTimesViewProps> = ({
         setLogSuccessMessage(`تعذر مزامنة صوت الأذان (${pName}) مع النظام، سيتم استخدام الصوت الاحتياطي.`);
       } else {
         const arabicPrayer = getArabicPrayerName(pName as PrayerName);
-        setLogSuccessMessage(`تم حفظ ومزامنة صوت أذان ${arabicPrayer} بنجاح ✓`);
+        setLogSuccessMessage(`تم حفظ ومزامنة صوت أذان ${arabicPrayer} بنجاح.`);
       }
     } catch (e) {
       console.warn('[PrayerTimesView] Error syncing prayer muezzin to native:', e);
@@ -315,7 +332,7 @@ export const PrayerTimesView: React.FC<PrayerTimesViewProps> = ({
   const { countdownStr, arabicNextName, nextPrayerName } = getExactCountdown(times, currentTime);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Clock & Countdown Header Card */}
       <PrayerCityCountdownCard
         currentTime={currentTime}
@@ -327,6 +344,35 @@ export const PrayerTimesView: React.FC<PrayerTimesViewProps> = ({
         countdownStr={countdownStr}
         nextPrayerTimeStr={times[nextPrayerName as PrayerName] || ''}
       />
+
+      {/* Active Prohibited Window Alert */}
+      {activeProhibitedWindow && (
+        <div
+          role="status"
+          className="bg-danger/10 border border-danger/35 rounded-[var(--radius-card)] p-4 flex items-start justify-between gap-3 text-right"
+        >
+          <div className="flex items-start gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-[var(--radius-row)] bg-danger/15 text-danger flex items-center justify-center shrink-0">
+              <AlertTriangle className="w-4 h-4" />
+            </div>
+            <div className="space-y-0.5 min-w-0">
+              <h4 className="text-xs font-black text-danger">{activeProhibitedWindow.title}</h4>
+              <p className="text-[11px] text-text-secondary font-semibold leading-relaxed">
+                {activeProhibitedWindow.subtitle}
+              </p>
+            </div>
+          </div>
+          {onNavigateTab && (
+            <button
+              type="button"
+              onClick={() => onNavigateTab(activeProhibitedWindow.actionTab)}
+              className="py-1.5 px-3 bg-danger/15 hover:bg-danger/25 text-danger border border-danger/30 rounded-[var(--radius-row)] text-[11px] font-black cursor-pointer whitespace-nowrap shrink-0"
+            >
+              الأذكار
+            </button>
+          )}
+        </div>
+      )}
 
       {/* List of Prayer Times with Sound Mode Switcher */}
       <div className="space-y-3">
@@ -372,18 +418,17 @@ export const PrayerTimesView: React.FC<PrayerTimesViewProps> = ({
               muezzins={muezzins}
               downloadedTrackIds={downloadedTrackIds}
               prayerVolume={prayerVolume}
+              isDuhaProhibited={pName === 'Sunrise' && Boolean(activeProhibitedWindow)}
               onCycleSoundMode={handleCycleSoundMode}
               onTogglePlayAthan={() => handleRowTogglePlay(pName, arabicName, activeMuezzinId, prayerVolume)}
               onOpenDuhaModal={() => setShowDuhaModal(true)}
               onOpenNightPrayersModal={() => setShowNightPrayersModal(true)}
-              onUpdateOffset={(amount) => {
-                onUpdateOffset(pName as PrayerName, amount);
-                const currentVal = prayerOffset + amount;
-                setLogSuccessMessage(
-                  amount > 0
-                    ? `تم تقديم وقت صلاة ${arabicName} بمقدار دقيقة (+${currentVal} د)`
-                    : `تم تأخير وقت صلاة ${arabicName} بمقدار دقيقة (${currentVal} د)`
-                );
+              onOpenPrayerSettings={() => {
+                if (onNavigateTab) {
+                  onNavigateTab('settings', 'prayer');
+                } else {
+                  window.dispatchEvent(new CustomEvent('open-prayer-settings'));
+                }
               }}
               onSelectMuezzin={(val) => {
                 updatePrayerMuezzin(pName, val);
@@ -397,14 +442,13 @@ export const PrayerTimesView: React.FC<PrayerTimesViewProps> = ({
         })}
       </div>
 
-      {/* Integrated Calculation Method & Madhab Selector Card */}
-      {setSettings && (
-        <PrayerCalcMethodCard
-          settings={settings}
-          setSettings={setSettings}
-          setLogSuccessMessage={setLogSuccessMessage}
-        />
-      )}
+      {/* Integrated Calculation Method & Madhab Summary Card (SSOT link to Settings) */}
+      <PrayerCalcMethodCard
+        settings={settings}
+        setSettings={setSettings}
+        setLogSuccessMessage={setLogSuccessMessage}
+        onNavigateTab={onNavigateTab}
+      />
 
       {/* Holy Cities & Al-Aqsa Card */}
       <HolyCitiesPrayerTimesCard
