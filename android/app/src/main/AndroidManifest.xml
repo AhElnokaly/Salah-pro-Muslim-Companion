@@ -77,6 +77,21 @@
         </receiver>
 
         <receiver
+            android:name=".widget.PrayerHubPremiumWidgetProvider"
+            android:label="@string/widget_label_premium"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.salahpro.app.widget.premium.ACTION_REFRESH" />
+                <action android:name="com.salahpro.app.widget.premium.ACTION_MARK_CURRENT" />
+                <action android:name="com.salahpro.app.widget.premium.ACTION_TOGGLE_PRAYER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/prayer_hub_premium_widget_info" />
+        </receiver>
+
+        <receiver
             android:name=".widget.SalahWidgetProvider"
             android:label="@string/widget_label_main"
             android:exported="true">

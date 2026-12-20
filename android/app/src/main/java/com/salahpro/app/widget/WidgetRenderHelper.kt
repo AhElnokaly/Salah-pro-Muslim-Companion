@@ -757,5 +757,6 @@ object WidgetRenderHelper {
         CompactCountdownWidgetProvider.updateAllWidgets(context)
         StripWidgetProvider.updateAllWidgets(context)
         DhikrWidgetProvider.updateAllWidgets(context)
+        PrayerHubPremiumWidgetProvider.updateAllWidgets(context)
     }
 }
