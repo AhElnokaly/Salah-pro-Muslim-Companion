@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import android.util.Log
 import android.view.View
 import android.widget.RemoteViews
@@ -25,18 +26,29 @@ class DhikrWidgetProvider : AppWidgetProvider() {
                 val manager = AppWidgetManager.getInstance(context)
                 val ids = manager.getAppWidgetIds(ComponentName(context, DhikrWidgetProvider::class.java))
                 for (id in ids) {
-                    updateWidget(context, manager, id)
+                    val options = manager.getAppWidgetOptions(id)
+                    updateWidget(context, manager, id, options)
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed updating dhikr widgets", e)
             }
         }
 
-        private fun updateWidget(context: Context, manager: AppWidgetManager, widgetId: Int) {
+        private fun updateWidget(
+            context: Context,
+            manager: AppWidgetManager,
+            widgetId: Int,
+            options: Bundle? = null
+        ) {
             try {
                 val views = RemoteViews(context.packageName, R.layout.salah_dhikr_widget_layout)
                 val flags = WidgetRenderHelper.pendingIntentFlags()
                 val s = WidgetRenderHelper.loadSnapshot(context)
+
+                val minWidthDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) ?: 0
+                val minHeightDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) ?: 0
+                val isNarrow = minWidthDp in 1..209
+                val isShort = minHeightDp in 1..104
 
                 views.setOnClickPendingIntent(R.id.dhikr_widget_root, WidgetRenderHelper.launchAppPendingIntent(context, 30))
 
@@ -75,14 +87,23 @@ class DhikrWidgetProvider : AppWidgetProvider() {
                 val showPhoto = !s.widgetTheme.equals("material_you", ignoreCase = true) && !s.widgetTheme.equals("system", ignoreCase = true)
                 views.setViewVisibility(R.id.dhikr_mosque_bg, if (showPhoto) View.VISIBLE else View.GONE)
 
-                views.setTextViewText(R.id.dhikr_widget_badge, "${s.dhikrPeriodLabel} (اضغط للتبديل)")
+                views.setTextViewText(R.id.dhikr_widget_badge, s.dhikrPeriodLabel)
                 views.setTextViewText(R.id.dhikr_widget_quote, s.dhikrText)
+                views.setViewVisibility(R.id.dhikr_widget_next_prayer, if (isNarrow) View.GONE else View.VISIBLE)
                 views.setTextViewText(R.id.dhikr_widget_next_prayer, "${s.nextPrayerShortTitle} • ${s.nextPrayerTime}")
 
-                views.setTextViewText(
-                    R.id.dhikr_widget_tasbeeh_btn,
-                    WidgetRenderHelper.formatTasbeehButtonLabel("📿 سبّح الآن", s.tasbeehCount)
-                )
+                // Dedicated prominent counter
+                views.setTextViewText(R.id.dhikr_counter_value, WidgetRenderHelper.toArabicDigits(s.tasbeehCount))
+                val hitMilestone = s.tasbeehCount > 0 && (s.tasbeehCount % 33 == 0 || s.tasbeehCount % 100 == 0)
+                val targetLabel = if (hitMilestone) "أتممت ${WidgetRenderHelper.toArabicDigits(s.tasbeehCount)}" else "من ${WidgetRenderHelper.toArabicDigits(s.tasbeehTarget)}"
+                views.setTextViewText(R.id.dhikr_counter_target, targetLabel)
+                views.setTextColor(R.id.dhikr_counter_value, if (hitMilestone) 0xFF34D399.toInt() else 0xFFF0C674.toInt())
+                views.setViewVisibility(R.id.dhikr_counter_target, if (isShort) View.GONE else View.VISIBLE)
+                views.setViewVisibility(R.id.dhikr_counter_box, View.VISIBLE)
+                views.setViewVisibility(R.id.dhikr_counter_divider, View.VISIBLE)
+
+                views.setTextViewText(R.id.dhikr_tasbeeh_btn_text, "سبّح الآن")
+                views.setTextViewText(R.id.dhikr_cycle_btn_text, if (isNarrow) "تبديل" else "تبديل الذكر")
                 views.setViewVisibility(R.id.dhikr_widget_reset_btn, if (s.tasbeehCount > 0) View.VISIBLE else View.GONE)
 
                 manager.updateAppWidget(widgetId, views)
@@ -93,7 +114,20 @@ class DhikrWidgetProvider : AppWidgetProvider() {
     }
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        for (id in appWidgetIds) updateWidget(context, appWidgetManager, id)
+        for (id in appWidgetIds) {
+            val options = appWidgetManager.getAppWidgetOptions(id)
+            updateWidget(context, appWidgetManager, id, options)
+        }
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle
+    ) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        updateWidget(context, appWidgetManager, appWidgetId, newOptions)
     }
 
     override fun onReceive(context: Context, intent: Intent) {

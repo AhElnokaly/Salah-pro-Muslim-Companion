@@ -15,6 +15,7 @@ export interface DhikrIdeaPreset {
   mode: PeriodicDhikrMode;
   label: string;
   phrase: string;
+  defaultSound: AlarmSoundType;
 }
 
 export const PERIODIC_DHIKR_PRESETS: DhikrIdeaPreset[] = [
@@ -22,60 +23,126 @@ export const PERIODIC_DHIKR_PRESETS: DhikrIdeaPreset[] = [
     mode: 'rotate',
     label: 'أذكار متنوعة تلقائياً',
     phrase: 'سبحان الله، والحمد لله، ولا إله إلا الله، والله أكبر',
+    defaultSound: 'baqiyat',
+  },
+  {
+    mode: 'baqiyat',
+    label: 'الباقيات الصالحات',
+    phrase: 'سبحان الله والحمد لله ولا إله إلا الله والله أكبر',
+    defaultSound: 'baqiyat',
   },
   {
     mode: 'tasbeeh',
     label: 'التسبيح والتحميد',
     phrase: 'سبحان الله وبحمده، سبحان الله العظيم',
+    defaultSound: 'tasbeeh',
+  },
+  {
+    mode: 'tasbeeh_adad',
+    label: 'التسبيح المضاعف',
+    phrase: 'سبحان الله وبحمده: عدد خلقه، ورضا نفسه، وزنة عرشه، ومداد كلماته',
+    defaultSound: 'tasbeeh_adad',
   },
   {
     mode: 'salawat',
     label: 'الصلاة على النبي ﷺ',
     phrase: 'اللهم صلِّ وسلِّم وبارك على نبينا محمد ﷺ',
+    defaultSound: 'salawat',
   },
   {
     mode: 'istighfar',
     label: 'الاستغفار والتوبة',
     phrase: 'أستغفر الله العظيم الذي لا إله إلا هو الحي القيوم وأتوب إليه',
+    defaultSound: 'istighfar',
+  },
+  {
+    mode: 'sayyid_istighfar',
+    label: 'سيد الاستغفار',
+    phrase: 'اللهم أنت ربي لا إله إلا أنت خلقتني وأنا عبدك...',
+    defaultSound: 'sayyid_istighfar',
   },
   {
     mode: 'hawqala',
     label: 'الحوقلة (كنز الجنة)',
     phrase: 'لا حول ولا قوة إلا بالله العلي العظيم',
+    defaultSound: 'hawqala',
   },
   {
     mode: 'tahlil',
     label: 'التهليل والتوحيد',
     phrase: 'لا إله إلا الله وحده لا شريك له، له الملك وله الحمد وهو على كل شيء قدير',
+    defaultSound: 'tahlil',
+  },
+  {
+    mode: 'hasbiyallah',
+    label: 'حسبي الله ونعم الوكيل',
+    phrase: 'حسبي الله لا إله إلا هو عليه توكلت وهو رب العرش العظيم',
+    defaultSound: 'hasbiyallah',
+  },
+  {
+    mode: 'dhun_nun',
+    label: 'دعاء ذي النون',
+    phrase: 'لا إله إلا أنت سبحانك إني كنت من الظالمين',
+    defaultSound: 'dhun_nun',
+  },
+  {
+    mode: 'radeetu',
+    label: 'رضيت بالله رباً',
+    phrase: 'رضيت بالله رباً، وبالإسلام ديناً، وبمحمد ﷺ نبياً',
+    defaultSound: 'radeetu',
   },
   {
     mode: 'custom',
-    label: 'نص ذكر مخصص',
+    label: 'ذكر مخصص (من قائمتك)',
     phrase: 'سبحان الله وبحمده، سبحان الله العظيم',
+    defaultSound: 'tasbeeh',
   },
 ];
 
+export const DHIKR_PRESET_DEFAULT_SOUND: Record<PeriodicDhikrMode, AlarmSoundType> =
+  PERIODIC_DHIKR_PRESETS.reduce((acc, p) => {
+    acc[p.mode] = p.defaultSound;
+    return acc;
+  }, {} as Record<PeriodicDhikrMode, AlarmSoundType>);
+
 const ROTATING_DHIKR_PHRASES = [
   'سبحان الله وبحمده، سبحان الله العظيم',
-  'اللهم صلِّ وسلِّم وبارك على نبينا محمد ﷺ',
-  'أستغفر الله العظيم وأتوب إليه',
+  'سبحان الله والحمد لله ولا إله إلا الله والله أكبر',
   'لا حول ولا قوة إلا بالله العلي العظيم',
-  'لا إله إلا الله وحده لا شريك له، له الملك وله الحمد',
+  'لا إله إلا الله وحده لا شريك له، له الملك وله الحمد وهو على كل شيء قدير',
+  'أستغفر الله العظيم وأتوب إليه',
+  'حسبي الله لا إله إلا هو عليه توكلت وهو رب العرش العظيم',
+  'لا إله إلا أنت سبحانك إني كنت من الظالمين',
+  'رضيت بالله رباً، وبالإسلام ديناً، وبمحمد ﷺ نبياً',
+  'اللهم صلِّ وسلِّم وبارك على نبينا محمد ﷺ',
 ];
 
 export const FRIDAY_KAHF_TIME_PRESETS = ['08:00', '09:00', '10:00', '11:00'];
 
 export function getPeriodicDhikrPhrase(
-  pushSettings: Pick<PushNotificationSettings, 'periodicDhikrMode' | 'periodicCustomText'>,
+  pushSettings: Pick<
+    PushNotificationSettings,
+    'periodicDhikrMode' | 'periodicCustomText' | 'customDhikrList' | 'selectedCustomDhikrId'
+  >,
   slotIndex = 0
 ): string {
   const mode = pushSettings.periodicDhikrMode || 'rotate';
+  const customList = (pushSettings.customDhikrList || [])
+    .map((item) => ({ ...item, text: item.text.trim() }))
+    .filter((item) => item.text.length > 0);
+
   if (mode === 'custom') {
+    if (pushSettings.selectedCustomDhikrId) {
+      const selected = customList.find((item) => item.id === pushSettings.selectedCustomDhikrId);
+      if (selected) return selected.text;
+    }
     const custom = (pushSettings.periodicCustomText || '').trim();
     if (custom.length > 0) return custom;
+    if (customList.length > 0) return customList[0].text;
   }
   if (mode === 'rotate') {
-    return ROTATING_DHIKR_PHRASES[Math.abs(slotIndex) % ROTATING_DHIKR_PHRASES.length];
+    const pool = [...ROTATING_DHIKR_PHRASES, ...customList.map((item) => item.text)];
+    return pool[Math.abs(slotIndex) % pool.length];
   }
   const found = PERIODIC_DHIKR_PRESETS.find((p) => p.mode === mode);
   return found ? found.phrase : ROTATING_DHIKR_PHRASES[0];
@@ -137,7 +204,7 @@ export function buildEffectiveSystemAlarmConfigs(
   if (pushSettings.adhkarPeriodic) {
     const slots = buildPeriodicDhikrTimeSlots(pushSettings.periodicIntervalHours || 2);
     const audio = resolveAlarmAudio(
-      pushSettings.periodicSoundType || 'salawat',
+      pushSettings.periodicSoundType || DHIKR_PRESET_DEFAULT_SOUND[pushSettings.periodicDhikrMode || 'rotate'] || 'baqiyat',
       pushSettings.periodicNotifyMode || 'both',
       pushSettings
     );

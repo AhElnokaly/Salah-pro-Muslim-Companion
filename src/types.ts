@@ -256,7 +256,29 @@ export const DEFAULT_CARD_LAYOUT: MainCardLayout = {
   ],
 };
 
-export type AlarmSoundType = 'adhan' | 'speech' | 'duaa' | 'hayya' | 'takbeer' | 'alsalatu_khayr' | 'salawat' | 'istighfar' | 'ayat_kursi' | 'beep' | 'reminder' | 'vibrate' | 'silent';
+export type AlarmSoundType =
+  | 'adhan'
+  | 'speech'
+  | 'duaa'
+  | 'hayya'
+  | 'takbeer'
+  | 'alsalatu_khayr'
+  | 'salawat'
+  | 'istighfar'
+  | 'ayat_kursi'
+  | 'tasbeeh'
+  | 'tasbeeh_adad'
+  | 'baqiyat'
+  | 'hawqala'
+  | 'tahlil'
+  | 'sayyid_istighfar'
+  | 'hasbiyallah'
+  | 'dhun_nun'
+  | 'radeetu'
+  | 'beep'
+  | 'reminder'
+  | 'vibrate'
+  | 'silent';
 
 export type AlarmNotifyMode = 'sound' | 'vibrate' | 'both' | 'silent';
 

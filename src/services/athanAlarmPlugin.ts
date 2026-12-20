@@ -90,13 +90,30 @@ export interface AthanAlarmPlugin {
   updateWidgetData(options: { data: Record<string, any>; cityName: string }): Promise<{ updated: boolean }>;
   consumeWidgetPrayerLogs?(): Promise<{ logs: Array<{ dateKey: string; prayerKey: string; status: string; timestamp: number }> }>;
   consumeWidgetTasbeehLogs?(): Promise<{ logs: Array<{ dateKey: string; delta: number; totalCount: number; timestamp: number }> }>;
-  requestPinWidget?(options: { kind: 'main' | 'compact' | 'strip' | 'dhikr' }): Promise<{ supported: boolean; requested: boolean }>;
+  requestPinWidget?(options: { kind: 'main' | 'compact' | 'strip' | 'dhikr' | 'prayer_hub_premium' }): Promise<{ supported: boolean; requested: boolean }>;
+  updatePrayerHubPremiumPrefs?(options: {
+    theme?: 'auto' | 'navy' | 'emerald' | 'onyx';
+    showMosqueImage?: boolean;
+    showHijriDate?: boolean;
+    showPrayerTimeline?: boolean;
+    showMoonPhase?: boolean;
+    presentationMode?: 'auto' | 'compact' | 'standard' | 'expanded';
+  }): Promise<{ success: boolean }>;
   checkExactAlarmPermission(): Promise<{ granted: boolean }>;
   requestExactAlarmPermission(): Promise<{ requested: boolean }>;
   checkBatteryOptimization(): Promise<{ isOptimized: boolean; isIgnoringBatteryOptimizations: boolean }>;
   requestIgnoreBatteryOptimization(): Promise<{ requested: boolean }>;
   checkNotificationPermission(): Promise<{ granted: boolean; status: string }>;
   requestNotificationPermission(): Promise<{ granted: boolean; status: string }>;
+  checkOverlayPermission?(): Promise<{ granted: boolean; canUseFullScreenIntent: boolean; sdkInt: number }>;
+  requestOverlayPermission?(): Promise<{ requested: boolean; granted: boolean }>;
+  requestFullScreenIntentPermission?(): Promise<{ requested: boolean; granted: boolean }>;
+  clearAthanLockScreenFlags?(): Promise<{ cleared: boolean }>;
+  triggerAthanOverlayTest?(options?: { prayerName?: string; delaySeconds?: number }): Promise<{
+    triggered: boolean;
+    delaySeconds: number;
+    overlayGranted: boolean;
+  }>;
   checkLocationPermission?(): Promise<{ granted: boolean; fineGranted?: boolean; coarseGranted?: boolean; status: string }>;
   requestAndGetLocation?(): Promise<{
     granted: boolean;
@@ -435,6 +452,25 @@ const AthanAlarm = registerPlugin<AthanAlarmPlugin>('AthanAlarm', {
       }
       return { granted: false, status: 'denied' };
     },
+    checkOverlayPermission: async () => {
+      return { granted: true, canUseFullScreenIntent: true, sdkInt: 0 };
+    },
+    requestOverlayPermission: async () => {
+      return { requested: false, granted: true };
+    },
+    requestFullScreenIntentPermission: async () => {
+      return { requested: false, granted: true };
+    },
+    clearAthanLockScreenFlags: async () => {
+      return { cleared: true };
+    },
+    triggerAthanOverlayTest: async (options) => {
+      return {
+        triggered: true,
+        delaySeconds: options?.delaySeconds ?? 0,
+        overlayGranted: true,
+      };
+    },
     checkLocationPermission: async () => {
       return { granted: false, status: 'prompt' };
     },
@@ -509,6 +545,92 @@ export async function openAppNotificationSettings(): Promise<boolean> {
   } catch (err) {
     console.warn('[AthanAlarm]: Failed to open notification settings:', err);
     return false;
+  }
+}
+
+export interface OverlayPermissionStatus {
+  granted: boolean;
+  canUseFullScreenIntent: boolean;
+  sdkInt: number;
+}
+
+export async function checkAthanOverlayPermissions(): Promise<OverlayPermissionStatus> {
+  try {
+    if (Capacitor.isNativePlatform() && AthanAlarm.checkOverlayPermission) {
+      const res = await AthanAlarm.checkOverlayPermission();
+      return {
+        granted: Boolean(res.granted),
+        canUseFullScreenIntent: Boolean(res.canUseFullScreenIntent),
+        sdkInt: Number(res.sdkInt ?? 0),
+      };
+    }
+    return { granted: true, canUseFullScreenIntent: true, sdkInt: 0 };
+  } catch (err) {
+    console.warn('[AthanAlarm]: Failed to check overlay permissions:', err);
+    return { granted: false, canUseFullScreenIntent: false, sdkInt: 0 };
+  }
+}
+
+export async function requestOverlayPermission(): Promise<{ requested: boolean; granted: boolean }> {
+  try {
+    if (Capacitor.isNativePlatform() && AthanAlarm.requestOverlayPermission) {
+      const res = await AthanAlarm.requestOverlayPermission();
+      return { requested: Boolean(res.requested), granted: Boolean(res.granted) };
+    }
+    return { requested: false, granted: true };
+  } catch (err) {
+    console.warn('[AthanAlarm]: Failed to request overlay permission:', err);
+    return { requested: false, granted: false };
+  }
+}
+
+export async function requestFullScreenIntentPermission(): Promise<{ requested: boolean; granted: boolean }> {
+  try {
+    if (Capacitor.isNativePlatform() && AthanAlarm.requestFullScreenIntentPermission) {
+      const res = await AthanAlarm.requestFullScreenIntentPermission();
+      return { requested: Boolean(res.requested), granted: Boolean(res.granted) };
+    }
+    return { requested: false, granted: true };
+  } catch (err) {
+    console.warn('[AthanAlarm]: Failed to request full-screen intent permission:', err);
+    return { requested: false, granted: false };
+  }
+}
+
+export async function clearAthanLockScreenFlags(): Promise<void> {
+  try {
+    if (Capacitor.isNativePlatform() && AthanAlarm.clearAthanLockScreenFlags) {
+      await AthanAlarm.clearAthanLockScreenFlags();
+    }
+  } catch (err) {
+    console.warn('[AthanAlarm]: Failed clearing lock-screen flags:', err);
+  }
+}
+
+export async function triggerAthanOverlayTest(options?: {
+  prayerName?: string;
+  delaySeconds?: number;
+}): Promise<{ triggered: boolean; delaySeconds: number; overlayGranted: boolean }> {
+  const delaySeconds = Math.max(0, Math.min(15, options?.delaySeconds ?? 0));
+  const prayerName = options?.prayerName || 'العصر';
+  try {
+    if (Capacitor.isNativePlatform() && AthanAlarm.triggerAthanOverlayTest) {
+      const res = await AthanAlarm.triggerAthanOverlayTest({ prayerName, delaySeconds });
+      return {
+        triggered: Boolean(res.triggered),
+        delaySeconds: Number(res.delaySeconds ?? delaySeconds),
+        overlayGranted: Boolean(res.overlayGranted),
+      };
+    }
+    if (typeof window !== 'undefined') {
+      window.setTimeout(() => {
+        window.dispatchEvent(new CustomEvent('trigger-athan-simulation', { detail: { isTest: true } }));
+      }, delaySeconds * 1000);
+    }
+    return { triggered: true, delaySeconds, overlayGranted: true };
+  } catch (err) {
+    console.warn('[AthanAlarm]: Failed triggering Athan overlay test:', err);
+    return { triggered: false, delaySeconds, overlayGranted: false };
   }
 }
 
@@ -1175,7 +1297,29 @@ export interface WidgetTasbeehLogEvent {
   timestamp: number;
 }
 
-export type NativeWidgetKind = 'main' | 'compact' | 'strip' | 'dhikr';
+export type NativeWidgetKind = 'main' | 'compact' | 'strip' | 'dhikr' | 'prayer_hub_premium';
+
+export interface PrayerHubPremiumPrefsInput {
+  theme?: 'auto' | 'navy' | 'emerald' | 'onyx';
+  showMosqueImage?: boolean;
+  showHijriDate?: boolean;
+  showPrayerTimeline?: boolean;
+  showMoonPhase?: boolean;
+  presentationMode?: 'auto' | 'compact' | 'standard' | 'expanded';
+}
+
+export async function syncPrayerHubPremiumPrefs(prefs: PrayerHubPremiumPrefsInput): Promise<boolean> {
+  try {
+    if (!Capacitor.isNativePlatform() || !AthanAlarm.updatePrayerHubPremiumPrefs) {
+      return false;
+    }
+    const res = await AthanAlarm.updatePrayerHubPremiumPrefs(prefs);
+    return Boolean(res?.success);
+  } catch (e) {
+    console.warn('[AthanAlarm]: Failed to sync Prayer Hub Premium prefs:', e);
+    return false;
+  }
+}
 
 export async function consumeWidgetPrayerLogs(): Promise<WidgetPrayerLogEvent[]> {
   try {

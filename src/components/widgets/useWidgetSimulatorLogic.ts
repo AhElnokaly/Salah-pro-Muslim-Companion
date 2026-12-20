@@ -18,6 +18,7 @@ import {
   getWidgetContextualAdhkar,
   getWidgetContextBadge,
   getTasbeehMilestoneTarget,
+  isPrayerTimeArrived,
 } from './widgetContentHelpers';
 import { WidgetType, WidgetTheme } from './WidgetControls';
 
@@ -200,9 +201,16 @@ export function useWidgetSimulatorLogic({
     return 'Dhuhr';
   }, [currentPrayer]);
 
-  const togglePrayerPrayed = (prayerKey?: string) => {
+  const togglePrayerPrayed = (prayerKey?: string): boolean => {
     const targetKey = prayerKey && prayerKey !== 'Sunrise' ? prayerKey : currentObligatoryPrayer;
     const isCurrentlyPrayed = prayedTodayMap[targetKey] === true;
+
+    // Allow unmarking even if future so accidental/legacy logs can always be cleared.
+    if (!isCurrentlyPrayed && !isPrayerTimeArrived(targetKey, prayerTimes, internalTime)) {
+      showToastNotice(`لم يدخل وقت صلاة ${getArabicName(targetKey)} بعد`, 3200);
+      return false;
+    }
+
     const nextStatus = isCurrentlyPrayed ? 'not_yet' : 'A';
 
     if (setPrayerLogs) {
@@ -225,6 +233,7 @@ export function useWidgetSimulatorLogic({
         [targetKey]: !isCurrentlyPrayed,
       }));
     }
+    return true;
   };
 
   // Contextual adhkar matching Android WidgetRenderHelper
@@ -312,11 +321,11 @@ export function useWidgetSimulatorLogic({
         internalTime.getMinutes() * 60 +
         internalTime.getSeconds();
       let targetSecs = nextMin * 60;
-      if (targetSecs <= nowSecs) targetSecs += 24 * 3600;
+      if (targetSecs < nowSecs) targetSecs += 24 * 3600;
       const diffSecs = Math.max(0, targetSecs - nowSecs);
       const totalMins = Math.floor(diffSecs / 60);
       const remSecs = diffSecs % 60;
-      if (totalMins <= 90) {
+      if (totalMins < 60) {
         return `${String(totalMins).padStart(2, '0')}:${String(remSecs).padStart(2, '0')}`;
       }
       const h = Math.floor(totalMins / 60);
@@ -331,7 +340,7 @@ export function useWidgetSimulatorLogic({
       const m = parseInt(parts[1], 10) || 0;
       const s = parseInt(parts[2], 10) || 0;
       const totalMins = h * 60 + m;
-      if (totalMins <= 90) {
+      if (totalMins < 60) {
         return `${String(totalMins).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
       }
       return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
@@ -524,6 +533,7 @@ export function useWidgetSimulatorLogic({
       compact: 'العد التنازلي المصغّر (٢×٢)',
       strip: 'الشريط الموجز (٤×١)',
       dhikr: 'الأذكار والتسبيح (٤×٢)',
+      prayer_hub_premium: 'مركز الصلاة (Prayer Hub Premium)',
     };
     const res = await requestPinNativeWidget(kind);
     if (res.requested) {

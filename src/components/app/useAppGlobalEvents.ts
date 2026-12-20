@@ -403,9 +403,42 @@ export function useAppGlobalEvents({
       });
     };
 
+    const handleNativeOverlayOpen = (e: Event) => {
+      const detail = (e as CustomEvent<{ prayerName?: string; isTest?: boolean }>)?.detail || {};
+      const arabicToKey: Record<string, PrayerName> = {
+        'الفجر': 'Fajr',
+        'الظهر': 'Dhuhr',
+        'العصر': 'Asr',
+        'المغرب': 'Maghrib',
+        'العشاء': 'Isha',
+      };
+      const rawName = (detail.prayerName || '').trim();
+      const matched = Object.entries(arabicToKey).find(([ar]) => rawName.includes(ar))?.[1];
+      void executeAthanSimulationTrigger({
+        detail: {
+          prayerName: matched || (detail.isTest ? 'Asr' : undefined),
+          autoAthan: !detail.isTest,
+        },
+        current,
+        next,
+        setAthanOverlayPrayer,
+        setShowAthanOverlay,
+        globalAudioRef,
+        togglePlayAthanGlobal,
+      });
+    };
+
+    const handleNativeOverlayStop = () => {
+      setShowAthanOverlay(false);
+    };
+
     window.addEventListener('trigger-athan-simulation', handleSimulationTrigger);
+    window.addEventListener('hemmaty-native-open-athan-overlay', handleNativeOverlayOpen);
+    window.addEventListener('hemmaty-native-stop-athan-overlay', handleNativeOverlayStop);
     return () => {
       window.removeEventListener('trigger-athan-simulation', handleSimulationTrigger);
+      window.removeEventListener('hemmaty-native-open-athan-overlay', handleNativeOverlayOpen);
+      window.removeEventListener('hemmaty-native-stop-athan-overlay', handleNativeOverlayStop);
     };
   }, [current, next, togglePlayAthanGlobal, setAthanOverlayPrayer, setShowAthanOverlay, globalAudioRef]);
 

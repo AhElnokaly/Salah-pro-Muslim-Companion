@@ -103,7 +103,7 @@ export function getWidgetProhibitedBadge(
   if (!activeWindow) return '';
   if (activeWindow.id === 'sunrise') return 'وقت نهي (شروق)';
   if (activeWindow.id === 'zenith') return 'وقت نهي (استواء)';
-  return 'وقت نهي';
+  return 'نهي عن النافلة';
 }
 
 export function getWidgetContextBadge(
@@ -259,3 +259,22 @@ export function getActiveIqamaWindow(
   }
   return null;
 }
+
+/**
+ * Checks whether an obligatory prayer's scheduled time for today has arrived.
+ * Returns false for Sunrise, missing/invalid times, or any prayer strictly in the future.
+ */
+export function isPrayerTimeArrived(
+  prayerKey: string,
+  prayerTimes: PrayerTimes | Record<string, string> | undefined,
+  now: Date
+): boolean {
+  if (!prayerKey || prayerKey === 'Sunrise' || !prayerTimes) return false;
+  const raw = (prayerTimes as Record<string, string>)[prayerKey];
+  if (!raw || !raw.includes(':')) return false;
+  const targetMin = parseTimeToMinutes(raw);
+  if (Number.isNaN(targetMin)) return false;
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  return nowMin >= targetMin;
+}
+

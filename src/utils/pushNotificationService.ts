@@ -11,12 +11,24 @@ import AthanAlarm, { requestNotificationPermission as requestNativeNotificationP
 
 export type PeriodicDhikrMode =
   | 'rotate'
+  | 'baqiyat'
   | 'tasbeeh'
+  | 'tasbeeh_adad'
   | 'salawat'
   | 'istighfar'
+  | 'sayyid_istighfar'
   | 'hawqala'
   | 'tahlil'
+  | 'hasbiyallah'
+  | 'dhun_nun'
+  | 'radeetu'
   | 'custom';
+
+export interface CustomDhikrItem {
+  id: string;
+  text: string;
+  soundType?: AlarmSoundType;
+}
 
 export interface PushNotificationSettings {
   enabled: boolean;
@@ -39,6 +51,8 @@ export interface PushNotificationSettings {
   periodicIntervalHours: number; // e.g. 2
   periodicDhikrMode?: PeriodicDhikrMode;
   periodicCustomText?: string;
+  customDhikrList?: CustomDhikrItem[];
+  selectedCustomDhikrId?: string;
   periodicSoundType?: AlarmSoundType;
   periodicNotifyMode?: AlarmNotifyMode;
   fridayKahf: boolean;
@@ -82,7 +96,9 @@ export const DEFAULT_PUSH_SETTINGS: PushNotificationSettings = {
   periodicIntervalHours: 2,
   periodicDhikrMode: 'rotate',
   periodicCustomText: 'سبحان الله وبحمده، سبحان الله العظيم',
-  periodicSoundType: 'salawat',
+  customDhikrList: [],
+  selectedCustomDhikrId: undefined,
+  periodicSoundType: 'baqiyat',
   periodicNotifyMode: 'both',
   fridayKahf: true,
   fridayKahfTime: '09:00',

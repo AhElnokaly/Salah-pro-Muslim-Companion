@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { AlarmConfig, AlarmSoundType } from '../../types';
 import { safeGetJSON, safeSetJSON } from '../../utils/storage';
-import { SOUND_OPTIONS } from '../alarms/alarmModalConstants';
+import { NON_ATHAN_SOUND_OPTIONS } from '../alarms/alarmModalConstants';
 import { toArabicNumbers } from '../../utils/hijri';
 import ToggleSwitch from '../ui/ToggleSwitch';
 
@@ -398,7 +398,7 @@ export const AdhkarTimingModal: React.FC<AdhkarTimingModalProps> = ({
                       onChange={(e) => setMorningSound(e.target.value as AlarmSoundType)}
                       className="w-full min-h-11 p-2.5 rounded-[var(--radius-row)] border border-line bg-surface-raised text-xs font-bold text-text-primary outline-none"
                     >
-                      {SOUND_OPTIONS.map((opt) => (
+                      {NON_ATHAN_SOUND_OPTIONS.map((opt) => (
                         <option key={opt.type} value={opt.type}>
                           {opt.label} - ({opt.desc})
                         </option>
@@ -534,7 +534,7 @@ export const AdhkarTimingModal: React.FC<AdhkarTimingModalProps> = ({
                       onChange={(e) => setEveningSound(e.target.value as AlarmSoundType)}
                       className="w-full min-h-11 p-2.5 rounded-[var(--radius-row)] border border-line bg-surface-raised text-xs font-bold text-text-primary outline-none"
                     >
-                      {SOUND_OPTIONS.map((opt) => (
+                      {NON_ATHAN_SOUND_OPTIONS.map((opt) => (
                         <option key={opt.type} value={opt.type}>
                           {opt.label} - ({opt.desc})
                         </option>

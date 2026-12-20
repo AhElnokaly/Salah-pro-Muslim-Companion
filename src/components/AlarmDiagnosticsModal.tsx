@@ -10,14 +10,18 @@ import {
   AlertTriangle,
   Play,
   RefreshCw,
+  Layers,
   X,
 } from 'lucide-react';
 import { AppSettings } from '../types';
 import {
   checkExactAlarmPermission,
   checkNotificationPermission,
+  checkAthanOverlayPermissions,
   requestExactAlarmPermission,
   requestNotificationPermission,
+  requestOverlayPermission,
+  triggerAthanOverlayTest,
 } from '../services/athanAlarmPlugin';
 import {
   AlarmReconciliationService,
@@ -40,6 +44,7 @@ export const AlarmDiagnosticsModal: React.FC<AlarmDiagnosticsModalProps> = ({
 }) => {
   const [notificationGranted, setNotificationGranted] = useState<boolean | null>(null);
   const [exactAlarmGranted, setExactAlarmGranted] = useState<boolean | null>(null);
+  const [overlayGranted, setOverlayGranted] = useState<boolean | null>(null);
   const [isReconciling, setIsReconciling] = useState(false);
   const [reconcileStatus, setReconcileStatus] = useState<ReconciliationStatus | null>(null);
   const [goldenTestsPass, setGoldenTestsPass] = useState(false);
@@ -50,6 +55,9 @@ export const AlarmDiagnosticsModal: React.FC<AlarmDiagnosticsModalProps> = ({
 
     const exact = await checkExactAlarmPermission();
     setExactAlarmGranted(exact);
+
+    const overlay = await checkAthanOverlayPermissions();
+    setOverlayGranted(overlay.granted);
 
     const golden = runPrayerCalcGoldenTests();
     setGoldenTestsPass(golden);
@@ -160,6 +168,32 @@ export const AlarmDiagnosticsModal: React.FC<AlarmDiagnosticsModalProps> = ({
                 </span>
               )}
             </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <Layers className="w-4 h-4 text-text-muted shrink-0" aria-hidden="true" />
+                <span className="text-xs sm:text-sm font-bold text-text-primary">
+                  الظهور فوق التطبيقات وشاشة القفل
+                </span>
+              </div>
+              {overlayGranted ? (
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-black text-accent-text bg-accent/15 rounded-md">
+                  <CheckCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>مسموح</span>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await requestOverlayPermission();
+                    setTimeout(runDiagnostics, 500);
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-black text-slate-950 bg-gold hover:bg-gold/90 rounded-md cursor-pointer"
+                >
+                  <span>منح الإذن</span>
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Golden Tests & Prayer Calc Diagnostics */}
@@ -248,16 +282,18 @@ export const AlarmDiagnosticsModal: React.FC<AlarmDiagnosticsModalProps> = ({
 
               <button
                 type="button"
-                disabled
-                aria-disabled="true"
-                className="w-full min-h-11 py-2.5 px-4 bg-surface-raised text-text-muted font-bold text-xs sm:text-sm rounded-[var(--radius-row)] border border-line cursor-not-allowed flex items-center justify-center gap-2"
+                onClick={async () => {
+                  onClose();
+                  await triggerAthanOverlayTest({ prayerName: 'العصر', delaySeconds: 0 });
+                }}
+                className="w-full min-h-11 py-2.5 px-4 bg-info hover:bg-info/90 text-white font-black text-xs sm:text-sm rounded-[var(--radius-row)] transition-colors cursor-pointer flex items-center justify-center gap-2"
               >
                 <Play className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>تجربة الأذان (معلّق)</span>
+                <span>اختبار شاشة الأذان (جديد)</span>
               </button>
             </div>
             <p className="text-[11px] text-center text-text-muted">
-              زر تجربة الأذان معطّل مؤقتاً لحماية الجدول المسجّل، ويمكنك فتح صفحة التشخيص الكاملة من القائمة الجانبية.
+              يختبر شاشة الأذان فوق التطبيقات وشاشة القفل فوراً دون تعديل المنبهات المجدولة.
             </p>
           </div>
         </div>

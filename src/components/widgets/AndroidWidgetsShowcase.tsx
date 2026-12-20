@@ -23,9 +23,11 @@ import {
   Droplets,
   Timer,
   Calendar,
+  Clock,
 } from 'lucide-react';
 import { toArabicNumbers } from '../../utils/hijri';
 import { getMoonPhaseInfo } from '../../utils/moonPhase';
+import { parseTimeToMinutes } from '../../utils/prayerCalc';
 import type { AppSettings, PrayerTimes } from '../../types';
 import type { NativeWidgetKind } from '../../services/athanAlarmPlugin';
 import type { WidgetTheme } from './WidgetControls';
@@ -34,8 +36,10 @@ import { FourStageWidgetProgressBar } from './FourStageWidgetProgressBar';
 import {
   resolveSeasonalWidgetMode,
   getActiveIqamaWindow,
+  isPrayerTimeArrived,
   type SeasonalWidgetMode,
 } from './widgetContentHelpers';
+import { PrayerHubPremiumPreview } from './PrayerHubPremiumPreview';
 import {
   getSmartNotificationsSettings,
   saveSmartNotificationsSettings,
@@ -129,14 +133,9 @@ function getTodayDateKey(date: Date): string {
 }
 
 function parseMinutesSimple(timeStr?: string): number | null {
-  if (!timeStr) return null;
-  const match = timeStr.match(/(\d{1,2}):(\d{2})/);
-  if (!match) return null;
-  let hours = parseInt(match[1], 10);
-  const minutes = parseInt(match[2], 10);
-  if (/م|pm/i.test(timeStr) && hours < 12) hours += 12;
-  if (/ص|am/i.test(timeStr) && hours === 12) hours = 0;
-  return hours * 60 + minutes;
+  if (!timeStr || !timeStr.includes(':')) return null;
+  const mins = parseTimeToMinutes(timeStr);
+  return Number.isFinite(mins) ? mins : null;
 }
 
 function formatMinutesRemaining(diffMinutes: number): string {
@@ -165,7 +164,189 @@ function getPrayerIcon(pKey: string) {
 
 interface UndoNotice {
   message: string;
-  onUndo: () => void;
+  onUndo?: () => void;
+  variant?: 'undo' | 'info';
+}
+
+interface TimeOfDayVisuals {
+  label: string;
+  cardBg: string;
+  fadeFromColor: string;
+  fadeViaColor: string;
+  ambientGlow: string;
+  borderColor: string;
+  accentText: string;
+  useCustomBg: boolean;
+}
+
+function getTimeOfDayVisuals(date: Date, theme: WidgetTheme): TimeOfDayVisuals {
+  if (theme === 'material_you') {
+    return {
+      label: 'تدرج النظام',
+      cardBg: 'linear-gradient(135deg, #0d4b4a 0%, #0b3340 55%, #071e2b 100%)',
+      fadeFromColor: 'rgba(11, 51, 64, 0.94)',
+      fadeViaColor: 'rgba(11, 51, 64, 0.44)',
+      ambientGlow: 'radial-gradient(circle at 26% 34%, rgba(45, 212, 191, 0.24), transparent 62%)',
+      borderColor: 'border-teal-300/40',
+      accentText: 'text-teal-200',
+      useCustomBg: false,
+    };
+  }
+  if (theme === 'glass') {
+    return {
+      label: 'بلوري',
+      cardBg: 'linear-gradient(135deg, rgba(255,255,255,0.20) 0%, rgba(15,23,42,0.52) 100%)',
+      fadeFromColor: 'rgba(15, 23, 42, 0.72)',
+      fadeViaColor: 'rgba(15, 23, 42, 0.34)',
+      ambientGlow: 'radial-gradient(circle at 22% 28%, rgba(255, 255, 255, 0.18), transparent 60%)',
+      borderColor: 'border-white/30',
+      accentText: 'text-amber-200',
+      useCustomBg: false,
+    };
+  }
+  if (theme === 'green') {
+    return {
+      label: 'زمردي',
+      cardBg: 'linear-gradient(135deg, #064e44 0%, #06322d 55%, #041d1c 100%)',
+      fadeFromColor: 'rgba(6, 50, 45, 0.96)',
+      fadeViaColor: 'rgba(6, 50, 45, 0.48)',
+      ambientGlow: 'radial-gradient(circle at 28% 35%, rgba(52, 211, 153, 0.24), transparent 62%)',
+      borderColor: 'border-emerald-300/40',
+      accentText: 'text-amber-300',
+      useCustomBg: true,
+    };
+  }
+  if (theme === 'gold') {
+    return {
+      label: 'ذهبي',
+      cardBg: 'linear-gradient(135deg, #332714 0%, #1f1911 56%, #13100b 100%)',
+      fadeFromColor: 'rgba(31, 25, 17, 0.96)',
+      fadeViaColor: 'rgba(31, 25, 17, 0.48)',
+      ambientGlow: 'radial-gradient(circle at 26% 35%, rgba(234, 191, 85, 0.28), transparent 62%)',
+      borderColor: 'border-amber-300/45',
+      accentText: 'text-amber-200',
+      useCustomBg: true,
+    };
+  }
+  if (theme === 'onyx') {
+    return {
+      label: 'داكن',
+      cardBg: 'linear-gradient(135deg, #1b242f 0%, #0e141c 56%, #070a0f 100%)',
+      fadeFromColor: 'rgba(14, 20, 28, 0.96)',
+      fadeViaColor: 'rgba(14, 20, 28, 0.48)',
+      ambientGlow: 'radial-gradient(circle at 28% 35%, rgba(184, 197, 201, 0.16), transparent 62%)',
+      borderColor: 'border-slate-400/35',
+      accentText: 'text-amber-200',
+      useCustomBg: true,
+    };
+  }
+  if (theme === 'dark-blue') {
+    return {
+      label: 'كحلي',
+      cardBg: 'linear-gradient(135deg, #12314d 0%, #081c2f 56%, #05111e 100%)',
+      fadeFromColor: 'rgba(8, 28, 47, 0.96)',
+      fadeViaColor: 'rgba(8, 28, 47, 0.46)',
+      ambientGlow: 'radial-gradient(circle at 26% 34%, rgba(234, 191, 85, 0.22), transparent 62%)',
+      borderColor: 'border-amber-300/35',
+      accentText: 'text-amber-300',
+      useCustomBg: true,
+    };
+  }
+
+  const h = date.getHours();
+  const isFriday = date.getDay() === 5;
+  if (isFriday && h >= 6 && h <= 17) {
+    return {
+      label: 'أجواء الجمعة',
+      cardBg: 'linear-gradient(135deg, #0d5944 0%, #093b35 56%, #05201f 100%)',
+      fadeFromColor: 'rgba(9, 59, 53, 0.95)',
+      fadeViaColor: 'rgba(9, 59, 53, 0.42)',
+      ambientGlow: 'radial-gradient(circle at 25% 32%, rgba(234, 191, 85, 0.28), transparent 64%)',
+      borderColor: 'border-amber-300/45',
+      accentText: 'text-amber-200',
+      useCustomBg: true,
+    };
+  }
+  if (h >= 4 && h <= 6) {
+    return {
+      label: 'إشراقة الفجر',
+      cardBg: 'linear-gradient(135deg, #272b5e 0%, #141a3c 55%, #2a1a32 100%)',
+      fadeFromColor: 'rgba(20, 26, 60, 0.95)',
+      fadeViaColor: 'rgba(20, 26, 60, 0.42)',
+      ambientGlow: 'radial-gradient(circle at 26% 36%, rgba(244, 180, 118, 0.26), transparent 64%)',
+      borderColor: 'border-amber-200/40',
+      accentText: 'text-amber-200',
+      useCustomBg: true,
+    };
+  }
+  if (h >= 16 && h <= 18) {
+    return {
+      label: 'دفء الغروب',
+      cardBg: 'linear-gradient(135deg, #4f2a15 0%, #2a1824 55%, #0c172b 100%)',
+      fadeFromColor: 'rgba(42, 24, 36, 0.95)',
+      fadeViaColor: 'rgba(42, 24, 36, 0.42)',
+      ambientGlow: 'radial-gradient(circle at 24% 35%, rgba(245, 179, 66, 0.34), transparent 64%)',
+      borderColor: 'border-amber-300/50',
+      accentText: 'text-amber-200',
+      useCustomBg: true,
+    };
+  }
+  if (h >= 7 && h <= 15) {
+    return {
+      label: 'صفاء النهار',
+      cardBg: 'linear-gradient(135deg, #16596b 0%, #0d3a49 55%, #072230 100%)',
+      fadeFromColor: 'rgba(13, 58, 73, 0.95)',
+      fadeViaColor: 'rgba(13, 58, 73, 0.40)',
+      ambientGlow: 'radial-gradient(circle at 26% 34%, rgba(125, 211, 252, 0.22), transparent 64%)',
+      borderColor: 'border-sky-200/35',
+      accentText: 'text-amber-200',
+      useCustomBg: true,
+    };
+  }
+  return {
+    label: 'سكينة الليل',
+    cardBg: 'linear-gradient(135deg, #102a46 0%, #07192b 56%, #040d18 100%)',
+    fadeFromColor: 'rgba(7, 25, 43, 0.96)',
+    fadeViaColor: 'rgba(7, 25, 43, 0.44)',
+    ambientGlow: 'radial-gradient(circle at 24% 34%, rgba(234, 191, 85, 0.26), transparent 64%)',
+    borderColor: 'border-amber-300/40',
+    accentText: 'text-amber-300',
+    useCustomBg: true,
+  };
+}
+
+function getSeasonalVisuals(mode: SeasonalWidgetMode): {
+  overlay: string;
+  border: string;
+  glow: string;
+} {
+  switch (mode) {
+    case 'ramadan':
+      return {
+        overlay: 'linear-gradient(135deg, rgba(16, 20, 52, 0.88) 0%, rgba(44, 24, 18, 0.72) 55%, rgba(8, 16, 32, 0.88) 100%)',
+        border: 'border-amber-300/50',
+        glow: 'radial-gradient(circle at 18% 25%, rgba(245, 191, 85, 0.30), transparent 58%)',
+      };
+    case 'friday':
+      return {
+        overlay: 'linear-gradient(135deg, rgba(6, 56, 44, 0.88) 0%, rgba(8, 42, 38, 0.72) 55%, rgba(4, 24, 22, 0.90) 100%)',
+        border: 'border-emerald-300/45',
+        glow: 'radial-gradient(circle at 20% 28%, rgba(52, 211, 153, 0.26), transparent 58%)',
+      };
+    case 'white_days':
+      return {
+        overlay: 'linear-gradient(135deg, rgba(14, 38, 56, 0.88) 0%, rgba(18, 50, 68, 0.70) 55%, rgba(7, 22, 34, 0.90) 100%)',
+        border: 'border-sky-200/45',
+        glow: 'radial-gradient(circle at 18% 24%, rgba(226, 232, 240, 0.24), transparent 58%)',
+      };
+    case 'dhul_hijjah':
+    default:
+      return {
+        overlay: 'linear-gradient(135deg, rgba(58, 36, 14, 0.88) 0%, rgba(36, 28, 18, 0.72) 55%, rgba(14, 22, 30, 0.90) 100%)',
+        border: 'border-amber-200/50',
+        glow: 'radial-gradient(circle at 20% 28%, rgba(251, 191, 36, 0.28), transparent 58%)',
+      };
+  }
 }
 
 export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
@@ -225,11 +406,20 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
 
   const showUndo = (message: string, onUndo: () => void) => {
     if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
-    setUndoNotice({ message, onUndo });
+    setUndoNotice({ message, onUndo, variant: 'undo' });
     undoTimerRef.current = window.setTimeout(() => {
       setUndoNotice(null);
       undoTimerRef.current = null;
     }, 5200);
+  };
+
+  const showInfo = (message: string) => {
+    if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
+    setUndoNotice({ message, variant: 'info' });
+    undoTimerRef.current = window.setTimeout(() => {
+      setUndoNotice(null);
+      undoTimerRef.current = null;
+    }, 3400);
   };
 
   useEffect(() => {
@@ -326,11 +516,25 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
     );
   };
 
-  // Wrapped prayer toggle with Undo
+  // Wrapped prayer toggle with arrived-time guard & Undo
   const handleTogglePrayerWithUndo = (prayerKey: string) => {
     const wasPrayed = prayedTodayMap[prayerKey] === true;
     const pName = getArabicName(prayerKey);
+    const hasArrived = isPrayerTimeArrived(prayerKey, prayerTimes, internalTime);
+
+    // Block logging a prayer whose time hasn't arrived yet; always allow unmarking legacy/accidental logs.
+    if (!wasPrayed && !hasArrived) {
+      showInfo(`لم يدخل وقت صلاة ${pName} بعد`);
+      return;
+    }
+
     onToggleMarkPrayed(prayerKey);
+
+    if (wasPrayed && !hasArrived) {
+      showInfo(`تم إلغاء توثيق ${pName} (لم يدخل وقتها بعد)`);
+      return;
+    }
+
     showUndo(wasPrayed ? `تم إلغاء توثيق ${pName}` : `تم توثيق صلاة ${pName}`, () => {
       onToggleMarkPrayed(prayerKey);
     });
@@ -394,12 +598,21 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
 
   const showBackdropPhoto = !isAdaptiveGlass && widgetTheme !== 'material_you';
   const themeCardClass = getWidgetThemeClass(widgetTheme);
+  const todVisuals = useMemo(
+    () => getTimeOfDayVisuals(internalTime, widgetTheme),
+    [internalTime, widgetTheme]
+  );
+  const seasonalVisuals = useMemo(
+    () => getSeasonalVisuals(seasonalInfo.mode),
+    [seasonalInfo.mode]
+  );
   const progressPct = getPrayerProgressPercent();
   const nextPrayerArabic = nextPrayer === 'Sunrise' ? 'الشروق' : getArabicName(nextPrayer);
   const nextPrayerTime = toArabicNumbers((prayerTimes as Record<string, string>)[nextPrayer] || '١٢:٥٤ م');
   const chronometerText = toArabicNumbers(getChronometerClock(timeRemainingStr));
   const remainingFormatted = getFormattedTimeRemaining(timeRemainingStr);
   const isCurrentPrayed = prayedTodayMap[currentObligatoryPrayer] === true;
+  const isCurrentArrived = isPrayerTimeArrived(currentObligatoryPrayer, prayerTimes, internalTime);
   const currentObligatoryArabic = getArabicName(currentObligatoryPrayer);
   const cityLabel = settings.cityName && settings.cityName !== 'مواقيت الصلاة' ? settings.cityName : 'القاهرة';
   const moonIcon = getMoonPhaseInfo(currentDayDigit).icon;
@@ -422,6 +635,15 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
           progressPct: 27,
         }
       : null);
+
+  // Circular arc metrics for the 2x2 Dial Pocket Widget
+  const dialRadius = 46;
+  const dialCircumference = 2 * Math.PI * dialRadius;
+  const clampedDialPct = Math.min(100, Math.max(0, Math.round(activeIqama ? activeIqama.progressPct : progressPct)));
+  const dialOffset = dialCircumference - (clampedDialPct / 100) * dialCircumference;
+  const dialAngleRad = ((clampedDialPct / 100) * 360 - 90) * (Math.PI / 180);
+  const dialKnobX = 56 + dialRadius * Math.cos(dialAngleRad);
+  const dialKnobY = 56 + dialRadius * Math.sin(dialAngleRad);
 
   // Ramadan Suhoor/Iftar calculation
   const ramadanInfo = useMemo(() => {
@@ -534,41 +756,57 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -8 }}
               transition={{ duration: 0.18 }}
-              className="sticky top-2 z-30 mx-auto max-w-md rounded-xl bg-[#072421] border border-emerald-400/45 text-white px-3.5 py-2 shadow-xl flex items-center justify-between gap-3 text-xs"
+              className={`sticky top-2 z-30 mx-auto max-w-md rounded-xl border px-3.5 py-2 shadow-xl flex items-center justify-between gap-3 text-xs ${
+                undoNotice.variant === 'info'
+                  ? 'bg-[#221a09] border-amber-400/45 text-amber-50'
+                  : 'bg-[#072421] border-emerald-400/45 text-white'
+              }`}
             >
-              <span className="font-bold truncate">{undoNotice.message}</span>
-              <button
-                type="button"
-                onClick={() => {
-                  undoNotice.onUndo();
-                  setUndoNotice(null);
-                  if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
-                }}
-                className="min-h-7 px-2.5 py-1 rounded-lg bg-amber-300 hover:bg-amber-200 text-slate-950 font-black text-[11px] flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
-              >
-                <Undo2 className="w-3 h-3 shrink-0" aria-hidden="true" />
-                <span>تراجع</span>
-              </button>
+              <span className="font-bold truncate flex items-center gap-1.5 min-w-0">
+                {undoNotice.variant === 'info' && (
+                  <Clock className="w-3.5 h-3.5 text-amber-300 shrink-0" aria-hidden="true" />
+                )}
+                <span className="truncate">{undoNotice.message}</span>
+              </span>
+              {undoNotice.onUndo && undoNotice.variant !== 'info' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    undoNotice.onUndo?.();
+                    setUndoNotice(null);
+                    if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
+                  }}
+                  className="min-h-7 px-2.5 py-1 rounded-lg bg-amber-300 hover:bg-amber-200 text-slate-950 font-black text-[11px] flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
+                >
+                  <Undo2 className="w-3 h-3 shrink-0" aria-hidden="true" />
+                  <span>تراجع</span>
+                </button>
+              )}
             </motion.div>
           )}
         </AnimatePresence>
 
-        {/* 1. COMPACT MAIN INTEGRATED WIDGET (Tightened to match concept #1 proportions) */}
-        <div className="space-y-2 max-w-[540px] mx-auto w-full">
-          <div className="flex items-center justify-between gap-2 px-1">
+        {/* 1. COMPACT MAIN INTEGRATED WIDGET — Seamless Blended Photo + Ambient Glow + Tactile 3D Depth */}
+        <div className="space-y-2.5 max-w-[540px] mx-auto w-full">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1">
             <div className="text-right min-w-0">
-              <span className={`text-xs font-extrabold block truncate ${labelHeadingClass}`}>
-                ١. المركز الشامل للصلاة (حجم مدمج ٤×٢)
-              </span>
-              <span className={`text-[10.5px] font-medium ${labelSubClass}`}>
-                أصغر وأرتب · صفّ واحد للصلوات + عدّاد الإقامة بعد الأذان
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className={`text-xs sm:text-[13px] font-extrabold leading-snug ${labelHeadingClass}`}>
+                  ١. المركز الشامل للصلاة (مدمج وبارز ٤×٢)
+                </span>
+                <span className={`text-[10px] font-bold ${labelSubClass}`}>
+                  · {todVisuals.label}
+                </span>
+              </div>
+              <span className={`text-[10.5px] font-medium block mt-0.5 leading-snug ${labelSubClass}`}>
+                تدرّج لوني متناغم مع وقت اليوم ودمج ناعم لصورة المسجد مع أزرار وخلايا بارزة
               </span>
             </div>
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0 self-start sm:self-auto">
               <button
                 type="button"
                 onClick={() => onRequestPinWidget('main')}
-                className="min-h-7 px-2.5 py-1 rounded-lg bg-accent text-white text-[10.5px] font-bold cursor-pointer whitespace-nowrap flex items-center gap-1"
+                className="min-h-8 px-3 py-1 rounded-lg bg-accent text-white text-[11px] font-bold cursor-pointer whitespace-nowrap flex items-center gap-1 shadow-[0_3px_0_rgba(4,47,46,0.65)] active:translate-y-[1px]"
               >
                 <Pin className="w-3 h-3 shrink-0" aria-hidden="true" />
                 <span>تثبيت</span>
@@ -576,7 +814,7 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenStudio('main')}
-                className={`min-h-7 px-2 py-1 rounded-lg border text-[10.5px] font-bold cursor-pointer whitespace-nowrap ${labelBtnClass}`}
+                className={`min-h-8 px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer whitespace-nowrap ${labelBtnClass}`}
               >
                 تخصيص
               </button>
@@ -584,33 +822,53 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
           </div>
 
           <div
-            className={`w-full rounded-[22px] relative overflow-hidden select-none border transition-all duration-300 ${
+            style={
+              !isAdaptiveGlass && todVisuals.useCustomBg
+                ? { background: todVisuals.cardBg }
+                : undefined
+            }
+            className={`w-full rounded-[24px] relative overflow-hidden select-none border border-b-[3px] transition-all duration-500 ${
               isAdaptiveGlass
                 ? glassSurfaceClass
-                : `border-amber-300/35 shadow-xl text-white ${themeCardClass}`
+                : `${todVisuals.borderColor} border-b-black/60 shadow-[0_18px_36px_-14px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.22)] text-white ${themeCardClass}`
             }`}
           >
+            {/* Ambient warm/sky glow harmonizing photo with card gradient */}
             {!isAdaptiveGlass && (
-              <div className="absolute inset-0 bg-gradient-to-l from-[#041416]/72 via-[#061c1d]/62 to-[#041418]/76 pointer-events-none" />
+              <div
+                style={{ background: todVisuals.ambientGlow }}
+                className="absolute inset-0 pointer-events-none"
+              />
             )}
 
             <div className="relative z-10 flex flex-col">
-              {/* Compact Always-Horizontal Split (no stacked tall banner!) */}
-              <div className="flex flex-row items-stretch">
-                {/* Side Mosque Thumbnail */}
+              {/* Zone A: Seamless Feathered Hero (Mosque melts organically into gradient — ZERO hard seam!) */}
+              <div className="relative flex flex-row items-stretch overflow-hidden">
                 {showBackdropPhoto && (
-                  <div className="relative w-[24%] sm:w-[27%] min-w-[78px] overflow-hidden shrink-0">
+                  <div className="relative w-[36%] sm:w-[33%] min-w-[108px] max-w-[180px] min-h-[118px] overflow-hidden shrink-0">
                     <img
                       src={backdropImageSrc}
                       alt="خلفية المسجد"
                       className="w-full h-full object-cover object-center"
                       referrerPolicy="no-referrer"
                     />
-                    <div className="absolute inset-0 bg-gradient-to-l from-[#051a1b] via-[#051a1b]/25 to-transparent pointer-events-none" />
+                    {/* Dual-axis feathered dissolve matching exact card gradient */}
+                    <div
+                      style={{
+                        background: `linear-gradient(to left, ${todVisuals.fadeFromColor} 0%, ${todVisuals.fadeViaColor} 42%, transparent 100%)`,
+                      }}
+                      className="absolute inset-0 pointer-events-none"
+                    />
+                    <div
+                      style={{
+                        background: `linear-gradient(to top, ${todVisuals.fadeFromColor} 0%, transparent 45%, rgba(4,12,22,0.35) 100%)`,
+                      }}
+                      className="absolute inset-0 pointer-events-none"
+                    />
                     {showMoonPhase && (
                       <span
                         title={getMoonPhaseInfo(currentDayDigit).name}
-                        className="absolute top-1.5 right-1.5 text-[11px] leading-none bg-black/45 px-1.5 py-0.5 rounded-md border border-white/10"
+                        className="absolute top-2.5 right-2.5 text-[11px] leading-none bg-black/45 backdrop-blur-sm px-1.5 py-1 rounded-lg border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]"
                       >
                         {moonIcon}
                       </span>
@@ -618,31 +876,35 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                   </div>
                 )}
 
-                {/* Compact Content Column */}
-                <div className="flex-1 min-w-0 px-3 pt-2.5 pb-2 flex flex-col justify-between gap-1.5">
-                  {/* Tight Header */}
+                {/* Hero Content Column */}
+                <div className="flex-1 min-w-0 px-3 sm:px-4 pt-2.5 pb-2.5 flex flex-col justify-between gap-2">
+                  {/* Minimal Header: Date + City + Refresh */}
                   {showDate && (
                     <div
-                      className={`flex items-center justify-between gap-2 pb-1 border-b text-[10px] font-bold ${
+                      className={`flex items-center justify-between gap-2 pb-1.5 border-b text-[10px] font-bold ${
                         isAdaptiveGlass && isLightWallpaper ? 'border-slate-900/10' : 'border-white/12'
                       }`}
                     >
-                      <span className="truncate tabular-nums flex items-center gap-1">
+                      <span className="truncate tabular-nums flex items-center gap-1 min-w-0">
                         <Calendar className={`w-3 h-3 shrink-0 ${isAdaptiveGlass ? glassAccentText : 'text-emerald-300'}`} aria-hidden="true" />
-                        <span>
+                        <span className="truncate">
                           {toArabicNumbers(currentDayDigit)} {currentMonthName} {toArabicNumbers(currentYear)}
                         </span>
                       </span>
                       <div className="flex items-center gap-1.5 shrink-0">
-                        <span className={`truncate max-w-[72px] flex items-center gap-0.5 ${isAdaptiveGlass ? glassMutedText : 'text-amber-100/85'}`}>
-                          <MapPin className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
-                          <span>{cityLabel}</span>
+                        <span className={`truncate max-w-[82px] flex items-center gap-0.5 ${isAdaptiveGlass ? glassMutedText : 'text-amber-100/85'}`}>
+                          <MapPin className="w-2.5 h-2.5 shrink-0 text-amber-300" aria-hidden="true" />
+                          <span className="truncate">{cityLabel}</span>
                         </span>
                         <button
                           type="button"
                           onClick={() => triggerRefreshSpin('main')}
                           aria-label="تحديث الويدجيت"
-                          className="w-5 h-5 rounded-md hover:bg-white/10 flex items-center justify-center cursor-pointer"
+                          className={`w-5 h-5 rounded-md border flex items-center justify-center cursor-pointer shrink-0 ${
+                            isAdaptiveGlass && isLightWallpaper
+                              ? 'bg-slate-900/5 hover:bg-slate-900/12 border-slate-900/15 text-slate-700'
+                              : 'bg-white/5 hover:bg-white/15 border-white/10 text-white'
+                          }`}
                         >
                           <RotateCw
                             className={`w-2.5 h-2.5 transition-transform duration-500 ${
@@ -654,27 +916,57 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                     </div>
                   )}
 
-                  {/* Center Row: Countdown OR Active Iqama Window + Clean Unboxed Prayer Row */}
+                  {/* Hero Next Prayer / Active Iqama & Clean Countdown */}
                   {showNextPrayerBox && (
-                    <div className="flex items-center gap-2.5 py-0.5">
-                      {/* Countdown / Iqama */}
-                      <div className="shrink-0 text-center min-w-[78px] sm:min-w-[88px]">
-                        <span
-                          className={`text-[10px] font-extrabold block leading-tight truncate ${
-                            activeIqama
-                              ? isAdaptiveGlass && isLightWallpaper
-                                ? 'text-emerald-800'
-                                : 'text-emerald-300'
-                              : ''
-                          }`}
-                        >
-                          {activeIqama
-                            ? `إقامة ${getArabicName(activeIqama.prayerKey)}`
-                            : nextPrayerArabic}
-                        </span>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0 text-right">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span
+                            className={`text-sm font-black leading-tight ${
+                              activeIqama
+                                ? isAdaptiveGlass && isLightWallpaper
+                                  ? 'text-emerald-800'
+                                  : 'text-emerald-300'
+                                : ''
+                            }`}
+                          >
+                            {activeIqama
+                              ? `إقامة ${getArabicName(activeIqama.prayerKey)}`
+                              : nextPrayerArabic}
+                          </span>
+                          {!activeIqama && (
+                            <span
+                              className={`text-[10px] font-bold tabular-nums px-1.5 py-0.5 rounded-md border ${
+                                isAdaptiveGlass && isLightWallpaper
+                                  ? 'bg-emerald-700/10 border-emerald-700/20 text-emerald-900'
+                                  : 'bg-amber-300/12 border-amber-300/30 text-amber-200'
+                              }`}
+                            >
+                              {nextPrayerTime}
+                            </span>
+                          )}
+                        </div>
+                        {showContextBadge && contextBadge && !activeIqama && (
+                          <span
+                            className={`text-[9.5px] font-bold inline-block mt-1 px-1.5 py-0.5 rounded-md border ${
+                              contextBadge.isWarning
+                                ? isAdaptiveGlass && isLightWallpaper
+                                  ? 'bg-amber-500/15 border-amber-600/35 text-amber-900'
+                                  : 'bg-amber-400/12 border-amber-300/35 text-amber-100'
+                                : isAdaptiveGlass && isLightWallpaper
+                                ? 'bg-emerald-600/12 border-emerald-700/30 text-emerald-900'
+                                : 'bg-emerald-500/12 border-emerald-400/30 text-emerald-200'
+                            }`}
+                          >
+                            {contextBadge.text}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="shrink-0 text-left">
                         <span
                           dir="ltr"
-                          className={`text-xl sm:text-2xl font-black tabular-nums leading-tight block ${
+                          className={`text-xl sm:text-2xl font-black tabular-nums leading-none block tracking-tight ${
                             isAdaptiveGlass ? glassAccentText : 'text-amber-300'
                           }`}
                         >
@@ -684,64 +976,18 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                             ? chronometerText
                             : nextPrayerTime}
                         </span>
-                        {showContextBadge && contextBadge && !activeIqama && (
-                          <span className="text-[9px] font-bold text-amber-200 block truncate">
-                            {contextBadge.text}
-                          </span>
-                        )}
+                        <span
+                          className={`text-[9px] font-bold block mt-1 ${
+                            isAdaptiveGlass ? glassMutedText : 'text-white/65'
+                          }`}
+                        >
+                          {activeIqama ? 'متبقي للإقامة' : `متبقي للأذان`}
+                        </span>
                       </div>
-
-                      {showAllPrayersRow && (
-                        <div className={`w-px self-stretch shrink-0 ${isAdaptiveGlass ? glassDivider : 'bg-amber-200/20'}`} />
-                      )}
-
-                      {/* Unboxed Compact 5/6 Prayer Row (no nested pill clutter!) */}
-                      {showAllPrayersRow && (
-                        <div className="flex-1 min-w-0 grid grid-cols-5 gap-0.5 text-center">
-                          {OBLIGATORY_KEYS.map((pKey) => {
-                            const isNext = nextPrayer === pKey && !activeIqama;
-                            const isIqamaNow = activeIqama?.prayerKey === pKey;
-                            const isPrayed = prayedTodayMap[pKey] === true;
-                            const IconComp = getPrayerIcon(pKey);
-                            const pTime = toArabicNumbers(
-                              ((prayerTimes as Record<string, string>)[pKey] || '٠٠:٠٠').replace(/\s*[صم]/g, '')
-                            );
-                            return (
-                              <button
-                                key={pKey}
-                                type="button"
-                                onClick={() => handleTogglePrayerWithUndo(pKey)}
-                                className={`py-1 px-0.5 rounded-lg transition-colors cursor-pointer flex flex-col items-center gap-0.5 ${
-                                  isIqamaNow
-                                    ? 'bg-emerald-500/25 text-emerald-200 font-black'
-                                    : isNext
-                                    ? isAdaptiveGlass && isLightWallpaper
-                                      ? 'bg-emerald-700/15 text-emerald-950 font-black'
-                                      : 'bg-amber-300/20 text-amber-200 font-black'
-                                    : isPrayed
-                                    ? isAdaptiveGlass && isLightWallpaper
-                                      ? 'text-emerald-800 font-bold'
-                                      : 'text-emerald-300 font-bold'
-                                    : 'opacity-80 hover:opacity-100 hover:bg-white/10'
-                                }`}
-                                title={`اضغط لتوثيق صلاة ${getArabicName(pKey)}`}
-                              >
-                                <IconComp className="w-3 h-3 shrink-0" aria-hidden="true" />
-                                <span className="text-[9px] leading-none truncate w-full">
-                                  {getArabicName(pKey)}
-                                </span>
-                                <span className="text-[9px] tabular-nums font-bold leading-none">
-                                  {isPrayed ? '✓' : pTime}
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
                     </div>
                   )}
 
-                  {/* Slim Progress Bar */}
+                  {/* Slim 4-Stage Progress Bar */}
                   {showProgressBar && (
                     <FourStageWidgetProgressBar
                       progressPct={activeIqama ? activeIqama.progressPct : progressPct}
@@ -751,42 +997,339 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                 </div>
               </div>
 
-              {/* Single Sleek Bottom Status/Log Bar (matches concept #1) */}
-              {showMarkPrayedBtn && (
+              {/* Zone B: Full-Width Uncluttered 5-Prayer Row (every name & time 100% readable) */}
+              {showAllPrayersRow && (
                 <div
-                  className={`px-3 py-1.5 border-t flex items-center justify-between gap-2 text-[10.5px] ${
+                  className={`px-2.5 sm:px-3.5 py-2 border-t grid grid-cols-5 gap-1.5 text-center ${
                     isAdaptiveGlass
                       ? isLightWallpaper
-                        ? 'bg-white/45 border-slate-900/10'
-                        : 'bg-black/25 border-white/15'
-                      : 'bg-[#031514]/88 border-amber-200/15'
+                        ? 'border-slate-900/10 bg-white/35'
+                        : 'border-white/12 bg-black/20'
+                      : 'border-white/10 bg-[#05101b]/70'
+                  }`}
+                >
+                  {OBLIGATORY_KEYS.map((pKey) => {
+                    const isNext = nextPrayer === pKey && !activeIqama;
+                    const isIqamaNow = activeIqama?.prayerKey === pKey;
+                    const isPrayed = prayedTodayMap[pKey] === true;
+                    const isArrived = isPrayerTimeArrived(pKey, prayerTimes, internalTime);
+                    const isFutureUnprayed = !isArrived && !isPrayed;
+                    const isLegacyFuturePrayed = !isArrived && isPrayed;
+                    const isCurrentDue = currentObligatoryPrayer === pKey && isArrived && !isPrayed && !isIqamaNow;
+                    const IconComp = getPrayerIcon(pKey);
+                    const pTime = toArabicNumbers(
+                      ((prayerTimes as Record<string, string>)[pKey] || '٠٠:٠٠').replace(/\s*[صم]/g, '')
+                    );
+                    const pName = getArabicName(pKey);
+                    const cellTitle = isLegacyFuturePrayed
+                      ? `اضغط لإلغاء توثيق صلاة ${pName} — لم يدخل وقتها بعد`
+                      : isFutureUnprayed
+                      ? `لم يدخل وقت صلاة ${pName} بعد`
+                      : isPrayed
+                      ? `اضغط لإلغاء توثيق صلاة ${pName}`
+                      : `اضغط لتوثيق صلاة ${pName}`;
+                    return (
+                      <button
+                        key={pKey}
+                        type="button"
+                        aria-disabled={isFutureUnprayed || undefined}
+                        onClick={() => handleTogglePrayerWithUndo(pKey)}
+                        className={`py-1.5 px-1 rounded-xl border transition-all flex flex-col items-center justify-center gap-0.5 min-w-0 ${
+                          isIqamaNow
+                            ? 'bg-gradient-to-b from-emerald-400/35 to-emerald-700/25 border-emerald-300/70 border-b-2 border-b-emerald-950/70 shadow-[0_4px_10px_-3px_rgba(16,185,129,0.5),inset_0_1px_0_rgba(255,255,255,0.3)] text-emerald-100 font-black cursor-pointer'
+                            : isNext
+                            ? isAdaptiveGlass && isLightWallpaper
+                              ? 'bg-gradient-to-b from-amber-300/45 to-amber-500/25 border-amber-500/70 border-b-2 border-b-amber-700/50 text-slate-950 font-black cursor-pointer'
+                              : 'bg-gradient-to-b from-amber-300/35 via-amber-400/20 to-amber-700/20 border-amber-200/80 border-b-2 border-b-amber-950/75 shadow-[0_5px_12px_-3px_rgba(234,191,85,0.42),inset_0_1px_0_rgba(255,248,214,0.45)] text-amber-100 font-black cursor-pointer -translate-y-[1px]'
+                            : isLegacyFuturePrayed
+                            ? 'bg-emerald-500/18 border-dashed border-amber-300/60 text-emerald-200 font-bold cursor-pointer'
+                            : isPrayed
+                            ? isAdaptiveGlass && isLightWallpaper
+                              ? 'bg-gradient-to-b from-emerald-500/20 to-emerald-700/10 border-emerald-700/40 text-emerald-900 font-bold cursor-pointer'
+                              : 'bg-gradient-to-b from-emerald-400/28 to-emerald-800/22 border-emerald-300/55 border-b-2 border-b-emerald-950/70 shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] text-emerald-100 font-bold cursor-pointer'
+                            : isFutureUnprayed
+                            ? isAdaptiveGlass && isLightWallpaper
+                              ? 'bg-slate-900/[0.04] border-dashed border-slate-900/15 text-slate-600 opacity-60 cursor-not-allowed'
+                              : 'bg-black/22 shadow-[inset_0_2px_4px_rgba(0,0,0,0.35)] border-dashed border-white/10 text-white/48 opacity-65 cursor-not-allowed'
+                            : isCurrentDue
+                            ? isAdaptiveGlass && isLightWallpaper
+                              ? 'bg-emerald-600/12 border-emerald-700/45 text-slate-900 font-bold cursor-pointer hover:bg-emerald-600/20'
+                              : 'bg-gradient-to-b from-white/12 to-white/[0.04] border-emerald-400/45 border-b-2 border-b-black/50 shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] text-white font-bold cursor-pointer hover:bg-white/14'
+                            : isAdaptiveGlass && isLightWallpaper
+                            ? 'bg-white/40 border-slate-900/10 text-slate-800 hover:bg-white/70 cursor-pointer'
+                            : 'bg-gradient-to-b from-white/[0.06] to-black/20 border-white/10 text-white/80 hover:bg-white/10 cursor-pointer'
+                        }`}
+                        title={cellTitle}
+                      >
+                        <div className="flex items-center justify-center gap-0.5">
+                          {isPrayed ? (
+                            <Check className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+                          ) : isFutureUnprayed && !isNext ? (
+                            <Clock className="w-2.5 h-2.5 shrink-0 opacity-80" aria-hidden="true" />
+                          ) : (
+                            <IconComp className="w-2.5 h-2.5 shrink-0 opacity-90" aria-hidden="true" />
+                          )}
+                        </div>
+                        <span className="text-[10.5px] font-extrabold leading-tight whitespace-nowrap">
+                          {pName}
+                        </span>
+                        <span
+                          className={`text-[10px] tabular-nums font-bold leading-tight whitespace-nowrap ${
+                            isNext || isIqamaNow
+                              ? ''
+                              : isFutureUnprayed
+                              ? ''
+                              : isAdaptiveGlass && isLightWallpaper
+                              ? 'text-slate-700'
+                              : 'text-white/80'
+                          }`}
+                        >
+                          {pTime}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Zone C: Sleek Bottom Status / Action Bar */}
+              {showMarkPrayedBtn && (
+                <div
+                  className={`px-3 sm:px-4 py-2 border-t flex items-center justify-between gap-2 text-[11px] ${
+                    isAdaptiveGlass
+                      ? isLightWallpaper
+                        ? 'bg-white/50 border-slate-900/10'
+                        : 'bg-black/28 border-white/15'
+                      : 'bg-[#031316]/90 border-amber-200/15'
                   }`}
                 >
                   <button
                     type="button"
+                    aria-disabled={(!isCurrentPrayed && !isCurrentArrived) || undefined}
                     onClick={() => handleTogglePrayerWithUndo(currentObligatoryPrayer)}
-                    className={`min-h-7 px-3 py-1 rounded-full font-black flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${
+                    className={`min-h-9 px-4 py-1.5 rounded-xl font-black flex items-center gap-1.5 transition-all whitespace-nowrap border-t ${
                       isCurrentPrayed
-                        ? 'bg-emerald-500 text-slate-950'
-                        : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                        ? 'bg-gradient-to-b from-[#0f6b5d] to-[#063a33] border-white/20 border-b-2 border-b-[#021916] text-emerald-200 shadow-[inset_0_1px_0_rgba(110,231,183,0.3)] cursor-pointer active:translate-y-[1px]'
+                        : isCurrentArrived
+                        ? 'bg-gradient-to-b from-emerald-400 via-emerald-500 to-emerald-600 border-white/30 border-b-[3px] border-b-emerald-900 text-slate-950 shadow-[0_6px_14px_-4px_rgba(16,185,129,0.55),inset_0_1px_0_rgba(255,255,255,0.55)] cursor-pointer active:translate-y-[1px]'
+                        : isAdaptiveGlass && isLightWallpaper
+                        ? 'bg-slate-900/8 border-slate-900/10 text-slate-600 cursor-not-allowed'
+                        : 'bg-black/25 border-white/10 text-white/60 shadow-[inset_0_2px_4px_rgba(0,0,0,0.35)] cursor-not-allowed'
                     }`}
                   >
-                    <Check className="w-3 h-3 shrink-0" aria-hidden="true" />
-                    <span>{isCurrentPrayed ? `تمت ${currentObligatoryArabic}` : 'توثيق الصلاة'}</span>
+                    {isCurrentPrayed || isCurrentArrived ? (
+                      <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    )}
+                    <span>
+                      {isCurrentPrayed
+                        ? `تمت ${currentObligatoryArabic}`
+                        : isCurrentArrived
+                        ? `توثيق ${currentObligatoryArabic}`
+                        : 'لم يدخل وقتها بعد'}
+                    </span>
                   </button>
 
                   <div className="flex items-center gap-2 shrink-0 font-bold">
                     {showDailyCompletion && (
-                      <span className={`tabular-nums text-[10px] ${isAdaptiveGlass ? glassMutedText : 'text-emerald-300'}`}>
+                      <span
+                        className={`tabular-nums text-[10.5px] px-2 py-0.5 rounded-lg border ${
+                          isAdaptiveGlass && isLightWallpaper
+                            ? 'bg-emerald-700/10 border-emerald-700/25 text-emerald-900'
+                            : 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]'
+                        }`}
+                      >
                         {dailyBadgeLabel}
                       </span>
                     )}
-                    <span className={`text-[10px] ${isAdaptiveGlass ? glassMutedText : 'text-white/75'}`}>
-                      {isCurrentPrayed ? 'تقبل الله' : 'لم تُصلَّ بعد'}
+                    <span className={`text-[10.5px] ${isAdaptiveGlass ? glassMutedText : 'text-white/75'}`}>
+                      {isCurrentPrayed ? 'تقبل الله' : isCurrentArrived ? 'لم تُصلَّ بعد' : 'انتظار الأذان'}
                     </span>
                   </div>
                 </div>
               )}
+            </div>
+          </div>
+        </div>
+
+        {/* 2. CLASSIC CLEAN MINIMAL ALTERNATIVE (Photo-Free Everyday Card for Variety) */}
+        <div className="space-y-2 max-w-[540px] mx-auto w-full pt-1">
+          <div className="flex items-center justify-between gap-2 px-1">
+            <div className="text-right min-w-0">
+              <span className={`text-xs sm:text-[13px] font-extrabold block leading-snug ${labelHeadingClass}`}>
+                ٢. الجدول الكلاسيكي الهادئ (بدون صورة)
+              </span>
+              <span className={`text-[10.5px] font-medium block mt-0.5 leading-snug ${labelSubClass}`}>
+                تصميم عملي بسيط وبتركيز كامل على المواقيت والأرقام لمن يفضّل الهدوء والتنوّع
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => onRequestPinWidget('main')}
+              className={`min-h-8 px-2.5 py-1 rounded-lg border text-[10.5px] font-bold cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1 ${labelBtnClass}`}
+            >
+              <Pin className="w-3 h-3 shrink-0" aria-hidden="true" />
+              <span>تثبيت</span>
+            </button>
+          </div>
+
+          <div
+            className={`w-full rounded-[20px] p-3.5 select-none border transition-colors ${
+              isAdaptiveGlass
+                ? glassSurfaceClass
+                : 'bg-[#0e1924] border-white/12 text-slate-50 shadow-[0_10px_24px_-12px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.08)]'
+            }`}
+          >
+            <div
+              className={`flex items-center justify-between gap-3 pb-2.5 border-b ${
+                isAdaptiveGlass && isLightWallpaper ? 'border-slate-900/12' : 'border-white/10'
+              }`}
+            >
+              <div className="min-w-0">
+                <div
+                  className={`flex items-center gap-2 text-[10.5px] font-semibold ${
+                    isAdaptiveGlass && isLightWallpaper ? 'text-slate-600' : 'text-slate-400'
+                  }`}
+                >
+                  <span className="truncate">{cityLabel}</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="tabular-nums truncate">
+                    {toArabicNumbers(currentDayDigit)} {currentMonthName}
+                  </span>
+                </div>
+                <p className="text-base font-black mt-0.5 leading-tight truncate">
+                  {activeIqama ? `إقامة ${getArabicName(activeIqama.prayerKey)}` : nextPrayerArabic}
+                  <span
+                    className={`text-sm font-bold mr-2 tabular-nums ${
+                      isAdaptiveGlass && isLightWallpaper ? 'text-slate-700' : 'text-slate-300'
+                    }`}
+                  >
+                    {nextPrayerTime}
+                  </span>
+                </p>
+              </div>
+
+              <div className="text-left shrink-0">
+                <span
+                  dir="ltr"
+                  className={`text-2xl font-black tabular-nums leading-none block ${
+                    isAdaptiveGlass && isLightWallpaper ? 'text-emerald-800' : 'text-emerald-300'
+                  }`}
+                >
+                  {activeIqama
+                    ? `${toArabicNumbers(activeIqama.remainingMinutes)} د`
+                    : showLiveChronometer
+                    ? chronometerText
+                    : nextPrayerTime}
+                </span>
+                <span
+                  className={`text-[10px] block mt-1 ${
+                    isAdaptiveGlass && isLightWallpaper ? 'text-slate-600' : 'text-slate-400'
+                  }`}
+                >
+                  {activeIqama ? 'متبقي للإقامة' : remainingFormatted}
+                </span>
+              </div>
+            </div>
+
+            <div
+              className={`grid grid-cols-6 gap-0.5 sm:gap-1 py-2.5 text-center border-b ${
+                isAdaptiveGlass && isLightWallpaper ? 'border-slate-900/12' : 'border-white/10'
+              }`}
+            >
+              {(['Fajr', 'Sunrise', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'] as const).map((pKey) => {
+                const isSunrise = pKey === 'Sunrise';
+                const isNext = nextPrayer === pKey && !activeIqama;
+                const isPrayed = !isSunrise && prayedTodayMap[pKey] === true;
+                const isArrived = !isSunrise && isPrayerTimeArrived(pKey, prayerTimes, internalTime);
+                const label = isSunrise ? 'الشروق' : getArabicName(pKey);
+                const pTime = toArabicNumbers(
+                  ((prayerTimes as Record<string, string>)[pKey] || '٠٠:٠٠').replace(/\s*[صم]/g, '')
+                );
+                return (
+                  <button
+                    key={pKey}
+                    type="button"
+                    disabled={isSunrise}
+                    aria-disabled={(!isSunrise && !isArrived && !isPrayed) || undefined}
+                    onClick={() => !isSunrise && handleTogglePrayerWithUndo(pKey)}
+                    className={`py-1.5 px-0.5 rounded-lg flex flex-col items-center gap-0.5 min-w-0 overflow-hidden transition-colors ${
+                      isSunrise
+                        ? isAdaptiveGlass && isLightWallpaper
+                          ? 'text-slate-500 cursor-default'
+                          : 'text-slate-400 cursor-default'
+                        : isNext
+                        ? isAdaptiveGlass && isLightWallpaper
+                          ? 'bg-emerald-700/15 text-emerald-900 ring-1 ring-emerald-700/45 cursor-pointer'
+                          : 'bg-emerald-500/15 text-emerald-200 ring-1 ring-emerald-400/50 cursor-pointer'
+                        : isPrayed
+                        ? isAdaptiveGlass && isLightWallpaper
+                          ? 'text-emerald-800 bg-emerald-600/10 cursor-pointer'
+                          : 'text-emerald-300 bg-emerald-500/8 cursor-pointer'
+                        : isArrived
+                        ? isAdaptiveGlass && isLightWallpaper
+                          ? 'text-slate-900 hover:bg-slate-900/5 cursor-pointer'
+                          : 'text-slate-100 hover:bg-white/6 cursor-pointer'
+                        : isAdaptiveGlass && isLightWallpaper
+                        ? 'text-slate-500/80 cursor-not-allowed'
+                        : 'text-slate-500 cursor-not-allowed'
+                    }`}
+                  >
+                    <span className="text-[9.5px] sm:text-[10px] font-bold leading-tight whitespace-nowrap">{label}</span>
+                    <span className="text-[9.5px] sm:text-[10.5px] tabular-nums font-extrabold leading-tight whitespace-nowrap">
+                      {pTime}
+                    </span>
+                    <span className="text-[9px] leading-none h-2.5">
+                      {isPrayed ? '✓' : isNext ? '•' : ''}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center justify-between gap-2 pt-2.5 text-[11px]">
+              <span
+                className={`font-semibold tabular-nums ${
+                  isAdaptiveGlass && isLightWallpaper ? 'text-slate-600' : 'text-slate-400'
+                }`}
+              >
+                الإنجاز اليومي:{' '}
+                <strong className={isAdaptiveGlass && isLightWallpaper ? 'text-slate-900' : 'text-slate-100'}>
+                  {dailyBadgeLabel}
+                </strong>
+              </span>
+              <button
+                type="button"
+                aria-disabled={(!isCurrentPrayed && !isCurrentArrived) || undefined}
+                onClick={() => handleTogglePrayerWithUndo(currentObligatoryPrayer)}
+                className={`min-h-8 px-3 rounded-lg font-bold flex items-center gap-1 transition-colors whitespace-nowrap border ${
+                  isCurrentPrayed
+                    ? isAdaptiveGlass && isLightWallpaper
+                      ? 'bg-emerald-700/15 text-emerald-900 border-emerald-700/35 cursor-pointer'
+                      : 'bg-emerald-500/15 text-emerald-300 border-emerald-400/40 cursor-pointer'
+                    : isCurrentArrived
+                    ? isAdaptiveGlass && isLightWallpaper
+                      ? 'bg-slate-900/10 hover:bg-slate-900/15 text-slate-900 border-slate-900/15 cursor-pointer'
+                      : 'bg-white/10 hover:bg-white/16 text-white border-white/15 cursor-pointer'
+                    : isAdaptiveGlass && isLightWallpaper
+                    ? 'bg-slate-900/5 text-slate-500 border-slate-900/10 cursor-not-allowed'
+                    : 'bg-white/5 text-slate-400 border-white/10 cursor-not-allowed'
+                }`}
+              >
+                {isCurrentPrayed || isCurrentArrived ? (
+                  <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                ) : (
+                  <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                )}
+                <span>
+                  {isCurrentPrayed
+                    ? `تمت ${currentObligatoryArabic}`
+                    : isCurrentArrived
+                    ? `توثيق ${currentObligatoryArabic}`
+                    : 'لم يدخل وقتها'}
+                </span>
+              </button>
             </div>
           </div>
         </div>
@@ -805,39 +1348,65 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
             </div>
 
             <div
-              className={`w-full rounded-[22px] p-2 border grid grid-cols-5 gap-1.5 select-none ${
+              className={`w-full rounded-[22px] p-2.5 border border-b-[3px] grid grid-cols-5 gap-1.5 select-none ${
                 isAdaptiveGlass
                   ? glassSurfaceClass
-                  : 'bg-gradient-to-l from-[#061e1d] to-[#05181c] border-amber-300/30 text-white shadow-lg'
+                  : 'bg-gradient-to-br from-[#0b2a2a] via-[#071f22] to-[#041418] border-amber-300/35 border-b-black/60 text-white shadow-[0_14px_26px_-12px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.16)]'
               }`}
             >
               {OBLIGATORY_KEYS.map((pKey) => {
                 const isPrayed = prayedTodayMap[pKey] === true;
-                const isCurrent = currentObligatoryPrayer === pKey;
+                const isArrived = isPrayerTimeArrived(pKey, prayerTimes, internalTime);
+                const isFutureUnprayed = !isArrived && !isPrayed;
+                const isLegacyFuturePrayed = !isArrived && isPrayed;
+                const isNext = nextPrayer === pKey && !activeIqama;
+                const isCurrent = currentObligatoryPrayer === pKey && isArrived;
                 const IconComp = getPrayerIcon(pKey);
+                const pName = getArabicName(pKey);
+                const barTitle = isLegacyFuturePrayed
+                  ? `اضغط لإلغاء توثيق صلاة ${pName} — لم يدخل وقتها بعد`
+                  : isFutureUnprayed
+                  ? `لم يدخل وقت صلاة ${pName} بعد`
+                  : isPrayed
+                  ? `اضغط لإلغاء توثيق صلاة ${pName}`
+                  : `اضغط لتوثيق صلاة ${pName}`;
                 return (
                   <button
                     key={pKey}
                     type="button"
+                    aria-disabled={isFutureUnprayed || undefined}
+                    title={barTitle}
                     onClick={() => handleTogglePrayerWithUndo(pKey)}
-                    className={`min-h-[54px] rounded-xl flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer border ${
-                      isPrayed
-                        ? 'bg-emerald-500/25 border-emerald-400/50 text-emerald-300 font-black'
+                    className={`min-h-[56px] rounded-xl flex flex-col items-center justify-center gap-1 transition-all border ${
+                      isLegacyFuturePrayed
+                        ? 'bg-emerald-500/20 border-dashed border-amber-300/60 text-emerald-200 font-black cursor-pointer'
+                        : isPrayed
+                        ? 'bg-gradient-to-b from-emerald-400/35 to-emerald-800/30 border-emerald-300/60 border-b-[3px] border-b-emerald-950/80 shadow-[0_4px_10px_-3px_rgba(16,185,129,0.45),inset_0_1px_0_rgba(255,255,255,0.3)] text-emerald-100 font-black cursor-pointer'
                         : isCurrent
                         ? isAdaptiveGlass && isLightWallpaper
-                          ? 'bg-slate-900/10 border-emerald-700/40 text-emerald-900 font-bold'
-                          : 'bg-amber-300/15 border-amber-300/45 text-amber-200 font-bold'
+                          ? 'bg-slate-900/10 border-emerald-700/40 text-emerald-900 font-bold cursor-pointer'
+                          : 'bg-gradient-to-b from-amber-300/30 to-amber-700/22 border-amber-200/70 border-b-[3px] border-b-amber-950/75 shadow-[0_4px_10px_-3px_rgba(234,191,85,0.38),inset_0_1px_0_rgba(255,248,214,0.35)] text-amber-100 font-black cursor-pointer'
+                        : isNext
+                        ? isAdaptiveGlass && isLightWallpaper
+                          ? 'bg-amber-400/18 border-amber-500/45 text-slate-900 font-bold cursor-not-allowed'
+                          : 'bg-gradient-to-b from-amber-300/15 to-amber-900/10 border-amber-300/40 text-amber-100/90 font-bold cursor-not-allowed'
+                        : isFutureUnprayed
+                        ? isAdaptiveGlass && isLightWallpaper
+                          ? 'bg-transparent border-dashed border-slate-900/12 text-slate-500 opacity-55 cursor-not-allowed'
+                          : 'bg-black/25 shadow-[inset_0_2px_4px_rgba(0,0,0,0.4)] border-dashed border-white/10 text-white/45 opacity-60 cursor-not-allowed'
                         : isAdaptiveGlass && isLightWallpaper
-                        ? 'bg-transparent border-slate-900/10 text-slate-700 hover:bg-slate-900/5'
-                        : 'bg-white/[0.04] border-white/10 text-white/75 hover:bg-white/10'
+                        ? 'bg-transparent border-slate-900/10 text-slate-700 hover:bg-slate-900/5 cursor-pointer'
+                        : 'bg-gradient-to-b from-white/[0.08] to-black/20 border-white/12 border-b-2 border-b-black/50 text-white/80 hover:bg-white/12 cursor-pointer'
                     }`}
                   >
                     {isPrayed ? (
                       <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    ) : isFutureUnprayed && !isNext ? (
+                      <Clock className="w-4 h-4 shrink-0" aria-hidden="true" />
                     ) : (
                       <IconComp className="w-4 h-4 shrink-0" aria-hidden="true" />
                     )}
-                    <span className="text-[10px] leading-none">{getArabicName(pKey)}</span>
+                    <span className="text-[10px] leading-none font-bold">{pName}</span>
                   </button>
                 );
               })}
@@ -861,32 +1430,42 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
             </div>
 
             <div
-              className={`w-full rounded-[24px] overflow-hidden select-none border flex items-center justify-between min-h-[70px] ${
+              style={!isAdaptiveGlass && todVisuals.useCustomBg ? { background: todVisuals.cardBg } : undefined}
+              className={`w-full rounded-[28px] overflow-hidden select-none border border-b-[3px] flex items-center justify-between min-h-[76px] relative ${
                 isAdaptiveGlass
                   ? glassSurfaceClass
-                  : 'bg-gradient-to-l from-[#061e1d] via-[#072626] to-[#05181c] border-amber-300/30 text-white shadow-lg'
+                  : `${todVisuals.borderColor} border-b-black/60 text-white shadow-[0_14px_26px_-12px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.2)] ${themeCardClass}`
               }`}
             >
               {showBackdropPhoto && (
-                <div className="relative w-20 self-stretch overflow-hidden shrink-0">
+                <div className="relative w-24 self-stretch overflow-hidden shrink-0">
                   <img
                     src={backdropImageSrc}
                     alt="صورة المسجد المصغرة"
                     className="w-full h-full object-cover object-center"
                     referrerPolicy="no-referrer"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-l from-[#061e1d] via-[#061e1d]/30 to-transparent pointer-events-none" />
+                  <div
+                    style={{
+                      background: `linear-gradient(to left, ${todVisuals.fadeFromColor} 0%, ${todVisuals.fadeViaColor} 45%, transparent 100%)`,
+                    }}
+                    className="absolute inset-0 pointer-events-none"
+                  />
                 </div>
               )}
 
               <div className="flex-1 min-w-0 px-3 text-center">
-                <span className="text-[11px] font-bold block truncate">
+                <span
+                  className={`text-[11px] font-bold block truncate ${
+                    isAdaptiveGlass && isLightWallpaper ? 'text-slate-800' : 'text-white/90'
+                  }`}
+                >
                   {activeIqama ? `إقامة ${getArabicName(activeIqama.prayerKey)}` : nextPrayerArabic}
                 </span>
                 <span
                   dir="ltr"
                   className={`text-xl font-black tabular-nums leading-tight block ${
-                    isAdaptiveGlass ? glassAccentText : 'text-amber-200'
+                    isAdaptiveGlass ? glassAccentText : todVisuals.accentText
                   }`}
                 >
                   {activeIqama
@@ -899,15 +1478,15 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
 
               <div className={`w-px h-9 shrink-0 ${isAdaptiveGlass ? glassDivider : 'bg-amber-200/20'}`} />
 
-              <div className="px-3 shrink-0">
+              <div className="px-3.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => handleTogglePrayerWithUndo(currentObligatoryPrayer)}
                   aria-label={isCurrentPrayed ? `تمت صلاة ${currentObligatoryArabic}` : `توثيق صلاة ${currentObligatoryArabic}`}
-                  className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer border-2 ${
+                  className={`w-11 h-11 rounded-full flex items-center justify-center transition-all active:translate-y-[1px] cursor-pointer border-t border-white/40 ${
                     isCurrentPrayed
-                      ? 'bg-emerald-500 border-emerald-200 text-slate-950'
-                      : 'bg-emerald-600/25 hover:bg-emerald-500/40 border-emerald-400/70 text-emerald-200'
+                      ? 'bg-gradient-to-b from-emerald-300 via-emerald-500 to-emerald-600 border-b-[3px] border-b-emerald-900 text-slate-950 shadow-[0_6px_14px_-4px_rgba(16,185,129,0.6),inset_0_1px_0_rgba(255,255,255,0.6)]'
+                      : 'bg-gradient-to-b from-emerald-500/35 to-emerald-900/35 hover:from-emerald-400/45 border border-emerald-300/60 border-b-[3px] border-b-black/60 text-emerald-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.25)]'
                   }`}
                 >
                   <Check className="w-4 h-4" aria-hidden="true" />
@@ -944,9 +1523,9 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
               </div>
             </div>
 
-            <div className="flex-1 w-full rounded-[22px] relative overflow-hidden select-none border border-[#c9a86a]/65 shadow-lg bg-gradient-to-l from-[#f7ecd2] via-[#f1e1be] to-[#e4cf9f] text-[#0f2e25] flex flex-row items-stretch min-h-[146px]">
-              {/* Always-horizontal Warm Courtyard Side Image */}
-              <div className="relative w-[30%] min-w-[82px] overflow-hidden shrink-0 bg-gradient-to-br from-[#d9b47a] to-[#8f6734]">
+            <div className="flex-1 w-full rounded-[24px] relative overflow-hidden select-none border border-[#c9a45e]/80 border-b-[3px] border-b-[#785923] shadow-[0_16px_30px_-14px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,252,240,0.75)] bg-gradient-to-br from-[#fbf3df] via-[#f1e1bc] to-[#e0c791] text-[#0f2e25] flex flex-row items-stretch min-h-[150px]">
+              {/* Feathered Warm Courtyard Image */}
+              <div className="relative w-[34%] min-w-[88px] overflow-hidden shrink-0 bg-gradient-to-br from-[#d9b47a] to-[#8f6734]">
                 {!courtyardFailed && (
                   <img
                     src={courtyardWarmImg}
@@ -956,7 +1535,8 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                     referrerPolicy="no-referrer"
                   />
                 )}
-                <div className="absolute inset-0 bg-gradient-to-l from-[#f7ecd2] via-[#f7ecd2]/20 to-transparent pointer-events-none" />
+                <div className="absolute inset-0 bg-gradient-to-l from-[#f7ecd2] via-[#f7ecd2]/35 to-transparent pointer-events-none" />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#ebd6a6]/65 via-transparent to-transparent pointer-events-none" />
               </div>
 
               <div className="flex-1 min-w-0 p-3 flex flex-col justify-between gap-2">
@@ -971,14 +1551,14 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                       {adhkarPeriodLabel}
                     </span>
                     <p className="text-xs sm:text-[13px] font-black text-[#0f2e25] leading-snug line-clamp-2 mt-0.5">
-                      «{showDhikr ? currentDhikrText : 'سبحان الله وبحمده'}»
+                      {showDhikr ? currentDhikrText : '«سبحان الله وبحمده»'}
                     </p>
                   </button>
 
                   <div className="w-px self-stretch bg-[#0f2e25]/15 shrink-0" />
 
-                  <div className="relative shrink-0 text-center min-w-[48px] flex flex-col items-center justify-center">
-                    <span className="text-[9.5px] font-bold text-[#475d55]">العداد</span>
+                  <div className="relative shrink-0 text-center min-w-[54px] px-1.5 py-1 rounded-xl bg-white/45 border border-[#b48f48]/35 shadow-[inset_0_2px_4px_rgba(120,89,35,0.16)] flex flex-col items-center justify-center">
+                    <span className="text-[9px] font-bold text-[#475d55]">العداد</span>
                     <div className="relative flex items-center justify-center">
                       <AnimatePresence>
                         {tasbihRipples.map((id) => (
@@ -1009,11 +1589,11 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                 <div className="flex items-center gap-1.5">
                   <motion.button
                     type="button"
-                    whileTap={{ scale: 0.96 }}
+                    whileTap={{ scale: 0.96, y: 1 }}
                     onClick={handleTasbihTap}
-                    className="flex-1 min-h-9 bg-[#0b5c43] hover:bg-[#094a36] text-[#fef9ee] font-black text-[11px] px-2.5 py-1.5 rounded-xl flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
+                    className="flex-1 min-h-10 bg-gradient-to-b from-[#137a5a] via-[#0b5c43] to-[#084532] text-[#fef9ee] font-black text-[11.5px] px-2.5 py-1.5 rounded-xl border-t border-emerald-200/40 border-b-[3px] border-b-[#03261b] shadow-[0_6px_14px_-4px_rgba(8,69,50,0.55),inset_0_1px_0_rgba(255,255,255,0.28)] flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
                   >
-                    <Sparkles className="w-3 h-3 text-amber-200 shrink-0" aria-hidden="true" />
+                    <Sparkles className="w-3.5 h-3.5 text-amber-200 shrink-0" aria-hidden="true" />
                     <span>سبّح الآن</span>
                   </motion.button>
 
@@ -1022,7 +1602,7 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                       type="button"
                       onClick={handleResetTasbihWithUndo}
                       aria-label="تصفير التسبيح"
-                      className="min-h-9 px-2 py-1.5 rounded-xl bg-[#0f2e25]/10 hover:bg-[#0f2e25]/18 text-[#0f2e25] cursor-pointer shrink-0 flex items-center justify-center"
+                      className="min-h-10 px-2.5 py-1.5 rounded-xl bg-[#0f2e25]/10 hover:bg-[#0f2e25]/18 border-b-2 border-b-[#0f2e25]/25 text-[#0f2e25] cursor-pointer shrink-0 flex items-center justify-center"
                     >
                       <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
@@ -1031,7 +1611,7 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                   <button
                     type="button"
                     onClick={onCycleDhikr}
-                    className="min-h-9 px-2.5 py-1.5 rounded-xl bg-[#f7ecd2]/85 hover:bg-white/60 border border-[#a37f39]/45 text-[#0f2e25] text-[10.5px] font-bold cursor-pointer shrink-0 whitespace-nowrap"
+                    className="min-h-10 px-3 py-1.5 rounded-xl bg-gradient-to-b from-white/75 to-[#f1e1bc] hover:from-white border border-[#a37f39]/50 border-b-2 border-b-[#8b6928]/65 text-[#0f2e25] text-[10.5px] font-bold cursor-pointer shrink-0 whitespace-nowrap"
                   >
                     تبديل
                   </button>
@@ -1074,7 +1654,9 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
               })}
             </div>
 
-            <div className="flex-1 w-full rounded-[22px] relative overflow-hidden select-none border border-amber-300/35 shadow-lg bg-gradient-to-br from-[#072629] via-[#061c24] to-[#081523] text-white min-h-[126px] flex flex-col justify-between">
+            <div
+              className={`flex-1 w-full rounded-[24px] relative overflow-hidden select-none border border-b-[3px] border-b-black/65 shadow-[0_16px_30px_-14px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.2)] text-white min-h-[132px] flex flex-col justify-between transition-all duration-500 ${seasonalVisuals.border}`}
+            >
               <div className="absolute inset-0 pointer-events-none overflow-hidden shrink-0 z-0">
                 {!ramadanImgFailed && (
                   <img
@@ -1085,7 +1667,8 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                     referrerPolicy="no-referrer"
                   />
                 )}
-                <div className="absolute inset-0 bg-gradient-to-t from-[#041418]/92 via-[#061e24]/70 to-[#051822]/70" />
+                <div style={{ background: seasonalVisuals.overlay }} className="absolute inset-0" />
+                <div style={{ background: seasonalVisuals.glow }} className="absolute inset-0" />
               </div>
 
               <div className="relative z-10 p-3 flex flex-col justify-between gap-2 h-full">
@@ -1141,7 +1724,7 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                     }`}
                   >
                     <Check className="w-3 h-3 shrink-0" aria-hidden="true" />
-                    <span>{isSeasonalDone ? seasonalInfo.doneLabel : seasonalInfo.actionLabel}</span>
+                    <span>{isSeasonalDone ? seasonalInfo.doneLabel.replace(/\s*✓$/, '') : seasonalInfo.actionLabel}</span>
                   </button>
                   <span className="text-[9.5px] text-white/70 truncate">
                     {seasonalOverride === 'auto' && seasonalInfo.isAutoDetected ? 'مُفعّل تلقائياً' : dayNameArabic}
@@ -1166,42 +1749,48 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
             </div>
 
             <div
-              className={`w-full rounded-[22px] p-3.5 border select-none flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+              className={`w-full rounded-[24px] p-3.5 border border-b-[3px] select-none flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
                 isAdaptiveGlass
                   ? glassSurfaceClass
-                  : 'bg-gradient-to-l from-[#072320] via-[#061e1c] to-[#041416] border-amber-300/30 text-white shadow-lg'
+                  : 'bg-gradient-to-br from-[#0b2f28] via-[#06201c] to-[#031312] border-amber-300/35 border-b-black/65 text-white shadow-[0_14px_28px_-12px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.18)]'
               }`}
             >
               <div className="flex items-center gap-3 min-w-0 flex-1">
                 <div
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
+                  className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 border-t border-white/25 border-b-2 ${
                     isAdaptiveGlass && isLightWallpaper
                       ? 'bg-emerald-700/12 border-emerald-700/25 text-emerald-900'
-                      : 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300'
+                      : 'bg-gradient-to-b from-emerald-400/25 to-emerald-800/30 border border-emerald-300/40 border-b-emerald-950 text-amber-200 shadow-[0_4px_10px_-3px_rgba(16,185,129,0.4)]'
                   }`}
                 >
                   <BookOpen className="w-5 h-5" aria-hidden="true" />
                 </div>
-                <div className="min-w-0 flex-1 space-y-1">
+                <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-black truncate">
                       {readingInfo.surahName} · ص {toArabicNumbers(readingInfo.startPage)}
                     </span>
                     <span
-                      className={`text-[10px] font-bold tabular-nums shrink-0 ${
-                        isAdaptiveGlass ? glassMutedText : 'text-amber-200'
+                      className={`text-[10.5px] font-black tabular-nums shrink-0 ${
+                        isAdaptiveGlass ? glassMutedText : 'text-amber-300'
                       }`}
                     >
                       {toArabicNumbers(khatmaPercent)}٪
                     </span>
                   </div>
-                  <div className={`h-1.5 rounded-full overflow-hidden ${isAdaptiveGlass && isLightWallpaper ? 'bg-slate-900/12' : 'bg-white/15'}`}>
+                  <div
+                    className={`h-2 rounded-full overflow-hidden p-[1px] ${
+                      isAdaptiveGlass && isLightWallpaper
+                        ? 'bg-slate-900/12'
+                        : 'bg-black/45 shadow-[inset_0_1px_3px_rgba(0,0,0,0.6)] border border-white/10'
+                    }`}
+                  >
                     <div
-                      className="h-full rounded-full bg-gradient-to-l from-emerald-400 to-amber-300 transition-all duration-300"
+                      className="h-full rounded-full bg-gradient-to-l from-emerald-300 via-emerald-400 to-amber-300 transition-all duration-300"
                       style={{ width: `${khatmaPercent}%` }}
                     />
                   </div>
-                  <span className={`text-[10px] font-medium block truncate ${isAdaptiveGlass ? glassMutedText : 'text-white/70'}`}>
+                  <span className={`text-[10px] font-medium block truncate ${isAdaptiveGlass ? glassMutedText : 'text-white/75'}`}>
                     الورد اليومي: {toArabicNumbers(smartSettings.readingPortion.dailyPagesGoal)} صفحة · التزام{' '}
                     {toArabicNumbers(smartSettings.readingPortion.streakDays || 0)} يوم
                   </span>
@@ -1211,23 +1800,23 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
               <button
                 type="button"
                 onClick={handleCompleteReadingPortion}
-                className={`min-h-9 px-3.5 py-1.5 rounded-xl text-[11px] font-black transition-colors flex items-center justify-center gap-1.5 cursor-pointer border whitespace-nowrap shrink-0 ${
+                className={`min-h-10 px-4 py-1.5 rounded-xl text-[11px] font-black transition-all active:translate-y-[1px] flex items-center justify-center gap-1.5 cursor-pointer border-t border-white/35 whitespace-nowrap shrink-0 ${
                   isReadingDoneToday
-                    ? 'bg-emerald-500 border-emerald-300 text-slate-950'
-                    : 'bg-emerald-600 hover:bg-emerald-500 border-emerald-400/50 text-white'
+                    ? 'bg-gradient-to-b from-emerald-300 to-emerald-500 border-b-[3px] border-b-emerald-900 text-slate-950 shadow-[0_6px_12px_-4px_rgba(16,185,129,0.5)]'
+                    : 'bg-gradient-to-b from-emerald-400 via-emerald-500 to-emerald-700 border-b-[3px] border-b-emerald-950 text-white shadow-[0_6px_12px_-4px_rgba(16,185,129,0.45)]'
                 }`}
               >
                 <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>{isReadingDoneToday ? 'تم ورد اليوم ✓' : 'أتممت ورد اليوم'}</span>
+                <span>{isReadingDoneToday ? 'تم ورد اليوم' : 'أتممت ورد اليوم'}</span>
               </button>
             </div>
           </div>
 
-          {/* Harmonized 2x2 Pocket Square */}
+          {/* Distinctive 2x2 Circular Prayer-Arc Dial Pocket Widget */}
           <div className="lg:col-span-4 space-y-1.5">
             <div className="flex items-center justify-between gap-2 px-1">
               <span className={`text-xs font-extrabold truncate ${labelHeadingClass}`}>
-                المصغّر (٢×٢)
+                ساعة القوس (٢×٢)
               </span>
               <button
                 type="button"
@@ -1240,42 +1829,89 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
             </div>
 
             <div
-              className={`w-full max-w-[178px] mx-auto aspect-square rounded-[22px] p-3 relative overflow-hidden select-none flex flex-col justify-between border ${
+              style={!isAdaptiveGlass && todVisuals.useCustomBg ? { background: todVisuals.cardBg } : undefined}
+              className={`w-full max-w-[190px] mx-auto aspect-square rounded-[26px] p-3 relative overflow-hidden select-none flex flex-col items-center justify-between border border-b-[3px] transition-all duration-500 ${
                 isAdaptiveGlass
                   ? glassSurfaceClass
-                  : 'border-amber-300/35 shadow-lg bg-[#061d1c] text-white'
+                  : `${todVisuals.borderColor} border-b-black/65 shadow-[0_16px_30px_-12px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.22)] text-white ${themeCardClass}`
               }`}
             >
-              {showBackdropPhoto && (
-                <div className="absolute inset-0 pointer-events-none overflow-hidden shrink-0 z-0">
-                  <img
-                    src={backdropImageSrc}
-                    alt="خلفية المسجد"
-                    className="w-full h-full object-cover object-center"
-                    referrerPolicy="no-referrer"
-                  />
-                  <div className="absolute inset-0 bg-[#05181a]/78" />
-                </div>
+              {!isAdaptiveGlass && (
+                <div
+                  style={{ background: todVisuals.ambientGlow }}
+                  className="absolute inset-0 pointer-events-none"
+                />
               )}
 
-              <div className="relative z-10 flex flex-col justify-between h-full">
-                <div className="flex items-center justify-between gap-1 text-[9.5px] font-bold">
-                  <span className={`truncate tabular-nums ${isAdaptiveGlass ? glassMutedText : 'text-amber-200'}`}>
-                    {toArabicNumbers(currentDayDigit)} {currentMonthName}
-                  </span>
-                  <span className={`tabular-nums ${isAdaptiveGlass ? glassAccentText : 'text-emerald-300'}`}>
-                    {dailyBadgeLabel}
-                  </span>
-                </div>
+              <div className="relative z-10 w-full flex items-center justify-between gap-1 text-[9.5px] font-bold">
+                <span className={`truncate tabular-nums ${isAdaptiveGlass ? glassMutedText : 'text-amber-200'}`}>
+                  {toArabicNumbers(currentDayDigit)} {currentMonthName}
+                </span>
+                <span className={`tabular-nums ${isAdaptiveGlass ? glassAccentText : 'text-emerald-300'}`}>
+                  {dailyBadgeLabel}
+                </span>
+              </div>
 
-                <div className="text-center my-auto space-y-0.5">
-                  <p className="text-xs font-black truncate">
+              {/* 3D Radial Prayer Progress Arc Gauge */}
+              <div className="relative z-10 flex items-center justify-center w-[112px] h-[112px] my-auto">
+                <svg
+                  width="112"
+                  height="112"
+                  viewBox="0 0 112 112"
+                  className="overflow-visible"
+                  aria-hidden="true"
+                >
+                  <defs>
+                    <linearGradient id="hemmatyDialGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                      <stop offset="0%" stopColor="#34D399" />
+                      <stop offset="100%" stopColor="#EABF55" />
+                    </linearGradient>
+                  </defs>
+                  {/* Recessed outer dial groove */}
+                  <circle
+                    cx="56"
+                    cy="56"
+                    r={dialRadius}
+                    fill={isAdaptiveGlass && isLightWallpaper ? 'rgba(255, 255, 255, 0.45)' : 'rgba(4, 14, 24, 0.42)'}
+                    stroke={isAdaptiveGlass && isLightWallpaper ? 'rgba(15, 23, 42, 0.14)' : 'rgba(255, 255, 255, 0.14)'}
+                    strokeWidth="7"
+                  />
+                  {/* Active emerald-to-gold arc */}
+                  <circle
+                    cx="56"
+                    cy="56"
+                    r={dialRadius}
+                    fill="none"
+                    stroke="url(#hemmatyDialGrad)"
+                    strokeWidth="6.5"
+                    strokeLinecap="round"
+                    strokeDasharray={dialCircumference}
+                    strokeDashoffset={dialOffset}
+                    transform="rotate(-90 56 56)"
+                  />
+                  {/* Tactile golden tip bead */}
+                  <circle
+                    cx={dialKnobX}
+                    cy={dialKnobY}
+                    r="5.2"
+                    fill="#FDE68A"
+                    stroke="#785106"
+                    strokeWidth="1.5"
+                  />
+                </svg>
+
+                <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-2">
+                  <span
+                    className={`text-[10px] font-bold truncate max-w-[78px] ${
+                      isAdaptiveGlass && isLightWallpaper ? 'text-slate-800' : 'text-white/85'
+                    }`}
+                  >
                     {activeIqama ? `إقامة ${getArabicName(activeIqama.prayerKey)}` : nextPrayerArabic}
-                  </p>
-                  <p
+                  </span>
+                  <span
                     dir="ltr"
-                    className={`text-xl tabular-nums font-black leading-tight ${
-                      isAdaptiveGlass ? glassAccentText : 'text-amber-300'
+                    className={`text-[18px] tabular-nums font-black leading-tight mt-0.5 ${
+                      isAdaptiveGlass ? glassAccentText : 'text-amber-200'
                     }`}
                   >
                     {activeIqama
@@ -1283,30 +1919,70 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                       : showLiveChronometer
                       ? chronometerText
                       : nextPrayerTime}
-                  </p>
-                  {!activeIqama && (
-                    <p className={`text-[9.5px] font-semibold truncate ${isAdaptiveGlass ? glassMutedText : 'text-emerald-200/90'}`}>
-                      {remainingFormatted}
-                    </p>
-                  )}
+                  </span>
+                  <span
+                    className={`text-[8.5px] font-semibold truncate max-w-[76px] mt-0.5 ${
+                      isAdaptiveGlass && isLightWallpaper ? 'text-emerald-800' : 'text-emerald-200/85'
+                    }`}
+                  >
+                    {activeIqama ? 'للإقامة' : remainingFormatted}
+                  </span>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={() => handleTogglePrayerWithUndo(currentObligatoryPrayer)}
-                  className={`w-full min-h-7 py-1 px-2 rounded-lg text-[9.5px] font-black transition-colors flex items-center justify-center gap-1 cursor-pointer border whitespace-nowrap ${
-                    isCurrentPrayed
-                      ? 'bg-emerald-400 border-emerald-200 text-slate-950'
-                      : 'bg-emerald-600/35 hover:bg-emerald-500/45 border-emerald-400/45 text-emerald-100'
-                  }`}
-                >
-                  <Check className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
-                  <span>{isCurrentPrayed ? 'تم' : `صليت ${currentObligatoryArabic}`}</span>
-                </button>
               </div>
+
+              <button
+                type="button"
+                aria-disabled={(!isCurrentPrayed && !isCurrentArrived) || undefined}
+                onClick={() => handleTogglePrayerWithUndo(currentObligatoryPrayer)}
+                className={`relative z-10 w-full min-h-8 py-1 px-2 rounded-xl text-[10px] font-black transition-all flex items-center justify-center gap-1 border-t whitespace-nowrap ${
+                  isCurrentPrayed
+                    ? 'bg-gradient-to-b from-emerald-300 to-emerald-500 border-white/30 border-b-2 border-b-emerald-900 text-slate-950 cursor-pointer active:translate-y-[1px]'
+                    : isCurrentArrived
+                    ? isAdaptiveGlass && isLightWallpaper
+                      ? 'bg-emerald-700/18 hover:bg-emerald-700/25 border-emerald-700/25 border-b-2 border-b-emerald-900/35 text-emerald-950 cursor-pointer active:translate-y-[1px]'
+                      : 'bg-gradient-to-b from-emerald-500/45 to-emerald-800/45 hover:from-emerald-400/55 border-white/30 border-b-2 border-b-black/60 text-emerald-100 cursor-pointer active:translate-y-[1px]'
+                    : isAdaptiveGlass && isLightWallpaper
+                    ? 'bg-slate-900/8 border-slate-900/10 text-slate-600 cursor-not-allowed'
+                    : 'bg-black/25 border-white/10 text-white/60 cursor-not-allowed'
+                }`}
+              >
+                {isCurrentPrayed || isCurrentArrived ? (
+                  <Check className="w-3 h-3 shrink-0" aria-hidden="true" />
+                ) : (
+                  <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
+                )}
+                <span>
+                  {isCurrentPrayed
+                    ? 'تم'
+                    : isCurrentArrived
+                    ? `صليت ${currentObligatoryArabic}`
+                    : 'انتظار الوقت'}
+                </span>
+              </button>
             </div>
           </div>
         </div>
+
+        {/* 5. NEW STANDALONE WIDGET PREVIEW: Prayer Hub Premium (مركز الصلاة) */}
+        <PrayerHubPremiumPreview
+          prayerTimes={prayerTimes}
+          internalTime={internalTime}
+          nextPrayer={nextPrayer}
+          currentObligatoryPrayer={currentObligatoryPrayer}
+          timeRemainingStr={timeRemainingStr}
+          chronometerText={chronometerText}
+          remainingFormatted={remainingFormatted}
+          progressPct={progressPct}
+          getArabicName={getArabicName}
+          hijriDateText={`${toArabicNumbers(currentDayDigit)} ${currentMonthName} ${toArabicNumbers(currentYear)}`}
+          cityLabel={cityLabel}
+          backdropImageSrc={backdropImageSrc}
+          prayedTodayMap={prayedTodayMap}
+          dailyPrayedCount={dailyPrayedCount}
+          onTogglePrayer={handleTogglePrayerWithUndo}
+          onRequestPinWidget={onRequestPinWidget}
+          isLightWallpaper={isLightWallpaper}
+        />
       </div>
 
       {/* Single Clear Pin CTA */}

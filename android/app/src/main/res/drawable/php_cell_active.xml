@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Elevated golden shadow lip -->
+    <item android:top="2dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="13dp" />
+            <solid android:color="#664A3206" />
+        </shape>
+    </item>
+    <!-- Raised warm gold active cell body -->
+    <item android:bottom="2dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="12dp" />
+            <gradient
+                android:angle="270"
+                android:startColor="#4AEABF55"
+                android:centerColor="#2EEABF55"
+                android:endColor="#1AB8841E"
+                android:type="linear" />
+            <stroke
+                android:width="1.25dp"
+                android:color="#E6EABF55" />
+        </shape>
+    </item>
+    <item
+        android:bottom="16dp"
+        android:left="3dp"
+        android:right="3dp"
+        android:top="1dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="10dp" />
+            <gradient
+                android:angle="270"
+                android:startColor="#36FFF7D6"
+                android:endColor="#00FFFFFF"
+                android:type="linear" />
+        </shape>
+    </item>
+</layer-list>

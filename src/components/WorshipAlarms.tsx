@@ -374,8 +374,12 @@ export default function WorshipAlarms({
 
   const getPeriodicDhikrLabel = () => {
     const mode = pushSettings.periodicDhikrMode || 'rotate';
-    if (mode === 'custom' && pushSettings.periodicCustomText?.trim()) {
-      return pushSettings.periodicCustomText.trim();
+    if (mode === 'custom') {
+      const selected = (pushSettings.customDhikrList || []).find(
+        item => item.id === pushSettings.selectedCustomDhikrId
+      );
+      if (selected?.text?.trim()) return selected.text.trim();
+      if (pushSettings.periodicCustomText?.trim()) return pushSettings.periodicCustomText.trim();
     }
     const found = PERIODIC_DHIKR_PRESETS.find(p => p.mode === mode);
     return found ? found.label : 'أذكار متنوعة تلقائياً';
@@ -565,13 +569,13 @@ export default function WorshipAlarms({
               <SystemAlarmCard
                 alarmKey="adhkarPeriodic"
                 title="تذكير دوري بالأذكار والتسبيح"
-                timingDesc={`كل ${toArabicNumbers(pushSettings.periodicIntervalHours || 2)} ساعات • ${getPeriodicDhikrLabel()} • ${getSoundLabel(pushSettings.periodicSoundType || 'salawat')}`}
+                timingDesc={`كل ${toArabicNumbers(pushSettings.periodicIntervalHours || 2)} ساعات • ${getPeriodicDhikrLabel()} • ${getSoundLabel(pushSettings.periodicSoundType || 'baqiyat')}`}
                 enabled={pushSettings.adhkarPeriodic}
                 isDefault={
                   pushSettings.adhkarPeriodic === DEFAULT_PUSH_SETTINGS.adhkarPeriodic &&
                   pushSettings.periodicIntervalHours === DEFAULT_PUSH_SETTINGS.periodicIntervalHours &&
                   (pushSettings.periodicDhikrMode || 'rotate') === DEFAULT_PUSH_SETTINGS.periodicDhikrMode &&
-                  (pushSettings.periodicSoundType || 'salawat') === DEFAULT_PUSH_SETTINGS.periodicSoundType
+                  (pushSettings.periodicSoundType || 'baqiyat') === DEFAULT_PUSH_SETTINGS.periodicSoundType
                 }
                 onToggle={handleToggleSystemAlarm}
                 onEdit={handleOpenSystemEditModal}

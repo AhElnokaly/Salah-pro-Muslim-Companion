@@ -216,15 +216,15 @@ object WidgetRenderHelper {
         iMin: Int?
     ): Pair<String, List<String>> {
         if (isFriday && (fMin == null || mMin == null || nowMin in fMin..mMin)) {
-            return "✨ سنن وذكر يوم الجمعة" to FRIDAY_ADHKAR
+            return "سنن وذكر الجمعة" to FRIDAY_ADHKAR
         }
         if (fMin != null && dMin != null && nowMin in fMin until dMin) {
-            return "☀️ أذكار الصباح" to MORNING_ADHKAR
+            return "أذكار الصباح" to MORNING_ADHKAR
         }
         if (aMin != null && iMin != null && nowMin in aMin until iMin) {
-            return "🌙 أذكار المساء" to EVENING_ADHKAR
+            return "أذكار المساء" to EVENING_ADHKAR
         }
-        return "✨ ذكر وآية اليوم" to GENERAL_ADHKAR
+        return "ذكر وآية اليوم" to GENERAL_ADHKAR
     }
 
     fun todayDateKey(timeZoneId: String = ""): String {
@@ -300,6 +300,21 @@ object WidgetRenderHelper {
         return togglePrayerByKey(context, snapshot.currentObligatoryPrayer)
     }
 
+    fun isPrayerTimeArrived(prayerKey: String, snapshot: WidgetSnapshot, nowMin: Int): Boolean {
+        val canonical = canonicalPrayerKey(prayerKey)
+        if (canonical == "Sunrise") return false
+        val rawTime = when (canonical) {
+            "Fajr" -> snapshot.fajr
+            "Dhuhr" -> snapshot.dhuhr
+            "Asr" -> snapshot.asr
+            "Maghrib" -> snapshot.maghrib
+            "Isha" -> snapshot.isha
+            else -> ""
+        }
+        val targetMin = parseTimeStringToMinutes(rawTime) ?: return false
+        return nowMin >= targetMin
+    }
+
     fun togglePrayerByKey(context: Context, prayerKey: String): Boolean {
         val canonical = canonicalPrayerKey(prayerKey)
         if (canonical == "Sunrise") return false
@@ -314,7 +329,19 @@ object WidgetRenderHelper {
             JSONObject()
         }
         val dayObj = root.optJSONObject(dateKey) ?: JSONObject()
-        val newValue = !dayObj.optBoolean(canonical, false)
+        val currentlyPrayed = dayObj.optBoolean(canonical, false)
+        val newValue = !currentlyPrayed
+
+        // Block marking a prayer whose time has not arrived yet; always allow unmarking accidental/legacy entries.
+        if (newValue) {
+            val tz = if (snapshot.widgetTimeZone.isNotBlank()) TimeZone.getTimeZone(snapshot.widgetTimeZone) else TimeZone.getDefault()
+            val cal = Calendar.getInstance(tz)
+            val nowMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+            if (!isPrayerTimeArrived(canonical, snapshot, nowMin)) {
+                return false
+            }
+        }
+
         dayObj.put(canonical, newValue)
         root.put(dateKey, dayObj)
         pruneOldDates(root, dateKey)
@@ -434,7 +461,7 @@ object WidgetRenderHelper {
                 views.setViewVisibility(remainingTextId, View.VISIBLE)
                 views.setTextViewText(
                     remainingTextId,
-                    if (prefixOnlyText) "⏳ متبقي:" else "⏳ متبقي للنداء:"
+                    if (prefixOnlyText) "متبقي:" else "متبقي للنداء:"
                 )
             }
         } else {
@@ -495,7 +522,7 @@ object WidgetRenderHelper {
         var nextPrayerTitle = "الصلاة القادمة: صلاة الظهر"
         var nextPrayerShortTitle = "صلاة الظهر"
         var nextPrayerTime = "12:54 م"
-        var remainingText = "⏳ متبقي: ٤٣ دقيقة"
+        var remainingText = "متبقي ٤٣ دقيقة"
         var remainingMinutes = 43
         var progressPercent = 80
         var activePrayer = "dhuhr"
@@ -620,13 +647,13 @@ object WidgetRenderHelper {
             isJumuah = isFriday && nextSlot.key == "dhuhr"
 
             remainingText = when {
-                remainingMinutes <= 0 -> "✨ حان الآن موعد ${nextSlot.label}"
-                remainingMinutes < 60 -> "⏳ متبقي: ${toArabicDigits(remainingMinutes)} دقيقة"
+                remainingMinutes <= 0 -> "حان الآن ${nextSlot.label}"
+                remainingMinutes < 60 -> "متبقي ${toArabicDigits(remainingMinutes)} دقيقة"
                 else -> {
                     val h = remainingMinutes / 60
                     val m = remainingMinutes % 60
-                    if (m == 0) "⏳ متبقي: ${toArabicDigits(h)} س"
-                    else "⏳ متبقي: ${toArabicDigits(h)} س و ${toArabicDigits(m)} د"
+                    if (m == 0) "متبقي ${toArabicDigits(h)} س"
+                    else "متبقي ${toArabicDigits(h)} س و ${toArabicDigits(m)} د"
                 }
             }
 
@@ -642,7 +669,7 @@ object WidgetRenderHelper {
             prohibitedWindowBadge = when {
                 nowMin in sMin until (sMin + 15) -> "وقت نهي (شروق)"
                 nowMin in (dMin - 10) until dMin -> "وقت نهي (استواء)"
-                nowMin in (aMin + 20) until mMin -> "وقت نهي"
+                nowMin in (aMin + 20) until mMin -> "نهي عن النافلة"
                 else -> ""
             }
         }
@@ -757,5 +784,6 @@ object WidgetRenderHelper {
         CompactCountdownWidgetProvider.updateAllWidgets(context)
         StripWidgetProvider.updateAllWidgets(context)
         DhikrWidgetProvider.updateAllWidgets(context)
+        PrayerHubPremiumWidgetProvider.updateAllWidgets(context)
     }
 }

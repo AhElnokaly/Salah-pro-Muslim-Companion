@@ -36,6 +36,7 @@ import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.getcapacitor.annotation.Permission
+import com.salahpro.app.MainActivity
 import com.salahpro.app.ring.RingAudioSource
 import com.salahpro.app.ring.RingConstants
 import com.salahpro.app.ring.RingCoordinator
@@ -857,6 +858,212 @@ class AthanAlarmPlugin : Plugin() {
         call.resolve(ret)
     }
 
+    @PluginMethod
+    fun checkOverlayPermission(call: PluginCall) {
+        val overlayGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            Settings.canDrawOverlays(context)
+        } else {
+            true
+        }
+        val fullScreenGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            nm?.canUseFullScreenIntent() ?: true
+        } else {
+            true
+        }
+        val ret = JSObject().apply {
+            put("granted", overlayGranted)
+            put("canUseFullScreenIntent", fullScreenGranted)
+            put("sdkInt", Build.VERSION.SDK_INT)
+        }
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun requestOverlayPermission(call: PluginCall) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(context)) {
+            val ret = JSObject().apply {
+                put("requested", true)
+                put("granted", true)
+            }
+            call.resolve(ret)
+            return
+        }
+        try {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:${context.packageName}")
+            ).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            call.resolve(JSObject().apply {
+                put("requested", true)
+                put("granted", false)
+            })
+        } catch (e: Exception) {
+            Log.w(TAG, "ACTION_MANAGE_OVERLAY_PERMISSION unavailable, falling back to app details", e)
+            try {
+                val fallback = Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:${context.packageName}")
+                ).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(fallback)
+                call.resolve(JSObject().apply {
+                    put("requested", true)
+                    put("granted", false)
+                })
+            } catch (ex: Exception) {
+                Log.e(TAG, "Failed opening overlay permission settings", ex)
+                call.reject("Failed to open overlay settings: ${ex.message}")
+            }
+        }
+    }
+
+    @PluginMethod
+    fun requestFullScreenIntentPermission(call: PluginCall) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            call.resolve(JSObject().apply {
+                put("requested", true)
+                put("granted", true)
+            })
+            return
+        }
+        try {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            if (nm?.canUseFullScreenIntent() == true) {
+                call.resolve(JSObject().apply {
+                    put("requested", true)
+                    put("granted", true)
+                })
+                return
+            }
+            val intent = Intent(
+                Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                Uri.parse("package:${context.packageName}")
+            ).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            call.resolve(JSObject().apply {
+                put("requested", true)
+                put("granted", false)
+            })
+        } catch (e: Exception) {
+            Log.w(TAG, "ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT unavailable, falling back", e)
+            openNotificationSettings(call)
+        }
+    }
+
+    @PluginMethod
+    fun clearAthanLockScreenFlags(call: PluginCall) {
+        try {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            nm?.cancel(MainActivity.OVERLAY_TEST_NOTIFICATION_ID)
+            (activity as? MainActivity)?.applyAthanLockScreenFlags(false)
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed clearing lock-screen flags", e)
+        }
+        call.resolve(JSObject().apply { put("cleared", true) })
+    }
+
+    @PluginMethod
+    fun triggerAthanOverlayTest(call: PluginCall) {
+        val prayerName = call.getString("prayerName")?.trim()?.takeIf { it.isNotEmpty() } ?: "العصر"
+        val delaySeconds = (call.getInt("delaySeconds", 0) ?: 0).coerceIn(0, 15)
+        val appCtx = context.applicationContext
+
+        val fireTestOverlay = Runnable {
+            try {
+                val channelId = "athan_overlay_test_channel_v1"
+                val nm = appCtx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm != null) {
+                    val channel = NotificationChannel(
+                        channelId,
+                        "اختبار شاشة الأذان على القفل",
+                        NotificationManager.IMPORTANCE_HIGH
+                    ).apply {
+                        description = "قناة مخصصة لاختبار ظهور شاشة الأذان على شاشة القفل وفوق التطبيقات"
+                        setBypassDnd(true)
+                        lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+                        enableVibration(true)
+                        setSound(null, null)
+                    }
+                    nm.createNotificationChannel(channel)
+                }
+
+                val pendingFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                } else {
+                    PendingIntent.FLAG_UPDATE_CURRENT
+                }
+
+                val openIntent = Intent(appCtx, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    putExtra(MainActivity.EXTRA_ATHAN_OVERLAY, true)
+                    putExtra(MainActivity.EXTRA_ATHAN_PRAYER_NAME, prayerName)
+                    putExtra(MainActivity.EXTRA_ATHAN_IS_TEST, true)
+                }
+                val openPendingIntent = PendingIntent.getActivity(appCtx, 786091, openIntent, pendingFlags)
+
+                val stopIntent = Intent(appCtx, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    putExtra(MainActivity.EXTRA_ATHAN_STOP_TEST, true)
+                }
+                val stopPendingIntent = PendingIntent.getActivity(appCtx, 786092, stopIntent, pendingFlags)
+
+                val notif = NotificationCompat.Builder(appCtx, channelId)
+                    .setContentTitle("اختبار شاشة الأذان — صلاة $prayerName")
+                    .setContentText("اضغط لفتح شاشة الأذان التجريبية أو أغلق الاختبار")
+                    .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                    .setPriority(NotificationCompat.PRIORITY_MAX)
+                    .setCategory(NotificationCompat.CATEGORY_ALARM)
+                    .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                    .setAutoCancel(true)
+                    .setContentIntent(openPendingIntent)
+                    .setFullScreenIntent(openPendingIntent, true)
+                    .addAction(
+                        android.R.drawable.ic_menu_close_clear_cancel,
+                        "إنهاء الاختبار",
+                        stopPendingIntent
+                    )
+                    .build()
+
+                nm?.notify(MainActivity.OVERLAY_TEST_NOTIFICATION_ID, notif)
+
+                val canOverlay = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(appCtx)
+                if (canOverlay) {
+                    try {
+                        appCtx.startActivity(openIntent)
+                    } catch (ex: Exception) {
+                        Log.w(TAG, "Direct startActivity for overlay test fell back to fullScreenIntent", ex)
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed firing Athan overlay test", e)
+            }
+        }
+
+        if (delaySeconds > 0) {
+            diagMainHandler.postDelayed(fireTestOverlay, delaySeconds * 1000L)
+        } else {
+            fireTestOverlay.run()
+        }
+
+        val overlayGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(appCtx)
+        call.resolve(JSObject().apply {
+            put("triggered", true)
+            put("delaySeconds", delaySeconds)
+            put("overlayGranted", overlayGranted)
+        })
+    }
+
     private fun hasLocationPermission(): Boolean {
         val fine = ContextCompat.checkSelfPermission(
             context,
@@ -1283,6 +1490,7 @@ class AthanAlarmPlugin : Plugin() {
                 "compact" -> com.salahpro.app.widget.CompactCountdownWidgetProvider::class.java
                 "strip" -> com.salahpro.app.widget.StripWidgetProvider::class.java
                 "dhikr" -> com.salahpro.app.widget.DhikrWidgetProvider::class.java
+                "prayer_hub_premium" -> com.salahpro.app.widget.PrayerHubPremiumWidgetProvider::class.java
                 else -> com.salahpro.app.widget.SalahWidgetProvider::class.java
             }
             val provider = android.content.ComponentName(context, providerClass)
@@ -1292,6 +1500,34 @@ class AthanAlarmPlugin : Plugin() {
         } catch (_: Exception) {
             ret.put("supported", false)
             ret.put("requested", false)
+        }
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun updatePrayerHubPremiumPrefs(call: PluginCall) {
+        val ret = JSObject()
+        try {
+            val theme = call.getString("theme")
+            val showMosqueImage = if (call.data.has("showMosqueImage")) call.getBoolean("showMosqueImage") else null
+            val showHijriDate = if (call.data.has("showHijriDate")) call.getBoolean("showHijriDate") else null
+            val showPrayerTimeline = if (call.data.has("showPrayerTimeline")) call.getBoolean("showPrayerTimeline") else null
+            val showMoonPhase = if (call.data.has("showMoonPhase")) call.getBoolean("showMoonPhase") else null
+            val presentationMode = call.getString("presentationMode")
+
+            com.salahpro.app.widget.PrayerHubPremiumPrefs.update(
+                context = context,
+                theme = theme,
+                showMosqueImage = showMosqueImage,
+                showHijriDate = showHijriDate,
+                showPrayerTimeline = showPrayerTimeline,
+                showMoonPhase = showMoonPhase,
+                presentationMode = presentationMode
+            )
+            com.salahpro.app.widget.PrayerHubPremiumWidgetProvider.updateAllWidgets(context)
+            ret.put("success", true)
+        } catch (_: Exception) {
+            ret.put("success", false)
         }
         call.resolve(ret)
     }

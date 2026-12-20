@@ -13,3 +13,7 @@ android/keystore.properties
 android/app/keystore.properties
 .agent-state/
 android/local.properties
+
+# AI Studio uploaded chat artifacts (never bundle or commit)
+public/assets/aistudio/
+android/app/src/main/assets/public/assets/aistudio/

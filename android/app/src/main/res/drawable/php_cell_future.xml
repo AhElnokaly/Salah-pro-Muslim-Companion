@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Recessed calm surface for future unarrived prayers -->
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="12dp" />
+            <gradient
+                android:angle="270"
+                android:startColor="#24020A12"
+                android:endColor="#14FFFFFF"
+                android:type="linear" />
+            <stroke
+                android:width="0.9dp"
+                android:color="#1AB8C5C9" />
+        </shape>
+    </item>
+</layer-list>

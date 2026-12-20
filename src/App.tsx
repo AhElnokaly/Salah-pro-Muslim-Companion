@@ -44,7 +44,7 @@ import { formatDateKey } from './utils/prayerDayBoundary';
 import { trackFeatureUsage } from './utils/analyticsStorage';
 import { PrayerKey } from './utils/adhkarCalc';
 import { logPrayerStatus } from './domain/worshipLogging';
-import { consumeWidgetPrayerLogs, consumeWidgetTasbeehLogs } from './services/athanAlarmPlugin';
+import { consumeWidgetPrayerLogs, consumeWidgetTasbeehLogs, clearAthanLockScreenFlags } from './services/athanAlarmPlugin';
 
 // Import Hemmaty app logo icon
 import companionIcon from './assets/images/hemmaty_logo.png';
@@ -677,6 +677,7 @@ export default function App() {
           setShowAthanOverlay(false);
           setOverrideMuezzinId(null);
           stopAthanGlobal();
+          void clearAthanLockScreenFlags();
         }} 
         overrideMuezzinId={overrideMuezzinId}
         setOverrideMuezzinId={setOverrideMuezzinId}

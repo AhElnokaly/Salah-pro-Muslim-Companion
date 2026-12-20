@@ -12,6 +12,9 @@ import {
 import {
   buildEffectiveSystemAlarmConfigs,
   buildPeriodicDhikrTimeSlots,
+  DHIKR_PRESET_DEFAULT_SOUND,
+  getPeriodicDhikrPhrase,
+  PERIODIC_DHIKR_PRESETS,
 } from './systemAlarmsBuilder';
 import {
   getDestinationForAlarmId,
@@ -169,5 +172,47 @@ describe('System Alarms Builder & Deep-Link Resolution', () => {
     assert.equal(resolveNotificationTargetTab('adhkar'), 'adhkar');
     assert.equal(resolveNotificationTargetTab('quran'), 'quran');
     assert.equal(resolveNotificationTargetTab('invalid_tab'), null);
+  });
+
+  test('maps every dhikr preset to distinct authentic audio and rotates customDhikrList entries', () => {
+    assert.equal(DHIKR_PRESET_DEFAULT_SOUND.tasbeeh, 'tasbeeh');
+    assert.equal(DHIKR_PRESET_DEFAULT_SOUND.hawqala, 'hawqala');
+    assert.equal(DHIKR_PRESET_DEFAULT_SOUND.tahlil, 'tahlil');
+    assert.equal(DHIKR_PRESET_DEFAULT_SOUND.baqiyat, 'baqiyat');
+    assert.equal(DHIKR_PRESET_DEFAULT_SOUND.sayyid_istighfar, 'sayyid_istighfar');
+    assert.equal(DHIKR_PRESET_DEFAULT_SOUND.salawat, 'salawat');
+    assert.equal(DHIKR_PRESET_DEFAULT_SOUND.rotate, 'baqiyat');
+    assert.ok(PERIODIC_DHIKR_PRESETS.length >= 12);
+
+    const customList = [
+      { id: 'c1', text: 'يا حي يا قيوم برحمتك أستغيث', soundType: 'dhun_nun' as const },
+      { id: 'c2', text: 'اللهم إنك عفو تحب العفو فاعف عني', soundType: 'duaa' as const },
+    ];
+    assert.equal(
+      getPeriodicDhikrPhrase(
+        {
+          periodicDhikrMode: 'custom',
+          periodicCustomText: 'قديم',
+          customDhikrList: customList,
+          selectedCustomDhikrId: 'c2',
+        },
+        0
+      ),
+      'اللهم إنك عفو تحب العفو فاعف عني'
+    );
+
+    const rotated = Array.from({ length: 12 }, (_, idx) =>
+      getPeriodicDhikrPhrase(
+        {
+          periodicDhikrMode: 'rotate',
+          periodicCustomText: '',
+          customDhikrList: customList,
+          selectedCustomDhikrId: undefined,
+        },
+        idx
+      )
+    );
+    assert.ok(rotated.includes('يا حي يا قيوم برحمتك أستغيث'));
+    assert.ok(rotated.includes('اللهم إنك عفو تحب العفو فاعف عني'));
   });
 });

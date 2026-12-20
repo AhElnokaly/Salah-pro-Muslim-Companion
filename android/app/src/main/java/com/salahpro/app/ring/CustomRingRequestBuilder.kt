@@ -13,6 +13,15 @@ object CustomRingRequestBuilder {
         val clean = soundType.lowercase().trim().replace("-", "_")
         return when {
             clean == "ayat_kursi" || clean == "ayatkursi" || clean.contains("kursi") -> "ayat_kursi"
+            clean == "tasbeeh_adad" -> "tasbeeh_adad"
+            clean == "tasbeeh" -> "tasbeeh"
+            clean == "baqiyat" -> "baqiyat"
+            clean == "hawqala" -> "hawqala"
+            clean == "tahlil" -> "tahlil"
+            clean == "sayyid_istighfar" -> "sayyid_istighfar"
+            clean == "hasbiyallah" -> "hasbiyallah"
+            clean == "dhun_nun" -> "dhun_nun"
+            clean == "radeetu" -> "radeetu"
             clean == "takbeer" -> "takbeer"
             clean.contains("khayr") || clean == "alsalatu_khayr" -> "alsalatu_khayr"
             clean == "hayya" -> "hayya"

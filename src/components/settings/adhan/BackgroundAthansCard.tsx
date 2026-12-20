@@ -14,8 +14,19 @@ import {
   AlertTriangle,
   BatteryCharging,
   Settings2,
+  Layers,
+  Play,
+  Timer,
 } from 'lucide-react';
-import { checkNotificationPermission, requestNotificationPermission } from '../../../services/athanAlarmPlugin';
+import {
+  checkNotificationPermission,
+  requestNotificationPermission,
+  checkAthanOverlayPermissions,
+  requestOverlayPermission,
+  requestFullScreenIntentPermission,
+  triggerAthanOverlayTest,
+  type OverlayPermissionStatus,
+} from '../../../services/athanAlarmPlugin';
 import { AppModalVariant } from '../../shared/AppModal';
 
 export interface BackgroundAthansCardProps {
@@ -25,12 +36,50 @@ export interface BackgroundAthansCardProps {
 export const BackgroundAthansCard: React.FC<BackgroundAthansCardProps> = ({ setAppModal }) => {
   const isNative = Capacitor.isNativePlatform();
   const [nativeGranted, setNativeGranted] = useState<boolean | null>(null);
+  const [overlayStatus, setOverlayStatus] = useState<OverlayPermissionStatus | null>(null);
+  const [testBusy, setTestBusy] = useState(false);
+
+  const refreshOverlayStatus = () => {
+    checkAthanOverlayPermissions()
+      .then(setOverlayStatus)
+      .catch(() => setOverlayStatus({ granted: false, canUseFullScreenIntent: false, sdkInt: 0 }));
+  };
 
   useEffect(() => {
     if (isNative) {
       checkNotificationPermission().then(setNativeGranted).catch(() => setNativeGranted(false));
     }
+    refreshOverlayStatus();
+    const onFocus = () => {
+      if (isNative) {
+        checkNotificationPermission().then(setNativeGranted).catch(() => setNativeGranted(false));
+      }
+      refreshOverlayStatus();
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onFocus);
+    };
   }, [isNative]);
+
+  const handleRunOverlayTest = async (delaySeconds: number) => {
+    setTestBusy(true);
+    try {
+      const res = await triggerAthanOverlayTest({ prayerName: 'العصر', delaySeconds });
+      if (!res.triggered) {
+        setAppModal({ message: 'تعذر إطلاق اختبار شاشة الأذان على هذا الجهاز.', variant: 'error' });
+      } else if (delaySeconds > 0) {
+        setAppModal({
+          message: `سيظهر اختبار شاشة الأذان خلال ${delaySeconds} ثوانٍ — يمكنك قفل الشاشة أو الخروج من التطبيق الآن للتجربة.`,
+          variant: 'info',
+        });
+      }
+    } finally {
+      setTimeout(() => setTestBusy(false), 600);
+    }
+  };
 
   const browserPermission =
     typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : null;
@@ -139,6 +188,90 @@ export const BackgroundAthansCard: React.FC<BackgroundAthansCardProps> = ({ setA
         >
           تفعيل الإشعارات
         </button>
+      </div>
+
+      {/* Lock-Screen & Draw-Over-Apps Section + New Athan Test */}
+      <div className="pt-3 border-t border-line space-y-2.5">
+        <div className="flex items-start justify-between gap-2 flex-wrap">
+          <div className="space-y-0.5 min-w-0">
+            <div className="text-xs font-black text-text-primary flex items-center gap-1.5">
+              <Layers className="w-4 h-4 text-gold-text shrink-0" />
+              <span>شاشة الأذان على شاشة القفل وفوق التطبيقات</span>
+            </div>
+            <p className="text-[11px] text-text-muted leading-relaxed">
+              تظهر تلقائياً عند الأذان حتى لو كانت الشاشة مغلقة أو أثناء استخدام تطبيق آخر.
+            </p>
+          </div>
+          {isNative && (
+            <span
+              className={`text-[11px] font-black px-2 py-0.5 rounded-md border ${
+                overlayStatus?.granted
+                  ? 'bg-accent/10 border-accent/25 text-accent-text'
+                  : 'bg-gold/10 border-gold/30 text-gold-text'
+              }`}
+            >
+              {overlayStatus === null
+                ? 'جارٍ الفحص'
+                : overlayStatus.granted
+                ? 'مُفعّل فوق التطبيقات'
+                : 'يحتاج إذن الظهور'}
+            </span>
+          )}
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {isNative && !overlayStatus?.granted && (
+            <button
+              type="button"
+              id="btn-grant-overlay-permission"
+              onClick={async () => {
+                await requestOverlayPermission();
+                setTimeout(refreshOverlayStatus, 500);
+              }}
+              className="min-h-10 px-3.5 py-1.5 rounded-[var(--radius-row)] bg-gold hover:bg-gold/90 text-slate-950 text-xs font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <Layers className="w-3.5 h-3.5 shrink-0" />
+              <span>تفعيل إذن الظهور فوق التطبيقات</span>
+            </button>
+          )}
+
+          {isNative && overlayStatus && overlayStatus.sdkInt >= 34 && !overlayStatus.canUseFullScreenIntent && (
+            <button
+              type="button"
+              id="btn-grant-fullscreen-intent"
+              onClick={async () => {
+                await requestFullScreenIntentPermission();
+                setTimeout(refreshOverlayStatus, 500);
+              }}
+              className="min-h-10 px-3.5 py-1.5 rounded-[var(--radius-row)] bg-info/15 hover:bg-info/20 border border-info/30 text-info text-xs font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <Lock className="w-3.5 h-3.5 shrink-0" />
+              <span>إذن ملء شاشة القفل</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            id="btn-test-athan-overlay-now"
+            disabled={testBusy}
+            onClick={() => handleRunOverlayTest(0)}
+            className="min-h-10 px-3.5 py-1.5 rounded-[var(--radius-row)] bg-accent/10 hover:bg-accent/15 border border-accent/25 text-accent-text text-xs font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-50"
+          >
+            <Play className="w-3.5 h-3.5 shrink-0" />
+            <span>اختبار أذان الآن</span>
+          </button>
+
+          <button
+            type="button"
+            id="btn-test-athan-overlay-5s"
+            disabled={testBusy}
+            onClick={() => handleRunOverlayTest(5)}
+            className="min-h-10 px-3.5 py-1.5 rounded-[var(--radius-row)] bg-surface-card hover:bg-surface-page border border-line text-text-secondary hover:text-text-primary text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-50"
+          >
+            <Timer className="w-3.5 h-3.5 shrink-0" />
+            <span>اختبار بعد ٥ ثوانٍ (اقفل الشاشة)</span>
+          </button>
+        </div>
       </div>
 
       {/* Battery Optimization & Background Guide Button */}

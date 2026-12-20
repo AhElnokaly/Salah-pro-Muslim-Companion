@@ -10,6 +10,7 @@ import type { AppSettings, PrayerTimes } from '../../../types';
 import { BellOff, Bell, Compass, Moon, Clock, CircleDot, RotateCcw, Check } from 'lucide-react';
 import type { WidgetTheme } from '../WidgetControls';
 import { FourStageWidgetProgressBar } from '../FourStageWidgetProgressBar';
+import { isPrayerTimeArrived } from '../widgetContentHelpers';
 
 export interface SimulatorCustomWidgetProps {
   themeClass: string;
@@ -268,6 +269,8 @@ export const SimulatorCustomWidget: React.FC<SimulatorCustomWidgetProps> = ({
               const isCurrent = currentPrayer === pName;
               const isNext = nextPrayer === pName;
               const isPrayed = pName !== 'Sunrise' && prayedTodayMap[pName] === true;
+              const isArrived = pName !== 'Sunrise' && isPrayerTimeArrived(pName, prayerTimes, internalTime);
+              const isFutureUnprayed = pName !== 'Sunrise' && !isArrived && !isPrayed;
               const prayerTime = (prayerTimes as Record<string, string>)[pName] || '٠٠:٠٠';
               const label = pName === 'Sunrise' ? 'الشروق' : getArabicName(pName);
               return (
@@ -276,6 +279,14 @@ export const SimulatorCustomWidget: React.FC<SimulatorCustomWidgetProps> = ({
                   type="button"
                   onClick={() => pName !== 'Sunrise' && onToggleMarkPrayed?.(pName)}
                   disabled={pName === 'Sunrise' || !onToggleMarkPrayed}
+                  aria-disabled={isFutureUnprayed || undefined}
+                  title={
+                    pName === 'Sunrise'
+                      ? undefined
+                      : isFutureUnprayed
+                      ? `لم يدخل وقت صلاة ${label} بعد`
+                      : undefined
+                  }
                   className={`py-1 px-0.5 rounded-lg transition-colors cursor-pointer disabled:cursor-default ${
                     isNext
                       ? 'bg-amber-400 text-zinc-950 font-black'
@@ -283,6 +294,8 @@ export const SimulatorCustomWidget: React.FC<SimulatorCustomWidgetProps> = ({
                       ? 'bg-emerald-500/25 text-emerald-200 font-bold border border-emerald-400/40'
                       : isCurrent
                       ? 'bg-emerald-500/20 text-emerald-300 font-bold border border-emerald-500/35'
+                      : isFutureUnprayed
+                      ? 'text-white/45 border border-dashed border-white/10 cursor-not-allowed'
                       : 'text-white/80 hover:bg-white/5'
                   }`}
                 >

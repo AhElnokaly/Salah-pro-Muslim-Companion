@@ -14,6 +14,7 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
@@ -135,6 +136,21 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/salah_dhikr_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.PrayerHubPremiumWidgetProvider"
+            android:label="@string/widget_label_prayer_hub_premium"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.salahpro.app.widget.ACTION_PHP_REFRESH" />
+                <action android:name="com.salahpro.app.widget.ACTION_PHP_MARK_PRAYED" />
+                <action android:name="com.salahpro.app.widget.ACTION_PHP_TOGGLE_PRAYER_CELL" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/prayer_hub_premium_widget_info" />
         </receiver>
 
         <service

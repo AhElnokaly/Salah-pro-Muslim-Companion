@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import android.util.Log
 import android.view.View
 import android.widget.RemoteViews
@@ -26,18 +27,30 @@ class StripWidgetProvider : AppWidgetProvider() {
                 val manager = AppWidgetManager.getInstance(context)
                 val ids = manager.getAppWidgetIds(ComponentName(context, StripWidgetProvider::class.java))
                 for (id in ids) {
-                    updateWidget(context, manager, id)
+                    val options = manager.getAppWidgetOptions(id)
+                    updateWidget(context, manager, id, options)
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed updating strip widgets", e)
             }
         }
 
-        private fun updateWidget(context: Context, manager: AppWidgetManager, widgetId: Int) {
+        private fun updateWidget(
+            context: Context,
+            manager: AppWidgetManager,
+            widgetId: Int,
+            options: Bundle? = null
+        ) {
             try {
                 val views = RemoteViews(context.packageName, R.layout.salah_strip_widget_layout)
                 val flags = WidgetRenderHelper.pendingIntentFlags()
                 val s = WidgetRenderHelper.loadSnapshot(context)
+
+                val minWidthDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) ?: 0
+                val minHeightDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) ?: 0
+                val isVeryNarrow = minWidthDp in 1..204
+                val isNarrow = minWidthDp in 1..244
+                val isVeryShort = minHeightDp in 1..47
 
                 views.setOnClickPendingIntent(R.id.strip_widget_root, WidgetRenderHelper.launchAppPendingIntent(context, 20))
                 views.setOnClickPendingIntent(
@@ -71,12 +84,20 @@ class StripWidgetProvider : AppWidgetProvider() {
                 // Honor all selected themes (emerald, gold, amber, onyx, auto, material_you, dark-blue)
                 views.setInt(R.id.strip_widget_root, "setBackgroundResource", s.bgResId)
 
+                views.setViewVisibility(R.id.strip_accent_icon, if (isVeryNarrow) View.GONE else View.VISIBLE)
                 views.setTextViewText(R.id.strip_prayer_title, s.nextPrayerShortTitle)
                 views.setTextViewText(R.id.strip_prayer_time, s.nextPrayerTime)
-                WidgetRenderHelper.bindChronometer(views, R.id.strip_chronometer, R.id.strip_remaining_text, s, prefixOnlyText = true)
+                WidgetRenderHelper.bindChronometer(
+                    views,
+                    R.id.strip_chronometer,
+                    R.id.strip_remaining_text,
+                    s,
+                    prefixOnlyText = true,
+                    hideRemainingWhenLive = isNarrow
+                )
 
-                // 2dp 4-stage progress bar along bottom edge
-                views.setViewVisibility(R.id.strip_progress_bar, if (s.showProgressBar) View.VISIBLE else View.GONE)
+                // Hide bottom progress bar on very short heights so prayer title/countdown never clip
+                views.setViewVisibility(R.id.strip_progress_bar, if (s.showProgressBar && !isVeryShort) View.VISIBLE else View.GONE)
                 WidgetRenderHelper.bindFourStageProgress(
                     views,
                     s.progressPercent,
@@ -84,26 +105,32 @@ class StripWidgetProvider : AppWidgetProvider() {
                     null
                 )
 
+                // Primary Mark Prayed button
                 if (s.isCurrentPrayed) {
-                    views.setTextViewText(R.id.strip_mark_prayed_btn, "✓ تم")
+                    views.setTextViewText(R.id.strip_mark_prayed_btn, "تم")
                     views.setInt(R.id.strip_mark_prayed_btn, "setBackgroundResource", R.drawable.widget_prayed_active_btn_bg)
-                    views.setTextColor(R.id.strip_mark_prayed_btn, 0xFF0F172A.toInt())
+                    views.setTextColor(R.id.strip_mark_prayed_btn, 0xFF07111F.toInt())
                 } else {
-                    views.setTextViewText(R.id.strip_mark_prayed_btn, "✓ صليت")
+                    views.setTextViewText(R.id.strip_mark_prayed_btn, "توثيق")
                     views.setInt(R.id.strip_mark_prayed_btn, "setBackgroundResource", R.drawable.widget_prayed_btn_bg)
-                    views.setTextColor(R.id.strip_mark_prayed_btn, 0xFFA7F3D0.toInt())
+                    views.setTextColor(R.id.strip_mark_prayed_btn, 0xFF6EE7B7.toInt())
                 }
 
+                // Optional Khushu button: adaptively hidden when width is too narrow
+                val showKhushu = s.showKhushuBtn && !isNarrow
+                views.setViewVisibility(R.id.strip_khushu_btn, if (showKhushu) View.VISIBLE else View.GONE)
                 val isKhushuActive = KhushuRestoreReceiver.isKhushuActive(context)
                 if (isKhushuActive) {
-                    views.setTextViewText(R.id.strip_khushu_btn, "نشط 🔕")
+                    views.setTextViewText(R.id.strip_khushu_btn, "نشط")
                     views.setInt(R.id.strip_khushu_btn, "setBackgroundResource", R.drawable.widget_khushu_active_btn_bg)
-                    views.setTextColor(R.id.strip_khushu_btn, 0xFF0F172A.toInt())
+                    views.setTextColor(R.id.strip_khushu_btn, 0xFF07111F.toInt())
                 } else {
-                    views.setTextViewText(R.id.strip_khushu_btn, "🔔 خشوع")
+                    views.setTextViewText(R.id.strip_khushu_btn, "خشوع")
                     views.setInt(R.id.strip_khushu_btn, "setBackgroundResource", R.drawable.widget_khushu_btn_bg)
                     views.setTextColor(R.id.strip_khushu_btn, 0xFFFFFFFF.toInt())
                 }
+
+                views.setViewVisibility(R.id.strip_refresh_btn, if (isVeryNarrow) View.GONE else View.VISIBLE)
 
                 manager.updateAppWidget(widgetId, views)
             } catch (e: Exception) {
@@ -113,7 +140,20 @@ class StripWidgetProvider : AppWidgetProvider() {
     }
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        for (id in appWidgetIds) updateWidget(context, appWidgetManager, id)
+        for (id in appWidgetIds) {
+            val options = appWidgetManager.getAppWidgetOptions(id)
+            updateWidget(context, appWidgetManager, id, options)
+        }
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle
+    ) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        updateWidget(context, appWidgetManager, appWidgetId, newOptions)
     }
 
     override fun onReceive(context: Context, intent: Intent) {

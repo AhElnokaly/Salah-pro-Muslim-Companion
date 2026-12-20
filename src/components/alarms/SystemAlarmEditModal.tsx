@@ -20,11 +20,14 @@ import {
   Square,
   Send,
   AlertTriangle,
+  Plus,
+  Trash2,
 } from 'lucide-react';
 import type { AlarmNotifyMode, AlarmSoundType } from '../../types';
 import {
   PushNotificationSettings,
   PeriodicDhikrMode,
+  CustomDhikrItem,
   isTimeStringInQuietHours,
   sendPushNotification,
 } from '../../utils/pushNotificationService';
@@ -32,9 +35,10 @@ import { SmartNotificationsSettings } from '../../domain/smartNotifications/smar
 import { triggerSmartNotificationTest } from '../../domain/smartNotifications/smartNotificationService';
 import { toArabicNumbers } from '../../utils/hijri';
 import { playSpiritualSound, stopSpiritualSound } from '../../utils/spiritualAudio';
-import { SOUND_OPTIONS } from './alarmModalConstants';
+import { NON_ATHAN_SOUND_OPTIONS } from './alarmModalConstants';
 import {
   PERIODIC_DHIKR_PRESETS,
+  DHIKR_PRESET_DEFAULT_SOUND,
   FRIDAY_KAHF_TIME_PRESETS,
   buildPeriodicDhikrTimeSlots,
 } from '../../domain/notifications/systemAlarmsBuilder';
@@ -92,6 +96,10 @@ export default function SystemAlarmEditModal({
   const [periodicIntervalHours, setPeriodicIntervalHours] = useState<number>(pushSettings.periodicIntervalHours || 2);
   const [periodicDhikrMode, setPeriodicDhikrMode] = useState<PeriodicDhikrMode>(pushSettings.periodicDhikrMode || 'rotate');
   const [periodicCustomText, setPeriodicCustomText] = useState<string>(pushSettings.periodicCustomText || 'سبحان الله وبحمده، سبحان الله العظيم');
+  const [customDhikrList, setCustomDhikrList] = useState<CustomDhikrItem[]>(pushSettings.customDhikrList || []);
+  const [selectedCustomDhikrId, setSelectedCustomDhikrId] = useState<string | undefined>(pushSettings.selectedCustomDhikrId);
+  const [newCustomDhikrText, setNewCustomDhikrText] = useState<string>('');
+  const [newCustomDhikrSound, setNewCustomDhikrSound] = useState<AlarmSoundType>('tasbeeh');
   const [fridayKahfTime, setFridayKahfTime] = useState<string>(pushSettings.fridayKahfTime || '09:00');
   const [sleepTime, setSleepTime] = useState<string>(pushSettings.sleepTime || '22:30');
   const [quietStart, setQuietStart] = useState<string>(pushSettings.quietStart || '23:00');
@@ -146,7 +154,7 @@ export default function SystemAlarmEditModal({
       case 'adhkarEvening':
         return { sound: ps.eveningSoundType || 'reminder', mode: ps.eveningNotifyMode || 'both' };
       case 'adhkarPeriodic':
-        return { sound: ps.periodicSoundType || 'salawat', mode: ps.periodicNotifyMode || 'both' };
+        return { sound: ps.periodicSoundType || 'baqiyat', mode: ps.periodicNotifyMode || 'both' };
       case 'fridayKahf':
         return { sound: ps.fridayKahfSoundType || 'salawat', mode: ps.fridayKahfNotifyMode || 'both' };
       case 'sleepAdhkar':
@@ -167,6 +175,9 @@ export default function SystemAlarmEditModal({
       setPeriodicIntervalHours(pushSettings.periodicIntervalHours || 2);
       setPeriodicDhikrMode(pushSettings.periodicDhikrMode || 'rotate');
       setPeriodicCustomText(pushSettings.periodicCustomText || 'سبحان الله وبحمده، سبحان الله العظيم');
+      setCustomDhikrList(pushSettings.customDhikrList || []);
+      setSelectedCustomDhikrId(pushSettings.selectedCustomDhikrId);
+      setNewCustomDhikrText('');
       setFridayKahfTime(pushSettings.fridayKahfTime || '09:00');
       setSleepTime(pushSettings.sleepTime || '22:30');
       setQuietStart(pushSettings.quietStart || '23:00');
@@ -239,6 +250,8 @@ export default function SystemAlarmEditModal({
       periodicIntervalHours,
       periodicDhikrMode,
       periodicCustomText: periodicCustomText.trim() || 'سبحان الله وبحمده، سبحان الله العظيم',
+      customDhikrList,
+      selectedCustomDhikrId,
       fridayKahfTime,
       sleepTime,
       quietStart,
@@ -530,7 +543,18 @@ export default function SystemAlarmEditModal({
                       <button
                         key={preset.mode}
                         type="button"
-                        onClick={() => setPeriodicDhikrMode(preset.mode)}
+                        onClick={() => {
+                          setPeriodicDhikrMode(preset.mode);
+                          if (preset.mode !== 'custom') {
+                            const suggested = DHIKR_PRESET_DEFAULT_SOUND[preset.mode];
+                            if (suggested) {
+                              setSelectedSoundType(suggested);
+                              if (selectedNotifyMode === 'silent') {
+                                setSelectedNotifyMode('both');
+                              }
+                            }
+                          }
+                        }}
                         className={`p-2.5 rounded-[var(--radius-row)] text-right border transition-colors cursor-pointer ${
                           active
                             ? 'bg-accent/10 border-accent text-accent-text'
@@ -549,10 +573,130 @@ export default function SystemAlarmEditModal({
                 </div>
               </div>
 
-              {periodicDhikrMode === 'custom' && (
+              {/* Custom Dhikr List & Add New Dhikr */}
+              <div className="p-3 bg-surface-raised rounded-[var(--radius-row)] border border-line space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-black text-text-primary">
+                    أذكارك المضافة ({toArabicNumbers(customDhikrList.length)})
+                  </span>
+                  <span className="text-[10px] text-text-muted font-bold">
+                    تُدرج تلقائياً في التبديل اليومي
+                  </span>
+                </div>
+
+                {customDhikrList.length > 0 && (
+                  <div className="space-y-1.5 max-h-36 overflow-y-auto pr-0.5">
+                    {customDhikrList.map((item) => {
+                      const isPicked = periodicDhikrMode === 'custom' && selectedCustomDhikrId === item.id;
+                      const soundLabel = NON_ATHAN_SOUND_OPTIONS.find((s) => s.type === item.soundType)?.label;
+                      return (
+                        <div
+                          key={item.id}
+                          className={`flex items-center justify-between gap-2 p-2 rounded-[var(--radius-row)] border transition-colors ${
+                            isPicked
+                              ? 'bg-accent/10 border-accent text-accent-text'
+                              : 'bg-surface-card border-line text-text-primary'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPeriodicDhikrMode('custom');
+                              setSelectedCustomDhikrId(item.id);
+                              setPeriodicCustomText(item.text);
+                              if (item.soundType) {
+                                setSelectedSoundType(item.soundType);
+                              }
+                            }}
+                            className="flex-1 min-w-0 text-right cursor-pointer"
+                          >
+                            <div className="text-xs font-bold truncate">{item.text}</div>
+                            {soundLabel && (
+                              <div className="text-[10px] text-text-muted mt-0.5">الصوت: {soundLabel}</div>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`حذف الذكر ${item.text}`}
+                            onClick={() => {
+                              const nextList = customDhikrList.filter((d) => d.id !== item.id);
+                              setCustomDhikrList(nextList);
+                              if (selectedCustomDhikrId === item.id) {
+                                setSelectedCustomDhikrId(nextList[0]?.id);
+                                if (nextList[0]) {
+                                  setPeriodicCustomText(nextList[0].text);
+                                }
+                              }
+                            }}
+                            className="min-h-8 min-w-8 p-1.5 rounded-[var(--radius-row)] text-text-muted hover:text-danger hover:bg-danger/10 transition-colors flex items-center justify-center cursor-pointer shrink-0"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div className="space-y-2 pt-1 border-t border-line/70">
+                  <label className="block text-[11px] font-bold text-text-secondary">
+                    إضافة ذكر جديد:
+                  </label>
+                  <input
+                    type="text"
+                    value={newCustomDhikrText}
+                    onChange={(e) => setNewCustomDhikrText(e.target.value)}
+                    placeholder="اكتب الذكر أو الدعاء الذي تود تكراره..."
+                    className="w-full min-h-10 px-3 py-2 rounded-[var(--radius-row)] border border-line bg-surface-card text-text-primary text-xs font-bold focus:outline-none focus:ring-2 focus:ring-accent/40"
+                  />
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <select
+                      value={newCustomDhikrSound}
+                      onChange={(e) => setNewCustomDhikrSound(e.target.value as AlarmSoundType)}
+                      aria-label="صوت الذكر الجديد"
+                      className="flex-1 min-h-10 px-2.5 py-1.5 rounded-[var(--radius-row)] border border-line bg-surface-card text-text-primary text-xs font-bold outline-none"
+                    >
+                      {NON_ATHAN_SOUND_OPTIONS.map((opt) => (
+                        <option key={`new_${opt.type}`} value={opt.type}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={!newCustomDhikrText.trim()}
+                      onClick={() => {
+                        const clean = newCustomDhikrText.trim();
+                        if (!clean) return;
+                        const entry: CustomDhikrItem = {
+                          id: `dhikr_${Date.now()}`,
+                          text: clean,
+                          soundType: newCustomDhikrSound,
+                        };
+                        const updated = [...customDhikrList, entry];
+                        setCustomDhikrList(updated);
+                        setPeriodicDhikrMode('custom');
+                        setSelectedCustomDhikrId(entry.id);
+                        setPeriodicCustomText(clean);
+                        setSelectedSoundType(newCustomDhikrSound);
+                        if (selectedNotifyMode === 'silent' && newCustomDhikrSound !== 'silent') {
+                          setSelectedNotifyMode('both');
+                        }
+                        setNewCustomDhikrText('');
+                      }}
+                      className="min-h-10 px-4 py-1.5 rounded-[var(--radius-row)] bg-accent hover:bg-accent/90 disabled:opacity-40 text-white text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    >
+                      <Plus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>إضافة للقائمة</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {periodicDhikrMode === 'custom' && customDhikrList.length === 0 && (
                 <div className="space-y-1.5">
                   <label className="block text-xs font-bold text-text-secondary">
-                    نص الذكر المخصص:
+                    نص الذكر المخصص السريع:
                   </label>
                   <input
                     type="text"
@@ -831,8 +975,8 @@ export default function SystemAlarmEditModal({
                   </button>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto pr-0.5">
-                  {SOUND_OPTIONS.map((opt) => {
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-52 overflow-y-auto pr-0.5">
+                  {NON_ATHAN_SOUND_OPTIONS.map((opt) => {
                     const isSelected = selectedSoundType === opt.type;
                     const IconComp = opt.type === 'silent' ? VolumeX : Volume2;
                     return (

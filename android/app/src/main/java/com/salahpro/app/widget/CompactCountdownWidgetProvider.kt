@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import android.util.Log
 import android.view.View
 import android.widget.RemoteViews
@@ -23,18 +24,29 @@ class CompactCountdownWidgetProvider : AppWidgetProvider() {
                 val manager = AppWidgetManager.getInstance(context)
                 val ids = manager.getAppWidgetIds(ComponentName(context, CompactCountdownWidgetProvider::class.java))
                 for (id in ids) {
-                    updateWidget(context, manager, id)
+                    val options = manager.getAppWidgetOptions(id)
+                    updateWidget(context, manager, id, options)
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed updating compact widgets", e)
             }
         }
 
-        private fun updateWidget(context: Context, manager: AppWidgetManager, widgetId: Int) {
+        private fun updateWidget(
+            context: Context,
+            manager: AppWidgetManager,
+            widgetId: Int,
+            options: Bundle? = null
+        ) {
             try {
                 val views = RemoteViews(context.packageName, R.layout.salah_compact_widget_layout)
                 val flags = WidgetRenderHelper.pendingIntentFlags()
                 val s = WidgetRenderHelper.loadSnapshot(context)
+
+                val minWidthDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) ?: 0
+                val minHeightDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) ?: 0
+                val isNarrow = minWidthDp in 1..132
+                val isShort = minHeightDp in 1..118
 
                 views.setOnClickPendingIntent(R.id.compact_widget_root, WidgetRenderHelper.launchAppPendingIntent(context, 10))
                 views.setOnClickPendingIntent(
@@ -61,8 +73,9 @@ class CompactCountdownWidgetProvider : AppWidgetProvider() {
                 val showPhoto = !s.widgetTheme.equals("material_you", ignoreCase = true) && !s.widgetTheme.equals("system", ignoreCase = true)
                 views.setViewVisibility(R.id.compact_mosque_bg, if (showPhoto) View.VISIBLE else View.GONE)
 
-                // Short Hijri date (e.g. "١٢ ربيع الآخر") + optional X/5 daily prayer count
+                // Thoughtful responsive header: hide secondary Hijri text only when very narrow
                 views.setTextViewText(R.id.compact_hijri_badge, s.shortHijriDate)
+                views.setViewVisibility(R.id.compact_hijri_badge, if (isNarrow) View.GONE else View.VISIBLE)
                 views.setViewVisibility(R.id.compact_daily_badge, if (s.showDailyCompletion) View.VISIBLE else View.GONE)
                 views.setTextViewText(
                     R.id.compact_daily_badge,
@@ -70,8 +83,9 @@ class CompactCountdownWidgetProvider : AppWidgetProvider() {
                 )
                 views.setTextColor(
                     R.id.compact_daily_badge,
-                    if (s.dailyPrayedCount >= 5) 0xFF34D399.toInt() else 0xFFA7F3D0.toInt()
+                    if (s.dailyPrayedCount >= 5) 0xFF34D399.toInt() else 0xFF6EE7B7.toInt()
                 )
+                views.setViewVisibility(R.id.compact_header_row, View.VISIBLE)
 
                 views.setTextViewText(R.id.compact_next_name, s.nextPrayerShortTitle)
                 views.setTextViewText(R.id.compact_next_time, s.nextPrayerTime)
@@ -85,6 +99,9 @@ class CompactCountdownWidgetProvider : AppWidgetProvider() {
                     prefixOnlyText = true,
                     hideRemainingWhenLive = true
                 )
+
+                val showProgress = s.showProgressBar && !isShort
+                views.setViewVisibility(R.id.compact_progress_bar, if (showProgress) View.VISIBLE else View.GONE)
                 WidgetRenderHelper.bindFourStageProgress(
                     views,
                     s.progressPercent,
@@ -93,13 +110,15 @@ class CompactCountdownWidgetProvider : AppWidgetProvider() {
                 )
 
                 if (s.isCurrentPrayed) {
-                    views.setTextViewText(R.id.compact_mark_prayed_btn, "✓ تم (${s.currentObligatoryArabic})")
+                    val label = if (isNarrow) "تم التسجيل" else "تم: ${s.currentObligatoryArabic}"
+                    views.setTextViewText(R.id.compact_mark_prayed_btn, label)
                     views.setInt(R.id.compact_mark_prayed_btn, "setBackgroundResource", R.drawable.widget_prayed_active_btn_bg)
-                    views.setTextColor(R.id.compact_mark_prayed_btn, 0xFF0F172A.toInt())
+                    views.setTextColor(R.id.compact_mark_prayed_btn, 0xFF07111F.toInt())
                 } else {
-                    views.setTextViewText(R.id.compact_mark_prayed_btn, "✓ صليت ${s.currentObligatoryArabic}")
+                    val label = if (isNarrow) "توثيق" else "توثيق ${s.currentObligatoryArabic}"
+                    views.setTextViewText(R.id.compact_mark_prayed_btn, label)
                     views.setInt(R.id.compact_mark_prayed_btn, "setBackgroundResource", R.drawable.widget_prayed_btn_bg)
-                    views.setTextColor(R.id.compact_mark_prayed_btn, 0xFFA7F3D0.toInt())
+                    views.setTextColor(R.id.compact_mark_prayed_btn, 0xFF6EE7B7.toInt())
                 }
 
                 manager.updateAppWidget(widgetId, views)
@@ -110,7 +129,20 @@ class CompactCountdownWidgetProvider : AppWidgetProvider() {
     }
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        for (id in appWidgetIds) updateWidget(context, appWidgetManager, id)
+        for (id in appWidgetIds) {
+            val options = appWidgetManager.getAppWidgetOptions(id)
+            updateWidget(context, appWidgetManager, id, options)
+        }
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle
+    ) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        updateWidget(context, appWidgetManager, appWidgetId, newOptions)
     }
 
     override fun onReceive(context: Context, intent: Intent) {

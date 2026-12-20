@@ -89,16 +89,28 @@ export const playSpiritualSpeech = async (text: string, volume: number = 0.8): P
 };
 
 export const SPIRITUAL_AUDIO_FILES: Record<string, string> = {
-  takbeer: '/audio/takbeer.mp3',
-  alsalatu_khayr: '/audio/alsalatu-khayr.mp3',
-  hayya: '/audio/hayya.mp3',
-  adhan: '/audio/adhan.mp3',
+  // Authentic Dhikr & Adhkar (MIT open-source Hisn al-Muslim + existing)
+  tasbeeh: '/audio/tasbeeh.mp3',
+  tasbeeh_adad: '/audio/tasbeeh_adad.mp3',
+  baqiyat: '/audio/baqiyat.mp3',
+  hawqala: '/audio/hawqala.mp3',
+  tahlil: '/audio/tahlil.mp3',
+  sayyid_istighfar: '/audio/sayyid_istighfar.mp3',
+  hasbiyallah: '/audio/hasbiyallah.mp3',
+  dhun_nun: '/audio/dhun_nun.mp3',
+  radeetu: '/audio/radeetu.mp3',
   salawat: '/audio/salawat.mp3',
   istighfar: '/audio/istighfar.mp3',
   duaa: '/audio/duaa.mp3',
   ayat_kursi: '/audio/ayat_kursi.mp3',
-  beep: '/audio/beep.mp3',
+  // General reminders & tones
   reminder: '/audio/reminder.mp3',
+  beep: '/audio/beep.mp3',
+  // Athan / Takbeer calls
+  takbeer: '/audio/takbeer.mp3',
+  alsalatu_khayr: '/audio/alsalatu-khayr.mp3',
+  hayya: '/audio/hayya.mp3',
+  adhan: '/audio/adhan.mp3',
 };
 
 export const playSpiritualSound = (

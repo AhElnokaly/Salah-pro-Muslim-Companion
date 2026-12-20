@@ -19,6 +19,16 @@
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
+        <!-- Subtle Gold Crescent Accent -->
+        <ImageView
+            android:id="@+id/strip_accent_icon"
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:layout_marginEnd="7dp"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_widget_crescent" />
+
+        <!-- Next Prayer & Time / Countdown -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
@@ -54,7 +64,7 @@
                     android:paddingTop="1dp"
                     android:paddingBottom="1dp"
                     android:text="12:54 م"
-                    android:textColor="#FCD34D"
+                    android:textColor="#F0C674"
                     android:textSize="9.5sp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -62,7 +72,7 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
+                android:layout_marginTop="1.5dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -72,8 +82,8 @@
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
                     android:maxLines="1"
-                    android:text="⏳ متبقي: ٤٣ د"
-                    android:textColor="#A7F3D0"
+                    android:text="متبقي ٤٣ دقيقة"
+                    android:textColor="#FDE68A"
                     android:textSize="9.5sp"
                     android:textStyle="bold" />
 
@@ -81,65 +91,62 @@
                     android:id="@+id/strip_chronometer"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="5dp"
-                    android:textColor="#34D399"
-                    android:textSize="9.5sp"
+                    android:layout_marginStart="4dp"
+                    android:textColor="#F0C674"
+                    android:textSize="10.5sp"
                     android:textStyle="bold"
                     android:visibility="gone" />
             </LinearLayout>
         </LinearLayout>
 
+        <!-- Primary Action: Mark Prayed -->
         <TextView
             android:id="@+id/strip_mark_prayed_btn"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="5dp"
+            android:layout_height="26dp"
+            android:layout_marginStart="6dp"
             android:background="@drawable/widget_prayed_btn_bg"
+            android:ellipsize="end"
             android:gravity="center"
             android:maxLines="1"
-            android:paddingLeft="7dp"
-            android:paddingRight="7dp"
-            android:paddingTop="4dp"
-            android:paddingBottom="4dp"
-            android:text="✓ صليت"
-            android:textColor="#A7F3D0"
-            android:textSize="9sp"
+            android:paddingLeft="9dp"
+            android:paddingRight="9dp"
+            android:text="توثيق"
+            android:textColor="#6EE7B7"
+            android:textSize="9.5sp"
             android:textStyle="bold" />
 
+        <!-- Optional Action: Khushu Toggle (hidden on narrow width) -->
         <TextView
             android:id="@+id/strip_khushu_btn"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="4dp"
+            android:layout_height="26dp"
+            android:layout_marginStart="5dp"
             android:background="@drawable/widget_khushu_btn_bg"
+            android:ellipsize="end"
             android:gravity="center"
             android:maxLines="1"
-            android:paddingLeft="7dp"
-            android:paddingRight="7dp"
-            android:paddingTop="4dp"
-            android:paddingBottom="4dp"
-            android:text="🔔 خشوع"
+            android:paddingLeft="8dp"
+            android:paddingRight="8dp"
+            android:text="خشوع"
             android:textColor="#FFFFFF"
             android:textSize="9sp"
             android:textStyle="bold" />
 
-        <TextView
+        <!-- Optional Action: Refresh Icon (hidden on narrow width) -->
+        <ImageView
             android:id="@+id/strip_refresh_btn"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
             android:layout_marginStart="4dp"
             android:background="@drawable/widget_reset_btn_bg"
-            android:gravity="center"
-            android:paddingLeft="5dp"
-            android:paddingRight="5dp"
-            android:paddingTop="3dp"
-            android:paddingBottom="3dp"
-            android:text="↻"
-            android:textColor="#FCD34D"
-            android:textSize="9.5sp"
-            android:textStyle="bold" />
+            android:contentDescription="تحديث"
+            android:padding="5dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_widget_refresh" />
     </LinearLayout>
 
+    <!-- Ultra-slim 2dp 4-Stage Progress Bar (hidden on very short height) -->
     <LinearLayout
         android:id="@+id/strip_progress_bar"
         android:layout_width="match_parent"
