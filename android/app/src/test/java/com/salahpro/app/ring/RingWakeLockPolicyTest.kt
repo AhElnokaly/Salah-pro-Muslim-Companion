@@ -138,4 +138,35 @@ class RingWakeLockPolicyTest {
         assertFalse(policy.getState().held)
         assertEquals(0L, policy.getState().expiresAtMs)
     }
+
+    @Test
+    fun formatWakeLockDetails_includesActionReasonTimestampsAndSanitizesDelimiters() {
+        val acquireDetails = RingDiagLogFormatter.formatWakeLockDetails(
+            action = "acquire",
+            reason = "enqueue:athan",
+            timeoutMs = 272_000L,
+            held = true,
+            elapsedRealtimeMs = 123_456L,
+            wallTimeMs = 1_700_000_000_000L,
+            expiresAtMs = 1_700_000_272_000L
+        )
+        assertEquals(
+            "action=acquire, reason=enqueue:athan, timeoutMs=272000, held=true, elapsedRealtimeMs=123456, wallTimeMs=1700000000000, expiresAtMs=1700000272000",
+            acquireDetails
+        )
+
+        val releaseDetails = RingDiagLogFormatter.formatWakeLockDetails(
+            action = "release",
+            reason = "idle,done=1",
+            timeoutMs = -50L,
+            held = false,
+            elapsedRealtimeMs = 130_000L,
+            wallTimeMs = 1_700_000_006_544L,
+            expiresAtMs = -10L
+        )
+        assertEquals(
+            "action=release, reason=idle;done:1, timeoutMs=0, held=false, elapsedRealtimeMs=130000, wallTimeMs=1700000006544, expiresAtMs=0",
+            releaseDetails
+        )
+    }
 }

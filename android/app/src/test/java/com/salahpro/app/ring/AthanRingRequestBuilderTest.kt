@@ -245,4 +245,41 @@ class AthanRingRequestBuilderTest {
         )
         assertEquals("raw", rawFallback.soundSourceSlot)
     }
+
+    @Test
+    fun triggerId_ignoresMuezzinFileForSamePrayerAndMinute_andDiffersAcrossMinutes() {
+        val scheduledMs = 1_735_689_600_000L
+        val firstMuezzin = AthanRingRequestBuilder.buildAthanRingRequest(
+            prayerKey = "Dhuhr",
+            prayerName = "الظهر",
+            isFajr = false,
+            scheduledTimeMs = scheduledMs,
+            athanFileBySlot = mapOf("dhuhr" to "/data/athan/muezzin_a.mp3"),
+            nowMs = scheduledMs + 100L,
+            isValidAudioFile = { true }
+        )
+        val secondMuezzin = AthanRingRequestBuilder.buildAthanRingRequest(
+            prayerKey = "Dhuhr",
+            prayerName = "الظهر",
+            isFajr = false,
+            scheduledTimeMs = scheduledMs + 30_000L, // same minute bucket
+            athanFileBySlot = mapOf("dhuhr" to "/data/athan/muezzin_b.mp3"),
+            nowMs = scheduledMs + 30_100L,
+            isValidAudioFile = { true }
+        )
+        val nextMinute = AthanRingRequestBuilder.buildAthanRingRequest(
+            prayerKey = "Dhuhr",
+            prayerName = "الظهر",
+            isFajr = false,
+            scheduledTimeMs = scheduledMs + 60_000L, // next minute bucket
+            athanFileBySlot = mapOf("dhuhr" to "/data/athan/muezzin_b.mp3"),
+            nowMs = scheduledMs + 60_100L,
+            isValidAudioFile = { true }
+        )
+
+        assertEquals(firstMuezzin.triggerId, secondMuezzin.triggerId)
+        assertTrue(firstMuezzin.soundSource != secondMuezzin.soundSource)
+        assertTrue(firstMuezzin.requestId != secondMuezzin.requestId)
+        assertTrue(firstMuezzin.triggerId != nextMinute.triggerId)
+    }
 }

@@ -55,6 +55,9 @@ import { TEST_H_SPEC } from '../../../diagnostics/tests/specs/testH_customAlarmN
 import { TEST_I_SPEC } from '../../../diagnostics/tests/specs/testI_customAlarmBehindAthan';
 import { TEST_J_SPEC } from '../../../diagnostics/tests/specs/testJ_sameMinuteListOrder';
 import { TEST_K_SPEC } from '../../../diagnostics/tests/specs/testK_customAlarmAutoKhushu';
+import { TEST_L_SPEC } from '../../../diagnostics/tests/specs/testL_asrAutoKhushuScenario';
+import { TEST_M_SPEC } from '../../../diagnostics/tests/specs/testM_lockedScreenGap';
+import { TEST_N_SPEC } from '../../../diagnostics/tests/specs/testN_stopOverlayAndNotif';
 import {
   clampEvidenceLines,
   formatTask10ShortResultSummary,
@@ -281,6 +284,9 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
     diagRunnerInstance.registerSpec(TEST_I_SPEC);
     diagRunnerInstance.registerSpec(TEST_J_SPEC);
     diagRunnerInstance.registerSpec(TEST_K_SPEC);
+    diagRunnerInstance.registerSpec(TEST_L_SPEC);
+    diagRunnerInstance.registerSpec(TEST_M_SPEC);
+    diagRunnerInstance.registerSpec(TEST_N_SPEC);
     diagRunnerInstance.checkAndResumeOnAppStartup();
 
     const unsubscribe = diagRunnerInstance.subscribe((st) => {
@@ -1328,7 +1334,7 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
                 <div className="flex items-center justify-between flex-wrap gap-2 border-b border-line pb-2">
                   <div>
                     <h5 className="text-xs font-black text-text-primary">
-                      اختبارات RingCoordinator الجاهزة على الجهاز (G–K)
+                      اختبارات RingCoordinator الجاهزة على الجهاز (G–N)
                     </h5>
                     <p className="text-[11px] text-text-muted">
                       تعمل فقط مع تفعيل Ring Coordinator وتعيد نتيجة مختصرة (PASS / FAIL / INCONCLUSIVE) مع استعادة المنبهات تلقائياً.
@@ -1405,6 +1411,21 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
                       spec: TEST_K_SPEC,
                       label: 'Test K: خشوع تلقائي ويدوي',
                       hint: 'منبه مسموع يليه خشوع تلقائي + استمرار كتم اليدوي',
+                    },
+                    {
+                      spec: TEST_L_SPEC,
+                      label: 'Test L: بعد الأذان + خشوع تلقائي (~5د)',
+                      hint: 'مستقل خارج المجموعة: أذان قصير + خشوع تلقائي + منبه + استعادة الصوت',
+                    },
+                    {
+                      spec: TEST_M_SPEC,
+                      label: 'Test M: الفجوة مع قفل الشاشة',
+                      hint: 'صوتان نيتف متتاليان بلا مؤقتات JS؛ اقفل الشاشة فوراً ثم افتح للتقييم',
+                    },
+                    {
+                      spec: TEST_N_SPEC,
+                      label: 'Test N: إيقاف الـ overlay والإشعار',
+                      hint: 'شبه يدوي: أوقف من الـ overlay ثم من الإشعار وتحقق من عدم وجود replay',
                     },
                   ].map(({ spec, label, hint }) => (
                     <div
@@ -1612,6 +1633,78 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
                   className="w-full min-h-10 py-2 px-4 bg-info hover:bg-info/90 disabled:opacity-50 text-white font-black text-xs rounded-[var(--radius-row)] transition cursor-pointer"
                 >
                   قمت بالضغط على &quot;إيقاف&quot; — فحص النتيجة الآن
+                </button>
+              </div>
+            )}
+
+          {/* Interactive Instructions for Test M (Locked Screen Gap) */}
+          {(runnerState?.phase === 'waiting' || runnerState?.phase === 'collectable') &&
+            runnerState.testId === TEST_M_SPEC.id && (
+              <div className="p-4 bg-info/10 border border-info/30 rounded-[var(--radius-row)] space-y-3">
+                <div className="flex items-center gap-2">
+                  <BellRing className="w-4 h-4 text-info shrink-0" />
+                  <h5 className="text-xs font-black text-text-primary">
+                    Test M: اقفل شاشة الهاتف الآن وانتظر ~30 ثانية
+                  </h5>
+                </div>
+                <p className="text-xs text-text-secondary leading-relaxed">
+                  تم إدراج صوتين قصيرين نيتف بالتتابع داخل RingCoordinator. اقفل الشاشة فوراً، وبعد ~30 ثانية افتح التطبيق ليُقاس الفارق من ring_coord_complete إلى ring_coord_start التالي (المقبول ≤ 3500ms).
+                </p>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setIsActionBusy(true);
+                    try {
+                      await diagRunnerInstance.submitUserAction({
+                        lock_screen_step: { confirmed: true },
+                      });
+                      fetchDiagnostics();
+                    } catch (err: any) {
+                      setGuardError(err?.message || 'فشل تقييم Test M.');
+                    } finally {
+                      setIsActionBusy(false);
+                    }
+                  }}
+                  disabled={isActionBusy}
+                  className="w-full min-h-10 py-2 px-4 bg-info hover:bg-info/90 disabled:opacity-50 text-white font-black text-xs rounded-[var(--radius-row)] transition cursor-pointer"
+                >
+                  عدت بعد فتح الشاشة — فحص نتيجة Test M الآن
+                </button>
+              </div>
+            )}
+
+          {/* Interactive Semi-Manual UI for Test N (Overlay + Notification Stop, No Replay) */}
+          {(runnerState?.phase === 'waiting' || runnerState?.phase === 'collectable') &&
+            runnerState.testId === TEST_N_SPEC.id && (
+              <div className="p-4 bg-info/10 border border-info/30 rounded-[var(--radius-row)] space-y-3">
+                <div className="flex items-center gap-2">
+                  <BellRing className="w-4 h-4 text-info shrink-0" />
+                  <h5 className="text-xs font-black text-text-primary">
+                    Test N: خطوتان يدويتان لإيقاف الصوت دون إعادة تشغيل
+                  </h5>
+                </div>
+                <p className="text-xs text-text-secondary leading-relaxed">
+                  1) أوقف الأذان الاختباري الحالي من الـ overlay. 2) عند رنين المنبه المخصص بعد دقيقتين، اضغط &quot;إيقاف&quot; من الإشعار. ثم اضغط الزر أدناه للتحقق من عدم وجود replay.
+                </p>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setIsActionBusy(true);
+                    try {
+                      await diagRunnerInstance.submitUserAction({
+                        overlay_and_notif_stop_check: { confirmed: true },
+                      });
+                      fetchDiagnostics();
+                    } catch (err: any) {
+                      setGuardError(err?.message || 'فشل التحقق من نتيجة Test N.');
+                    } finally {
+                      setIsActionBusy(false);
+                    }
+                  }}
+                  disabled={isActionBusy}
+                  className="w-full min-h-10 py-2 px-4 bg-info hover:bg-info/90 disabled:opacity-50 text-white font-black text-xs rounded-[var(--radius-row)] transition cursor-pointer"
+                >
+                  أكملت الإيقاف من الـ overlay والإشعار — فحص الآن
                 </button>
               </div>
             )}

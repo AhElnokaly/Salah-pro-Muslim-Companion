@@ -92,4 +92,26 @@ object RingDiagLogFormatter {
     ): String {
         return "focusChange=$focusChange, playId=$playId, requestId=${sanitizeKvValue(requestId)}"
     }
+
+    fun formatWakeLockDetails(
+        action: String,
+        reason: String,
+        timeoutMs: Long,
+        held: Boolean,
+        elapsedRealtimeMs: Long,
+        wallTimeMs: Long,
+        expiresAtMs: Long
+    ): String {
+        val safeTimeout = timeoutMs.coerceAtLeast(0L)
+        val safeExpires = expiresAtMs.coerceAtLeast(0L)
+        return buildString {
+            append("action=").append(sanitizeKvValue(action))
+            append(", reason=").append(sanitizeKvValue(reason))
+            append(", timeoutMs=").append(safeTimeout)
+            append(", held=").append(held)
+            append(", elapsedRealtimeMs=").append(elapsedRealtimeMs)
+            append(", wallTimeMs=").append(wallTimeMs)
+            append(", expiresAtMs=").append(safeExpires)
+        }
+    }
 }

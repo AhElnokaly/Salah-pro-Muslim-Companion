@@ -77,6 +77,42 @@ export function setupAthanBackgroundRetry(params: {
   };
 }
 
+export function shouldLockOverlayWebControls(
+  isNativePlatform: boolean,
+  ringCoordinatorEnabled: boolean
+): boolean {
+  return Boolean(isNativePlatform && ringCoordinatorEnabled);
+}
+
+export interface HandleOverlayMuezzinChangeParams {
+  newId: string;
+  controlsLocked: boolean;
+  updateOverride: (id: string | null) => void;
+  stopAthan: () => void;
+  togglePlayAthan: (muezzinId?: string) => void;
+  scheduleToggle?: (fn: () => void) => void;
+}
+
+export function handleOverlayMuezzinChange({
+  newId,
+  controlsLocked,
+  updateOverride,
+  stopAthan,
+  togglePlayAthan,
+  scheduleToggle = (fn) => {
+    setTimeout(fn, 50);
+  },
+}: HandleOverlayMuezzinChangeParams): void {
+  if (controlsLocked) {
+    return;
+  }
+  updateOverride(newId);
+  stopAthan();
+  scheduleToggle(() => {
+    togglePlayAthan(newId);
+  });
+}
+
 interface AthanOverlayProps {
   isOpen: boolean;
   onClose: () => void;
@@ -240,6 +276,11 @@ export default function AthanOverlay({
     };
   }, [isOpen]);
 
+  const controlsLocked = shouldLockOverlayWebControls(
+    Capacitor.isNativePlatform(),
+    nativeCoordinatorFlag.enabled
+  );
+
   useEffect(() => {
     return setupAthanBackgroundRetry({
       targetWindow: typeof window !== 'undefined' ? window : undefined,
@@ -307,6 +348,7 @@ export default function AthanOverlay({
   const backdropType = getMosqueBackdropKey(activeMuezzinId);
 
   const handleRetry = () => {
+    if (controlsLocked) return;
     if (onRetryWithLocal) {
       onRetryWithLocal();
     } else {
@@ -476,7 +518,9 @@ export default function AthanOverlay({
               <button
                 type="button"
                 onClick={handleRetry}
-                className="w-full min-h-10 py-2 px-4 bg-amber-400 hover:bg-amber-300 text-slate-950 font-black rounded-[var(--radius-row)] text-xs flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                disabled={controlsLocked}
+                aria-disabled={controlsLocked}
+                className="w-full min-h-10 py-2 px-4 bg-amber-400 hover:bg-amber-300 text-slate-950 font-black rounded-[var(--radius-row)] text-xs flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>إعادة المحاولة</span>
@@ -488,7 +532,9 @@ export default function AthanOverlay({
             <button
               type="button"
               onClick={handleRetry}
-              className="w-full min-h-11 py-2.5 px-5 bg-accent/90 hover:bg-accent text-white font-black rounded-[var(--radius-row)] text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              disabled={controlsLocked}
+              aria-disabled={controlsLocked}
+              className="w-full min-h-11 py-2.5 px-5 bg-accent/90 hover:bg-accent text-white font-black rounded-[var(--radius-row)] text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Volume2 className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>تشغيل صوت الأذان</span>
@@ -500,16 +546,19 @@ export default function AthanOverlay({
               <span className="text-white/65 font-semibold shrink-0">المؤذن</span>
               <select
                 value={activeMuezzinId}
+                disabled={controlsLocked}
+                aria-disabled={controlsLocked}
                 onChange={(e) => {
-                  const newId = e.target.value;
-                  updateOverride(newId);
-                  stopAthan();
-                  setTimeout(() => {
-                    togglePlayAthan(newId);
-                  }, 50);
+                  handleOverlayMuezzinChange({
+                    newId: e.target.value,
+                    controlsLocked,
+                    updateOverride,
+                    stopAthan,
+                    togglePlayAthan,
+                  });
                 }}
                 aria-label="اختيار صوت المؤذن"
-                className="bg-transparent text-amber-200 font-bold cursor-pointer outline-none border-none text-left min-w-0 flex-1 focus:ring-0"
+                className="bg-transparent text-amber-200 font-bold cursor-pointer outline-none border-none text-left min-w-0 flex-1 focus:ring-0 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {muezzinOptions.map(m => {
                   const isDownloaded = downloadedTrackIds.has(m.id) || m.id.startsWith('custom_');

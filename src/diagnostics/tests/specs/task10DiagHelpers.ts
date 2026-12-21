@@ -28,6 +28,9 @@ export const TASK10_TEST_IDS = new Set<string>([
   'task10-i-behind-athan',
   'task10-j-same-minute-order',
   'task10-k-auto-khushu',
+  'task10-l-asr-auto-khushu',
+  'task10-m-locked-gap',
+  'task10-n-stop-no-replay',
 ]);
 
 export const TASK10_LATEST_RESULT_STORAGE_KEY = 'salah_task10_latest_result';

@@ -1,0 +1,109 @@
+package com.salahpro.app.widget
+
+import android.content.Context
+
+/**
+ * Isolated per-instance appearance preference storage keyed strictly by appWidgetId.
+ *
+ * Guarantees:
+ * - Two instances of the same widget have completely independent appearance settings.
+ * - Survives resize, reconfiguration, device restart, and app updates.
+ * - Resetting or deleting an instance's appearance never touches prayer records,
+ *   Tasbeeh counters, or Dhikr state stored in global app preferences.
+ */
+object WidgetAppearancePrefs {
+
+    private const val PREFS_NAME = "hemmaty_widget_appearance_prefs"
+
+    private const val SUFFIX_THEME = "_theme"
+    private const val SUFFIX_ACCENT = "_accent"
+    private const val SUFFIX_BG_TYPE = "_bg_type"
+    private const val SUFFIX_IMAGE_FIT = "_image_fit"
+    private const val SUFFIX_SCRIM = "_scrim"
+
+    private val KEY_PATTERN = Regex("""^w_(\d+)_""")
+
+    private fun prefix(appWidgetId: Int): String = "w_${appWidgetId}"
+
+    fun load(context: Context, appWidgetId: Int): WidgetAppearanceConfig {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val p = prefix(appWidgetId)
+        return WidgetAppearanceConfig(
+            themeMode = WidgetThemeMode.fromKey(prefs.getString(p + SUFFIX_THEME, null)),
+            accentColor = WidgetAccentColor.fromKey(prefs.getString(p + SUFFIX_ACCENT, null)),
+            backgroundType = WidgetBackgroundType.fromKey(prefs.getString(p + SUFFIX_BG_TYPE, null)),
+            imageFitMode = WidgetImageFitMode.fromKey(prefs.getString(p + SUFFIX_IMAGE_FIT, null)),
+            scrimIntensity = WidgetScrimIntensity.fromKey(prefs.getString(p + SUFFIX_SCRIM, null))
+        )
+    }
+
+    fun save(context: Context, appWidgetId: Int, config: WidgetAppearanceConfig) {
+        val p = prefix(appWidgetId)
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(p + SUFFIX_THEME, config.themeMode.storageKey)
+            .putString(p + SUFFIX_ACCENT, config.accentColor.storageKey)
+            .putString(p + SUFFIX_BG_TYPE, config.backgroundType.storageKey)
+            .putString(p + SUFFIX_IMAGE_FIT, config.imageFitMode.storageKey)
+            .putString(p + SUFFIX_SCRIM, config.scrimIntensity.storageKey)
+            .apply()
+    }
+
+    /**
+     * Resets only this widget instance's visual appearance to the recommended default.
+     * Never deletes prayer records, Dhikr progress, or Tasbeeh counts.
+     */
+    fun reset(context: Context, appWidgetId: Int): WidgetAppearanceConfig {
+        delete(context, appWidgetId)
+        return WidgetAppearanceConfig()
+    }
+
+    fun delete(context: Context, appWidgetId: Int) {
+        val p = prefix(appWidgetId)
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .remove(p + SUFFIX_THEME)
+            .remove(p + SUFFIX_ACCENT)
+            .remove(p + SUFFIX_BG_TYPE)
+            .remove(p + SUFFIX_IMAGE_FIT)
+            .remove(p + SUFFIX_SCRIM)
+            .apply()
+    }
+
+    fun deleteAll(context: Context, appWidgetIds: IntArray) {
+        if (appWidgetIds.isEmpty()) return
+        val editor = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+        for (id in appWidgetIds) {
+            val p = prefix(id)
+            editor.remove(p + SUFFIX_THEME)
+                .remove(p + SUFFIX_ACCENT)
+                .remove(p + SUFFIX_BG_TYPE)
+                .remove(p + SUFFIX_IMAGE_FIT)
+                .remove(p + SUFFIX_SCRIM)
+        }
+        editor.apply()
+    }
+
+    /**
+     * Cleans up stale preference keys whose widget IDs are no longer active on any launcher.
+     * Pass only the IDs belonging to the given provider class if scoped, or use a namespace prefix.
+     */
+    fun cleanupStale(context: Context, activeWidgetIds: Set<Int>) {
+        if (activeWidgetIds.isEmpty()) return
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val allKeys = prefs.all.keys
+        val editor = prefs.edit()
+        var removedAny = false
+        for (key in allKeys) {
+            val match = KEY_PATTERN.find(key) ?: continue
+            val id = match.groupValues[1].toIntOrNull() ?: continue
+            if (id !in activeWidgetIds) {
+                editor.remove(key)
+                removedAny = true
+            }
+        }
+        if (removedAny) {
+            editor.apply()
+        }
+    }
+}

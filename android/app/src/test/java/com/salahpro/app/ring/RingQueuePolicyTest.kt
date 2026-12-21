@@ -391,4 +391,98 @@ class RingQueuePolicyTest {
         assertFalse("Never match athan requests", RingQueuePolicy.matchesCustomAlarmId(athan, "Fajr"))
         assertFalse(RingQueuePolicy.matchesCustomAlarmId(fixed, ""))
     }
+
+    @Test
+    fun samePrayerSameMinute_differentMuezzin_playsOnce_blocksOverlap_andAllowsDistinctHandoffAfterCompletion() {
+        val bucket = 28_928_160L
+        val scheduledMs = bucket * 60_000L
+        val sharedTriggerId = "Dhuhr_$bucket"
+
+        val muezzinA = AthanRingRequestBuilder.buildAthanRingRequest(
+            prayerKey = "Dhuhr",
+            prayerName = "الظهر",
+            isFajr = false,
+            scheduledTimeMs = scheduledMs,
+            athanFileBySlot = mapOf("dhuhr" to "/data/athan/muezzin_a.mp3"),
+            nowMs = scheduledMs,
+            isValidAudioFile = { true }
+        )
+        val muezzinB = AthanRingRequestBuilder.buildAthanRingRequest(
+            prayerKey = "Dhuhr",
+            prayerName = "الظهر",
+            isFajr = false,
+            scheduledTimeMs = scheduledMs + 15_000L,
+            athanFileBySlot = mapOf("dhuhr" to "/data/athan/muezzin_b.mp3"),
+            nowMs = scheduledMs + 15_000L,
+            isValidAudioFile = { true }
+        )
+        assertEquals(sharedTriggerId, muezzinA.triggerId)
+        assertEquals(sharedTriggerId, muezzinB.triggerId)
+
+        // First muezzin plays
+        val firstDecision = RingQueuePolicy.decideIncoming(
+            currentActive = null,
+            newRequest = muezzinA,
+            queue = emptyList(),
+            nowMs = scheduledMs
+        )
+        assertEquals(RingOutcome.PLAYED, firstDecision.outcome)
+        assertTrue(firstDecision.shouldStartNewImmediately)
+
+        // Overlapping arrival with different muezzin for same prayer & minute -> SKIPPED (no overlap)
+        val overlapDecision = RingQueuePolicy.decideIncoming(
+            currentActive = firstDecision.activeRequest,
+            newRequest = muezzinB,
+            queue = firstDecision.updatedQueue,
+            nowMs = scheduledMs + 15_000L
+        )
+        assertEquals(RingOutcome.SKIPPED, overlapDecision.outcome)
+        assertFalse(overlapDecision.shouldStartNewImmediately)
+        assertFalse(overlapDecision.shouldStopCurrentImmediately)
+        assertEquals(muezzinA.requestId, overlapDecision.activeRequest?.requestId)
+
+        // Queued duplicate while another item is active -> SKIPPED
+        val otherActive = makeRequest("other_athan", "athan", minuteBucket = bucket, createdAtMs = scheduledMs)
+        val queuedDupDecision = RingQueuePolicy.decideIncoming(
+            currentActive = otherActive,
+            newRequest = muezzinB,
+            queue = listOf(muezzinA),
+            nowMs = scheduledMs + 16_000L
+        )
+        assertEquals(RingOutcome.SKIPPED, queuedDupDecision.outcome)
+        assertEquals(1, queuedDupDecision.updatedQueue.size)
+
+        // After first finishes: same triggerId (same prayer & minute, different muezzin) stays SKIPPED
+        val completedIds = setOf(muezzinA.triggerId)
+        val postCompleteSameTrigger = RingQueuePolicy.decideIncoming(
+            currentActive = null,
+            newRequest = muezzinB,
+            queue = emptyList(),
+            nowMs = scheduledMs + 180_000L,
+            completedTriggerIds = completedIds
+        )
+        assertEquals(RingOutcome.SKIPPED, postCompleteSameTrigger.outcome)
+        assertFalse(postCompleteSameTrigger.shouldStartNewImmediately)
+
+        // After first finishes: distinct triggerId handoff IS allowed to play
+        val nextPrayer = AthanRingRequestBuilder.buildAthanRingRequest(
+            prayerKey = "Asr",
+            prayerName = "العصر",
+            isFajr = false,
+            scheduledTimeMs = scheduledMs + 180_000L,
+            athanFileBySlot = mapOf("asr" to "/data/athan/muezzin_b.mp3"),
+            nowMs = scheduledMs + 180_000L,
+            isValidAudioFile = { true }
+        )
+        val handoffDecision = RingQueuePolicy.decideIncoming(
+            currentActive = null,
+            newRequest = nextPrayer,
+            queue = emptyList(),
+            nowMs = scheduledMs + 180_000L,
+            completedTriggerIds = completedIds
+        )
+        assertEquals(RingOutcome.PLAYED, handoffDecision.outcome)
+        assertTrue(handoffDecision.shouldStartNewImmediately)
+        assertEquals(nextPrayer.triggerId, handoffDecision.activeRequest?.triggerId)
+    }
 }

@@ -21,6 +21,8 @@ module.register(
 const {
   shouldAttachBackgroundRetryListener,
   setupAthanBackgroundRetry,
+  shouldLockOverlayWebControls,
+  handleOverlayMuezzinChange,
 } = await import('./AthanOverlay');
 
 describe('AthanOverlay - Background tap retry listener native coordinator guard', () => {
@@ -145,3 +147,85 @@ describe('AthanOverlay - Background tap retry listener native coordinator guard'
     assert.equal(retried, 1);
   });
 });
+
+describe('AthanOverlay - Commit A3 web control lock (no persistence)', () => {
+  it('shouldLockOverlayWebControls: native+ON=true, native+OFF=false, web=false', () => {
+    assert.equal(shouldLockOverlayWebControls(true, true), true);
+    assert.equal(shouldLockOverlayWebControls(true, false), false);
+    assert.equal(shouldLockOverlayWebControls(false, true), false);
+    assert.equal(shouldLockOverlayWebControls(false, false), false);
+  });
+
+  it('handleOverlayMuezzinChange when locked (native + flag ON): does not update override, stop, or toggle playback', () => {
+    const calls: string[] = [];
+    let scheduledCount = 0;
+
+    handleOverlayMuezzinChange({
+      newId: 'medina',
+      controlsLocked: shouldLockOverlayWebControls(true, true),
+      updateOverride: (id) => {
+        calls.push(`override:${id}`);
+      },
+      stopAthan: () => {
+        calls.push('stopAthan');
+      },
+      togglePlayAthan: (id) => {
+        calls.push(`toggle:${id}`);
+      },
+      scheduleToggle: (fn) => {
+        scheduledCount += 1;
+        fn();
+      },
+    });
+
+    assert.deepEqual(calls, []);
+    assert.equal(scheduledCount, 0);
+  });
+
+  it('handleOverlayMuezzinChange when unlocked (native + flag OFF): preserves override + stopAthan + togglePlayAthan', () => {
+    const calls: string[] = [];
+
+    handleOverlayMuezzinChange({
+      newId: 'aqsa',
+      controlsLocked: shouldLockOverlayWebControls(true, false),
+      updateOverride: (id) => {
+        calls.push(`override:${id}`);
+      },
+      stopAthan: () => {
+        calls.push('stopAthan');
+      },
+      togglePlayAthan: (id) => {
+        calls.push(`toggle:${id}`);
+      },
+      scheduleToggle: (fn) => {
+        fn();
+      },
+    });
+
+    assert.deepEqual(calls, ['override:aqsa', 'stopAthan', 'toggle:aqsa']);
+  });
+
+  it('handleOverlayMuezzinChange on web (non-native, even with flag=true): preserves override + stopAthan + togglePlayAthan', () => {
+    const calls: string[] = [];
+
+    handleOverlayMuezzinChange({
+      newId: 'makkah',
+      controlsLocked: shouldLockOverlayWebControls(false, true),
+      updateOverride: (id) => {
+        calls.push(`override:${id}`);
+      },
+      stopAthan: () => {
+        calls.push('stopAthan');
+      },
+      togglePlayAthan: (id) => {
+        calls.push(`toggle:${id}`);
+      },
+      scheduleToggle: (fn) => {
+        fn();
+      },
+    });
+
+    assert.deepEqual(calls, ['override:makkah', 'stopAthan', 'toggle:makkah']);
+  });
+});
+

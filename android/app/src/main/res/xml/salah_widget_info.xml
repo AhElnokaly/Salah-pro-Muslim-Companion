@@ -5,6 +5,7 @@
     android:minResizeWidth="180dp"
     android:minResizeHeight="100dp"
     android:updatePeriodMillis="1800000"
+    android:configure="com.salahpro.app.widget.SalahWidgetConfigActivity"
     android:initialLayout="@layout/salah_widget_layout"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen">

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.salahpro.app.plugins.AthanAlarmPlugin
@@ -68,7 +69,7 @@ object RingCoordinator {
 
         override fun onPlaybackCompleted(requestId: String, playId: Long, reason: String) {
             val ctx = appContext ?: return
-            acquireOrExtendWakeLock(ctx, RingWakeLockPolicy.computeGapTimeoutMs())
+            acquireOrExtendWakeLock(ctx, RingWakeLockPolicy.computeGapTimeoutMs(), "playback_completed:$reason")
             ensureHandler().post {
                 val cmds = engine.onPlaybackCompleted(requestId, reason, System.currentTimeMillis())
                 audioActiveSnapshot = engine.isAudioActive()
@@ -79,7 +80,7 @@ object RingCoordinator {
 
         override fun onPlaybackError(requestId: String, playId: Long, reason: String, playbackStarted: Boolean) {
             val ctx = appContext ?: return
-            acquireOrExtendWakeLock(ctx, RingWakeLockPolicy.computeGapTimeoutMs())
+            acquireOrExtendWakeLock(ctx, RingWakeLockPolicy.computeGapTimeoutMs(), "playback_error:$reason")
             ensureHandler().post {
                 val failedRequest = engine.getActiveRequest()?.takeIf { it.requestId == requestId }
                 val cmds = engine.onPlaybackError(requestId, reason, System.currentTimeMillis())
@@ -127,7 +128,8 @@ object RingCoordinator {
         appContext = ctx
         acquireOrExtendWakeLock(
             ctx,
-            RingWakeLockPolicy.computeTimeoutMs(request.resolveSafetyTimeoutMs())
+            RingWakeLockPolicy.computeTimeoutMs(request.resolveSafetyTimeoutMs()),
+            "enqueue:${request.alarmType}"
         )
         val handler = ensureHandler()
         handler.post {
@@ -145,7 +147,7 @@ object RingCoordinator {
         val ctx = context.applicationContext
         val handler = workerHandler
         if (handler == null) {
-            forceReleaseCoordinatorWakeLock()
+            forceReleaseCoordinatorWakeLock(ctx, "stop_current_no_handler:$reason")
             if (RingPlaybackService.isServiceRunning) {
                 try {
                     ctx.startService(RingPlaybackService.buildShutdownIntent(ctx))
@@ -274,7 +276,8 @@ object RingCoordinator {
                     ensurePlaybackListenerRegistered()
                     acquireOrExtendWakeLock(
                         context,
-                        RingWakeLockPolicy.computeTimeoutMs(cmd.safetyTimeoutMs)
+                        RingWakeLockPolicy.computeTimeoutMs(cmd.safetyTimeoutMs),
+                        "start_playback:${cmd.request.alarmType}"
                     )
                     val intent = RingPlaybackService.buildStartIntent(
                         context = context,
@@ -326,7 +329,7 @@ object RingCoordinator {
                 is CoordinatorCommand.ScheduleGapTimer -> {
                     cancelGapTimer(handler)
                     val delayMs = cmd.delayMs.coerceAtLeast(0L)
-                    acquireOrExtendWakeLock(context, RingWakeLockPolicy.computeGapTimeoutMs(delayMs))
+                    acquireOrExtendWakeLock(context, RingWakeLockPolicy.computeGapTimeoutMs(delayMs), "schedule_gap:${delayMs}ms")
                     val runnable = Runnable {
                         gapRunnable = null
                         val cmds = engine.onGapTimeout(System.currentTimeMillis())
@@ -345,7 +348,7 @@ object RingCoordinator {
                 is CoordinatorCommand.ScheduleCoalesceTimer -> {
                     cancelCoalesceTimer(handler)
                     val delayMs = cmd.delayMs.coerceAtLeast(0L)
-                    acquireOrExtendWakeLock(context, RingWakeLockPolicy.computeGapTimeoutMs(delayMs))
+                    acquireOrExtendWakeLock(context, RingWakeLockPolicy.computeGapTimeoutMs(delayMs), "schedule_coalesce:${delayMs}ms")
                     val runnable = Runnable {
                         coalesceRunnable = null
                         val cmds = engine.onCoalesceTimeout(System.currentTimeMillis())
@@ -415,10 +418,12 @@ object RingCoordinator {
         val isIdle = !audioActive && !inGap && queueEmpty && !coalescePending
         if (isIdle) {
             releaseWakeLockIfIdle(
+                context = context,
                 audioActive = audioActive,
                 inGap = inGap,
                 queueEmpty = queueEmpty,
-                coalescePending = coalescePending
+                coalescePending = coalescePending,
+                reason = "idle"
             )
             if (serviceStarted || RingPlaybackService.isServiceRunning) {
                 serviceStarted = false
@@ -436,10 +441,14 @@ object RingCoordinator {
         }
     }
 
-    private fun acquireOrExtendWakeLock(context: Context, timeoutMs: Long) {
+    private fun acquireOrExtendWakeLock(context: Context, timeoutMs: Long, reason: String) {
         synchronized(wakeLockLock) {
-            val action = wakeLockPolicy.onAcquire(System.currentTimeMillis(), timeoutMs)
+            val wallTimeMs = System.currentTimeMillis()
+            val elapsedRealtimeMs = SystemClock.elapsedRealtime()
+            val wasHeld = wakeLockPolicy.isHeld(wallTimeMs)
+            val action = wakeLockPolicy.onAcquire(wallTimeMs, timeoutMs)
             if (action is RingWakeLockPolicy.WakeLockAction.Acquire) {
+                var acquired = false
                 try {
                     if (coordinatorWakeLock == null) {
                         val pm = context.applicationContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
@@ -453,6 +462,7 @@ object RingCoordinator {
                     val wl = coordinatorWakeLock
                     if (wl != null) {
                         wl.acquire(action.timeoutMs)
+                        acquired = true
                     } else {
                         wakeLockPolicy.onRelease()
                     }
@@ -460,15 +470,33 @@ object RingCoordinator {
                     wakeLockPolicy.onRelease()
                     Log.e(TAG, "Error acquiring coordinator WakeLock", e)
                 }
+                if (acquired) {
+                    val wlAction = if (wasHeld) "extend" else "acquire"
+                    val stage = if (wasHeld) "ring_wl_extend" else "ring_wl_acquire"
+                    val expiresAtMs = wakeLockPolicy.getState().expiresAtMs
+                    logWakeLockEvent(
+                        context = context,
+                        stage = stage,
+                        action = wlAction,
+                        reason = reason,
+                        timeoutMs = action.timeoutMs,
+                        held = true,
+                        elapsedRealtimeMs = elapsedRealtimeMs,
+                        wallTimeMs = wallTimeMs,
+                        expiresAtMs = expiresAtMs
+                    )
+                }
             }
         }
     }
 
     private fun releaseWakeLockIfIdle(
+        context: Context,
         audioActive: Boolean,
         inGap: Boolean,
         queueEmpty: Boolean,
-        coalescePending: Boolean
+        coalescePending: Boolean,
+        reason: String
     ) {
         synchronized(wakeLockLock) {
             val action = wakeLockPolicy.onReleaseIfIdle(
@@ -478,17 +506,81 @@ object RingCoordinator {
                 coalescePending = coalescePending
             )
             if (action is RingWakeLockPolicy.WakeLockAction.Release) {
+                val wallTimeMs = System.currentTimeMillis()
+                val elapsedRealtimeMs = SystemClock.elapsedRealtime()
+                val wasHeld = coordinatorWakeLock?.isHeld == true
                 releaseCoordinatorWakeLockLocked()
+                logWakeLockEvent(
+                    context = context,
+                    stage = "ring_wl_release",
+                    action = "release",
+                    reason = reason,
+                    timeoutMs = 0L,
+                    held = wasHeld,
+                    elapsedRealtimeMs = elapsedRealtimeMs,
+                    wallTimeMs = wallTimeMs,
+                    expiresAtMs = 0L
+                )
             }
         }
     }
 
-    private fun forceReleaseCoordinatorWakeLock() {
+    private fun forceReleaseCoordinatorWakeLock(context: Context?, reason: String) {
         synchronized(wakeLockLock) {
             val action = wakeLockPolicy.onRelease()
             if (action is RingWakeLockPolicy.WakeLockAction.Release) {
+                val wallTimeMs = System.currentTimeMillis()
+                val elapsedRealtimeMs = SystemClock.elapsedRealtime()
+                val wasHeld = coordinatorWakeLock?.isHeld == true
                 releaseCoordinatorWakeLockLocked()
+                if (context != null) {
+                    logWakeLockEvent(
+                        context = context,
+                        stage = "ring_wl_release",
+                        action = "release",
+                        reason = reason,
+                        timeoutMs = 0L,
+                        held = wasHeld,
+                        elapsedRealtimeMs = elapsedRealtimeMs,
+                        wallTimeMs = wallTimeMs,
+                        expiresAtMs = 0L
+                    )
+                }
             }
+        }
+    }
+
+    private fun logWakeLockEvent(
+        context: Context,
+        stage: String,
+        action: String,
+        reason: String,
+        timeoutMs: Long,
+        held: Boolean,
+        elapsedRealtimeMs: Long,
+        wallTimeMs: Long,
+        expiresAtMs: Long
+    ) {
+        try {
+            AthanAlarmPlugin.logRingDiagEvent(
+                context = context,
+                source = "NATIVE",
+                alarmType = "wakelock",
+                alarmId = "coordinator_wl",
+                stage = stage,
+                timeMs = wallTimeMs,
+                details = RingDiagLogFormatter.formatWakeLockDetails(
+                    action = action,
+                    reason = reason,
+                    timeoutMs = timeoutMs,
+                    held = held,
+                    elapsedRealtimeMs = elapsedRealtimeMs,
+                    wallTimeMs = wallTimeMs,
+                    expiresAtMs = expiresAtMs
+                )
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed logging wake lock event $stage", e)
         }
     }
 

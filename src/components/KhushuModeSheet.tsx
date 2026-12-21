@@ -191,7 +191,7 @@ export const KhushuModeSheet: React.FC<KhushuModeSheetProps> = ({
                       <BellOff className="w-5 h-5 shrink-0" />
                       <div>
                         <div className="text-xs font-bold text-text-primary">عدم الإزعاج</div>
-                        <div className="text-[11px] text-text-muted">حجب كل التنبيهات (DND)</div>
+                        <div className="text-[11px] text-text-muted">كتم الإشعارات (تبقى الإنذارات)</div>
                       </div>
                     </button>
                   </div>

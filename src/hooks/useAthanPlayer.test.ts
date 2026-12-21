@@ -6,7 +6,12 @@
 import { describe, it, beforeEach, afterEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { Capacitor } from '@capacitor/core';
-import { executeAthanTrigger } from './useAthanPlayer';
+import {
+  executeAthanTrigger,
+  executeHandleRetryAudioWithLocal,
+  executePendingAthanInteraction,
+  executeTogglePlayAthanGlobal,
+} from './useAthanPlayer';
 import { AppSettings, PrayerName } from '../types';
 
 const baseSettings: AppSettings = {
@@ -273,5 +278,319 @@ describe('useAthanPlayer - Part C (5b) Native RingCoordinator JS Audio Skip', ()
     assert.equal(flagChecked, false);
     assert.equal(stopNativeCalls, 1);
     assert.equal(playAudioCalls, 1);
+  });
+});
+
+describe('useAthanPlayer - Commit A (R4) Native RingCoordinator web audio guards', () => {
+  let origIsNative: () => boolean;
+  let origWindow: any;
+  let origAudio: any;
+
+  beforeEach(() => {
+    origIsNative = Capacitor.isNativePlatform;
+    origWindow = (globalThis as any).window;
+    origAudio = (globalThis as any).Audio;
+  });
+
+  afterEach(() => {
+    (Capacitor as any).isNativePlatform = origIsNative;
+    if (origWindow === undefined) {
+      delete (globalThis as any).window;
+    } else {
+      (globalThis as any).window = origWindow;
+    }
+    if (origAudio === undefined) {
+      delete (globalThis as any).Audio;
+    } else {
+      (globalThis as any).Audio = origAudio;
+    }
+  });
+
+  describe('togglePlayAthanGlobal', () => {
+    it('native + flag ON: blocks web audio and does not call getAudioUrl or playAudioTrack', async () => {
+      (Capacitor as any).isNativePlatform = () => true;
+      let audioConstructed = 0;
+      (globalThis as any).Audio = class {
+        constructor() {
+          audioConstructed += 1;
+        }
+      };
+
+      let getAudioUrlCalls = 0;
+      let playAudioCalls = 0;
+      let resetDismissedCalls = 0;
+
+      await executeTogglePlayAthanGlobal({
+        isAthanPlaying: false,
+        athanOverlayPrayer: 'Asr',
+        overrideMuezzinId: null,
+        customMuezzins: [],
+        audioVolume: 1,
+        resetUserDismissed: () => {
+          resetDismissedCalls += 1;
+        },
+        setAudioError: () => {},
+        stopAthanGlobal: () => {},
+        playAudioTrack: () => {
+          playAudioCalls += 1;
+        },
+        getRingCoordinatorEnabledImpl: async () => true,
+        getAudioUrlImpl: async () => {
+          getAudioUrlCalls += 1;
+          return 'https://example.com/asr.mp3';
+        },
+        resolveMuezzinIdImpl: () => 'makkah',
+      });
+
+      assert.equal(audioConstructed, 0);
+      assert.equal(getAudioUrlCalls, 0);
+      assert.equal(playAudioCalls, 0);
+      assert.equal(resetDismissedCalls, 0);
+    });
+
+    it('native + flag OFF: resolves audio and plays web audio as before', async () => {
+      (Capacitor as any).isNativePlatform = () => true;
+      let playedUrl: string | null = null;
+      let resetDismissedCalls = 0;
+
+      await executeTogglePlayAthanGlobal({
+        isAthanPlaying: false,
+        athanOverlayPrayer: 'Asr',
+        overrideMuezzinId: null,
+        customMuezzins: [],
+        audioVolume: 0.8,
+        resetUserDismissed: () => {
+          resetDismissedCalls += 1;
+        },
+        setAudioError: () => {},
+        stopAthanGlobal: () => {},
+        playAudioTrack: (url) => {
+          playedUrl = url;
+        },
+        getRingCoordinatorEnabledImpl: async () => false,
+        getAudioUrlImpl: async () => 'blob:asr-audio',
+        resolveMuezzinIdImpl: () => 'makkah',
+      });
+
+      assert.equal(resetDismissedCalls, 1);
+      assert.equal(playedUrl, 'blob:asr-audio');
+    });
+
+    it('web (non-native): skips flag check and plays web audio as before', async () => {
+      (Capacitor as any).isNativePlatform = () => false;
+      let flagChecked = false;
+      let playedUrl: string | null = null;
+
+      await executeTogglePlayAthanGlobal({
+        isAthanPlaying: false,
+        athanOverlayPrayer: 'Maghrib',
+        overrideMuezzinId: null,
+        customMuezzins: [],
+        audioVolume: 1,
+        resetUserDismissed: () => {},
+        setAudioError: () => {},
+        stopAthanGlobal: () => {},
+        playAudioTrack: (url) => {
+          playedUrl = url;
+        },
+        getRingCoordinatorEnabledImpl: async () => {
+          flagChecked = true;
+          return true;
+        },
+        getAudioUrlImpl: async () => 'blob:maghrib-audio',
+        resolveMuezzinIdImpl: () => 'makkah',
+      });
+
+      assert.equal(flagChecked, false);
+      assert.equal(playedUrl, 'blob:maghrib-audio');
+    });
+  });
+
+  describe('handleRetryAudioWithLocal', () => {
+    it('native + flag ON: blocks retry web audio and does not call getAudioUrl or playAudioTrack', async () => {
+      (Capacitor as any).isNativePlatform = () => true;
+      let audioConstructed = 0;
+      (globalThis as any).Audio = class {
+        constructor() {
+          audioConstructed += 1;
+        }
+      };
+
+      let getAudioUrlCalls = 0;
+      let playAudioCalls = 0;
+      let resetDismissedCalls = 0;
+
+      await executeHandleRetryAudioWithLocal({
+        athanOverlayPrayer: 'Dhuhr',
+        overrideMuezzinId: null,
+        customMuezzins: [],
+        audioVolume: 1,
+        resetUserDismissed: () => {
+          resetDismissedCalls += 1;
+        },
+        setAudioError: () => {},
+        playAudioTrack: () => {
+          playAudioCalls += 1;
+        },
+        getRingCoordinatorEnabledImpl: async () => true,
+        getAudioUrlImpl: async () => {
+          getAudioUrlCalls += 1;
+          return 'https://example.com/dhuhr.mp3';
+        },
+        resolveMuezzinIdImpl: () => 'makkah',
+      });
+
+      assert.equal(audioConstructed, 0);
+      assert.equal(getAudioUrlCalls, 0);
+      assert.equal(playAudioCalls, 0);
+      assert.equal(resetDismissedCalls, 0);
+    });
+
+    it('native + flag OFF: resolves audio and calls playAudioTrack as before', async () => {
+      (Capacitor as any).isNativePlatform = () => true;
+      let playedUrl: string | null = null;
+      let resetDismissedCalls = 0;
+
+      await executeHandleRetryAudioWithLocal({
+        athanOverlayPrayer: 'Dhuhr',
+        overrideMuezzinId: null,
+        customMuezzins: [],
+        audioVolume: 0.9,
+        resetUserDismissed: () => {
+          resetDismissedCalls += 1;
+        },
+        setAudioError: () => {},
+        playAudioTrack: (url) => {
+          playedUrl = url;
+        },
+        getRingCoordinatorEnabledImpl: async () => false,
+        getAudioUrlImpl: async () => 'blob:dhuhr-local',
+        resolveMuezzinIdImpl: () => 'makkah',
+      });
+
+      assert.equal(resetDismissedCalls, 1);
+      assert.equal(playedUrl, 'blob:dhuhr-local');
+    });
+
+    it('web (non-native): skips flag check and calls playAudioTrack as before', async () => {
+      (Capacitor as any).isNativePlatform = () => false;
+      let flagChecked = false;
+      let playedUrl: string | null = null;
+
+      await executeHandleRetryAudioWithLocal({
+        athanOverlayPrayer: 'Fajr',
+        overrideMuezzinId: null,
+        customMuezzins: [],
+        audioVolume: 1,
+        resetUserDismissed: () => {},
+        setAudioError: () => {},
+        playAudioTrack: (url) => {
+          playedUrl = url;
+        },
+        getRingCoordinatorEnabledImpl: async () => {
+          flagChecked = true;
+          return true;
+        },
+        getAudioUrlImpl: async () => 'blob:fajr-local',
+        resolveMuezzinIdImpl: () => 'fajr_makkah',
+      });
+
+      assert.equal(flagChecked, false);
+      assert.equal(playedUrl, 'blob:fajr-local');
+    });
+  });
+
+  describe('pendingAthanPrayer listener', () => {
+    it('native + flag ON: clears pending prayer and does NOT dispatch trigger-athan-simulation', async () => {
+      (Capacitor as any).isNativePlatform = () => true;
+      const dispatched: Array<{ type: string; prayerName?: string }> = [];
+      (globalThis as any).window = {
+        dispatchEvent: (evt: CustomEvent) => {
+          dispatched.push({ type: evt.type, prayerName: evt.detail?.prayerName });
+          return true;
+        },
+      };
+
+      let cleared = 0;
+      let errorCleared = 0;
+
+      await executePendingAthanInteraction({
+        pendingAthanPrayer: 'Isha',
+        pendingTimestampMs: Date.now() - 10_000,
+        nowMs: Date.now(),
+        clearPendingAthan: () => {
+          cleared += 1;
+        },
+        setAudioError: (err) => {
+          if (err === null) errorCleared += 1;
+        },
+        getRingCoordinatorEnabledImpl: async () => true,
+      });
+
+      assert.equal(cleared, 1);
+      assert.equal(errorCleared, 1);
+      assert.deepEqual(dispatched, []);
+    });
+
+    it('native + flag OFF: dispatches trigger-athan-simulation as before', async () => {
+      (Capacitor as any).isNativePlatform = () => true;
+      const dispatched: Array<{ type: string; prayerName?: string }> = [];
+      (globalThis as any).window = {
+        dispatchEvent: (evt: CustomEvent) => {
+          dispatched.push({ type: evt.type, prayerName: evt.detail?.prayerName });
+          return true;
+        },
+      };
+
+      let cleared = 0;
+
+      await executePendingAthanInteraction({
+        pendingAthanPrayer: 'Isha',
+        pendingTimestampMs: Date.now() - 10_000,
+        nowMs: Date.now(),
+        clearPendingAthan: () => {
+          cleared += 1;
+        },
+        setAudioError: () => {},
+        getRingCoordinatorEnabledImpl: async () => false,
+      });
+
+      assert.equal(cleared, 1);
+      assert.deepEqual(dispatched, [{ type: 'trigger-athan-simulation', prayerName: 'Isha' }]);
+    });
+
+    it('web (non-native): skips flag check and dispatches trigger-athan-simulation synchronously', async () => {
+      (Capacitor as any).isNativePlatform = () => false;
+      const dispatched: Array<{ type: string; prayerName?: string }> = [];
+      (globalThis as any).window = {
+        dispatchEvent: (evt: CustomEvent) => {
+          dispatched.push({ type: evt.type, prayerName: evt.detail?.prayerName });
+          return true;
+        },
+      };
+
+      let flagChecked = false;
+      let cleared = 0;
+
+      const result = executePendingAthanInteraction({
+        pendingAthanPrayer: 'Fajr',
+        pendingTimestampMs: Date.now() - 5_000,
+        nowMs: Date.now(),
+        clearPendingAthan: () => {
+          cleared += 1;
+        },
+        setAudioError: () => {},
+        getRingCoordinatorEnabledImpl: async () => {
+          flagChecked = true;
+          return true;
+        },
+      });
+
+      // Must have dispatched synchronously on web to preserve browser user-gesture autoplay token
+      assert.equal(flagChecked, false);
+      assert.equal(cleared, 1);
+      assert.deepEqual(dispatched, [{ type: 'trigger-athan-simulation', prayerName: 'Fajr' }]);
+      await result;
+    });
   });
 });

@@ -9,6 +9,8 @@
     android:targetCellWidth="4"
     android:targetCellHeight="3"
     android:updatePeriodMillis="1800000"
+    android:configure="com.salahpro.app.widget.SalahWidgetConfigActivity"
+    android:widgetFeatures="reconfigurable"
     android:initialLayout="@layout/salah_widget_layout"
     android:previewLayout="@layout/salah_widget_layout"
     android:resizeMode="horizontal|vertical"

@@ -39,6 +39,11 @@ export interface EvaluateTestKInput {
   manualMuteExpectedNativeKey: string;
   manualKhushuActivated?: boolean;
   manualKhushuError?: string;
+  baselineRingerMode?: number;
+  baselineInterruptionFilter?: number;
+  postRingerMode?: number;
+  postInterruptionFilter?: number;
+  postKhushuActive?: boolean;
   windowStartMs: number;
   windowEndMs?: number;
   ringLogs: RingDiagnosticEvent[];
@@ -132,10 +137,17 @@ export function evaluateTestKLogs(input: EvaluateTestKInput): PureEvalOutcome {
   const khushuActMs = autoKhushuResult?.timestampMs ?? 0;
   const startedAfterAudioEnd = Boolean(autoMpStart && autoMpComplete && autoKhushuResult && khushuActMs >= autoMpEndMs);
 
+  const expectedRinger = typeof input.baselineRingerMode === 'number' ? input.baselineRingerMode : 2;
+  const expectedFilter = typeof input.baselineInterruptionFilter === 'number' ? input.baselineInterruptionFilter : 1;
+  const ringerNotRestored = typeof input.postRingerMode === 'number' && input.postRingerMode !== expectedRinger;
+  const filterNotRestored =
+    typeof input.postInterruptionFilter === 'number' && input.postInterruptionFilter !== expectedFilter;
+  const khushuStillActive = input.postKhushuActive === true;
+
   const lines = clampEvidenceLines(
     [
       `auto_alarm: mp_start=${autoMpStart ? 'yes' : 'no'}, mp_complete=${autoMpComplete ? 'yes' : 'no'}, coord=${parseDetailsKV(autoNotifPost?.details).coordinator || 'unknown'}`,
-      `auto_khushu: origin=${autoKhushuOrigin}, after_audio_end=${startedAfterAudioEnd ? 'yes' : 'no'}`,
+      `auto_khushu: origin=${autoKhushuOrigin}, after_audio_end=${startedAfterAudioEnd ? 'yes' : 'no'}, restore_ringer=${input.postRingerMode ?? 'unknown'}(exp:${expectedRinger}), restore_filter=${input.postInterruptionFilter ?? 'unknown'}(exp:${expectedFilter})`,
       `manual_khushu_mute: notif_silent=${manualNotifKV.silent || 'none'}, coordinator=${manualNotifKV.coordinator || 'none'}, coord_starts=${manualCoordStarts.length}, mp_starts=${manualMpStarts.length}, manual_activated=${input.manualKhushuActivated === undefined ? 'unknown' : input.manualKhushuActivated ? 'yes' : 'no'}, isKhushuActive=${manualNotifKV.isKhushuActive || 'none'}, khushuOrigin=${manualNotifKV.khushuOrigin || 'none'}, persistedOrigin=${manualNotifKV.persistedOrigin || 'none'}, policyReason=${manualNotifKV.policyReason || 'none'}`,
     ],
     'لم تتوفر أحداث كافية'
@@ -189,10 +201,20 @@ export function evaluateTestKLogs(input: EvaluateTestKInput): PureEvalOutcome {
     };
   }
 
+  if (ringerNotRestored || filterNotRestored || khushuStillActive) {
+    return {
+      verdict: 'FAIL',
+      reason: `لم ترجع حالة الصوت أو الفلتر بعد الاختبار (ringerMode=${input.postRingerMode ?? 'unknown'}, interruptionFilter=${input.postInterruptionFilter ?? 'unknown'}, active=${input.postKhushuActive}).`,
+      evidenceLines: lines,
+      expectedVsActual: [],
+      evidenceList,
+    };
+  }
+
   if (startedAfterAudioEnd && manualIsMuted) {
     return {
       verdict: 'PASS',
-      reason: 'رنّ المنبه المخصص بصوت كامل ثم بدأ الخشوع بعد انتهائه، وبقي المنبه مكتوماً أثناء الخشوع اليدوي.',
+      reason: 'رنّ المنبه المخصص بصوت كامل ثم بدأ الخشوع التلقائي بعد انتهائه، وبقي المنبه مكتوماً أثناء الخشوع اليدوي، وعادت حالة الصوت/الفلتر.',
       evidenceLines: lines,
       expectedVsActual: [],
       evidenceList,
@@ -221,16 +243,20 @@ export const TEST_K_SPEC: DiagTestSpec = {
     const pre = await checkTask10SetupPreconditions(ctx);
     if (!pre.allowed) return;
 
-    const status = await KhushuMode.getStatus().catch(() => null);
+    let status = await KhushuMode.getStatus().catch(() => null);
     if (status?.active) {
-      ctx.updateState((s) => ({
-        ...s,
-        partialResults: {
-          ...(s.partialResults || {}),
-          blockedVerdictReason: 'يوجد جلسة خشوع نشطة؛ أوقفها ثم أعد اختبار Test K.',
-        },
-      }));
-      return;
+      await KhushuMode.deactivate().catch(() => {});
+      status = await KhushuMode.getStatus().catch(() => null);
+      if (status?.active) {
+        ctx.updateState((s) => ({
+          ...s,
+          partialResults: {
+            ...(s.partialResults || {}),
+            blockedVerdictReason: 'يوجد جلسة خشوع نشطة تعذر إنهاؤها تلقائياً قبل بدء Test K؛ أوقفها ثم أعد الاختبار.',
+          },
+        }));
+        return;
+      }
     }
     if (typeof status?.ringerMode === 'number' && status.ringerMode !== 2) {
       ctx.updateState((s) => ({
@@ -240,7 +266,17 @@ export const TEST_K_SPEC: DiagTestSpec = {
           blockedVerdictReason: `وضع رنين الهاتف (${status.ringerMode}) ليس عادياً (NORMAL=2) قبل بدء الاختبار.`,
         },
       }));
+      return;
     }
+    ctx.updateState((s) => ({
+      ...s,
+      partialResults: {
+        ...(s.partialResults || {}),
+        baselineRingerMode: typeof status?.ringerMode === 'number' ? status.ringerMode : 2,
+        baselineInterruptionFilter:
+          typeof status?.interruptionFilter === 'number' ? status.interruptionFilter : 1,
+      },
+    }));
   },
 
   schedule: async (ctx: DiagContext) => {
@@ -321,6 +357,15 @@ export const TEST_K_SPEC: DiagTestSpec = {
       ? ctx.state.partialResults.manualKhushuError
       : undefined;
 
+    const baselineRingerMode =
+      typeof ctx.state.partialResults?.baselineRingerMode === 'number'
+        ? ctx.state.partialResults.baselineRingerMode
+        : 2;
+    const baselineInterruptionFilter =
+      typeof ctx.state.partialResults?.baselineInterruptionFilter === 'number'
+        ? ctx.state.partialResults.baselineInterruptionFilter
+        : 1;
+
     try {
       if (!preconditions.testsDevMode || !preconditions.ringCoordinatorEnabled || preconditions.blockedReason) {
         const outcome = evaluateTestKLogs({
@@ -333,6 +378,8 @@ export const TEST_K_SPEC: DiagTestSpec = {
           manualMuteExpectedNativeKey,
           manualKhushuActivated,
           manualKhushuError,
+          baselineRingerMode,
+          baselineInterruptionFilter,
           windowStartMs: ctx.state.startedAt,
           windowEndMs: collectedAt,
           ringLogs: [],
@@ -341,7 +388,11 @@ export const TEST_K_SPEC: DiagTestSpec = {
         return buildTask10DiagResult({ ctx, testId: TEST_K_ID, title: TEST_K_SPEC.title, collectedAt, outcome });
       }
 
-      const { ringLogs, nativeLogs } = await fetchTask10Logs();
+      await KhushuMode.deactivate().catch(() => {});
+      const [{ ringLogs, nativeLogs }, postStatus] = await Promise.all([
+        fetchTask10Logs(),
+        KhushuMode.getStatus().catch(() => null),
+      ]);
       const outcome = evaluateTestKLogs({
         testsDevMode: true,
         ringCoordinatorEnabled: true,
@@ -351,6 +402,11 @@ export const TEST_K_SPEC: DiagTestSpec = {
         manualMuteExpectedNativeKey,
         manualKhushuActivated,
         manualKhushuError,
+        baselineRingerMode,
+        baselineInterruptionFilter,
+        postRingerMode: postStatus?.ringerMode,
+        postInterruptionFilter: postStatus?.interruptionFilter,
+        postKhushuActive: postStatus?.active,
         windowStartMs: ctx.state.startedAt,
         windowEndMs: collectedAt,
         ringLogs,

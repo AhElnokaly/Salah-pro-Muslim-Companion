@@ -15,6 +15,194 @@ import { resolveMuezzinId } from '../utils/muezzinResolver';
 
 export { athanPhrases, computePhraseTimings } from './athanPhraseTimings';
 
+const MAX_ATHAN_PENDING_MS = 210000;
+
+export async function shouldBlockWebAudioForNativeCoordinator(
+  getRingCoordinatorEnabledImpl: typeof getRingCoordinatorEnabled = getRingCoordinatorEnabled
+): Promise<boolean> {
+  if (!Capacitor.isNativePlatform()) {
+    return false;
+  }
+  try {
+    return Boolean(await getRingCoordinatorEnabledImpl());
+  } catch {
+    return false;
+  }
+}
+
+export interface ExecutePendingAthanInteractionOptions {
+  pendingAthanPrayer: PrayerName;
+  pendingTimestampMs: number;
+  nowMs?: number;
+  clearPendingAthan: () => void;
+  setAudioError: (err: string | null) => void;
+  getRingCoordinatorEnabledImpl?: typeof getRingCoordinatorEnabled;
+}
+
+export function executePendingAthanInteraction({
+  pendingAthanPrayer,
+  pendingTimestampMs,
+  nowMs = Date.now(),
+  clearPendingAthan,
+  setAudioError,
+  getRingCoordinatorEnabledImpl = getRingCoordinatorEnabled,
+}: ExecutePendingAthanInteractionOptions): Promise<void> | void {
+  const nowElapsed = nowMs - pendingTimestampMs;
+  if (nowElapsed > MAX_ATHAN_PENDING_MS) {
+    clearPendingAthan();
+    setAudioError(null);
+    return;
+  }
+
+  const dispatchSimulation = () => {
+    clearPendingAthan();
+    window.dispatchEvent(
+      new CustomEvent('trigger-athan-simulation', { detail: { prayerName: pendingAthanPrayer } })
+    );
+  };
+
+  if (!Capacitor.isNativePlatform()) {
+    dispatchSimulation();
+    return;
+  }
+
+  return shouldBlockWebAudioForNativeCoordinator(getRingCoordinatorEnabledImpl).then((blocked) => {
+    if (blocked) {
+      clearPendingAthan();
+      setAudioError(null);
+      return;
+    }
+    dispatchSimulation();
+  });
+}
+
+export interface ExecuteTogglePlayAthanGlobalOptions {
+  muezzinId?: string;
+  overridePrayer?: PrayerName;
+  isAthanPlaying: boolean;
+  athanOverlayPrayer: PrayerName;
+  overrideMuezzinId: string | null;
+  customMuezzins: AudioTrack[];
+  audioVolume: number;
+  resetUserDismissed: () => void;
+  setAudioError: (err: string | null) => void;
+  stopAthanGlobal: () => void;
+  playAudioTrack: (srcUrl: string, isFajr: boolean, prayer: PrayerName, vol: number) => void;
+  getRingCoordinatorEnabledImpl?: typeof getRingCoordinatorEnabled;
+  getAudioUrlImpl?: typeof getAudioUrl;
+  resolveMuezzinIdImpl?: typeof resolveMuezzinId;
+}
+
+export function executeTogglePlayAthanGlobal({
+  muezzinId,
+  overridePrayer,
+  isAthanPlaying,
+  athanOverlayPrayer,
+  overrideMuezzinId,
+  customMuezzins,
+  audioVolume,
+  resetUserDismissed,
+  setAudioError,
+  stopAthanGlobal,
+  playAudioTrack,
+  getRingCoordinatorEnabledImpl = getRingCoordinatorEnabled,
+  getAudioUrlImpl = getAudioUrl,
+  resolveMuezzinIdImpl = resolveMuezzinId,
+}: ExecuteTogglePlayAthanGlobalOptions): Promise<void> | void {
+  if (isAthanPlaying && !overridePrayer) {
+    resetUserDismissed();
+    stopAthanGlobal();
+    return;
+  }
+
+  const runPlayback = () => {
+    resetUserDismissed();
+    const prayerToUse = overridePrayer || athanOverlayPrayer;
+    const isFajr = prayerToUse === 'Fajr';
+    const activeMuezzinId = muezzinId || overrideMuezzinId || resolveMuezzinIdImpl(prayerToUse);
+
+    if (isAthanPlaying) {
+      stopAthanGlobal();
+    }
+    setAudioError(null);
+    const tracks = [...defaultMuezzins, ...archiveMuezzins, ...customMuezzins];
+    const muezzinObj = tracks.find(m => m.id === activeMuezzinId) || defaultMuezzins[0];
+
+    return getAudioUrlImpl(muezzinObj.url, muezzinObj.id).then(resolvedUrl => {
+      playAudioTrack(resolvedUrl, isFajr, prayerToUse, audioVolume);
+    }).catch(err => {
+      console.error("Error resolving audio URL:", err);
+      const fallbackUrl = isFajr ? LOCAL_FALLBACK_AUDIO.fajr : LOCAL_FALLBACK_AUDIO.general;
+      playAudioTrack(fallbackUrl, isFajr, prayerToUse, audioVolume);
+    });
+  };
+
+  if (!Capacitor.isNativePlatform()) {
+    return runPlayback();
+  }
+
+  return shouldBlockWebAudioForNativeCoordinator(getRingCoordinatorEnabledImpl).then((blocked) => {
+    if (blocked) {
+      return;
+    }
+    return runPlayback();
+  });
+}
+
+export interface ExecuteHandleRetryAudioWithLocalOptions {
+  athanOverlayPrayer: PrayerName;
+  overrideMuezzinId: string | null;
+  customMuezzins: AudioTrack[];
+  audioVolume: number;
+  resetUserDismissed: () => void;
+  setAudioError: (err: string | null) => void;
+  playAudioTrack: (srcUrl: string, isFajr: boolean, prayer: PrayerName, vol: number) => void;
+  getRingCoordinatorEnabledImpl?: typeof getRingCoordinatorEnabled;
+  getAudioUrlImpl?: typeof getAudioUrl;
+  resolveMuezzinIdImpl?: typeof resolveMuezzinId;
+}
+
+export function executeHandleRetryAudioWithLocal({
+  athanOverlayPrayer,
+  overrideMuezzinId,
+  customMuezzins,
+  audioVolume,
+  resetUserDismissed,
+  setAudioError,
+  playAudioTrack,
+  getRingCoordinatorEnabledImpl = getRingCoordinatorEnabled,
+  getAudioUrlImpl = getAudioUrl,
+  resolveMuezzinIdImpl = resolveMuezzinId,
+}: ExecuteHandleRetryAudioWithLocalOptions): Promise<void> | void {
+  const runRetry = () => {
+    resetUserDismissed();
+    setAudioError(null);
+    const isFajr = athanOverlayPrayer === 'Fajr';
+    const activeMuezzinId = overrideMuezzinId || resolveMuezzinIdImpl(athanOverlayPrayer);
+    const tracks = [...defaultMuezzins, ...archiveMuezzins, ...customMuezzins];
+    const muezzinObj = tracks.find(m => m.id === activeMuezzinId) || defaultMuezzins[0];
+    const fallbackUrl = isFajr ? LOCAL_FALLBACK_AUDIO.fajr : LOCAL_FALLBACK_AUDIO.general;
+
+    return getAudioUrlImpl(muezzinObj.url, muezzinObj.id).then((srcUrl) => {
+      const audioUrlToPlay = srcUrl || fallbackUrl;
+      playAudioTrack(audioUrlToPlay, isFajr, athanOverlayPrayer, audioVolume);
+    }).catch(() => {
+      playAudioTrack(fallbackUrl, isFajr, athanOverlayPrayer, audioVolume);
+    });
+  };
+
+  if (!Capacitor.isNativePlatform()) {
+    return runRetry();
+  }
+
+  return shouldBlockWebAudioForNativeCoordinator(getRingCoordinatorEnabledImpl).then((blocked) => {
+    if (blocked) {
+      return;
+    }
+    return runRetry();
+  });
+}
+
 export interface ExecuteAthanTriggerOptions {
   prayer: PrayerName;
   timeStr: string;
@@ -189,7 +377,6 @@ export function useAthanPlayer(): UseAthanPlayerReturn {
     if (!pendingAthanPrayer) return;
 
     // Auto-expire pending adhan after 210 seconds (duration of adhan call)
-    const MAX_ATHAN_PENDING_MS = 210000;
     const elapsed = Date.now() - pendingAthanTimestampRef.current;
     const remainingMs = Math.max(0, MAX_ATHAN_PENDING_MS - elapsed);
 
@@ -200,15 +387,12 @@ export function useAthanPlayer(): UseAthanPlayerReturn {
     }, remainingMs);
 
     const handleFirstUserInteraction = () => {
-      const nowElapsed = Date.now() - pendingAthanTimestampRef.current;
-      if (nowElapsed <= MAX_ATHAN_PENDING_MS) {
-        const prayerToPlay = pendingAthanPrayer;
-        setPendingAthanPrayer(null);
-        window.dispatchEvent(new CustomEvent('trigger-athan-simulation', { detail: { prayerName: prayerToPlay } }));
-      } else {
-        setPendingAthanPrayer(null);
-        setAudioError(null);
-      }
+      void executePendingAthanInteraction({
+        pendingAthanPrayer,
+        pendingTimestampMs: pendingAthanTimestampRef.current,
+        clearPendingAthan: () => setPendingAthanPrayer(null),
+        setAudioError,
+      });
     };
 
     window.addEventListener('click', handleFirstUserInteraction, { once: true });
@@ -431,45 +615,34 @@ export function useAthanPlayer(): UseAthanPlayerReturn {
   }, []);
 
   const togglePlayAthanGlobal = useCallback((muezzinId?: string, overridePrayer?: PrayerName) => {
-    userDismissedRef.current = false;
-    const prayerToUse = overridePrayer || athanOverlayPrayer;
-    const isFajr = prayerToUse === 'Fajr';
-    const activeMuezzinId = muezzinId || overrideMuezzinId || resolveMuezzinId(prayerToUse);
-
-    if (isAthanPlaying && !overridePrayer) {
-      stopAthanGlobal();
-    } else {
-      if (isAthanPlaying) {
-        stopAthanGlobal();
-      }
-      setAudioError(null);
-      const tracks = [...defaultMuezzins, ...archiveMuezzins, ...customMuezzins];
-      const muezzinObj = tracks.find(m => m.id === activeMuezzinId) || defaultMuezzins[0];
-
-      getAudioUrl(muezzinObj.url, muezzinObj.id).then(resolvedUrl => {
-        playAudioTrack(resolvedUrl, isFajr, prayerToUse, audioVolume);
-      }).catch(err => {
-        console.error("Error resolving audio URL:", err);
-        const fallbackUrl = isFajr ? LOCAL_FALLBACK_AUDIO.fajr : LOCAL_FALLBACK_AUDIO.general;
-        playAudioTrack(fallbackUrl, isFajr, prayerToUse, audioVolume);
-      });
-    }
+    void executeTogglePlayAthanGlobal({
+      muezzinId,
+      overridePrayer,
+      isAthanPlaying,
+      athanOverlayPrayer,
+      overrideMuezzinId,
+      customMuezzins,
+      audioVolume,
+      resetUserDismissed: () => {
+        userDismissedRef.current = false;
+      },
+      setAudioError,
+      stopAthanGlobal,
+      playAudioTrack,
+    });
   }, [isAthanPlaying, athanOverlayPrayer, overrideMuezzinId, customMuezzins, audioVolume, playAudioTrack, stopAthanGlobal]);
 
   const handleRetryAudioWithLocal = useCallback(() => {
-    userDismissedRef.current = false;
-    setAudioError(null);
-    const isFajr = athanOverlayPrayer === 'Fajr';
-    const activeMuezzinId = overrideMuezzinId || resolveMuezzinId(athanOverlayPrayer);
-    const tracks = [...defaultMuezzins, ...archiveMuezzins, ...customMuezzins];
-    const muezzinObj = tracks.find(m => m.id === activeMuezzinId) || defaultMuezzins[0];
-    const fallbackUrl = isFajr ? LOCAL_FALLBACK_AUDIO.fajr : LOCAL_FALLBACK_AUDIO.general;
-
-    getAudioUrl(muezzinObj.url, muezzinObj.id).then((srcUrl) => {
-      const audioUrlToPlay = srcUrl || fallbackUrl;
-      playAudioTrack(audioUrlToPlay, isFajr, athanOverlayPrayer, audioVolume);
-    }).catch(() => {
-      playAudioTrack(fallbackUrl, isFajr, athanOverlayPrayer, audioVolume);
+    void executeHandleRetryAudioWithLocal({
+      athanOverlayPrayer,
+      overrideMuezzinId,
+      customMuezzins,
+      audioVolume,
+      resetUserDismissed: () => {
+        userDismissedRef.current = false;
+      },
+      setAudioError,
+      playAudioTrack,
     });
   }, [athanOverlayPrayer, overrideMuezzinId, customMuezzins, audioVolume, playAudioTrack]);
 

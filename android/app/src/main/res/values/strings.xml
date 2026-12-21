@@ -10,4 +10,9 @@
     <string name="widget_label_dhikr">هِمَّتي • الأذكار والتسبيح (٤×٢)</string>
     <string name="widget_label_prayer_hub_premium">مركز الصلاة • همتي</string>
     <string name="widget_desc_prayer_hub_premium">ويدجيت مستقل بتصميم إسلامي فاخر لعرض الصلاة القادمة والخط الزمني وتوثيق الصلاة</string>
+    <string name="widget_config_open_desc">تخصيص مظهر الويدجت</string>
+    <string name="widget_config_title">إعدادات الويدجت الرئيسية</string>
+    <string name="widget_config_apply">حفظ التغييرات</string>
+    <string name="widget_config_reset">استعادة المظهر الافتراضي</string>
+    <string name="widget_config_cancel">إغلاق</string>
 </resources>

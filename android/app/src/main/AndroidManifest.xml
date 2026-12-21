@@ -95,6 +95,16 @@
                 android:resource="@xml/salah_widget_info" />
         </receiver>
 
+        <activity
+            android:name=".widget.SalahWidgetConfigActivity"
+            android:exported="true"
+            android:label="@string/widget_config_title"
+            android:theme="@style/AppTheme.NoActionBar">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
         <receiver
             android:name=".widget.CompactCountdownWidgetProvider"
             android:label="@string/widget_label_compact"

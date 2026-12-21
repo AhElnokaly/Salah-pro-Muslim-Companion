@@ -23,8 +23,17 @@ import {
 import { evaluateTestGLogs, TEST_G_SPEC } from './testG_customAlarmCoordinator';
 import { evaluateTestHLogs, TEST_H_SPEC } from './testH_customAlarmNotifStop';
 import { evaluateTestILogs, TEST_I_SPEC } from './testI_customAlarmBehindAthan';
-import { evaluateTestJLogs, TEST_J_SPEC, waitForTestJCompletion } from './testJ_sameMinuteListOrder';
+import {
+  computeTestJDynamicTimeoutMs,
+  evaluateTestJLogs,
+  TEST_J_SPEC,
+  waitForTestJCompletion,
+} from './testJ_sameMinuteListOrder';
 import { evaluateTestKLogs, TEST_K_ID, TEST_K_SPEC } from './testK_customAlarmAutoKhushu';
+import { evaluateTestLLogs, TEST_L_ID, TEST_L_SPEC } from './testL_asrAutoKhushuScenario';
+import { evaluateTestMLogs, TEST_M_GAP_THRESHOLD_MS, TEST_M_ID, TEST_M_SPEC } from './testM_lockedScreenGap';
+import { evaluateTestNLogs, TEST_N_ID, TEST_N_SPEC } from './testN_stopOverlayAndNotif';
+import { TASK10_BATCH_ORDER } from './task10BatchRunner';
 
 class MockStorage implements Storage {
   private store = new Map<string, string>();
@@ -595,6 +604,111 @@ describe('Task 10 Device Diagnostic Specs (G-K)', () => {
       assert.equal(timeoutCalls, 4);
       assert.equal(timedOut.waitedMs, 5_000);
     });
+
+    test('dynamic wait uses GAP_AFTER_MS + margin and completes on ring_coord_complete for order1', async () => {
+      const dynamicTimeout = computeTestJDynamicTimeoutMs({
+        order0ElapsedMs: 12_000,
+        order1EstimateMs: 8_000,
+        gapAfterMs: 2_000,
+        marginMs: 15_000,
+      });
+      assert.equal(dynamicTimeout, 37_000);
+
+      let fakeNow = windowStartMs + 15_000;
+      let calls = 0;
+      const lateWait = await waitForTestJCompletion({
+        alarm0BaseId,
+        alarm0ExpectedNativeKey,
+        alarm1BaseId,
+        alarm1ExpectedNativeKey,
+        windowStartMs,
+        maxWaitMs: dynamicTimeout,
+        pollIntervalMs: 2_000,
+        now: () => fakeNow,
+        sleep: async (ms) => {
+          fakeNow += ms;
+        },
+        fetchLogs: async () => {
+          calls += 1;
+          if (calls === 1) {
+            return {
+              ringLogs: [
+                ev({ timeMs: windowStartMs + 1000, source: 'NATIVE', alarmId: alarm0ExpectedNativeKey, stage: 'ring_coord_start' }),
+                ev({ timeMs: windowStartMs + 8000, source: 'NATIVE', alarmId: alarm0ExpectedNativeKey, stage: 'ring_coord_complete' }),
+              ],
+            };
+          }
+          return {
+            ringLogs: [
+              ev({ timeMs: windowStartMs + 1000, source: 'NATIVE', alarmId: alarm0ExpectedNativeKey, stage: 'ring_coord_start' }),
+              ev({ timeMs: windowStartMs + 8000, source: 'NATIVE', alarmId: alarm0ExpectedNativeKey, stage: 'ring_coord_complete' }),
+              ev({ timeMs: windowStartMs + 10_200, source: 'NATIVE', alarmId: alarm1ExpectedNativeKey, stage: 'ring_coord_start' }),
+              ev({ timeMs: fakeNow - 200, source: 'NATIVE', alarmId: alarm1ExpectedNativeKey, stage: 'ring_coord_complete' }),
+            ],
+          };
+        },
+      });
+      assert.equal(calls, 2);
+      assert.equal(lateWait.waitedMs, 2_000);
+    });
+
+    test('handles late, missing, and out-of-order events accurately', () => {
+      // Out-of-order: order1 started before order0 -> FAIL
+      const outOfOrder = evaluateTestJLogs({
+        testsDevMode: true,
+        ringCoordinatorEnabled: true,
+        alarm0BaseId,
+        alarm0ExpectedNativeKey,
+        alarm1BaseId,
+        alarm1ExpectedNativeKey,
+        windowStartMs,
+        ringLogs: [
+          ev({ timeMs: windowStartMs + 2000, source: 'NATIVE', alarmId: alarm1ExpectedNativeKey, stage: 'native_mp_start' }),
+          ev({ timeMs: windowStartMs + 9000, source: 'NATIVE', alarmId: alarm1ExpectedNativeKey, stage: 'native_mp_complete' }),
+          ev({ timeMs: windowStartMs + 10000, source: 'NATIVE', alarmId: alarm0ExpectedNativeKey, stage: 'native_mp_start' }),
+          ev({ timeMs: windowStartMs + 17000, source: 'NATIVE', alarmId: alarm0ExpectedNativeKey, stage: 'native_mp_complete' }),
+        ],
+      });
+      assert.equal(outOfOrder.verdict, 'FAIL');
+
+      // Missing order1 start/complete -> INCONCLUSIVE
+      const missingOrder1 = evaluateTestJLogs({
+        testsDevMode: true,
+        ringCoordinatorEnabled: true,
+        alarm0BaseId,
+        alarm0ExpectedNativeKey,
+        alarm1BaseId,
+        alarm1ExpectedNativeKey,
+        windowStartMs,
+        ringLogs: [
+          ev({ timeMs: windowStartMs + 1000, source: 'NATIVE', alarmId: alarm0ExpectedNativeKey, stage: 'native_mp_start' }),
+          ev({ timeMs: windowStartMs + 8000, source: 'NATIVE', alarmId: alarm0ExpectedNativeKey, stage: 'native_mp_complete' }),
+        ],
+      });
+      assert.equal(missingOrder1.verdict, 'INCONCLUSIVE');
+
+      // Late completion arriving well past 50s still passes when strictly ordered and non-overlapping
+      const latePass = evaluateTestJLogs({
+        testsDevMode: true,
+        ringCoordinatorEnabled: true,
+        alarm0BaseId,
+        alarm0ExpectedNativeKey,
+        alarm1BaseId,
+        alarm1ExpectedNativeKey,
+        windowStartMs,
+        ringLogs: [
+          ev({ timeMs: windowStartMs + 1000, source: 'NATIVE', alarmId: alarm0ExpectedNativeKey, stage: 'ring_coord_start' }),
+          ev({ timeMs: windowStartMs + 1000, source: 'NATIVE', alarmId: alarm0ExpectedNativeKey, stage: 'native_mp_start' }),
+          ev({ timeMs: windowStartMs + 25_000, source: 'NATIVE', alarmId: alarm0ExpectedNativeKey, stage: 'native_mp_complete' }),
+          ev({ timeMs: windowStartMs + 25_010, source: 'NATIVE', alarmId: alarm0ExpectedNativeKey, stage: 'ring_coord_complete' }),
+          ev({ timeMs: windowStartMs + 60_000, source: 'NATIVE', alarmId: alarm1ExpectedNativeKey, stage: 'ring_coord_start' }),
+          ev({ timeMs: windowStartMs + 60_050, source: 'NATIVE', alarmId: alarm1ExpectedNativeKey, stage: 'native_mp_start' }),
+          ev({ timeMs: windowStartMs + 68_000, source: 'NATIVE', alarmId: alarm1ExpectedNativeKey, stage: 'native_mp_complete' }),
+          ev({ timeMs: windowStartMs + 68_010, source: 'NATIVE', alarmId: alarm1ExpectedNativeKey, stage: 'ring_coord_complete' }),
+        ],
+      });
+      assert.equal(latePass.verdict, 'PASS');
+    });
   });
 
   describe('Test K: evaluateTestKLogs', () => {
@@ -787,6 +901,261 @@ describe('Task 10 Device Diagnostic Specs (G-K)', () => {
     });
   });
 
+  describe('Test L: evaluateTestLLogs (standalone R11)', () => {
+    const athanKey = 'diag_test_l_athan_run1';
+    const postAlarmBaseId = 'diag_run1_l_post';
+    const postAlarmExpectedKey = buildCustomAlarmNativeKey({ alarmId: postAlarmBaseId, timeMs: FIXED_NOW + 120_000 });
+    const windowStartMs = FIXED_NOW;
+
+    test('Test L is standalone and excluded from TASK10_BATCH_ORDER', () => {
+      assert.equal((TASK10_BATCH_ORDER as readonly string[]).includes(TEST_L_ID), false);
+      assert.equal(TEST_L_SPEC.id, TEST_L_ID);
+    });
+
+    test('PASS when post-athan alarm rings audibly, auto Khushu starts/continues, and ringerMode/filter restore', () => {
+      const res = evaluateTestLLogs({
+        testsDevMode: true,
+        ringCoordinatorEnabled: true,
+        athanKey,
+        postAlarmBaseId,
+        postAlarmExpectedKey,
+        baselineRingerMode: 2,
+        baselineInterruptionFilter: 1,
+        postRingerMode: 2,
+        postInterruptionFilter: 1,
+        postKhushuActive: false,
+        windowStartMs,
+        ringLogs: [
+          ev({ timeMs: windowStartMs + 1000, source: 'NATIVE', alarmType: 'athan', alarmId: athanKey, stage: 'native_mp_start' }),
+          ev({ timeMs: windowStartMs + 8000, source: 'NATIVE', alarmType: 'athan', alarmId: athanKey, stage: 'native_mp_complete' }),
+          ev({ timeMs: windowStartMs + 12_000, source: 'NATIVE', alarmId: postAlarmExpectedKey, stage: 'custom_notif_post', details: 'silent=true,coordinator=true' }),
+          ev({ timeMs: windowStartMs + 12_050, source: 'NATIVE', alarmId: postAlarmExpectedKey, stage: 'native_mp_start' }),
+          ev({ timeMs: windowStartMs + 19_050, source: 'NATIVE', alarmId: postAlarmExpectedKey, stage: 'native_mp_complete' }),
+        ],
+        nativeLogs: [
+          { timestampMs: windowStartMs + 20_000, event: 'KHUSHU_ACTIVATED', details: `origin=native_deferred_custom_alarm,sourceKey=${postAlarmExpectedKey}` },
+          { timestampMs: windowStartMs + 85_000, event: 'KHUSHU_RESTORED', details: 'reason=timer_expired' },
+        ],
+      });
+      assert.equal(res.verdict, 'PASS');
+      assertEvidenceRange(res.evidenceLines);
+    });
+
+    test('FAIL when post-athan alarm is muted during auto Khushu or ringerMode/filter fail to restore', () => {
+      const muted = evaluateTestLLogs({
+        testsDevMode: true,
+        ringCoordinatorEnabled: true,
+        athanKey,
+        postAlarmBaseId,
+        postAlarmExpectedKey,
+        baselineRingerMode: 2,
+        baselineInterruptionFilter: 1,
+        postRingerMode: 2,
+        postInterruptionFilter: 1,
+        postKhushuActive: false,
+        windowStartMs,
+        ringLogs: [
+          ev({ timeMs: windowStartMs + 1000, source: 'NATIVE', alarmType: 'athan', alarmId: athanKey, stage: 'native_mp_start' }),
+          ev({ timeMs: windowStartMs + 8000, source: 'NATIVE', alarmType: 'athan', alarmId: athanKey, stage: 'native_mp_complete' }),
+          ev({ timeMs: windowStartMs + 12_000, source: 'NATIVE', alarmId: postAlarmExpectedKey, stage: 'custom_notif_post', details: 'silent=true,coordinator=false,policyReason=khushu_manual_muted' }),
+        ],
+        nativeLogs: [
+          { timestampMs: windowStartMs + 20_000, event: 'KHUSHU_ACTIVATED', details: `origin=auto,sourceKey=${postAlarmExpectedKey}` },
+          { timestampMs: windowStartMs + 85_000, event: 'KHUSHU_RESTORED', details: 'reason=timer_expired' },
+        ],
+      });
+      assert.equal(muted.verdict, 'FAIL');
+
+      const notRestored = evaluateTestLLogs({
+        testsDevMode: true,
+        ringCoordinatorEnabled: true,
+        athanKey,
+        postAlarmBaseId,
+        postAlarmExpectedKey,
+        baselineRingerMode: 2,
+        baselineInterruptionFilter: 1,
+        postRingerMode: 0,
+        postInterruptionFilter: 4,
+        postKhushuActive: false,
+        windowStartMs,
+        ringLogs: [
+          ev({ timeMs: windowStartMs + 1000, source: 'NATIVE', alarmType: 'athan', alarmId: athanKey, stage: 'native_mp_start' }),
+          ev({ timeMs: windowStartMs + 8000, source: 'NATIVE', alarmType: 'athan', alarmId: athanKey, stage: 'native_mp_complete' }),
+          ev({ timeMs: windowStartMs + 12_000, source: 'NATIVE', alarmId: postAlarmExpectedKey, stage: 'custom_notif_post', details: 'silent=true,coordinator=true' }),
+          ev({ timeMs: windowStartMs + 12_050, source: 'NATIVE', alarmId: postAlarmExpectedKey, stage: 'native_mp_start' }),
+          ev({ timeMs: windowStartMs + 19_050, source: 'NATIVE', alarmId: postAlarmExpectedKey, stage: 'native_mp_complete' }),
+        ],
+        nativeLogs: [
+          { timestampMs: windowStartMs + 20_000, event: 'KHUSHU_ACTIVATED', details: `origin=native_deferred_custom_alarm,sourceKey=${postAlarmExpectedKey}` },
+        ],
+      });
+      assert.equal(notRestored.verdict, 'FAIL');
+    });
+  });
+
+  describe('Test K: post-test ringerMode and interruptionFilter restoration', () => {
+    const autoBaseAlarmId = 'diag_run1_k_auto';
+    const autoExpectedNativeKey = buildCustomAlarmNativeKey({ alarmId: autoBaseAlarmId, timeMs: FIXED_NOW + 120_000 });
+    const manualMuteBaseAlarmId = 'diag_run1_k_manual';
+    const manualMuteExpectedNativeKey = buildCustomAlarmNativeKey({ alarmId: manualMuteBaseAlarmId, timeMs: FIXED_NOW + 300_000 });
+    const windowStartMs = FIXED_NOW;
+
+    test('FAIL when ringerMode or interruptionFilter do not restore after Test K', () => {
+      const res = evaluateTestKLogs({
+        testsDevMode: true,
+        ringCoordinatorEnabled: true,
+        autoBaseAlarmId,
+        autoExpectedNativeKey,
+        manualMuteBaseAlarmId,
+        manualMuteExpectedNativeKey,
+        manualKhushuActivated: true,
+        baselineRingerMode: 2,
+        baselineInterruptionFilter: 1,
+        postRingerMode: 0,
+        postInterruptionFilter: 4,
+        postKhushuActive: false,
+        windowStartMs,
+        ringLogs: [
+          ev({ timeMs: windowStartMs + 1000, source: 'NATIVE', alarmId: autoExpectedNativeKey, stage: 'custom_notif_post', details: 'silent=true,coordinator=true,channelId=salah_custom_alarms_silent' }),
+          ev({ timeMs: windowStartMs + 1020, source: 'NATIVE', alarmId: autoExpectedNativeKey, stage: 'native_mp_start' }),
+          ev({ timeMs: windowStartMs + 8020, source: 'NATIVE', alarmId: autoExpectedNativeKey, stage: 'native_mp_complete' }),
+          ev({ timeMs: windowStartMs + 180_000, source: 'NATIVE', alarmId: manualMuteExpectedNativeKey, stage: 'custom_notif_post', details: 'silent=true,coordinator=false,channelId=salah_custom_alarms_silent' }),
+        ],
+        nativeLogs: [
+          {
+            timestampMs: windowStartMs + 12_050,
+            event: 'khushu_result',
+            details: `origin=native_deferred_custom_alarm,sourceKey=${autoExpectedNativeKey}`,
+          },
+        ],
+      });
+      assert.equal(res.verdict, 'FAIL');
+      assert.match(res.reason, /ringerMode|interruptionFilter|الصوت/);
+    });
+  });
+
+  describe('Test M: evaluateTestMLogs (locked-screen gap)', () => {
+    const firstKey = 'diag_test_m1_run1';
+    const secondKey = 'diag_test_m2_run1';
+    const windowStartMs = FIXED_NOW;
+
+    test('PASS when gap from ring_coord_complete to next ring_coord_start <= 3500ms and surfaces wake lock events', () => {
+      assert.equal(TEST_M_GAP_THRESHOLD_MS, 3500);
+      assert.equal(TEST_M_SPEC.id, TEST_M_ID);
+      const res = evaluateTestMLogs({
+        testsDevMode: true,
+        ringCoordinatorEnabled: true,
+        firstKey,
+        secondKey,
+        windowStartMs,
+        ringLogs: [
+          ev({ timeMs: windowStartMs + 100, source: 'NATIVE', alarmType: 'wakelock', alarmId: 'coordinator_wl', stage: 'ring_wl_acquire', details: 'action=acquire,reason=enqueue:athan,elapsedRealtimeMs=5000,wallTimeMs=100' }),
+          ev({ timeMs: windowStartMs + 1000, source: 'NATIVE', alarmType: 'athan', alarmId: firstKey, stage: 'ring_coord_start' }),
+          ev({ timeMs: windowStartMs + 8200, source: 'NATIVE', alarmType: 'athan', alarmId: firstKey, stage: 'ring_coord_complete' }),
+          ev({ timeMs: windowStartMs + 10_300, source: 'NATIVE', alarmType: 'athan', alarmId: secondKey, stage: 'ring_coord_start' }),
+          ev({ timeMs: windowStartMs + 17_500, source: 'NATIVE', alarmType: 'athan', alarmId: secondKey, stage: 'ring_coord_complete' }),
+        ],
+      });
+      assert.equal(res.verdict, 'PASS');
+      assert.match(res.evidenceLines.join(' '), /gap_ms=2100/);
+      assert.match(res.evidenceLines.join(' '), /wl_events=1/);
+    });
+
+    test('FAIL when gap exceeds 3500ms and INCONCLUSIVE when events are missing', () => {
+      const tooSlow = evaluateTestMLogs({
+        testsDevMode: true,
+        ringCoordinatorEnabled: true,
+        firstKey,
+        secondKey,
+        windowStartMs,
+        ringLogs: [
+          ev({ timeMs: windowStartMs + 1000, source: 'NATIVE', alarmType: 'athan', alarmId: firstKey, stage: 'ring_coord_start' }),
+          ev({ timeMs: windowStartMs + 8200, source: 'NATIVE', alarmType: 'athan', alarmId: firstKey, stage: 'ring_coord_complete' }),
+          ev({ timeMs: windowStartMs + 17_800, source: 'NATIVE', alarmType: 'athan', alarmId: secondKey, stage: 'ring_coord_start' }),
+          ev({ timeMs: windowStartMs + 25_000, source: 'NATIVE', alarmType: 'athan', alarmId: secondKey, stage: 'ring_coord_complete' }),
+        ],
+      });
+      assert.equal(tooSlow.verdict, 'FAIL');
+      assert.match(tooSlow.evidenceLines.join(' '), /gap_ms=9600/);
+
+      const missing = evaluateTestMLogs({
+        testsDevMode: true,
+        ringCoordinatorEnabled: true,
+        firstKey,
+        secondKey,
+        windowStartMs,
+        ringLogs: [
+          ev({ timeMs: windowStartMs + 1000, source: 'NATIVE', alarmType: 'athan', alarmId: firstKey, stage: 'ring_coord_start' }),
+        ],
+      });
+      assert.equal(missing.verdict, 'INCONCLUSIVE');
+    });
+  });
+
+  describe('Test N: evaluateTestNLogs (overlay + notification stop, no replay)', () => {
+    const overlayKey = 'diag_test_n_overlay_run1';
+    const notifBaseId = 'diag_run1_n_notif';
+    const notifExpectedKey = buildCustomAlarmNativeKey({ alarmId: notifBaseId, timeMs: FIXED_NOW + 120_000 });
+    const windowStartMs = FIXED_NOW;
+
+    test('PASS when both overlay and notification stop cleanly with zero replay starts after stop', () => {
+      assert.equal(TEST_N_SPEC.id, TEST_N_ID);
+      const res = evaluateTestNLogs({
+        testsDevMode: true,
+        ringCoordinatorEnabled: true,
+        overlayKey,
+        notifBaseId,
+        notifExpectedKey,
+        windowStartMs,
+        ringLogs: [
+          ev({ timeMs: windowStartMs + 1000, source: 'NATIVE', alarmType: 'athan', alarmId: overlayKey, stage: 'ring_coord_start' }),
+          ev({ timeMs: windowStartMs + 3000, source: 'NATIVE', alarmType: 'athan', alarmId: overlayKey, stage: 'native_mp_stop', details: 'reason=user_stop' }),
+          ev({ timeMs: windowStartMs + 3020, source: 'NATIVE', alarmType: 'athan', alarmId: overlayKey, stage: 'ring_coord_complete', details: 'reason=user_stop' }),
+          ev({ timeMs: windowStartMs + 120_000, source: 'NATIVE', alarmId: notifExpectedKey, stage: 'ring_coord_start' }),
+          ev({ timeMs: windowStartMs + 124_000, source: 'NATIVE', alarmId: notifExpectedKey, stage: 'custom_notif_stop', details: 'reason=user_stop_notification' }),
+          ev({ timeMs: windowStartMs + 124_020, source: 'NATIVE', alarmId: notifExpectedKey, stage: 'ring_coord_complete', details: 'reason=user_stop_notification' }),
+        ],
+      });
+      assert.equal(res.verdict, 'PASS');
+      assertEvidenceRange(res.evidenceLines);
+    });
+
+    test('FAIL on replay start after stop and INCONCLUSIVE when user steps incomplete', () => {
+      const replay = evaluateTestNLogs({
+        testsDevMode: true,
+        ringCoordinatorEnabled: true,
+        overlayKey,
+        notifBaseId,
+        notifExpectedKey,
+        windowStartMs,
+        ringLogs: [
+          ev({ timeMs: windowStartMs + 1000, source: 'NATIVE', alarmType: 'athan', alarmId: overlayKey, stage: 'ring_coord_start' }),
+          ev({ timeMs: windowStartMs + 3000, source: 'NATIVE', alarmType: 'athan', alarmId: overlayKey, stage: 'ring_coord_complete', details: 'reason=user_stop' }),
+          ev({ timeMs: windowStartMs + 4500, source: 'NATIVE', alarmType: 'athan', alarmId: overlayKey, stage: 'ring_coord_start' }),
+          ev({ timeMs: windowStartMs + 120_000, source: 'NATIVE', alarmId: notifExpectedKey, stage: 'ring_coord_start' }),
+          ev({ timeMs: windowStartMs + 124_000, source: 'NATIVE', alarmId: notifExpectedKey, stage: 'custom_notif_stop', details: 'reason=user_stop_notification' }),
+          ev({ timeMs: windowStartMs + 124_020, source: 'NATIVE', alarmId: notifExpectedKey, stage: 'ring_coord_complete', details: 'reason=user_stop_notification' }),
+        ],
+      });
+      assert.equal(replay.verdict, 'FAIL');
+      assert.match(replay.reason, /replay|إعادة تشغيل/);
+
+      const incomplete = evaluateTestNLogs({
+        testsDevMode: true,
+        ringCoordinatorEnabled: true,
+        overlayKey,
+        notifBaseId,
+        notifExpectedKey,
+        windowStartMs,
+        ringLogs: [
+          ev({ timeMs: windowStartMs + 1000, source: 'NATIVE', alarmType: 'athan', alarmId: overlayKey, stage: 'ring_coord_start' }),
+          ev({ timeMs: windowStartMs + 3000, source: 'NATIVE', alarmType: 'athan', alarmId: overlayKey, stage: 'ring_coord_complete', details: 'reason=user_stop' }),
+        ],
+      });
+      assert.equal(incomplete.verdict, 'INCONCLUSIVE');
+    });
+  });
+
   describe('DiagRunner integration, guards, restoration, and short result summary', () => {
     test('flag OFF produces immediate INCONCLUSIVE verdict without mutating salah_custom_alarms', async () => {
       localStorage.setItem('salah_diag_tests_enabled', 'true');
@@ -972,6 +1341,44 @@ describe('Task 10 Device Diagnostic Specs (G-K)', () => {
       assert.match(summary, /verdict: INCONCLUSIVE/);
       assert.match(summary, /timestamp:/);
       assert.match(summary, /evidence:\n1\./);
+    });
+
+    test('Test K setup deactivates prior active Khushu session and proceeds when deactivation succeeds', async () => {
+      localStorage.setItem('salah_diag_tests_enabled', 'true');
+      let khushuActive = true;
+      let deactivateCalls = 0;
+      setAthanPluginBridgeForTesting({
+        getRingCoordinatorEnabled: async () => ({ enabled: true }),
+        cancelAlarm: async () => ({ cancelled: true }),
+      });
+      setKhushuPluginBridgeForTesting({
+        getStatus: async () => ({
+          active: khushuActive,
+          mode: 'silent',
+          durationMinutes: 10,
+          remainingSeconds: khushuActive ? 500 : 0,
+          hasPermission: true,
+          ringerMode: khushuActive ? 0 : 2,
+          interruptionFilter: khushuActive ? 4 : 1,
+        }),
+        deactivate: async () => {
+          deactivateCalls += 1;
+          khushuActive = false;
+          return { active: false };
+        },
+      });
+
+      const runner = new DiagRunner();
+      const res = await runner.startTest(TEST_K_SPEC, {
+        athanTimes: FAR_ATHAN_TIMES,
+        customAlarms: [],
+        now: FIXED_NOW,
+      });
+
+      assert.equal(deactivateCalls, 1);
+      assert.equal(res.success, true);
+      assert.equal(res.state?.phase, 'waiting');
+      await runner.cancelTest('cleanup');
     });
   });
 });

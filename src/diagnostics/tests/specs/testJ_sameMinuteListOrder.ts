@@ -22,11 +22,29 @@ import {
 
 export const TEST_J_ID = 'task10-j-same-minute-order';
 export const TEST_J_COLLECT_AFTER_MS = 50_000;
-export const TEST_J_WAIT_FOR_COMPLETION_TIMEOUT_MS = 25_000;
+export const TEST_J_INITIAL_WAIT_MS = 12_000;
+export const TEST_J_GAP_AFTER_MS = 2_000;
+export const TEST_J_ORDER1_ESTIMATE_MS = 8_000;
+export const TEST_J_DYNAMIC_MARGIN_MS = 25_000;
+export const TEST_J_WAIT_FOR_COMPLETION_TIMEOUT_MS = 45_000;
 export const TEST_J_WAIT_POLL_INTERVAL_MS = 2_000;
+
+export function computeTestJDynamicTimeoutMs(params?: {
+  order0ElapsedMs?: number;
+  order1EstimateMs?: number;
+  gapAfterMs?: number;
+  marginMs?: number;
+}): number {
+  const order0Elapsed = Math.max(0, params?.order0ElapsedMs ?? 8_000);
+  const order1Estimate = Math.max(0, params?.order1EstimateMs ?? TEST_J_ORDER1_ESTIMATE_MS);
+  const gapAfter = Math.max(0, params?.gapAfterMs ?? TEST_J_GAP_AFTER_MS);
+  const margin = Math.max(0, params?.marginMs ?? TEST_J_DYNAMIC_MARGIN_MS);
+  return order0Elapsed + gapAfter + order1Estimate + margin;
+}
 
 const TEST_J_TERMINAL_STAGES = new Set([
   'native_mp_complete',
+  'ring_coord_complete',
   'native_mp_error',
   'native_mp_stop',
   'ring_coord_timeout',
@@ -211,8 +229,8 @@ export function evaluateTestJLogs(input: EvaluateTestJInput): PureEvalOutcome {
       ? (start1.timeMs ?? 0) - (coordStart1.timeMs ?? 0)
       : null;
 
-  const status0 = describeMissingTerminal('order0', events0, start0, complete0, input.windowEndMs);
-  const status1 = describeMissingTerminal('order1', events1, start1, complete1, input.windowEndMs);
+  const status0 = describeMissingTerminal('order0', events0, start0 ?? coordStart0, complete0 ?? coordComplete0, input.windowEndMs);
+  const status1 = describeMissingTerminal('order1', events1, start1 ?? coordStart1, complete1 ?? coordComplete1, input.windowEndMs);
 
   const lines = clampEvidenceLines(
     [
@@ -266,7 +284,7 @@ export function evaluateTestJLogs(input: EvaluateTestJInput): PureEvalOutcome {
     const hasFailure = issues.some((s) => s.kind === 'error' || s.kind === 'timeout');
     return {
       verdict: hasFailure ? 'FAIL' : 'INCONCLUSIVE',
-      reason: `أحد المنبهين لم يكتمل تسجيل انتهائه: ${detailSummary}.`,
+      reason: `أحد المنبهين لم يكتمل تسجيل انتهائه: ${detailSummary || 'incomplete'}.`,
       evidenceLines: lines,
       expectedVsActual: [],
       evidenceList,
@@ -348,9 +366,9 @@ export const TEST_J_SPEC: DiagTestSpec = {
       days: [dayOfWeek],
     };
 
-    // istighfar is 7.236s x 2 + 2s nominal gap (~16.5s), but WakeLock release during the gap
-    // can stretch it to 16s+ (~32s+ total); collect at +50s and poll up to 25s more if needed.
-    const collectAt = targetMs + TEST_J_COLLECT_AFTER_MS;
+    // Wake shortly after order0 begins/completes and dynamically wait for order1's
+    // ring_coord_complete or native_mp_complete (+GAP_AFTER_MS + margin) instead of relying on a fixed 50s window.
+    const collectAt = targetMs + TEST_J_INITIAL_WAIT_MS;
     const expiresAt = collectAt + 15 * 60_000;
 
     // Prepending [alarm0, alarm1] guarantees array indices (listOrder) are 0 and 1
@@ -395,12 +413,19 @@ export const TEST_J_SPEC: DiagTestSpec = {
       return buildTask10DiagResult({ ctx, testId: TEST_J_ID, title: TEST_J_SPEC.title, collectedAt: initialCollectedAt, outcome });
     }
 
+    const dynamicMaxWaitMs = computeTestJDynamicTimeoutMs({
+      order0ElapsedMs: 12_000,
+      order1EstimateMs: TEST_J_ORDER1_ESTIMATE_MS,
+      gapAfterMs: TEST_J_GAP_AFTER_MS,
+      marginMs: TEST_J_DYNAMIC_MARGIN_MS,
+    });
     const { ringLogs, collectedAt } = await waitForTestJCompletion({
       alarm0BaseId,
       alarm0ExpectedNativeKey,
       alarm1BaseId,
       alarm1ExpectedNativeKey,
       windowStartMs: ctx.state.startedAt,
+      maxWaitMs: dynamicMaxWaitMs,
     });
     const outcome = evaluateTestJLogs({
       testsDevMode: true,
