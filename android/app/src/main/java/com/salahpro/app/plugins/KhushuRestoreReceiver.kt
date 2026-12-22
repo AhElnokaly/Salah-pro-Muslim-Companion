@@ -598,7 +598,7 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                     nm?.currentInterruptionFilter ?: -1
                 } else -1
-            } else -1
+            } catch (_: Exception) { -1 }
             val afterState = captureAudioStateLog(audioManager, nm)
             val errorStr = if (errors.isEmpty()) null else errors.joinToString("; ")
 
@@ -721,7 +721,7 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                                 nm?.currentInterruptionFilter ?: -1
                             } else -1
-                        } else -1
+                        } catch (_: Exception) { -1 }
                         val dndAccess = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                             nm?.isNotificationPolicyAccessGranted == true
                         } else true
