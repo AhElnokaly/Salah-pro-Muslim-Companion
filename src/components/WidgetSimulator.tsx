@@ -11,9 +11,11 @@ import {
   ChevronUp,
   ChevronDown,
   LayoutGrid,
+  Moon,
+  Download,
 } from 'lucide-react';
 import { getMoonPhaseInfo } from '../utils/moonPhase';
-import { AppSettings, DailyPrayerLogs, PrayerTimes } from '../types';
+import { AppSettings, DailyPrayerLogs, FastingLog, PrayerTimes } from '../types';
 import type { NativeWidgetKind } from '../services/athanAlarmPlugin';
 import WidgetControls from './widgets/WidgetControls';
 import { WidgetSimulatorHeader } from './widgets/WidgetSimulatorHeader';
@@ -30,6 +32,8 @@ interface WidgetSimulatorProps {
   setPrayerLogs?: React.Dispatch<React.SetStateAction<Record<string, DailyPrayerLogs>>>;
   dhikrLogs?: Record<string, Record<string, number>>;
   setDhikrLogs?: React.Dispatch<React.SetStateAction<Record<string, Record<string, number>>>>;
+  fastingLogs?: Record<string, FastingLog>;
+  setFastingLogs?: React.Dispatch<React.SetStateAction<Record<string, FastingLog>>>;
   currentPrayer?: string;
   nextPrayer?: string;
   timeRemainingStr?: string;
@@ -52,6 +56,8 @@ export default function WidgetSimulator({
   setPrayerLogs,
   dhikrLogs,
   setDhikrLogs,
+  fastingLogs,
+  setFastingLogs,
   currentPrayer = 'Dhuhr',
   nextPrayer = 'Asr',
   timeRemainingStr = '02:15:30',
@@ -59,9 +65,21 @@ export default function WidgetSimulator({
   dayNameArabic = 'الجمعة',
   gregorianStr = '١٧ يوليو ٢٠٢٦',
 }: WidgetSimulatorProps) {
-  const [viewMode, setViewMode] = useState<'showcase' | 'studio'>('showcase');
+  const [viewMode, setViewMode] = useState<'showcase' | 'studio' | 'ramadan'>('showcase');
   const [showGuide, setShowGuide] = useState<boolean>(false);
   const [customWallpaperUrl, setCustomWallpaperUrl] = useState<string | null>(null);
+  const [ramadanStudioBg, setRamadanStudioBg] = useState<string>('#0d4b37');
+
+  const ramadanStudioUrl = (() => {
+    const params = new URLSearchParams();
+    if (settings.cityName && settings.cityName !== 'مواقيت الصلاة') {
+      params.set('city', settings.cityName);
+    }
+    const clampedOffset = Math.max(-1, Math.min(1, Math.round(settings.hijriOffset || 0)));
+    params.set('offset', String(clampedOffset));
+    if (ramadanStudioBg) params.set('bg', ramadanStudioBg);
+    return `./ramadan-widget.html?${params.toString()}`;
+  })();
 
   const logic = useWidgetSimulatorLogic({
     prayerTimes,
@@ -123,7 +141,7 @@ export default function WidgetSimulator({
 
       {/* TOP MODE SWITCHER */}
       <div className="px-4 sm:px-5 pt-3.5 pb-3 border-b border-line bg-surface-raised/35">
-        <div className="flex items-center gap-1.5 p-1 bg-surface-raised rounded-[var(--radius-row)] border border-line max-w-xl mx-auto">
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 p-1 bg-surface-raised rounded-[var(--radius-row)] border border-line max-w-2xl mx-auto">
           <button
             type="button"
             onClick={() => setViewMode('showcase')}
@@ -148,10 +166,46 @@ export default function WidgetSimulator({
             <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
             <span>تخصيص المحتوى والثيم</span>
           </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('ramadan')}
+            className={`flex-1 min-h-10 py-2 px-3 rounded-lg text-xs font-extrabold transition-colors flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
+              viewMode === 'ramadan'
+                ? 'bg-accent text-white shadow-sm'
+                : 'text-text-secondary hover:text-text-primary'
+            }`}
+          >
+            <Moon className="w-3.5 h-3.5 shrink-0" />
+            <span>ويدجيت رمضان</span>
+          </button>
         </div>
       </div>
 
-      {viewMode === 'showcase' ? (
+      {viewMode === 'ramadan' ? (
+        <div className="p-4 sm:p-5 space-y-3">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <p className="text-xs font-bold text-text-secondary">
+              ملف HTML مستقل يعمل دون إنترنت مع إمساكية 1448 هـ للمحافظات المصرية، وتصدير PNG وكود التشغيل.
+            </p>
+            <a
+              href="./ramadan-widget.html"
+              download="ramadan-widget.html"
+              className="inline-flex items-center gap-1.5 min-h-9 px-3.5 rounded-lg bg-accent text-white text-xs font-bold hover:opacity-95 transition-opacity whitespace-nowrap shrink-0"
+            >
+              <Download className="w-3.5 h-3.5 shrink-0" />
+              <span>تحميل ملف HTML</span>
+            </a>
+          </div>
+          <div className="w-full rounded-[var(--radius-row)] border border-line overflow-hidden bg-[#f3f1ec]">
+            <iframe
+              key={ramadanStudioUrl}
+              src={ramadanStudioUrl}
+              title="ويدجيت العد التنازلي لرمضان"
+              className="w-full border-0 min-h-[780px]"
+            />
+          </div>
+        </div>
+      ) : viewMode === 'showcase' ? (
         <AndroidWidgetsShowcase
           currentWallpaper={logic.currentWallpaper}
           customWallpaperUrl={customWallpaperUrl}
@@ -198,6 +252,12 @@ export default function WidgetSimulator({
           prayerDisplay={logic.prayerDisplay}
           onOpenStudio={handleOpenStudioFromShowcase}
           onRequestPinWidget={logic.handleRequestPinWidget}
+          fastingLogs={fastingLogs}
+          setFastingLogs={setFastingLogs}
+          onOpenRamadanStudio={({ bg }) => {
+            setRamadanStudioBg(bg);
+            setViewMode('ramadan');
+          }}
         />
       ) : (
         <div className="p-4 sm:p-5 space-y-4">

@@ -149,8 +149,9 @@ describe('AthanOverlay - Background tap retry listener native coordinator guard'
 });
 
 describe('AthanOverlay - Commit A3 web control lock (no persistence)', () => {
-  it('shouldLockOverlayWebControls: native+ON=true, native+OFF=false, web=false', () => {
+  it('shouldLockOverlayWebControls: native+ON=true, native+OFF=false, web=false, simulation override=false', () => {
     assert.equal(shouldLockOverlayWebControls(true, true), true);
+    assert.equal(shouldLockOverlayWebControls(true, true, true), false);
     assert.equal(shouldLockOverlayWebControls(true, false), false);
     assert.equal(shouldLockOverlayWebControls(false, true), false);
     assert.equal(shouldLockOverlayWebControls(false, false), false);

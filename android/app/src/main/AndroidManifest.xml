@@ -163,6 +163,21 @@
                 android:resource="@xml/prayer_hub_premium_widget_info" />
         </receiver>
 
+        <receiver
+            android:name=".widget.RamadanCountdownWidgetProvider"
+            android:label="@string/widget_label_ramadan"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.salahpro.app.widget.ACTION_RAMADAN_REFRESH" />
+                <action android:name="com.salahpro.app.widget.ACTION_RAMADAN_CYCLE_COLOR" />
+                <action android:name="com.salahpro.app.widget.ACTION_RAMADAN_MIDNIGHT_TICK" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/ramadan_countdown_widget_info" />
+        </receiver>
+
         <service
             android:name=".plugins.AthanForegroundService"
             android:enabled="true"

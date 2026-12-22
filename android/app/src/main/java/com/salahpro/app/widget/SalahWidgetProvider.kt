@@ -212,7 +212,15 @@ class SalahWidgetProvider : AppWidgetProvider() {
             views.setViewVisibility(R.id.widget_date_text, if (s.showDate) View.VISIBLE else View.GONE)
 
             views.setViewVisibility(R.id.widget_moon_icon, if (s.showMoonPhase) View.VISIBLE else View.GONE)
-            views.setInt(R.id.widget_moon_icon, "setColorFilter", palette.accentText)
+            if (s.showMoonPhase) {
+                val hijriDay = WidgetRenderHelper.extractHijriDay(s.hijriDate) ?: 1
+                val moonBmp = WidgetSurfaceRenderer.moonPhaseBitmap(
+                    hijriDay = hijriDay,
+                    sizePx = 64,
+                    isDarkSurface = palette.isDark
+                )
+                views.setImageViewBitmap(R.id.widget_moon_icon, moonBmp)
+            }
 
             val showCity = s.cityName.isNotEmpty() && s.cityName != "مواقيت الصلاة" && isWidthWide
             views.setViewVisibility(R.id.widget_city_group, if (showCity) View.VISIBLE else View.GONE)
@@ -223,14 +231,15 @@ class SalahWidgetProvider : AppWidgetProvider() {
             views.setInt(R.id.widget_settings_icon, "setColorFilter", palette.headerIconTint)
             views.setInt(R.id.widget_refresh_icon, "setColorFilter", palette.headerIconTint)
 
-            // 2. Optional Digital Clock (lowest height priority)
+            // 2. Optional Digital Clock (lowest height priority — hidden on tight 4x3 heights so countdown never clips)
             if (s.widgetTimeZone.isNotEmpty()) {
                 try {
                     views.setString(R.id.widget_clock_time, "setTimeZone", s.widgetTimeZone)
                 } catch (_: Exception) {
                 }
             }
-            val isClockVisible = s.clockStyle.equals("digital", ignoreCase = true) && isVeryTallHeight && !isWidthNarrow
+            val isExtraTallHeight = minHeightDp == 0 || minHeightDp >= 225
+            val isClockVisible = s.clockStyle.equals("digital", ignoreCase = true) && isExtraTallHeight && !isWidthNarrow
             views.setViewVisibility(R.id.widget_clock_box, if (isClockVisible) View.VISIBLE else View.GONE)
             views.setTextColor(R.id.widget_clock_time, palette.primaryText)
             views.setTextColor(R.id.widget_clock_label, palette.mutedText)
@@ -293,24 +302,29 @@ class SalahWidgetProvider : AppWidgetProvider() {
                 )
             }
 
-            // 4. Calm Single Flat RTL Progress Bar
+            // 4. Hero Card 4-Stage Color-Coded RTL Progress Bar with Milestone Dots
             val isProgressVisible = s.showProgressBar && isNextPrayerVisible
             views.setViewVisibility(R.id.widget_progress_bar, if (isProgressVisible) View.VISIBLE else View.GONE)
             if (isProgressVisible) {
-                val pbBmp = WidgetSurfaceRenderer.progressBar(
-                    widthPx = 420,
-                    heightPx = 8,
+                val pbBmp = WidgetSurfaceRenderer.fourStageProgressBar(
+                    widthPx = 560,
+                    heightPx = 32,
                     progressPercent = s.progressPercent,
-                    trackColor = palette.progressTrack,
-                    fillColor = palette.progressFill,
+                    palette = palette,
                     isRtl = true
                 )
                 views.setImageViewBitmap(R.id.widget_progress_bar_img, pbBmp)
-                val showPercent = isVeryTallHeight && !isWidthNarrow
+                val showPercent = isTallHeight && !isWidthNarrow
                 views.setViewVisibility(R.id.widget_progress_percent, if (showPercent) View.VISIBLE else View.GONE)
+                val stageLabel = when {
+                    s.progressPercent < 25 -> "أول الوقت"
+                    s.progressPercent < 50 -> "الربع الثاني"
+                    s.progressPercent < 75 -> "الربع الثالث"
+                    else -> "نهاية الوقت"
+                }
                 views.setTextViewText(
                     R.id.widget_progress_percent,
-                    "مضى ${WidgetRenderHelper.toArabicDigits(s.progressPercent)}٪ من الوقت"
+                    "مضى ${WidgetRenderHelper.toArabicDigits(s.progressPercent)}٪ • $stageLabel"
                 )
                 views.setTextColor(R.id.widget_progress_percent, palette.mutedText)
             }

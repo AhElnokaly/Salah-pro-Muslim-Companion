@@ -33,11 +33,12 @@ import {
 import { toArabicNumbers } from '../../utils/hijri';
 import { getMoonPhaseInfo } from '../../utils/moonPhase';
 import { parseTimeToMinutes } from '../../utils/prayerCalc';
-import type { AppSettings, PrayerTimes } from '../../types';
+import type { AppSettings, FastingLog, PrayerTimes } from '../../types';
 import type { NativeWidgetKind } from '../../services/athanAlarmPlugin';
 import type { WidgetTheme } from './WidgetControls';
 import type { WallpaperOption } from './useWidgetSimulatorLogic';
 import { FourStageWidgetProgressBar } from './FourStageWidgetProgressBar';
+import MoonPhaseArtwork from '../moon/MoonPhaseArtwork';
 import {
   resolveSeasonalWidgetMode,
   getActiveIqamaWindow,
@@ -45,6 +46,7 @@ import {
   type SeasonalWidgetMode,
 } from './widgetContentHelpers';
 import { PrayerHubPremiumPreview } from './PrayerHubPremiumPreview';
+import { RamadanCountdownWidget } from './RamadanCountdownWidget';
 import {
   getSmartNotificationsSettings,
   saveSmartNotificationsSettings,
@@ -100,6 +102,9 @@ export interface AndroidWidgetsShowcaseProps {
   prayerDisplay: 'none' | 'next_only' | 'all_prayers';
   onOpenStudio: (widgetKind: NativeWidgetKind) => void;
   onRequestPinWidget: (widgetKind: NativeWidgetKind) => void;
+  fastingLogs?: Record<string, FastingLog>;
+  setFastingLogs?: React.Dispatch<React.SetStateAction<Record<string, FastingLog>>>;
+  onOpenRamadanStudio?: (params: { bg: string; offset: number }) => void;
 }
 
 const SHOWCASE_THEMES: Array<{ id: WidgetTheme; label: string; dotClass: string }> = [
@@ -397,6 +402,9 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
   prayerDisplay,
   onOpenStudio,
   onRequestPinWidget,
+  fastingLogs,
+  setFastingLogs,
+  onOpenRamadanStudio,
 }) => {
   const [refreshingId, setRefreshingId] = useState<string | null>(null);
   const [tasbihRipples, setTasbihRipples] = useState<number[]>([]);
@@ -671,7 +679,7 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
     const isBeforeMaghrib = nowMins >= fajrMins && nowMins < maghribMins;
     const targetEvent = isBeforeMaghrib ? 'iftar' : 'suhoor';
     const diffToFajr = isBeforeFajr ? fajrMins - nowMins : 1440 - nowMins + fajrMins;
-    const diffToMaghrib = isBeforeMaghrib ? maghribMins - nowMins : 1440 - nowMins + maghribMins;
+    const diffToMaghrib = nowMins < maghribMins ? maghribMins - nowMins : 1440 - nowMins + maghribMins;
 
     return {
       fajrFormatted: toArabicNumbers(fajrRaw),
@@ -915,9 +923,9 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                 activeCellText: '#047857',
                 doneSoftBg: '#ECFDF5',
                 doneText: '#047857',
-                warningText: '#991B1B',
-                progressTrack: '#E2D8C3',
-                progressFill: '#047857',
+                warningText: '#DC2626',
+                progressTrack: '#F3EEE3',
+                progressFill: '#059669',
                 secondaryBtnBg: '#F3EEE3',
                 secondaryBtnBorder: '#E2D8C3',
                 secondaryBtnText: '#1E293B',
@@ -932,13 +940,13 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                 mutedText: '#8B969C',
                 accentBg: '#10B981',
                 onAccentFg: '#0B0F10',
-                accentText: '#34D399',
+                accentText: '#10B981',
                 activeCellBg: '#1A2B26',
                 activeCellText: '#6EE7B7',
                 doneSoftBg: '#1A2B26',
                 doneText: '#6EE7B7',
-                warningText: '#FCA5A5',
-                progressTrack: '#252E32',
+                warningText: '#F87171',
+                progressTrack: '#1D2427',
                 progressFill: '#10B981',
                 secondaryBtnBg: '#1D2427',
                 secondaryBtnBorder: '#252E32',
@@ -1031,13 +1039,13 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                 }}
                 className="w-full rounded-[20px] border px-[14px] pt-[10px] pb-[12px] flex flex-col select-none transition-colors duration-200"
               >
-                {/* 1. Minimal Header: Crescent + Hijri Date + City | Settings + Refresh */}
+                {/* 1. Minimal Header: Real Astronomical Moon Phase + Hijri Date + City | Settings + Refresh */}
                 <div className="flex items-center min-h-[28px] gap-1.5">
                   {showMoonPhase && (
-                    <Moon
-                      className="w-[13px] h-[13px] shrink-0"
-                      style={{ color: p.accentText }}
-                      aria-hidden="true"
+                    <MoonPhaseArtwork
+                      hijriDay={currentDayDigit}
+                      size={18}
+                      isAyyamBeed={currentDayDigit >= 13 && currentDayDigit <= 15}
                     />
                   )}
                   <span
@@ -1143,26 +1151,25 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                   </div>
                 )}
 
-                {/* 3. Calm Single Flat RTL Progress Bar */}
+                {/* 3. Hero Card 4-Stage Color-Coded RTL Progress Bar */}
                 {showProgressBar && showNextPrayerBox && (
                   <div className="mb-2">
-                    <div
-                      className="w-full h-[4px] rounded-full overflow-hidden flex justify-start"
-                      style={{ backgroundColor: p.progressTrack }}
-                    >
-                      <div
-                        className="h-full rounded-full transition-all duration-300"
-                        style={{
-                          width: `${clampedProgress}%`,
-                          backgroundColor: p.progressFill,
-                        }}
-                      />
-                    </div>
+                    <FourStageWidgetProgressBar
+                      progressPct={clampedProgress}
+                      isLight={isMainDay}
+                    />
                     <span
                       className="block text-center text-[9.5px] mt-1 tabular-nums"
                       style={{ color: p.mutedText }}
                     >
-                      مضى {toArabicNumbers(clampedProgress)}٪ من الوقت
+                      مضى {toArabicNumbers(clampedProgress)}٪ •{' '}
+                      {clampedProgress < 25
+                        ? 'أول الوقت'
+                        : clampedProgress < 50
+                        ? 'الربع الثاني'
+                        : clampedProgress < 75
+                        ? 'الربع الثالث'
+                        : 'نهاية الوقت'}
                     </span>
                   </div>
                 )}
@@ -2146,6 +2153,20 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
               </button>
             </div>
           </div>
+        </div>
+
+        {/* 4.5. DEDICATED TACTILE STITCHED RAMADAN COUNTDOWN WIDGET */}
+        <div className={`pt-4 border-t ${rowDividerClass}`}>
+          <RamadanCountdownWidget
+            internalTime={internalTime}
+            prayerTimes={prayerTimes}
+            settings={settings}
+            fastingLogs={fastingLogs}
+            setFastingLogs={setFastingLogs}
+            onPinWidget={() => onRequestPinWidget('ramadan')}
+            onOpenStudio={(params) => onOpenRamadanStudio?.(params)}
+            isLightWallpaper={isLightWallpaper}
+          />
         </div>
 
         {/* 5. NEW STANDALONE WIDGET PREVIEW: Prayer Hub Premium (مركز الصلاة) */}

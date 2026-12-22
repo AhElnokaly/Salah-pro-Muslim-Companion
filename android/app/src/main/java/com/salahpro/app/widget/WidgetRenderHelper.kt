@@ -785,5 +785,6 @@ object WidgetRenderHelper {
         StripWidgetProvider.updateAllWidgets(context)
         DhikrWidgetProvider.updateAllWidgets(context)
         PrayerHubPremiumWidgetProvider.updateAllWidgets(context)
+        RamadanCountdownWidgetProvider.updateAllWidgets(context)
     }
 }

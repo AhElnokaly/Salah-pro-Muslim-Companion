@@ -88,6 +88,7 @@ export interface ExecuteTogglePlayAthanGlobalOptions {
   setAudioError: (err: string | null) => void;
   stopAthanGlobal: () => void;
   playAudioTrack: (srcUrl: string, isFajr: boolean, prayer: PrayerName, vol: number) => void;
+  isSimulation?: boolean;
   getRingCoordinatorEnabledImpl?: typeof getRingCoordinatorEnabled;
   getAudioUrlImpl?: typeof getAudioUrl;
   resolveMuezzinIdImpl?: typeof resolveMuezzinId;
@@ -105,6 +106,7 @@ export function executeTogglePlayAthanGlobal({
   setAudioError,
   stopAthanGlobal,
   playAudioTrack,
+  isSimulation = false,
   getRingCoordinatorEnabledImpl = getRingCoordinatorEnabled,
   getAudioUrlImpl = getAudioUrl,
   resolveMuezzinIdImpl = resolveMuezzinId,
@@ -137,7 +139,7 @@ export function executeTogglePlayAthanGlobal({
     });
   };
 
-  if (!Capacitor.isNativePlatform()) {
+  if (isSimulation || !Capacitor.isNativePlatform()) {
     return runPlayback();
   }
 
@@ -157,6 +159,7 @@ export interface ExecuteHandleRetryAudioWithLocalOptions {
   resetUserDismissed: () => void;
   setAudioError: (err: string | null) => void;
   playAudioTrack: (srcUrl: string, isFajr: boolean, prayer: PrayerName, vol: number) => void;
+  isSimulation?: boolean;
   getRingCoordinatorEnabledImpl?: typeof getRingCoordinatorEnabled;
   getAudioUrlImpl?: typeof getAudioUrl;
   resolveMuezzinIdImpl?: typeof resolveMuezzinId;
@@ -170,6 +173,7 @@ export function executeHandleRetryAudioWithLocal({
   resetUserDismissed,
   setAudioError,
   playAudioTrack,
+  isSimulation = false,
   getRingCoordinatorEnabledImpl = getRingCoordinatorEnabled,
   getAudioUrlImpl = getAudioUrl,
   resolveMuezzinIdImpl = resolveMuezzinId,
@@ -191,7 +195,7 @@ export function executeHandleRetryAudioWithLocal({
     });
   };
 
-  if (!Capacitor.isNativePlatform()) {
+  if (isSimulation || !Capacitor.isNativePlatform()) {
     return runRetry();
   }
 
@@ -341,6 +345,7 @@ export function useAthanPlayer(): UseAthanPlayerReturn {
   const globalAudioRef = useRef<HTMLAudioElement | null>(null);
   const prevListenersRef = useRef<{ play?: () => void; pause?: () => void; ended?: () => void; timeupdate?: () => void } | null>(null);
   const userDismissedRef = useRef<boolean>(false);
+  const isSimulationRef = useRef<boolean>(false);
   const stallTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const currentBlobUrlRef = useRef<string | null>(null);
 
@@ -366,8 +371,29 @@ export function useAthanPlayer(): UseAthanPlayerReturn {
   // Global Audio Unlocker on first user gesture
   useAudioUnlocker();
 
+  // Track whether the active overlay session was launched as a manual simulator preview
+  // so native RingCoordinator never silences or locks the user's explicit preview action.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onSimulation = (e: Event) => {
+      const detail = (e as CustomEvent<{ autoAthan?: boolean } | null>).detail;
+      isSimulationRef.current = !detail?.autoAthan;
+    };
+    const onNativeOverlay = (e: Event) => {
+      const detail = (e as CustomEvent<{ isTest?: boolean } | null>).detail;
+      isSimulationRef.current = Boolean(detail?.isTest);
+    };
+    window.addEventListener('trigger-athan-simulation', onSimulation);
+    window.addEventListener('hemmaty-native-open-athan-overlay', onNativeOverlay);
+    return () => {
+      window.removeEventListener('trigger-athan-simulation', onSimulation);
+      window.removeEventListener('hemmaty-native-open-athan-overlay', onNativeOverlay);
+    };
+  }, []);
+
   const markAthanDismissed = useCallback(() => {
     userDismissedRef.current = true;
+    isSimulationRef.current = false;
     setOverrideMuezzinId(null);
     stopNativeAthan().catch(() => {});
   }, []);
@@ -541,7 +567,7 @@ export function useAthanPlayer(): UseAthanPlayerReturn {
 
     audio.onerror = () => {
       if (userDismissedRef.current) return;
-      if (srcUrl !== localFallback) {
+      if (safeUrl !== localFallback) {
         console.warn(`[Audio Fallback]: Attempting fallback to local audio: ${localFallback}`);
         playAudioTrack(localFallback, isFajr, prayer, vol);
       } else {
@@ -561,7 +587,7 @@ export function useAthanPlayer(): UseAthanPlayerReturn {
         alarmType: 'athan',
         alarmId: prayer,
         stage: 'html_audio_play',
-        details: `isFajr=${isFajr}, fallback=${srcUrl === localFallback}`,
+        details: `isFajr=${isFajr}, fallback=${safeUrl === localFallback}`,
       });
     } catch {}
     audio.play().then(() => {
@@ -582,14 +608,14 @@ export function useAthanPlayer(): UseAthanPlayerReturn {
         if (audio && audio.currentTime === 0 && !audio.paused) {
           console.warn('[Audio Stall] لا تقدم فعلي بعد 3 ثواني — تحويل للملف المحلي');
           audio.pause();
-          if (srcUrl !== localFallback) {
+          if (safeUrl !== localFallback) {
             playAudioTrack(localFallback, isFajr, prayer, vol);
           }
         }
       }, 3000);
     }).catch((e: Error) => {
       if (userDismissedRef.current) return;
-      if (srcUrl !== localFallback && e.name !== 'NotAllowedError') {
+      if (safeUrl !== localFallback && e.name !== 'NotAllowedError') {
         console.warn(`[Audio Play Catch Fallback]: Attempting local fallback:`, e);
         playAudioTrack(localFallback, isFajr, prayer, vol);
       } else {
@@ -623,6 +649,7 @@ export function useAthanPlayer(): UseAthanPlayerReturn {
       overrideMuezzinId,
       customMuezzins,
       audioVolume,
+      isSimulation: isSimulationRef.current,
       resetUserDismissed: () => {
         userDismissedRef.current = false;
       },
@@ -638,6 +665,7 @@ export function useAthanPlayer(): UseAthanPlayerReturn {
       overrideMuezzinId,
       customMuezzins,
       audioVolume,
+      isSimulation: isSimulationRef.current,
       resetUserDismissed: () => {
         userDismissedRef.current = false;
       },
@@ -652,6 +680,7 @@ export function useAthanPlayer(): UseAthanPlayerReturn {
     settings: AppSettings,
     setToastMessage?: (msg: string) => void
   ) => {
+    isSimulationRef.current = false;
     await executeAthanTrigger({
       prayer,
       timeStr,

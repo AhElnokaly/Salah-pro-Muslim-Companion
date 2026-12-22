@@ -1532,6 +1532,7 @@ class AthanAlarmPlugin : Plugin() {
                 "strip" -> com.salahpro.app.widget.StripWidgetProvider::class.java
                 "dhikr" -> com.salahpro.app.widget.DhikrWidgetProvider::class.java
                 "prayer_hub_premium" -> com.salahpro.app.widget.PrayerHubPremiumWidgetProvider::class.java
+                "ramadan" -> com.salahpro.app.widget.RamadanCountdownWidgetProvider::class.java
                 else -> com.salahpro.app.widget.SalahWidgetProvider::class.java
             }
             val provider = android.content.ComponentName(context, providerClass)
@@ -1566,6 +1567,34 @@ class AthanAlarmPlugin : Plugin() {
                 presentationMode = presentationMode
             )
             com.salahpro.app.widget.PrayerHubPremiumWidgetProvider.updateAllWidgets(context)
+            ret.put("success", true)
+        } catch (_: Exception) {
+            ret.put("success", false)
+        }
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun updateRamadanWidgetPrefs(call: PluginCall) {
+        val ret = JSObject()
+        try {
+            val bgHex = call.getString("bgHex")
+            val texture = call.getString("texture")
+            val showBraid = if (call.data.has("showBraid")) call.getBoolean("showBraid") else null
+            val sightingOffset = if (call.data.has("sightingOffset")) call.getInt("sightingOffset") else null
+            val useEasternDigits = if (call.data.has("useEasternDigits")) call.getBoolean("useEasternDigits") else null
+            val autoSeasonalColor = if (call.data.has("autoSeasonalColor")) call.getBoolean("autoSeasonalColor") else null
+
+            com.salahpro.app.widget.RamadanWidgetPrefs.update(
+                context = context,
+                bgHex = bgHex,
+                texture = texture,
+                showBraid = showBraid,
+                sightingOffset = sightingOffset,
+                useEasternDigits = useEasternDigits,
+                autoSeasonalColor = autoSeasonalColor
+            )
+            com.salahpro.app.widget.RamadanCountdownWidgetProvider.updateAllWidgets(context)
             ret.put("success", true)
         } catch (_: Exception) {
             ret.put("success", false)

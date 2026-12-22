@@ -64,6 +64,7 @@ const NATIVE_WIDGET_OPTIONS: Array<{ id: NativeWidgetKind; name: string; dim: st
   { id: 'compact', name: 'المصغّر', dim: '٢×٢', desc: 'الصلاة القادمة والعد التنازلي' },
   { id: 'strip', name: 'الشريط الموجز', dim: '٤×١', desc: 'شريط رفيع بأزرار سريعة' },
   { id: 'dhikr', name: 'الأذكار والتسبيح', dim: '٤×٢', desc: 'أذكار تلقائية وسبحة يومية' },
+  { id: 'ramadan', name: 'عدّاد رمضان', dim: '٢×٢ / ٤×٢', desc: 'مطرز مع هلال ومؤقت الإفطار' },
 ];
 
 const THEME_OPTIONS: Array<{ id: WidgetTheme; label: string; dotClass: string }> = [

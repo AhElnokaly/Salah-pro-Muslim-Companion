@@ -90,7 +90,7 @@ export interface AthanAlarmPlugin {
   updateWidgetData(options: { data: Record<string, any>; cityName: string }): Promise<{ updated: boolean }>;
   consumeWidgetPrayerLogs?(): Promise<{ logs: Array<{ dateKey: string; prayerKey: string; status: string; timestamp: number }> }>;
   consumeWidgetTasbeehLogs?(): Promise<{ logs: Array<{ dateKey: string; delta: number; totalCount: number; timestamp: number }> }>;
-  requestPinWidget?(options: { kind: 'main' | 'compact' | 'strip' | 'dhikr' | 'prayer_hub_premium' }): Promise<{ supported: boolean; requested: boolean }>;
+  requestPinWidget?(options: { kind: 'main' | 'compact' | 'strip' | 'dhikr' | 'prayer_hub_premium' | 'ramadan' }): Promise<{ supported: boolean; requested: boolean }>;
   updatePrayerHubPremiumPrefs?(options: {
     theme?: 'auto' | 'navy' | 'emerald' | 'onyx';
     showMosqueImage?: boolean;
@@ -98,6 +98,13 @@ export interface AthanAlarmPlugin {
     showPrayerTimeline?: boolean;
     showMoonPhase?: boolean;
     presentationMode?: 'auto' | 'compact' | 'standard' | 'expanded';
+  }): Promise<{ success: boolean }>;
+  updateRamadanWidgetPrefs?(options: {
+    bgHex?: string;
+    texture?: 'carpet' | 'wool' | 'plain';
+    showBraid?: boolean;
+    sightingOffset?: number;
+    useEasternDigits?: boolean;
   }): Promise<{ success: boolean }>;
   checkExactAlarmPermission(): Promise<{ granted: boolean }>;
   requestExactAlarmPermission(): Promise<{ requested: boolean }>;
@@ -1297,7 +1304,7 @@ export interface WidgetTasbeehLogEvent {
   timestamp: number;
 }
 
-export type NativeWidgetKind = 'main' | 'compact' | 'strip' | 'dhikr' | 'prayer_hub_premium';
+export type NativeWidgetKind = 'main' | 'compact' | 'strip' | 'dhikr' | 'prayer_hub_premium' | 'ramadan';
 
 export interface PrayerHubPremiumPrefsInput {
   theme?: 'auto' | 'navy' | 'emerald' | 'onyx';
@@ -1317,6 +1324,28 @@ export async function syncPrayerHubPremiumPrefs(prefs: PrayerHubPremiumPrefsInpu
     return Boolean(res?.success);
   } catch (e) {
     console.warn('[AthanAlarm]: Failed to sync Prayer Hub Premium prefs:', e);
+    return false;
+  }
+}
+
+export interface RamadanWidgetPrefsInput {
+  bgHex?: string;
+  texture?: 'carpet' | 'wool' | 'plain';
+  showBraid?: boolean;
+  sightingOffset?: number;
+  useEasternDigits?: boolean;
+  autoSeasonalColor?: boolean;
+}
+
+export async function syncRamadanWidgetPrefs(prefs: RamadanWidgetPrefsInput): Promise<boolean> {
+  try {
+    if (!Capacitor.isNativePlatform() || !AthanAlarm.updateRamadanWidgetPrefs) {
+      return false;
+    }
+    const res = await AthanAlarm.updateRamadanWidgetPrefs(prefs);
+    return Boolean(res?.success);
+  } catch (e) {
+    console.warn('[AthanAlarm]: Failed to sync Ramadan widget prefs:', e);
     return false;
   }
 }

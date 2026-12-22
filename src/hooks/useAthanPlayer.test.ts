@@ -348,6 +348,35 @@ describe('useAthanPlayer - Commit A (R4) Native RingCoordinator web audio guards
       assert.equal(resetDismissedCalls, 0);
     });
 
+    it('native + flag ON + isSimulation=true: bypasses coordinator block so simulator plays audio', async () => {
+      (Capacitor as any).isNativePlatform = () => true;
+      let playedUrl: string | null = null;
+      let resetDismissedCalls = 0;
+
+      await executeTogglePlayAthanGlobal({
+        isAthanPlaying: false,
+        athanOverlayPrayer: 'Asr',
+        overrideMuezzinId: null,
+        customMuezzins: [],
+        audioVolume: 1,
+        isSimulation: true,
+        resetUserDismissed: () => {
+          resetDismissedCalls += 1;
+        },
+        setAudioError: () => {},
+        stopAthanGlobal: () => {},
+        playAudioTrack: (url) => {
+          playedUrl = url;
+        },
+        getRingCoordinatorEnabledImpl: async () => true,
+        getAudioUrlImpl: async () => 'https://example.com/sim-asr.mp3',
+        resolveMuezzinIdImpl: () => 'makkah',
+      });
+
+      assert.equal(resetDismissedCalls, 1);
+      assert.equal(playedUrl, 'https://example.com/sim-asr.mp3');
+    });
+
     it('native + flag OFF: resolves audio and plays web audio as before', async () => {
       (Capacitor as any).isNativePlatform = () => true;
       let playedUrl: string | null = null;
@@ -444,6 +473,33 @@ describe('useAthanPlayer - Commit A (R4) Native RingCoordinator web audio guards
       assert.equal(getAudioUrlCalls, 0);
       assert.equal(playAudioCalls, 0);
       assert.equal(resetDismissedCalls, 0);
+    });
+
+    it('native + flag ON + isSimulation=true: bypasses coordinator block so simulator retry plays audio', async () => {
+      (Capacitor as any).isNativePlatform = () => true;
+      let playedUrl: string | null = null;
+      let resetDismissedCalls = 0;
+
+      await executeHandleRetryAudioWithLocal({
+        athanOverlayPrayer: 'Dhuhr',
+        overrideMuezzinId: null,
+        customMuezzins: [],
+        audioVolume: 1,
+        isSimulation: true,
+        resetUserDismissed: () => {
+          resetDismissedCalls += 1;
+        },
+        setAudioError: () => {},
+        playAudioTrack: (url) => {
+          playedUrl = url;
+        },
+        getRingCoordinatorEnabledImpl: async () => true,
+        getAudioUrlImpl: async () => '/audio/prayer-default.mp3',
+        resolveMuezzinIdImpl: () => 'makkah',
+      });
+
+      assert.equal(resetDismissedCalls, 1);
+      assert.equal(playedUrl, '/audio/prayer-default.mp3');
     });
 
     it('native + flag OFF: resolves audio and calls playAudioTrack as before', async () => {

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { motion, AnimatePresence } from 'motion/react';
-import { Volume2, VolumeX, X, Sparkles, RotateCcw, AlertTriangle, Moon, Sunrise } from 'lucide-react';
+import { Volume2, VolumeX, X, Sparkles, RotateCcw, AlertTriangle, Moon, Sunrise, ChevronDown } from 'lucide-react';
 import { defaultMuezzins, getCustomAudios, archiveMuezzins, getDownloadedTrackIds } from '../utils/audioStorage';
 import type { MuezzinOption } from '../types';
 import MosqueBackdrop, { BackdropType } from './MosqueBackdrop';
@@ -79,8 +79,10 @@ export function setupAthanBackgroundRetry(params: {
 
 export function shouldLockOverlayWebControls(
   isNativePlatform: boolean,
-  ringCoordinatorEnabled: boolean
+  ringCoordinatorEnabled: boolean,
+  isSimulation: boolean = false
 ): boolean {
+  if (isSimulation) return false;
   return Boolean(isNativePlatform && ringCoordinatorEnabled);
 }
 
@@ -276,9 +278,36 @@ export default function AthanOverlay({
     };
   }, [isOpen]);
 
+  const [isSimulationSession, setIsSimulationSession] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onSimulation = (e: Event) => {
+      const detail = (e as CustomEvent<{ autoAthan?: boolean } | null>).detail;
+      setIsSimulationSession(!detail?.autoAthan);
+    };
+    const onNativeOverlay = (e: Event) => {
+      const detail = (e as CustomEvent<{ isTest?: boolean } | null>).detail;
+      setIsSimulationSession(Boolean(detail?.isTest));
+    };
+    window.addEventListener('trigger-athan-simulation', onSimulation);
+    window.addEventListener('hemmaty-native-open-athan-overlay', onNativeOverlay);
+    return () => {
+      window.removeEventListener('trigger-athan-simulation', onSimulation);
+      window.removeEventListener('hemmaty-native-open-athan-overlay', onNativeOverlay);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) {
+      setIsSimulationSession(false);
+    }
+  }, [isOpen]);
+
   const controlsLocked = shouldLockOverlayWebControls(
     Capacitor.isNativePlatform(),
-    nativeCoordinatorFlag.enabled
+    nativeCoordinatorFlag.enabled,
+    isSimulationSession
   );
 
   useEffect(() => {
@@ -534,7 +563,7 @@ export default function AthanOverlay({
               onClick={handleRetry}
               disabled={controlsLocked}
               aria-disabled={controlsLocked}
-              className="w-full min-h-11 py-2.5 px-5 bg-accent/90 hover:bg-accent text-white font-black rounded-[var(--radius-row)] text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full min-h-12 py-3 px-5 bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-[#06110e] font-black rounded-[var(--radius-row)] text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-950/40 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Volume2 className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>تشغيل صوت الأذان</span>
@@ -542,34 +571,54 @@ export default function AthanOverlay({
           )}
 
           {!isSunrise && (
-            <div className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-[var(--radius-row)] bg-white/[0.06] border border-white/12 text-xs">
-              <span className="text-white/65 font-semibold shrink-0">المؤذن</span>
-              <select
-                value={activeMuezzinId}
-                disabled={controlsLocked}
-                aria-disabled={controlsLocked}
-                onChange={(e) => {
-                  handleOverlayMuezzinChange({
-                    newId: e.target.value,
-                    controlsLocked,
-                    updateOverride,
-                    stopAthan,
-                    togglePlayAthan,
-                  });
-                }}
-                aria-label="اختيار صوت المؤذن"
-                className="bg-transparent text-amber-200 font-bold cursor-pointer outline-none border-none text-left min-w-0 flex-1 focus:ring-0 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {muezzinOptions.map(m => {
-                  const isDownloaded = downloadedTrackIds.has(m.id) || m.id.startsWith('custom_');
-                  const tag = isDownloaded ? '[محفوظ] ' : '';
-                  return (
-                    <option key={m.id} value={m.id} className="bg-[#0b1a16] text-white">
-                      {tag + m.name}
-                    </option>
-                  );
-                })}
-              </select>
+            <div className="space-y-1.5 text-right">
+              <div className="flex items-center justify-between px-1">
+                <label
+                  htmlFor="athan-muezzin-select"
+                  className="text-[11px] font-bold text-white/70"
+                >
+                  المؤذن
+                </label>
+                {isSimulationSession && (
+                  <span className="text-[10.5px] font-bold text-emerald-300/90">
+                    وضع التجربة والمعاينة
+                  </span>
+                )}
+              </div>
+              <div className="relative flex items-center rounded-[var(--radius-row)] bg-white/[0.07] hover:bg-white/[0.1] border border-white/15 focus-within:border-emerald-400/60 transition-colors">
+                <select
+                  id="athan-muezzin-select"
+                  dir="rtl"
+                  value={activeMuezzinId}
+                  disabled={controlsLocked}
+                  aria-disabled={controlsLocked}
+                  onChange={(e) => {
+                    handleOverlayMuezzinChange({
+                      newId: e.target.value,
+                      controlsLocked,
+                      updateOverride,
+                      stopAthan,
+                      togglePlayAthan,
+                    });
+                  }}
+                  aria-label="اختيار صوت المؤذن"
+                  className="w-full appearance-none bg-transparent text-amber-200 font-bold text-xs py-3 pr-3.5 pl-9 cursor-pointer outline-none border-none text-right truncate focus:ring-0 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {muezzinOptions.map(m => {
+                    const isDownloaded = downloadedTrackIds.has(m.id) || m.id.startsWith('custom_');
+                    const tag = isDownloaded ? '[محفوظ] ' : '';
+                    return (
+                      <option key={m.id} value={m.id} className="bg-[#0b1a16] text-white">
+                        {tag + m.name}
+                      </option>
+                    );
+                  })}
+                </select>
+                <ChevronDown
+                  className="w-4 h-4 text-amber-200/80 pointer-events-none absolute left-3 shrink-0"
+                  aria-hidden="true"
+                />
+              </div>
             </div>
           )}
         </div>
