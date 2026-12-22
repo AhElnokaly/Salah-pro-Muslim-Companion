@@ -17,3 +17,18 @@ android/local.properties
 # AI Studio uploaded chat artifacts (never bundle or commit)
 public/assets/aistudio/
 android/app/src/main/assets/public/assets/aistudio/
+
+# Non-app documentation, planning, review & reusable skills library (keep local only)
+docs/
+docs/skills/
+CODE_INDEX.md
+FIXES-STATE.md
+fix-state.md
+task*-plan.md
+*-plan.md
+test-hijri.js
+scripts/generate_review_bundle*.cjs
+scripts/generate_bundle*.cjs
+.aistudio/
+*.bak
+*.tmp

@@ -3,7 +3,16 @@ import { stopAudioSafely } from './audioUtils';
 
 let spiritualAudioCtx: AudioContext | null = null;
 
-export const playSpiritualChime = (pitch: number = 523.25): void => {
+export interface SpiritualPlaybackCallbacks {
+  onEnded?: () => void;
+  onError?: () => void;
+  onTimeUpdate?: (currentTime: number, duration: number) => void;
+}
+
+export const playSpiritualChime = (
+  pitch: number = 523.25,
+  onEnded?: () => void
+): void => {
   try {
     if (!spiritualAudioCtx) {
       const AudioContextClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -11,7 +20,10 @@ export const playSpiritualChime = (pitch: number = 523.25): void => {
         spiritualAudioCtx = new AudioContextClass();
       }
     }
-    if (!spiritualAudioCtx) return;
+    if (!spiritualAudioCtx) {
+      onEnded?.();
+      return;
+    }
     if (spiritualAudioCtx.state === 'suspended') {
       spiritualAudioCtx.resume();
     }
@@ -52,6 +64,10 @@ export const playSpiritualChime = (pitch: number = 523.25): void => {
 
     gainNode.connect(spiritualAudioCtx.destination);
 
+    if (onEnded) {
+      osc1.onended = () => onEnded();
+    }
+
     osc1.start(now);
     osc2.start(now);
     
@@ -59,11 +75,17 @@ export const playSpiritualChime = (pitch: number = 523.25): void => {
     osc2.stop(now + 2.0);
   } catch (err) {
     console.warn("Spiritual chime audio failed:", err);
+    onEnded?.();
   }
 };
 
-export const playSpiritualSpeech = async (text: string, volume: number = 0.8): Promise<boolean> => {
+export const playSpiritualSpeech = async (
+  text: string,
+  volume: number = 0.8,
+  callbacks?: SpiritualPlaybackCallbacks
+): Promise<boolean> => {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    callbacks?.onError?.();
     return false;
   }
   try {
@@ -80,10 +102,18 @@ export const playSpiritualSpeech = async (text: string, volume: number = 0.8): P
       utterance.voice = arabicVoice;
     }
 
+    utterance.onend = () => {
+      callbacks?.onEnded?.();
+    };
+    utterance.onerror = () => {
+      callbacks?.onError?.();
+    };
+
     window.speechSynthesis.speak(utterance);
     return true;
   } catch (e) {
     console.warn('Spiritual speech synthesis error:', e);
+    callbacks?.onError?.();
     return false;
   }
 };
@@ -118,18 +148,22 @@ export const playSpiritualSound = (
   title: string,
   volume: number,
   audioRef?: MutableRefObject<HTMLAudioElement | null>,
-  notifyMode: string = 'both'
+  notifyMode: string = 'both',
+  callbacks?: SpiritualPlaybackCallbacks
 ): void => {
-  if (notifyMode === 'silent' || soundType === 'silent') return;
+  if (notifyMode === 'silent' || notifyMode === 'vibrate' || soundType === 'silent') {
+    callbacks?.onEnded?.();
+    return;
+  }
 
   if (soundType === 'speech') {
-    playSpiritualSpeech(title, volume);
+    void playSpiritualSpeech(title, volume, callbacks);
     return;
   }
 
   // Handle chime or synthetic fallback
   if (soundType === 'chime') {
-    playSpiritualChime(523.25);
+    playSpiritualChime(523.25, callbacks?.onEnded);
     return;
   }
 
@@ -137,27 +171,48 @@ export const playSpiritualSound = (
 
   if (audioFilePath) {
     try {
-      let audio: HTMLAudioElement;
+      // Stop any previous audio cleanly to avoid stale listeners or mid-track interference
       if (audioRef && audioRef.current) {
-        audio = audioRef.current;
-        try {
-          audio.pause();
-        } catch {
-          // ignore
-        }
-        audio.src = audioFilePath;
-      } else {
-        audio = new Audio(audioFilePath);
-        if (audioRef) {
-          audioRef.current = audio;
-        }
+        stopAudioSafely(audioRef.current);
       }
 
+      const audio = new Audio();
+      audio.preload = 'auto';
       audio.volume = Math.max(0, Math.min(1, volume));
-      audio.currentTime = 0;
+      audio.loop = false;
+
+      if (audioRef) {
+        audioRef.current = audio;
+      }
+
+      const isCurrent = () => !audioRef || audioRef.current === audio;
+
+      audio.ontimeupdate = () => {
+        if (!isCurrent()) return;
+        const dur = Number.isFinite(audio.duration) ? audio.duration : 0;
+        callbacks?.onTimeUpdate?.(audio.currentTime || 0, dur);
+      };
+      audio.onloadedmetadata = () => {
+        if (!isCurrent()) return;
+        const dur = Number.isFinite(audio.duration) ? audio.duration : 0;
+        callbacks?.onTimeUpdate?.(audio.currentTime || 0, dur);
+      };
+      audio.onended = () => {
+        if (!isCurrent()) return;
+        callbacks?.onEnded?.();
+      };
+      audio.onerror = () => {
+        if (!isCurrent()) return;
+        console.warn('Real spiritual audio element error, falling back to chime:', audioFilePath);
+        playSpiritualChime(523.25, callbacks?.onEnded ?? callbacks?.onError);
+      };
+
+      audio.src = audioFilePath;
+      audio.load();
       audio.play().catch(e => {
+        if (!isCurrent() || e?.name === 'AbortError') return;
         console.warn('Real spiritual audio file playback failed, falling back to chime:', e);
-        playSpiritualChime(523.25);
+        playSpiritualChime(523.25, callbacks?.onEnded ?? callbacks?.onError);
       });
       return;
     } catch (e) {
@@ -168,11 +223,16 @@ export const playSpiritualSound = (
   // If audio element already exists with a source, attempt playing it
   if (audioRef && audioRef.current && audioRef.current.src) {
     try {
-      audioRef.current.volume = Math.max(0, Math.min(1, volume));
-      audioRef.current.currentTime = 0;
-      audioRef.current.play().catch(e => {
+      const audio = audioRef.current;
+      audio.volume = Math.max(0, Math.min(1, volume));
+      audio.loop = false;
+      audio.currentTime = 0;
+      audio.onended = () => callbacks?.onEnded?.();
+      audio.onerror = () => callbacks?.onError?.();
+      audio.play().catch(e => {
+        if (e?.name === 'AbortError') return;
         console.warn('Audio playback prevented:', e);
-        playSpiritualChime(523.25);
+        playSpiritualChime(523.25, callbacks?.onEnded);
       });
       return;
     } catch (e) {
@@ -181,7 +241,7 @@ export const playSpiritualSound = (
   }
 
   // Default fallback if no file found
-  playSpiritualChime(soundType === 'beep' ? 440 : 523.25);
+  playSpiritualChime(soundType === 'beep' ? 440 : 523.25, callbacks?.onEnded);
 };
 
 export const stopSpiritualSound = (
@@ -193,6 +253,7 @@ export const stopSpiritualSound = (
     }
     if (audioRef && audioRef.current) {
       stopAudioSafely(audioRef.current);
+      audioRef.current = null;
     }
   } catch (e) {
     console.warn('Error stopping spiritual sound:', e);

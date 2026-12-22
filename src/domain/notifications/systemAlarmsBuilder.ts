@@ -168,11 +168,19 @@ function resolveAlarmAudio(
   return { soundType: resolvedSound, notifyMode: resolvedMode };
 }
 
+export const FLOW_DHIKR_SLOTS = ['07:30', '10:30', '13:30', '16:15', '19:00', '21:15'];
+
 /**
- * Generates deterministic daily HH:MM slots for periodic Dhikr reminders
- * starting from 06:00 up to 22:59 every `intervalHours` hours.
+ * Generates deterministic daily HH:MM slots for periodic Dhikr reminders.
+ * Supports either fixed interval spacing (06:00–22:59) or organic Flow Mode.
  */
-export function buildPeriodicDhikrTimeSlots(intervalHours: number): string[] {
+export function buildPeriodicDhikrTimeSlots(
+  intervalHours: number,
+  scheduleStyle: 'interval' | 'flow' = 'interval'
+): string[] {
+  if (scheduleStyle === 'flow') {
+    return [...FLOW_DHIKR_SLOTS];
+  }
   const step = Math.max(1, Math.min(12, Math.round(intervalHours || 2)));
   const slots: string[] = [];
   for (let hour = 6; hour < 23; hour += step) {
@@ -202,10 +210,16 @@ export function buildEffectiveSystemAlarmConfigs(
 
   // 1. Periodic Dhikr & Tasbeeh reminders
   if (pushSettings.adhkarPeriodic) {
-    const slots = buildPeriodicDhikrTimeSlots(pushSettings.periodicIntervalHours || 2);
+    const slots = buildPeriodicDhikrTimeSlots(
+      pushSettings.periodicIntervalHours || 2,
+      pushSettings.periodicScheduleStyle || 'interval'
+    );
+    const effectiveMode = pushSettings.periodicHapticFirst
+      ? 'vibrate'
+      : (pushSettings.periodicNotifyMode || 'both');
     const audio = resolveAlarmAudio(
       pushSettings.periodicSoundType || DHIKR_PRESET_DEFAULT_SOUND[pushSettings.periodicDhikrMode || 'rotate'] || 'baqiyat',
-      pushSettings.periodicNotifyMode || 'both',
+      effectiveMode,
       pushSettings
     );
     slots.forEach((time, idx) => {

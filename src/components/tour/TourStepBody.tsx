@@ -14,15 +14,12 @@ interface TourStepBodyProps {
 export const TourStepBody: React.FC<TourStepBodyProps> = ({ currentStep }) => {
   return (
     <div className="p-4 sm:p-6 space-y-4 overflow-y-auto flex-1 text-right">
-      {/* Category & Subtitle */}
+      {/* Category & Subtitle (Zero-pill inline metadata) */}
       <div className="flex flex-col gap-1 border-b border-line pb-3 text-right">
-        <div className="flex items-center gap-2">
-          <span className="text-[11px] font-bold text-text-muted">
-            الفئة:
-          </span>
-          <span className="text-[11px] font-black px-2 py-0.5 rounded-md bg-surface-raised border border-line text-text-primary">
-            {currentStep.category}
-          </span>
+        <div className="flex items-center gap-1.5 text-[11px] font-bold text-text-muted">
+          <span>القسم</span>
+          <span>·</span>
+          <span className="text-text-primary font-black">{currentStep.category}</span>
         </div>
         <p className="text-xs sm:text-sm font-black text-accent-text mt-0.5">
           {currentStep.subtitle}

@@ -61,6 +61,7 @@ export default function WidgetSimulator({
 }: WidgetSimulatorProps) {
   const [viewMode, setViewMode] = useState<'showcase' | 'studio'>('showcase');
   const [showGuide, setShowGuide] = useState<boolean>(false);
+  const [customWallpaperUrl, setCustomWallpaperUrl] = useState<string | null>(null);
 
   const logic = useWidgetSimulatorLogic({
     prayerTimes,
@@ -114,6 +115,9 @@ export default function WidgetSimulator({
         wallpapers={WALLPAPERS}
         activeWallpaper={logic.activeWallpaper}
         onSelectWallpaper={logic.setActiveWallpaper}
+        customWallpaperUrl={customWallpaperUrl}
+        onUploadCustomWallpaper={setCustomWallpaperUrl}
+        onClearCustomWallpaper={() => setCustomWallpaperUrl(null)}
         saveState={logic.saveState}
       />
 
@@ -150,6 +154,7 @@ export default function WidgetSimulator({
       {viewMode === 'showcase' ? (
         <AndroidWidgetsShowcase
           currentWallpaper={logic.currentWallpaper}
+          customWallpaperUrl={customWallpaperUrl}
           widgetTheme={logic.widgetTheme}
           setWidgetTheme={logic.setWidgetTheme}
           getWidgetThemeClass={logic.getWidgetThemeClass}

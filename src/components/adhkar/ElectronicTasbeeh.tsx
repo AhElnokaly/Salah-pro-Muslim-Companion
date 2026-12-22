@@ -3,9 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { RotateCcw, Trash2, CheckCircle2 } from 'lucide-react';
+import { RotateCcw, Trash2, CheckCircle2, Volume2, VolumeX, Maximize2 } from 'lucide-react';
 import { FREE_TASBEEH_PRESETS } from '../../utils/adhkarData';
 import { toArabicNumbers } from '../../utils/hijri';
 import { UseAdhkarTasbeehReturn } from '../../hooks/useAdhkarTasbeeh';
@@ -72,15 +72,57 @@ export const ElectronicTasbeeh: React.FC<ElectronicTasbeehProps> = ({ tasbeeh })
   const activeColor = TASBEEH_COLORS[tasbeehColor] || TASBEEH_COLORS.emerald;
   const isNeutralOrb = tasbeehColor === 'slate';
   const [ripples, setRipples] = useState<number[]>([]);
+  const [softClickEnabled, setSoftClickEnabled] = useState<boolean>(false);
+  const [wideTapZone, setWideTapZone] = useState<boolean>(false);
+  const clickAudioCtxRef = useRef<AudioContext | null>(null);
+
+  const playSoftBeadClick = useCallback((isCycleComplete: boolean) => {
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!clickAudioCtxRef.current) {
+        clickAudioCtxRef.current = new AudioCtx();
+      }
+      const ctx = clickAudioCtxRef.current;
+      if (ctx.state === 'suspended') {
+        void ctx.resume();
+      }
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = isCycleComplete ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(isCycleComplete ? 660 : 320, now);
+      osc.frequency.exponentialRampToValueAtTime(isCycleComplete ? 880 : 140, now + (isCycleComplete ? 0.16 : 0.045));
+      gain.gain.setValueAtTime(isCycleComplete ? 0.12 : 0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + (isCycleComplete ? 0.28 : 0.055));
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + (isCycleComplete ? 0.3 : 0.06));
+    } catch {
+      // silent fallback if audio context is blocked
+    }
+  }, []);
 
   const handleTapWithRipple = useCallback(() => {
     const id = Date.now() + Math.random();
+    const isCompleting = tasbeehTarget > 0 && tasbeehCount + 1 >= tasbeehTarget;
     setRipples((prev) => [...prev.slice(-2), id]);
     window.setTimeout(() => {
       setRipples((prev) => prev.filter((r) => r !== id));
     }, 520);
+    if (softClickEnabled) {
+      playSoftBeadClick(isCompleting);
+    }
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(isCompleting ? [30, 50, 45] : 18);
+      }
+    } catch {
+      // ignore on unsupported devices
+    }
     handleIncrementTasbeeh();
-  }, [handleIncrementTasbeeh]);
+  }, [handleIncrementTasbeeh, tasbeehCount, tasbeehTarget, softClickEnabled, playSoftBeadClick]);
 
   return (
     <div className="space-y-5 text-right">
@@ -199,9 +241,17 @@ export const ElectronicTasbeeh: React.FC<ElectronicTasbeehProps> = ({ tasbeeh })
       )}
 
       {/* Interactive Counter Ring */}
-      <div className="bg-surface-card rounded-[var(--radius-card)] p-6 sm:p-8 border border-line flex flex-col items-center justify-center space-y-5 relative overflow-hidden">
-        {/* Target & Color Selectors */}
-        <div className="flex flex-wrap items-center justify-center gap-4 border-b border-line pb-3.5 w-full">
+      <div
+        onClick={wideTapZone ? handleTapWithRipple : undefined}
+        className={`bg-surface-card rounded-[var(--radius-card)] p-6 sm:p-8 border transition-colors flex flex-col items-center justify-center space-y-5 relative overflow-hidden ${
+          wideTapZone ? 'border-accent/50 cursor-pointer select-none' : 'border-line'
+        }`}
+      >
+        {/* Target, Color & Sensory Controls */}
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="flex flex-wrap items-center justify-center gap-3 border-b border-line pb-3.5 w-full"
+        >
           <div className="flex items-center gap-1.5">
             <span className="text-xs font-bold text-text-muted">الهدف:</span>
             {[33, 100, 1000].map((tgt) => (
@@ -247,10 +297,42 @@ export const ElectronicTasbeeh: React.FC<ElectronicTasbeehProps> = ({ tasbeeh })
               })}
             </div>
           </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setSoftClickEnabled((v) => !v)}
+              aria-label={softClickEnabled ? 'كتم صوت نقرة التسبيح' : 'تفعيل صوت نقرة التسبيح الهادئة'}
+              className={`min-h-9 px-2.5 rounded-[var(--radius-row)] border text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors ${
+                softClickEnabled
+                  ? 'bg-accent/15 border-accent text-accent-text'
+                  : 'bg-surface-raised border-line text-text-secondary hover:text-text-primary'
+              }`}
+            >
+              {softClickEnabled ? <Volume2 className="w-3.5 h-3.5 shrink-0" /> : <VolumeX className="w-3.5 h-3.5 shrink-0" />}
+              <span>نقرة هادئة</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setWideTapZone((v) => !v)}
+              aria-label={wideTapZone ? 'إيقاف مساحة اللمس الواسعة' : 'تفعيل مساحة اللمس الواسعة'}
+              className={`min-h-9 px-2.5 rounded-[var(--radius-row)] border text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors ${
+                wideTapZone
+                  ? 'bg-accent/15 border-accent text-accent-text'
+                  : 'bg-surface-raised border-line text-text-secondary hover:text-text-primary'
+              }`}
+            >
+              <Maximize2 className="w-3.5 h-3.5 shrink-0" />
+              <span>لمس واسع</span>
+            </button>
+          </div>
         </div>
 
         {/* Main Tasbeeh Button with Subtle Visual Ripple */}
-        <div className="relative flex items-center justify-center w-56 h-56">
+        <div
+          onClick={wideTapZone ? (e) => e.stopPropagation() : undefined}
+          className="relative flex items-center justify-center w-56 h-56"
+        >
           <AnimatePresence>
             {ripples.map((id) => (
               <motion.span
@@ -310,13 +392,21 @@ export const ElectronicTasbeeh: React.FC<ElectronicTasbeehProps> = ({ tasbeeh })
 
         <button
           type="button"
-          onClick={resetCount}
+          onClick={(e) => {
+            e.stopPropagation();
+            resetCount();
+          }}
           aria-label="تصفير وإعادة تعيين عداد التسبيح"
           className="min-h-10 py-2 px-4 bg-surface-raised hover:bg-surface-page border border-line text-text-secondary hover:text-text-primary rounded-[var(--radius-row)] transition-colors cursor-pointer text-xs font-bold flex items-center gap-1.5"
         >
           <RotateCcw className="w-4 h-4 shrink-0" />
           <span>إعادة العداد</span>
         </button>
+        {wideTapZone && (
+          <p className="text-[11px] font-bold text-accent-text">
+            وضع اللمس الواسع مفعّل — اضغط في أي مكان داخل البطاقة للتسبيح
+          </p>
+        )}
       </div>
     </div>
   );

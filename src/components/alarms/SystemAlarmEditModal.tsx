@@ -94,6 +94,8 @@ export default function SystemAlarmEditModal({
   const [morningTime, setMorningTime] = useState<string>(pushSettings.morningTime || '07:00');
   const [eveningTime, setEveningTime] = useState<string>(pushSettings.eveningTime || '16:30');
   const [periodicIntervalHours, setPeriodicIntervalHours] = useState<number>(pushSettings.periodicIntervalHours || 2);
+  const [periodicScheduleStyle, setPeriodicScheduleStyle] = useState<'interval' | 'flow'>(pushSettings.periodicScheduleStyle || 'interval');
+  const [periodicHapticFirst, setPeriodicHapticFirst] = useState<boolean>(Boolean(pushSettings.periodicHapticFirst));
   const [periodicDhikrMode, setPeriodicDhikrMode] = useState<PeriodicDhikrMode>(pushSettings.periodicDhikrMode || 'rotate');
   const [periodicCustomText, setPeriodicCustomText] = useState<string>(pushSettings.periodicCustomText || 'سبحان الله وبحمده، سبحان الله العظيم');
   const [customDhikrList, setCustomDhikrList] = useState<CustomDhikrItem[]>(pushSettings.customDhikrList || []);
@@ -112,22 +114,19 @@ export default function SystemAlarmEditModal({
   const [selectedSoundType, setSelectedSoundType] = useState<AlarmSoundType>('reminder');
   const [selectedNotifyMode, setSelectedNotifyMode] = useState<AlarmNotifyMode>('both');
   const [testPlaying, setTestPlaying] = useState<boolean>(false);
+  const [testProgress, setTestProgress] = useState<{ current: number; duration: number }>({ current: 0, duration: 0 });
   const [testNotifStatus, setTestNotifStatus] = useState<string | null>(null);
 
   const testAudioRef = useRef<HTMLAudioElement | null>(null);
-  const testTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const stopTestPlayback = () => {
-    if (testTimerRef.current) {
-      clearTimeout(testTimerRef.current);
-      testTimerRef.current = null;
-    }
     if (testAudioRef.current) {
       stopSpiritualSound(testAudioRef);
     } else {
       stopSpiritualSound();
     }
     setTestPlaying(false);
+    setTestProgress({ current: 0, duration: 0 });
   };
 
   const handleClose = () => {
@@ -173,6 +172,8 @@ export default function SystemAlarmEditModal({
       setMorningTime(pushSettings.morningTime || '07:00');
       setEveningTime(pushSettings.eveningTime || '16:30');
       setPeriodicIntervalHours(pushSettings.periodicIntervalHours || 2);
+      setPeriodicScheduleStyle(pushSettings.periodicScheduleStyle || 'interval');
+      setPeriodicHapticFirst(Boolean(pushSettings.periodicHapticFirst));
       setPeriodicDhikrMode(pushSettings.periodicDhikrMode || 'rotate');
       setPeriodicCustomText(pushSettings.periodicCustomText || 'سبحان الله وبحمده، سبحان الله العظيم');
       setCustomDhikrList(pushSettings.customDhikrList || []);
@@ -198,13 +199,19 @@ export default function SystemAlarmEditModal({
       setReadingPages(smartSettings.readingPortion.dailyPagesGoal || 2);
       setListeningTime(smartSettings.listeningPortion.scheduledTime || '20:00');
       setListeningVerses(smartSettings.listeningPortion.versesPerPortion || 5);
-    } else {
+    }
+  }, [isOpen, alarmKey, pushSettings, smartSettings]);
+
+  // Stop test audio ONLY when the modal closes, switches alarm item, or unmounts —
+  // never when parent pushSettings/smartSettings refresh during playback.
+  useEffect(() => {
+    if (!isOpen) {
       stopTestPlayback();
     }
     return () => {
-      stopTestPlayback();
+      stopSpiritualSound(testAudioRef);
     };
-  }, [isOpen, alarmKey, pushSettings, smartSettings]);
+  }, [isOpen, alarmKey]);
 
   if (!isOpen || !alarmKey) return null;
 
@@ -248,6 +255,8 @@ export default function SystemAlarmEditModal({
       morningTime,
       eveningTime,
       periodicIntervalHours,
+      periodicScheduleStyle,
+      periodicHapticFirst,
       periodicDhikrMode,
       periodicCustomText: periodicCustomText.trim() || 'سبحان الله وبحمده، سبحان الله العظيم',
       customDhikrList,
@@ -367,22 +376,44 @@ export default function SystemAlarmEditModal({
 
   const { title, subtitle, icon } = getTitleAndDesc();
 
+  const formatPreviewTime = (sec: number) => {
+    if (!Number.isFinite(sec) || sec <= 0) return '0:00';
+    const s = Math.floor(sec);
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return `${m}:${r.toString().padStart(2, '0')}`;
+  };
+
   const handleToggleTestSound = () => {
     if (testPlaying) {
       stopTestPlayback();
       return;
     }
+    if (selectedSoundType === 'silent' || selectedNotifyMode === 'silent' || selectedNotifyMode === 'vibrate') {
+      return;
+    }
     setTestPlaying(true);
+    setTestProgress({ current: 0, duration: 0 });
     playSpiritualSound(
       selectedSoundType,
       title,
       audioVolume,
       testAudioRef,
-      selectedNotifyMode
+      selectedNotifyMode,
+      {
+        onTimeUpdate: (current, duration) => {
+          setTestProgress({ current, duration });
+        },
+        onEnded: () => {
+          setTestPlaying(false);
+          setTestProgress({ current: 0, duration: 0 });
+        },
+        onError: () => {
+          setTestPlaying(false);
+          setTestProgress({ current: 0, duration: 0 });
+        },
+      }
     );
-    testTimerRef.current = setTimeout(() => {
-      stopTestPlayback();
-    }, 6500);
   };
 
   const handleTestNotificationNow = async () => {
@@ -413,7 +444,19 @@ export default function SystemAlarmEditModal({
       soundType: selectedSoundType,
     });
     if (selectedSoundType !== 'silent' && selectedNotifyMode !== 'silent' && selectedNotifyMode !== 'vibrate') {
-      playSpiritualSound(selectedSoundType, title, audioVolume, testAudioRef, selectedNotifyMode);
+      setTestPlaying(true);
+      setTestProgress({ current: 0, duration: 0 });
+      playSpiritualSound(selectedSoundType, title, audioVolume, testAudioRef, selectedNotifyMode, {
+        onTimeUpdate: (current, duration) => setTestProgress({ current, duration }),
+        onEnded: () => {
+          setTestPlaying(false);
+          setTestProgress({ current: 0, duration: 0 });
+        },
+        onError: () => {
+          setTestPlaying(false);
+          setTestProgress({ current: 0, duration: 0 });
+        },
+      });
     }
     setTestNotifStatus(
       ok
@@ -443,7 +486,7 @@ export default function SystemAlarmEditModal({
 
   const periodicSlotsPreview =
     alarmKey === 'adhkarPeriodic'
-      ? buildPeriodicDhikrTimeSlots(periodicIntervalHours)
+      ? buildPeriodicDhikrTimeSlots(periodicIntervalHours, periodicScheduleStyle)
       : [];
 
   const modalContent = (
@@ -509,26 +552,88 @@ export default function SystemAlarmEditModal({
 
           {alarmKey === 'adhkarPeriodic' && (
             <div className="space-y-4">
+              {/* Schedule Style: Fixed Interval vs Organic Flow Mode */}
               <div className="space-y-2">
-                <label className="block text-xs font-bold text-text-secondary">
-                  تكرار التذكير كل:
+                <label className="block text-xs font-black text-text-primary">
+                  أسلوب توزيع التذكيرات:
                 </label>
-                <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
-                  {[1, 2, 3, 4, 6].map((hours) => (
-                    <button
-                      key={hours}
-                      type="button"
-                      onClick={() => setPeriodicIntervalHours(hours)}
-                      className={`min-h-10 py-2 px-3 rounded-[var(--radius-row)] text-xs font-black border transition-colors cursor-pointer tabular-nums ${
-                        periodicIntervalHours === hours
-                          ? 'bg-accent text-white border-accent'
-                          : 'bg-surface-raised border-line text-text-secondary hover:border-accent/40'
-                      }`}
-                    >
-                      {hours === 1 ? 'ساعة' : hours === 2 ? 'ساعتين' : `${toArabicNumbers(hours)} ساعات`}
-                    </button>
-                  ))}
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPeriodicScheduleStyle('interval')}
+                    className={`min-h-10 py-2 px-3 rounded-[var(--radius-row)] text-xs font-black border transition-colors cursor-pointer ${
+                      periodicScheduleStyle === 'interval'
+                        ? 'bg-accent text-white border-accent'
+                        : 'bg-surface-raised border-line text-text-secondary hover:border-accent/40'
+                    }`}
+                  >
+                    فاصل ثابت بالساعات
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPeriodicScheduleStyle('flow')}
+                    className={`min-h-10 py-2 px-3 rounded-[var(--radius-row)] text-xs font-black border transition-colors cursor-pointer ${
+                      periodicScheduleStyle === 'flow'
+                        ? 'bg-accent text-white border-accent'
+                        : 'bg-surface-raised border-line text-text-secondary hover:border-accent/40'
+                    }`}
+                  >
+                    انسيابي ذكي (Flow)
+                  </button>
                 </div>
+                {periodicScheduleStyle === 'flow' && (
+                  <p className="text-[11px] font-medium text-text-muted leading-relaxed">
+                    يوزّع الأذكار بلطف في محطات طبيعية خلال اليوم (الصباح، الضحى، الظهر، العصر، المغرب، والمساء) دون إزعاج كل رأس ساعة.
+                  </p>
+                )}
+              </div>
+
+              {periodicScheduleStyle === 'interval' && (
+                <div className="space-y-2">
+                  <label className="block text-xs font-bold text-text-secondary">
+                    تكرار التذكير كل:
+                  </label>
+                  <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                    {[1, 2, 3, 4, 6].map((hours) => (
+                      <button
+                        key={hours}
+                        type="button"
+                        onClick={() => setPeriodicIntervalHours(hours)}
+                        className={`min-h-10 py-2 px-3 rounded-[var(--radius-row)] text-xs font-black border transition-colors cursor-pointer tabular-nums ${
+                          periodicIntervalHours === hours
+                            ? 'bg-accent text-white border-accent'
+                            : 'bg-surface-raised border-line text-text-secondary hover:border-accent/40'
+                        }`}
+                      >
+                        {hours === 1 ? 'ساعة' : hours === 2 ? 'ساعتين' : `${toArabicNumbers(hours)} ساعات`}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Haptic-First Gentle Alert Toggle */}
+              <div className="p-3 bg-surface-raised rounded-[var(--radius-row)] border border-line flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-xs font-black text-text-primary">
+                    تنبيه هادئ بالاهتزاز فقط (Haptic-First)
+                  </div>
+                  <div className="text-[11px] text-text-muted mt-0.5 leading-snug">
+                    نبضة خفيفة تذكّرك بالذكر بدون صوت مفاجئ أثناء العمل أو الاجتماعات
+                  </div>
+                </div>
+                <ToggleSwitch
+                  checked={periodicHapticFirst}
+                  onChange={(next) => {
+                    setPeriodicHapticFirst(next);
+                    if (next) {
+                      setSelectedNotifyMode('vibrate');
+                    } else if (selectedNotifyMode === 'vibrate') {
+                      setSelectedNotifyMode('both');
+                    }
+                  }}
+                  ariaLabel="تفعيل التنبيه الهادئ بالاهتزاز فقط"
+                />
               </div>
 
               {/* Dhikr Idea / Content Presets */}
@@ -975,6 +1080,27 @@ export default function SystemAlarmEditModal({
                   </button>
                 </div>
 
+                {testPlaying && (
+                  <div className="p-2.5 rounded-[var(--radius-row)] bg-accent/10 border border-accent/25 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-accent-text tabular-nums">
+                      <span>جارٍ تشغيل المقطع كاملاً...</span>
+                      <span>
+                        {testProgress.duration > 0
+                          ? `${formatPreviewTime(testProgress.current)} / ${formatPreviewTime(testProgress.duration)}`
+                          : 'استماع كامل'}
+                      </span>
+                    </div>
+                    {testProgress.duration > 0 && (
+                      <div className="w-full h-1.5 rounded-full bg-surface-card overflow-hidden">
+                        <div
+                          className="h-full bg-accent transition-[width] duration-150"
+                          style={{ width: `${Math.min(100, (testProgress.current / testProgress.duration) * 100)}%` }}
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-52 overflow-y-auto pr-0.5">
                   {NON_ATHAN_SOUND_OPTIONS.map((opt) => {
                     const isSelected = selectedSoundType === opt.type;
@@ -984,6 +1110,9 @@ export default function SystemAlarmEditModal({
                         key={opt.type}
                         type="button"
                         onClick={() => {
+                          if (testPlaying && selectedSoundType !== opt.type) {
+                            stopTestPlayback();
+                          }
                           setSelectedSoundType(opt.type);
                           if (opt.type === 'silent') {
                             setSelectedNotifyMode('silent');

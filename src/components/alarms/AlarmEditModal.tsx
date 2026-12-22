@@ -62,7 +62,14 @@ export default function AlarmEditModal({
   const [confirmDelete, setConfirmDelete] = useState<boolean>(false);
 
   const [testPlaying, setTestPlaying] = useState<boolean>(false);
+  const [testProgress, setTestProgress] = useState<{ current: number; duration: number }>({ current: 0, duration: 0 });
   const testAudioRef = useRef<HTMLAudioElement | null>(null);
+
+  const stopTestSound = () => {
+    stopSpiritualSound(testAudioRef);
+    setTestPlaying(false);
+    setTestProgress({ current: 0, duration: 0 });
+  };
 
   useEffect(() => {
     if (alarm) {
@@ -95,39 +102,54 @@ export default function AlarmEditModal({
 
   useEffect(() => {
     if (!isOpen) {
-      stopSpiritualSound(testAudioRef);
-      setTestPlaying(false);
+      stopTestSound();
     }
+    return () => {
+      stopSpiritualSound(testAudioRef);
+    };
   }, [isOpen]);
 
   if (!isOpen) return null;
 
   const handleTestSound = () => {
     if (testPlaying) {
-      stopSpiritualSound(testAudioRef);
-      setTestPlaying(false);
+      stopTestSound();
+      return;
+    }
+
+    if (soundType === 'silent' || notifyMode === 'silent' || notifyMode === 'vibrate') {
       return;
     }
 
     setTestPlaying(true);
+    setTestProgress({ current: 0, duration: 0 });
     playSpiritualSound(
       soundType,
       title || 'تنبيه العبادة',
       audioVolume,
       testAudioRef,
-      notifyMode
+      notifyMode,
+      {
+        onTimeUpdate: (current, duration) => {
+          setTestProgress({ current, duration });
+        },
+        onEnded: () => {
+          setTestPlaying(false);
+          setTestProgress({ current: 0, duration: 0 });
+        },
+        onError: () => {
+          setTestPlaying(false);
+          setTestProgress({ current: 0, duration: 0 });
+        },
+      }
     );
+  };
 
-    if (testAudioRef.current) {
-      testAudioRef.current.onended = () => {
-        setTestPlaying(false);
-      };
-      testAudioRef.current.onerror = () => {
-        setTestPlaying(false);
-      };
-    } else {
-      setTimeout(() => setTestPlaying(false), 3000);
+  const handleSoundTypeChange = (nextSound: AlarmSoundType) => {
+    if (testPlaying) {
+      stopTestSound();
     }
+    setSoundType(nextSound);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -263,8 +285,9 @@ export default function AlarmEditModal({
             days={days}
             setDays={setDays}
             soundType={soundType}
-            setSoundType={setSoundType}
+            setSoundType={handleSoundTypeChange}
             testPlaying={testPlaying}
+            testProgress={testProgress}
             onTestSound={handleTestSound}
           />
 

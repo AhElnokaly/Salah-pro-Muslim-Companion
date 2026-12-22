@@ -14,8 +14,8 @@ android {
     namespace = "com.salahpro.app"
     compileSdk = rootProject.ext.compileSdkVersion
 
-    def defaultVersionCode = 121
-    def defaultVersionName = "1.2.1"
+    def defaultVersionCode = 211
+    def defaultVersionName = "2.1.1"
 
     def appVersionCode = project.hasProperty('appVersionCode') ?
         project.property('appVersionCode').toString().toInteger() :
@@ -55,17 +55,20 @@ android {
             def homeDebugFile = file("${System.getProperty('user.home')}/.android/debug.keystore")
 
             if (releaseFile.exists() && releaseFile.length() > 0 && System.getenv("RELEASE_STORE_PASSWORD")) {
+                println "[Hemmaty Signing] release -> ${releaseFile.name}"
                 storeFile releaseFile
                 storePassword System.getenv("RELEASE_STORE_PASSWORD") ?: keystoreProperties['storePassword']
                 keyAlias System.getenv("RELEASE_KEY_ALIAS") ?: keystoreProperties['keyAlias']
                 keyPassword System.getenv("RELEASE_KEY_PASSWORD") ?: keystoreProperties['keyPassword']
             } else if (debugFile.exists() && debugFile.length() > 0) {
+                println "[Hemmaty Signing] WARNING: fallback to android/app/debug.keystore (release keystore or password missing)"
                 // Fallback to custom/provided debug.keystore (signed with identical key)
                 storeFile debugFile
                 storePassword 'android'
                 keyAlias 'androiddebugkey'
                 keyPassword 'android'
             } else if (homeDebugFile.exists() && homeDebugFile.length() > 0) {
+                println "[Hemmaty Signing] WARNING: fallback to ~/.android/debug.keystore (may cause INSTALL_FAILED_UPDATE_INCOMPATIBLE)"
                 storeFile homeDebugFile
                 storePassword 'android'
                 keyAlias 'androiddebugkey'

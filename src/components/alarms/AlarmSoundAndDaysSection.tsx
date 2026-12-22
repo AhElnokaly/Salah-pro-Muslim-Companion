@@ -15,8 +15,15 @@ interface AlarmSoundAndDaysSectionProps {
   soundType: AlarmSoundType;
   setSoundType: (sound: AlarmSoundType) => void;
   testPlaying: boolean;
+  testProgress?: { current: number; duration: number };
   onTestSound: () => void;
 }
+
+const formatPreviewTime = (sec: number) => {
+  if (!Number.isFinite(sec) || sec <= 0) return '0:00';
+  const s = Math.floor(sec);
+  return `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, '0')}`;
+};
 
 export const AlarmSoundAndDaysSection: React.FC<AlarmSoundAndDaysSectionProps> = ({
   days,
@@ -24,6 +31,7 @@ export const AlarmSoundAndDaysSection: React.FC<AlarmSoundAndDaysSectionProps> =
   soundType,
   setSoundType,
   testPlaying,
+  testProgress,
   onTestSound,
 }) => {
   const handleToggleDay = (d: number) => {
@@ -111,6 +119,27 @@ export const AlarmSoundAndDaysSection: React.FC<AlarmSoundAndDaysSectionProps> =
             )}
           </button>
         </div>
+
+        {testPlaying && (
+          <div className="p-2.5 rounded-[var(--radius-row)] bg-accent/10 border border-accent/25 space-y-1.5">
+            <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-accent-text tabular-nums">
+              <span>جارٍ تشغيل المقطع كاملاً...</span>
+              <span>
+                {testProgress && testProgress.duration > 0
+                  ? `${formatPreviewTime(testProgress.current)} / ${formatPreviewTime(testProgress.duration)}`
+                  : 'استماع كامل'}
+              </span>
+            </div>
+            {testProgress && testProgress.duration > 0 && (
+              <div className="w-full h-1.5 rounded-full bg-surface-card overflow-hidden">
+                <div
+                  className="h-full bg-accent transition-[width] duration-150"
+                  style={{ width: `${Math.min(100, (testProgress.current / testProgress.duration) * 100)}%` }}
+                />
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto pr-0.5">
           {SOUND_OPTIONS.map((opt) => {

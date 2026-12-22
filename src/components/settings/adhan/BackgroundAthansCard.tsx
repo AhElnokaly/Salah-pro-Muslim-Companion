@@ -28,6 +28,7 @@ import {
   type OverlayPermissionStatus,
 } from '../../../services/athanAlarmPlugin';
 import { AppModalVariant } from '../../shared/AppModal';
+import { AthanDisplayModePreview } from './AthanDisplayModePreview';
 
 export interface BackgroundAthansCardProps {
   setAppModal: React.Dispatch<React.SetStateAction<{ message: string; variant: AppModalVariant } | null>>;
@@ -272,6 +273,8 @@ export const BackgroundAthansCard: React.FC<BackgroundAthansCardProps> = ({ setA
             <span>اختبار بعد ٥ ثوانٍ (اقفل الشاشة)</span>
           </button>
         </div>
+
+        <AthanDisplayModePreview />
       </div>
 
       {/* Battery Optimization & Background Guide Button */}

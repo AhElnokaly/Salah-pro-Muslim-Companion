@@ -49,6 +49,8 @@ export interface PushNotificationSettings {
   eveningNotifyMode?: AlarmNotifyMode;
   adhkarPeriodic: boolean;
   periodicIntervalHours: number; // e.g. 2
+  periodicScheduleStyle?: 'interval' | 'flow';
+  periodicHapticFirst?: boolean;
   periodicDhikrMode?: PeriodicDhikrMode;
   periodicCustomText?: string;
   customDhikrList?: CustomDhikrItem[];
@@ -94,6 +96,8 @@ export const DEFAULT_PUSH_SETTINGS: PushNotificationSettings = {
   eveningNotifyMode: 'both',
   adhkarPeriodic: true,
   periodicIntervalHours: 2,
+  periodicScheduleStyle: 'interval',
+  periodicHapticFirst: false,
   periodicDhikrMode: 'rotate',
   periodicCustomText: 'سبحان الله وبحمده، سبحان الله العظيم',
   customDhikrList: [],

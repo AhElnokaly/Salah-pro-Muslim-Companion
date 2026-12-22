@@ -24,6 +24,10 @@ import {
   Timer,
   Calendar,
   Clock,
+  Smartphone,
+  VolumeX,
+  Type,
+  Eye,
 } from 'lucide-react';
 import { toArabicNumbers } from '../../utils/hijri';
 import { getMoonPhaseInfo } from '../../utils/moonPhase';
@@ -51,6 +55,7 @@ import ramadanNightImg from '../../assets/images/widget_ramadan_night_1797681499
 
 export interface AndroidWidgetsShowcaseProps {
   currentWallpaper: WallpaperOption;
+  customWallpaperUrl?: string | null;
   widgetTheme: WidgetTheme;
   setWidgetTheme: (t: WidgetTheme) => void;
   getWidgetThemeClass: (overrideTheme?: WidgetTheme) => string;
@@ -351,6 +356,7 @@ function getSeasonalVisuals(mode: SeasonalWidgetMode): {
 
 export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
   currentWallpaper,
+  customWallpaperUrl,
   widgetTheme,
   setWidgetTheme,
   getWidgetThemeClass,
@@ -377,6 +383,8 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
   contextBadge,
   currentObligatoryPrayer,
   onToggleMarkPrayed,
+  isKhushuPreviewActive,
+  setIsKhushuPreviewActive,
   showDate,
   showMoonPhase,
   showDhikr,
@@ -398,6 +406,9 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
   const [isAdaptiveGlass, setIsAdaptiveGlass] = useState(false);
   // Practical Feature #5: Preview toggle for the 15-min post-Athan Iqama window
   const [previewIqama, setPreviewIqama] = useState(false);
+  // Simulator UX upgrades: realistic phone frame + accessibility font scale
+  const [showPhoneFrame, setShowPhoneFrame] = useState(false);
+  const [fontScale, setFontScale] = useState<1 | 1.15 | 1.3>(1);
   // Practical Feature #3: Auto / preview mode for the seasonal widget
   const [seasonalOverride, setSeasonalOverride] = useState<SeasonalWidgetMode | 'auto'>('auto');
   // Practical Feature #6: Instant Undo toast
@@ -710,6 +721,30 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
             </button>
             <button
               type="button"
+              onClick={() => setIsKhushuPreviewActive((v) => !v)}
+              className={`min-h-9 px-3 py-1.5 rounded-[var(--radius-row)] border text-[11px] font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
+                isKhushuPreviewActive
+                  ? 'bg-info/15 border-info text-info'
+                  : 'bg-surface-raised/60 border-line text-text-secondary hover:text-text-primary'
+              }`}
+            >
+              <VolumeX className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>وضع الخشوع</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowPhoneFrame((v) => !v)}
+              className={`min-h-9 px-3 py-1.5 rounded-[var(--radius-row)] border text-[11px] font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
+                showPhoneFrame
+                  ? 'bg-accent/15 border-accent text-accent-text'
+                  : 'bg-surface-raised/60 border-line text-text-secondary hover:text-text-primary'
+              }`}
+            >
+              <Smartphone className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>إطار الهاتف</span>
+            </button>
+            <button
+              type="button"
               onClick={() => onOpenStudio('main')}
               className="min-h-9 px-3 py-1.5 rounded-[var(--radius-row)] border border-line bg-surface-raised hover:bg-surface-raised/80 text-[11px] font-bold text-text-primary flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
@@ -719,35 +754,107 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
           </div>
         </div>
 
-        {/* Compact Single-Row Theme Strip */}
-        {!isAdaptiveGlass && (
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
-            {SHOWCASE_THEMES.map((t) => {
-              const isSelected = widgetTheme === t.id;
-              return (
+        {/* Theme Strip + Accessibility Font Scale & Contrast Status */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {!isAdaptiveGlass && (
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar min-w-0">
+              {SHOWCASE_THEMES.map((t) => {
+                const isSelected = widgetTheme === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setWidgetTheme(t.id)}
+                    className={`min-h-8 px-2.5 py-1 rounded-[var(--radius-row)] border text-[11px] font-bold transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                      isSelected
+                        ? 'bg-accent/15 border-accent text-accent-text'
+                        : 'bg-surface-raised/60 border-line text-text-secondary hover:text-text-primary'
+                    }`}
+                  >
+                    <span className={`w-2 h-2 rounded-full shrink-0 ${t.dotClass}`} />
+                    <span>{t.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="flex items-center gap-2 ms-auto flex-wrap">
+            <div className="flex items-center gap-1 bg-surface-raised/70 border border-line rounded-[var(--radius-row)] p-0.5">
+              <Type className="w-3.5 h-3.5 text-text-muted mx-1 shrink-0" aria-hidden="true" />
+              {([1, 1.15, 1.3] as const).map((scale) => (
                 <button
-                  key={t.id}
+                  key={scale}
                   type="button"
-                  onClick={() => setWidgetTheme(t.id)}
-                  className={`min-h-8 px-2.5 py-1 rounded-[var(--radius-row)] border text-[11px] font-bold transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
-                    isSelected
-                      ? 'bg-accent/15 border-accent text-accent-text'
-                      : 'bg-surface-raised/60 border-line text-text-secondary hover:text-text-primary'
+                  onClick={() => setFontScale(scale)}
+                  aria-label={`حجم خط المعاينة ${Math.round(scale * 100)}%`}
+                  className={`min-h-7 px-2 rounded-md text-[10.5px] font-black tabular-nums cursor-pointer transition-colors ${
+                    fontScale === scale
+                      ? 'bg-accent text-white'
+                      : 'text-text-secondary hover:text-text-primary'
                   }`}
                 >
-                  <span className={`w-2 h-2 rounded-full shrink-0 ${t.dotClass}`} />
-                  <span>{t.label}</span>
+                  {toArabicNumbers(Math.round(scale * 100))}%
                 </button>
-              );
-            })}
+              ))}
+            </div>
+
+            <span
+              className={`text-[10.5px] font-bold inline-flex items-center gap-1 whitespace-nowrap ${
+                isLightWallpaper && isAdaptiveGlass ? 'text-gold-text' : 'text-accent-text'
+              }`}
+              title="فحص وضوح النصوص على الخلفية المختارة"
+            >
+              <Eye className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>
+                {isLightWallpaper && isAdaptiveGlass ? 'تباين متوسط — جرّب ثيم داكن' : 'تباين واضح ومريح'}
+              </span>
+            </span>
           </div>
-        )}
+        </div>
       </div>
 
-      {/* Simulated Launcher Wallpaper */}
+      {/* Simulated Launcher Wallpaper (with optional realistic phone chassis) */}
       <div
-        className={`relative rounded-[26px] border p-3.5 sm:p-5 transition-all duration-500 space-y-5 ${currentWallpaper.style}`}
+        className={`relative transition-all duration-500 overflow-hidden ${
+          showPhoneFrame
+            ? 'max-w-[590px] mx-auto rounded-[38px] border-[8px] border-zinc-900 shadow-2xl'
+            : 'rounded-[26px] border'
+        } ${customWallpaperUrl ? 'border-line bg-zinc-950' : currentWallpaper.style}`}
       >
+        {/* Optional Uploaded Custom Wallpaper Layer */}
+        {customWallpaperUrl && (
+          <div className="absolute inset-0 pointer-events-none shrink-0 overflow-hidden" aria-hidden="true">
+            <img
+              src={customWallpaperUrl}
+              alt=""
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover"
+            />
+            <div className="absolute inset-0 bg-black/35" />
+          </div>
+        )}
+
+        {/* Realistic Android Status Bar (when Phone Frame is enabled) */}
+        {showPhoneFrame && (
+          <div className="relative z-10 flex items-center justify-between px-5 pt-2.5 pb-1 text-[11px] font-bold text-white/90 bg-black/25 backdrop-blur-xs tabular-nums">
+            <span>
+              {toArabicNumbers(
+                `${String(internalTime.getHours() % 12 || 12)}:${String(internalTime.getMinutes()).padStart(2, '0')}`
+              )}
+            </span>
+            <span className="w-16 h-4 rounded-full bg-black/75 border border-white/10" aria-hidden="true" />
+            <span className="flex items-center gap-1.5 text-[10px]">
+              <span>٥G</span>
+              <span>١٠٠٪</span>
+            </span>
+          </div>
+        )}
+
+        <div
+          className="relative z-10 p-3.5 sm:p-5 space-y-5 origin-top"
+          style={fontScale !== 1 ? { zoom: fontScale } : undefined}
+        >
         {/* Instant Undo Toast Banner (Feature #6) */}
         <AnimatePresence>
           {undoNotice && (
@@ -1983,6 +2090,12 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
           onRequestPinWidget={onRequestPinWidget}
           isLightWallpaper={isLightWallpaper}
         />
+        </div>
+        {showPhoneFrame && (
+          <div className="relative z-10 flex justify-center py-2.5 bg-black/25 backdrop-blur-xs" aria-hidden="true">
+            <span className="w-28 h-1 rounded-full bg-white/55" />
+          </div>
+        )}
       </div>
 
       {/* Single Clear Pin CTA */}
