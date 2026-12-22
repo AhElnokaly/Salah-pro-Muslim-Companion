@@ -5,7 +5,7 @@
     android:layout_height="match_parent"
     android:fillViewport="true"
     android:layoutDirection="rtl"
-    android:background="#F5F7F8">
+    android:background="#FAF7F0">
 
     <LinearLayout
         android:id="@+id/config_container"
@@ -31,7 +31,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="@string/widget_config_title"
-                android:textColor="#0F2933"
+                android:textColor="#1E293B"
                 android:textSize="18sp"
                 android:textStyle="bold" />
 
@@ -41,189 +41,46 @@
                 android:layout_height="40dp"
                 android:gravity="center"
                 android:text="✕"
-                android:textColor="#475569"
+                android:textColor="#556377"
                 android:textSize="16sp"
                 android:contentDescription="@string/widget_config_cancel" />
         </LinearLayout>
 
-        <!-- Live Preview Card (Uses the exact same backdrop & flat surface renderer as the real widget) -->
-        <FrameLayout
-            android:id="@+id/config_preview_card"
+        <!-- Preview Section Label -->
+        <TextView
+            android:id="@+id/config_label_preview"
             android:layout_width="match_parent"
-            android:layout_height="184dp"
-            android:layout_marginBottom="20dp">
+            android:layout_height="wrap_content"
+            android:text="معاينة مباشرة للويدجت الفعلية"
+            android:textColor="#475569"
+            android:textSize="12.5sp"
+            android:textStyle="bold"
+            android:layout_marginBottom="10dp" />
 
-            <ImageView
-                android:id="@+id/config_preview_backdrop"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:scaleType="fitXY"
-                android:contentDescription="@null" />
+        <!-- Live Preview Container: hosts the EXACT RemoteViews inflated from salah_widget_layout.xml -->
+        <FrameLayout
+            android:id="@+id/config_preview_container"
+            android:layout_width="match_parent"
+            android:layout_height="236dp"
+            android:layout_marginBottom="22dp" />
 
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:orientation="vertical"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp"
-                android:paddingTop="10dp"
-                android:paddingBottom="10dp">
-
-                <!-- Preview Header -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <TextView
-                        android:id="@+id/config_preview_date"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:maxLines="1"
-                        android:ellipsize="end"
-                        android:text="السبت ٢٧ جمادى الآخرة"
-                        android:textSize="10.5sp" />
-
-                    <TextView
-                        android:id="@+id/config_preview_city"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:maxLines="1"
-                        android:text="القاهرة"
-                        android:textSize="10sp" />
-                </LinearLayout>
-
-                <!-- Preview Hero -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_weight="1"
-                    android:gravity="center"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:id="@+id/config_preview_kicker"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="الصلاة القادمة"
-                        android:textSize="10sp" />
-
-                    <TextView
-                        android:id="@+id/config_preview_prayer_name"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="الفجر"
-                        android:textSize="22sp"
-                        android:textStyle="bold" />
-
-                    <FrameLayout
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp">
-
-                        <ImageView
-                            android:id="@+id/config_preview_pill_bg"
-                            android:layout_width="match_parent"
-                            android:layout_height="match_parent"
-                            android:scaleType="fitXY"
-                            android:contentDescription="@null" />
-
-                        <TextView
-                            android:id="@+id/config_preview_countdown"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:paddingStart="12dp"
-                            android:paddingEnd="12dp"
-                            android:paddingTop="3dp"
-                            android:paddingBottom="3dp"
-                            android:text="44:32"
-                            android:textSize="13sp"
-                            android:textStyle="bold" />
-                    </FrameLayout>
-                </LinearLayout>
-
-                <!-- Preview Progress -->
-                <ImageView
-                    android:id="@+id/config_preview_progress"
-                    android:layout_width="match_parent"
-                    android:layout_height="5dp"
-                    android:layout_marginBottom="8dp"
-                    android:scaleType="fitXY"
-                    android:contentDescription="@null" />
-
-                <!-- Preview Action Row -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="32dp"
-                    android:orientation="horizontal">
-
-                    <FrameLayout
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_weight="1.15">
-
-                        <ImageView
-                            android:id="@+id/config_preview_primary_btn_bg"
-                            android:layout_width="match_parent"
-                            android:layout_height="match_parent"
-                            android:scaleType="fitXY"
-                            android:contentDescription="@null" />
-
-                        <TextView
-                            android:id="@+id/config_preview_primary_btn_text"
-                            android:layout_width="match_parent"
-                            android:layout_height="match_parent"
-                            android:gravity="center"
-                            android:text="تسجيل الصلاة"
-                            android:textSize="10.5sp"
-                            android:textStyle="bold" />
-                    </FrameLayout>
-
-                    <FrameLayout
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_weight="1"
-                        android:layout_marginStart="6dp">
-
-                        <ImageView
-                            android:id="@+id/config_preview_secondary_btn_bg"
-                            android:layout_width="match_parent"
-                            android:layout_height="match_parent"
-                            android:scaleType="fitXY"
-                            android:contentDescription="@null" />
-
-                        <TextView
-                            android:id="@+id/config_preview_secondary_btn_text"
-                            android:layout_width="match_parent"
-                            android:layout_height="match_parent"
-                            android:gravity="center"
-                            android:text="التسبيح (٠/٣٣)"
-                            android:textSize="10sp"
-                            android:textStyle="bold" />
-                    </FrameLayout>
-                </LinearLayout>
-            </LinearLayout>
-        </FrameLayout>
-
-        <!-- Theme Selector -->
+        <!-- Theme Selector (Explicit Day / Night ONLY) -->
         <TextView
             android:id="@+id/config_label_theme"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="الثيم"
-            android:textColor="#0F2933"
+            android:text="المظهر"
+            android:textColor="#1E293B"
             android:textSize="14sp"
             android:textStyle="bold"
-            android:layout_marginBottom="8dp" />
+            android:layout_marginBottom="10dp" />
 
         <LinearLayout
             android:id="@+id/config_theme_group"
             android:layout_width="match_parent"
-            android:layout_height="44dp"
+            android:layout_height="46dp"
             android:orientation="horizontal"
-            android:layout_marginBottom="18dp">
+            android:layout_marginBottom="10dp">
 
             <TextView
                 android:id="@+id/config_theme_day"
@@ -232,7 +89,7 @@
                 android:layout_weight="1"
                 android:gravity="center"
                 android:text="نهاري"
-                android:textSize="13sp"
+                android:textSize="14sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -240,234 +97,21 @@
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="1"
-                android:layout_marginStart="8dp"
+                android:layout_marginStart="10dp"
                 android:gravity="center"
                 android:text="مسائي"
-                android:textSize="13sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/config_theme_auto"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:layout_marginStart="8dp"
-                android:gravity="center"
-                android:text="تلقائي"
-                android:textSize="13sp"
+                android:textSize="14sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- Accent Color Palette (Hero Card Palette + Optional Material You) -->
         <TextView
-            android:id="@+id/config_label_accent"
+            android:id="@+id/config_theme_hint"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="لون التمييز"
-            android:textColor="#0F2933"
-            android:textSize="14sp"
-            android:textStyle="bold"
-            android:layout_marginBottom="8dp" />
-
-        <LinearLayout
-            android:id="@+id/config_accent_row"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:layout_marginBottom="8dp" />
-
-        <TextView
-            android:id="@+id/config_accent_material_you"
-            android:layout_width="wrap_content"
-            android:layout_height="38dp"
-            android:gravity="center"
-            android:paddingStart="14dp"
-            android:paddingEnd="14dp"
-            android:text="ألوان الهاتف (Material You)"
+            android:text="يُحفظ المظهر بشكل مستقل لهذه النسخة من الويدجت، ولا تتأثر الشاشة الرئيسية إلا بعد الحفظ."
+            android:textColor="#556377"
             android:textSize="12sp"
-            android:textStyle="bold"
-            android:layout_marginBottom="18dp" />
-
-        <!-- Background Type -->
-        <TextView
-            android:id="@+id/config_label_bg"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="نوع الخلفية"
-            android:textColor="#0F2933"
-            android:textSize="14sp"
-            android:textStyle="bold"
-            android:layout_marginBottom="8dp" />
-
-        <LinearLayout
-            android:id="@+id/config_bg_group"
-            android:layout_width="match_parent"
-            android:layout_height="44dp"
-            android:orientation="horizontal"
-            android:layout_marginBottom="18dp">
-
-            <TextView
-                android:id="@+id/config_bg_solid"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:text="لون موحد"
-                android:textSize="12.5sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/config_bg_gradient"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:layout_marginStart="8dp"
-                android:gravity="center"
-                android:text="تدرج"
-                android:textSize="12.5sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/config_bg_image"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:layout_marginStart="8dp"
-                android:gravity="center"
-                android:text="صورة مسجد"
-                android:textSize="12.5sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <!-- Image Presentation Section (only shown when Mosque Image is selected) -->
-        <LinearLayout
-            android:id="@+id/config_image_options_section"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:layout_marginBottom="18dp">
-
-            <TextView
-                android:id="@+id/config_label_image_fit"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="طريقة عرض الصورة"
-                android:textColor="#0F2933"
-                android:textSize="14sp"
-                android:textStyle="bold"
-                android:layout_marginBottom="8dp" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:layout_marginBottom="14dp">
-
-                <!-- Option 1: Complete Image -->
-                <LinearLayout
-                    android:id="@+id/config_fit_complete_card"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical"
-                    android:padding="8dp">
-
-                    <ImageView
-                        android:id="@+id/config_fit_complete_preview"
-                        android:layout_width="match_parent"
-                        android:layout_height="68dp"
-                        android:scaleType="fitXY"
-                        android:contentDescription="@null" />
-
-                    <TextView
-                        android:id="@+id/config_fit_complete_label"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:gravity="center"
-                        android:text="المسجد كامل"
-                        android:textSize="12.5sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-
-                <!-- Option 2: Fill Background -->
-                <LinearLayout
-                    android:id="@+id/config_fit_fill_card"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_marginStart="10dp"
-                    android:orientation="vertical"
-                    android:padding="8dp">
-
-                    <ImageView
-                        android:id="@+id/config_fit_fill_preview"
-                        android:layout_width="match_parent"
-                        android:layout_height="68dp"
-                        android:scaleType="fitXY"
-                        android:contentDescription="@null" />
-
-                    <TextView
-                        android:id="@+id/config_fit_fill_label"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:gravity="center"
-                        android:text="ملء الخلفية"
-                        android:textSize="12.5sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <TextView
-                android:id="@+id/config_label_scrim"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="شدة وضوح الخلفية"
-                android:textColor="#0F2933"
-                android:textSize="14sp"
-                android:textStyle="bold"
-                android:layout_marginBottom="8dp" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="40dp"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/config_scrim_soft"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:gravity="center"
-                    android:text="هادئ"
-                    android:textSize="12.5sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/config_scrim_medium"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:layout_marginStart="8dp"
-                    android:gravity="center"
-                    android:text="متوازن"
-                    android:textSize="12.5sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/config_scrim_strong"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:layout_marginStart="8dp"
-                    android:gravity="center"
-                    android:text="داكن"
-                    android:textSize="12.5sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-        </LinearLayout>
+            android:layout_marginBottom="24dp" />
 
         <!-- Apply Button -->
         <TextView
@@ -480,15 +124,25 @@
             android:textStyle="bold"
             android:layout_marginBottom="10dp" />
 
-        <!-- Reset Appearance Button (Only resets appearance, never prayer/dhikr/tasbeeh records) -->
+        <!-- Cancel / Discard Draft Button -->
         <TextView
-            android:id="@+id/config_reset_btn"
+            android:id="@+id/config_cancel_btn"
             android:layout_width="match_parent"
             android:layout_height="44dp"
             android:gravity="center"
+            android:text="إلغاء"
+            android:textSize="13.5sp"
+            android:textStyle="bold"
+            android:layout_marginBottom="10dp" />
+
+        <!-- Reset Draft Theme to Default (applied only when saving) -->
+        <TextView
+            android:id="@+id/config_reset_btn"
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:gravity="center"
             android:text="@string/widget_config_reset"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            android:textSize="12.5sp" />
 
     </LinearLayout>
 </ScrollView>

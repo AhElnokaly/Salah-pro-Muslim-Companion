@@ -28,6 +28,7 @@ import {
   VolumeX,
   Type,
   Eye,
+  Settings,
 } from 'lucide-react';
 import { toArabicNumbers } from '../../utils/hijri';
 import { getMoonPhaseInfo } from '../../utils/moonPhase';
@@ -411,6 +412,8 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
   const [fontScale, setFontScale] = useState<1 | 1.15 | 1.3>(1);
   // Practical Feature #3: Auto / preview mode for the seasonal widget
   const [seasonalOverride, setSeasonalOverride] = useState<SeasonalWidgetMode | 'auto'>('auto');
+  // Explicit Day / Night theme state for Widget 1 (Main Salah Widget) matching native config
+  const [mainWidgetMode, setMainWidgetMode] = useState<'day' | 'night'>('night');
   // Practical Feature #6: Instant Undo toast
   const [undoNotice, setUndoNotice] = useState<UndoNotice | null>(null);
   const undoTimerRef = useRef<number | null>(null);
@@ -893,372 +896,447 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
           )}
         </AnimatePresence>
 
-        {/* 1. COMPACT MAIN INTEGRATED WIDGET — Seamless Blended Photo + Ambient Glow + Tactile 3D Depth */}
-        <div className="space-y-2.5 max-w-[540px] mx-auto w-full">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1">
-            <div className="text-right min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className={`text-xs sm:text-[13px] font-extrabold leading-snug ${labelHeadingClass}`}>
-                  ١. المركز الشامل للصلاة (مدمج وبارز ٤×٢)
-                </span>
-                <span className={`text-[10px] font-bold ${labelSubClass}`}>
-                  · {todVisuals.label}
-                </span>
+        {/* 1. MAIN SALAH WIDGET — Exact 1:1 Flat Replica of salah_widget_layout.xml (Day / Night ONLY) */}
+        {(() => {
+          const isMainDay = mainWidgetMode === 'day';
+          // Exact mirror of WidgetAppearanceResolver.resolveMainDayNight(...) in WidgetAppearance.kt
+          const p = isMainDay
+            ? {
+                surfaceBg: '#FFFFFF',
+                surfaceBorder: '#E2D8C3',
+                divider: '#E2D8C3',
+                primaryText: '#1E293B',
+                secondaryText: '#475569',
+                mutedText: '#556377',
+                accentBg: '#047857',
+                onAccentFg: '#FFFFFF',
+                accentText: '#047857',
+                activeCellBg: '#ECFDF5',
+                activeCellText: '#047857',
+                doneSoftBg: '#ECFDF5',
+                doneText: '#047857',
+                warningText: '#991B1B',
+                progressTrack: '#E2D8C3',
+                progressFill: '#047857',
+                secondaryBtnBg: '#F3EEE3',
+                secondaryBtnBorder: '#E2D8C3',
+                secondaryBtnText: '#1E293B',
+                headerIconTint: '#475569',
+              }
+            : {
+                surfaceBg: '#14191B',
+                surfaceBorder: '#252E32',
+                divider: '#252E32',
+                primaryText: '#F3F5F6',
+                secondaryText: '#A3ADB3',
+                mutedText: '#8B969C',
+                accentBg: '#10B981',
+                onAccentFg: '#0B0F10',
+                accentText: '#34D399',
+                activeCellBg: '#1A2B26',
+                activeCellText: '#6EE7B7',
+                doneSoftBg: '#1A2B26',
+                doneText: '#6EE7B7',
+                warningText: '#FCA5A5',
+                progressTrack: '#252E32',
+                progressFill: '#10B981',
+                secondaryBtnBg: '#1D2427',
+                secondaryBtnBorder: '#252E32',
+                secondaryBtnText: '#F3F5F6',
+                headerIconTint: '#A3ADB3',
+              };
+
+          const heroKicker = nextPrayer === 'Sunrise' ? 'الوقت القادم' : 'الصلاة القادمة';
+          const mainShortDate = `${dayNameArabic} ${toArabicNumbers(currentDayDigit)} ${currentMonthName}`;
+          const mainScheduleKeys: Array<{ key: 'Fajr' | 'Sunrise' | 'Dhuhr' | 'Asr' | 'Maghrib' | 'Isha'; label: string }> = [
+            { key: 'Fajr', label: 'الفجر' },
+            { key: 'Sunrise', label: 'الشروق' },
+            { key: 'Dhuhr', label: isFriday ? 'الجمعة' : 'الظهر' },
+            { key: 'Asr', label: 'العصر' },
+            { key: 'Maghrib', label: 'المغرب' },
+            { key: 'Isha', label: 'العشاء' },
+          ];
+          const clampedProgress = Math.min(100, Math.max(0, Math.round(progressPct)));
+
+          return (
+            <div className="space-y-2.5 max-w-[540px] mx-auto w-full">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1">
+                <div className="text-right min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className={`text-xs sm:text-[13px] font-extrabold leading-snug ${labelHeadingClass}`}>
+                      ١. الويدجت الرئيسية للصلاة (٤×٣)
+                    </span>
+                    <span className={`text-[10px] font-bold ${labelSubClass}`}>
+                      · {isMainDay ? 'نهاري' : 'مسائي'}
+                    </span>
+                  </div>
+                  <span className={`text-[10.5px] font-medium block mt-0.5 leading-snug ${labelSubClass}`}>
+                    تصميم مسطح هادئ (نهاري / مسائي) متطابق مع مخطط RemoteViews الفعلي على أندرويد
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0 self-start sm:self-auto flex-wrap">
+                  {/* Explicit Day / Night Toggle — mirrors native SalahWidgetConfigActivity */}
+                  <div
+                    role="group"
+                    aria-label="مظهر الويدجت الرئيسية"
+                    className={`flex items-center p-0.5 rounded-lg border ${
+                      isLightWallpaper ? 'bg-slate-900/5 border-slate-900/15' : 'bg-white/10 border-white/15'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setMainWidgetMode('day')}
+                      className={`min-h-7 px-2.5 py-0.5 rounded-md text-[11px] font-bold cursor-pointer whitespace-nowrap transition-colors ${
+                        isMainDay
+                          ? 'bg-[#047857] text-white'
+                          : isLightWallpaper
+                          ? 'text-slate-700 hover:text-slate-900'
+                          : 'text-white/75 hover:text-white'
+                      }`}
+                    >
+                      نهاري
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMainWidgetMode('night')}
+                      className={`min-h-7 px-2.5 py-0.5 rounded-md text-[11px] font-bold cursor-pointer whitespace-nowrap transition-colors ${
+                        !isMainDay
+                          ? 'bg-[#10B981] text-[#0B0F10]'
+                          : isLightWallpaper
+                          ? 'text-slate-700 hover:text-slate-900'
+                          : 'text-white/75 hover:text-white'
+                      }`}
+                    >
+                      مسائي
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onRequestPinWidget('main')}
+                    className="min-h-8 px-3 py-1 rounded-lg bg-accent text-white text-[11px] font-bold cursor-pointer whitespace-nowrap flex items-center gap-1"
+                  >
+                    <Pin className="w-3 h-3 shrink-0" aria-hidden="true" />
+                    <span>تثبيت</span>
+                  </button>
+                </div>
               </div>
-              <span className={`text-[10.5px] font-medium block mt-0.5 leading-snug ${labelSubClass}`}>
-                تدرّج لوني متناغم مع وقت اليوم ودمج ناعم لصورة المسجد مع أزرار وخلايا بارزة
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0 self-start sm:self-auto">
-              <button
-                type="button"
-                onClick={() => onRequestPinWidget('main')}
-                className="min-h-8 px-3 py-1 rounded-lg bg-accent text-white text-[11px] font-bold cursor-pointer whitespace-nowrap flex items-center gap-1 shadow-[0_3px_0_rgba(4,47,46,0.65)] active:translate-y-[1px]"
-              >
-                <Pin className="w-3 h-3 shrink-0" aria-hidden="true" />
-                <span>تثبيت</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onOpenStudio('main')}
-                className={`min-h-8 px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer whitespace-nowrap ${labelBtnClass}`}
-              >
-                تخصيص
-              </button>
-            </div>
-          </div>
 
-          <div
-            style={
-              !isAdaptiveGlass && todVisuals.useCustomBg
-                ? { background: todVisuals.cardBg }
-                : undefined
-            }
-            className={`w-full rounded-[24px] relative overflow-hidden select-none border border-b-[3px] transition-all duration-500 ${
-              isAdaptiveGlass
-                ? glassSurfaceClass
-                : `${todVisuals.borderColor} border-b-black/60 shadow-[0_18px_36px_-14px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.22)] text-white ${themeCardClass}`
-            }`}
-          >
-            {/* Ambient warm/sky glow harmonizing photo with card gradient */}
-            {!isAdaptiveGlass && (
+              {/* Exact Flat Surface Card (mirrors salah_widget_layout.xml) */}
               <div
-                style={{ background: todVisuals.ambientGlow }}
-                className="absolute inset-0 pointer-events-none"
-              />
-            )}
+                dir="rtl"
+                style={{
+                  backgroundColor: p.surfaceBg,
+                  borderColor: p.surfaceBorder,
+                  color: p.primaryText,
+                }}
+                className="w-full rounded-[20px] border px-[14px] pt-[10px] pb-[12px] flex flex-col select-none transition-colors duration-200"
+              >
+                {/* 1. Minimal Header: Crescent + Hijri Date + City | Settings + Refresh */}
+                <div className="flex items-center min-h-[28px] gap-1.5">
+                  {showMoonPhase && (
+                    <Moon
+                      className="w-[13px] h-[13px] shrink-0"
+                      style={{ color: p.accentText }}
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span
+                    className="flex-1 min-w-0 truncate text-[11px] font-normal text-right"
+                    style={{ color: p.secondaryText }}
+                  >
+                    {showDate ? mainShortDate : ''}
+                  </span>
+                  {cityLabel && (
+                    <span
+                      className="flex items-center gap-[3px] shrink-0 max-w-[92px] text-[10.5px] font-normal"
+                      style={{ color: p.secondaryText }}
+                    >
+                      <MapPin
+                        className="w-[11px] h-[11px] shrink-0"
+                        style={{ color: p.mutedText }}
+                        aria-hidden="true"
+                      />
+                      <span className="truncate">{cityLabel}</span>
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onOpenStudio('main')}
+                    aria-label="تخصيص مظهر الويدجت"
+                    className="w-[30px] h-[28px] flex items-center justify-center cursor-pointer shrink-0 rounded-md hover:opacity-80"
+                    style={{ color: p.headerIconTint }}
+                  >
+                    <Settings className="w-[14px] h-[14px]" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => triggerRefreshSpin('main')}
+                    aria-label="تحديث"
+                    className="w-[28px] h-[28px] flex items-center justify-center cursor-pointer shrink-0 rounded-md hover:opacity-80"
+                    style={{ color: p.headerIconTint }}
+                  >
+                    <RotateCw
+                      className={`w-[13px] h-[13px] transition-transform duration-500 ${
+                        refreshingId === 'main' ? 'rotate-180' : ''
+                      }`}
+                      aria-hidden="true"
+                    />
+                  </button>
+                </div>
 
-            <div className="relative z-10 flex flex-col">
-              {/* Zone A: Seamless Feathered Hero (Mosque melts organically into gradient — ZERO hard seam!) */}
-              <div className="relative flex flex-row items-stretch overflow-hidden">
-                {showBackdropPhoto && (
-                  <div className="relative w-[36%] sm:w-[33%] min-w-[108px] max-w-[180px] min-h-[118px] overflow-hidden shrink-0">
-                    <img
-                      src={backdropImageSrc}
-                      alt="خلفية المسجد"
-                      className="w-full h-full object-cover object-center"
-                      referrerPolicy="no-referrer"
-                    />
-                    {/* Dual-axis feathered dissolve matching exact card gradient */}
-                    <div
-                      style={{
-                        background: `linear-gradient(to left, ${todVisuals.fadeFromColor} 0%, ${todVisuals.fadeViaColor} 42%, transparent 100%)`,
-                      }}
-                      className="absolute inset-0 pointer-events-none"
-                    />
-                    <div
-                      style={{
-                        background: `linear-gradient(to top, ${todVisuals.fadeFromColor} 0%, transparent 45%, rgba(4,12,22,0.35) 100%)`,
-                      }}
-                      className="absolute inset-0 pointer-events-none"
-                    />
-                    {showMoonPhase && (
+                {/* 2. Primary Hero Focus: Next Prayer + Borderless Countdown */}
+                {showNextPrayerBox && (
+                  <div className="flex flex-col items-center justify-center text-center pt-2 pb-2.5">
+                    <span
+                      className="text-[10.5px] font-normal leading-tight"
+                      style={{ color: p.secondaryText }}
+                    >
+                      {heroKicker}
+                    </span>
+                    <span
+                      className="text-[23px] font-bold leading-tight mt-0.5"
+                      style={{ color: p.primaryText }}
+                    >
+                      {nextPrayerArabic}
+                    </span>
+                    {/* Borderless Countdown directly on the surface (NO white pill) */}
+                    <div className="flex items-center justify-center gap-1.5 mt-0.5">
+                      <Clock
+                        className="w-[14px] h-[14px] shrink-0"
+                        style={{ color: p.accentText }}
+                        aria-hidden="true"
+                      />
                       <span
-                        title={getMoonPhaseInfo(currentDayDigit).name}
-                        className="absolute top-2.5 right-2.5 text-[11px] leading-none bg-black/45 backdrop-blur-sm px-1.5 py-1 rounded-lg border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]"
+                        dir={showLiveChronometer ? 'ltr' : 'rtl'}
+                        className="text-[23px] font-bold tabular-nums leading-tight tracking-tight"
+                        style={{ color: p.primaryText }}
                       >
-                        {moonIcon}
+                        {showLiveChronometer ? chronometerText : remainingFormatted}
                       </span>
-                    )}
+                    </div>
+                    {/* Quiet Secondary Meta Line */}
+                    <div
+                      className="flex items-center justify-center gap-1.5 mt-1 text-[10.5px] flex-wrap"
+                      style={{ color: p.secondaryText }}
+                    >
+                      <span className="tabular-nums">{nextPrayerTime}</span>
+                      {showDailyCompletion && (
+                        <>
+                          <span style={{ color: p.mutedText }}>•</span>
+                          <span
+                            className="tabular-nums"
+                            style={{ color: dailyPrayedCount >= 5 ? p.doneText : p.secondaryText }}
+                          >
+                            {dailyBadgeLabel} اليوم
+                          </span>
+                        </>
+                      )}
+                      {showContextBadge && contextBadge && (
+                        <span
+                          className="truncate max-w-[140px]"
+                          style={{ color: contextBadge.isWarning ? p.warningText : p.secondaryText }}
+                        >
+                          • {contextBadge.text}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 )}
 
-                {/* Hero Content Column */}
-                <div className="flex-1 min-w-0 px-3 sm:px-4 pt-2.5 pb-2.5 flex flex-col justify-between gap-2">
-                  {/* Minimal Header: Date + City + Refresh */}
-                  {showDate && (
+                {/* 3. Calm Single Flat RTL Progress Bar */}
+                {showProgressBar && showNextPrayerBox && (
+                  <div className="mb-2">
                     <div
-                      className={`flex items-center justify-between gap-2 pb-1.5 border-b text-[10px] font-bold ${
-                        isAdaptiveGlass && isLightWallpaper ? 'border-slate-900/10' : 'border-white/12'
-                      }`}
+                      className="w-full h-[4px] rounded-full overflow-hidden flex justify-start"
+                      style={{ backgroundColor: p.progressTrack }}
                     >
-                      <span className="truncate tabular-nums flex items-center gap-1 min-w-0">
-                        <Calendar className={`w-3 h-3 shrink-0 ${isAdaptiveGlass ? glassAccentText : 'text-emerald-300'}`} aria-hidden="true" />
-                        <span className="truncate">
-                          {toArabicNumbers(currentDayDigit)} {currentMonthName} {toArabicNumbers(currentYear)}
-                        </span>
-                      </span>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <span className={`truncate max-w-[82px] flex items-center gap-0.5 ${isAdaptiveGlass ? glassMutedText : 'text-amber-100/85'}`}>
-                          <MapPin className="w-2.5 h-2.5 shrink-0 text-amber-300" aria-hidden="true" />
-                          <span className="truncate">{cityLabel}</span>
-                        </span>
+                      <div
+                        className="h-full rounded-full transition-all duration-300"
+                        style={{
+                          width: `${clampedProgress}%`,
+                          backgroundColor: p.progressFill,
+                        }}
+                      />
+                    </div>
+                    <span
+                      className="block text-center text-[9.5px] mt-1 tabular-nums"
+                      style={{ color: p.mutedText }}
+                    >
+                      مضى {toArabicNumbers(clampedProgress)}٪ من الوقت
+                    </span>
+                  </div>
+                )}
+
+                {/* Single Hairline Divider separating Hero from Open Prayer Schedule */}
+                {showAllPrayersRow && (
+                  <div
+                    className="w-full h-[1px] mb-1.5"
+                    style={{ backgroundColor: p.divider }}
+                  />
+                )}
+
+                {/* 4. Open 6-Prayer Schedule Row (NO outer card box, NO per-cell borders) */}
+                {showAllPrayersRow && (
+                  <div className="grid grid-cols-6 gap-0.5 text-center">
+                    {mainScheduleKeys.map(({ key, label }) => {
+                      const isSunrise = key === 'Sunrise';
+                      const isActive = nextPrayer === key;
+                      const isPrayed = !isSunrise && prayedTodayMap[key] === true;
+                      const isArrived = !isSunrise && isPrayerTimeArrived(key, prayerTimes, internalTime);
+                      const rawTime = ((prayerTimes as Record<string, string>)[key] || '00:00')
+                        .replace(/\s*[صم]\s*$/g, '')
+                        .replace(/\s*(AM|PM)\s*$/gi, '')
+                        .trim();
+                      const formattedTime = toArabicNumbers(rawTime);
+
+                      const nameColor = isActive
+                        ? p.activeCellText
+                        : isPrayed
+                        ? p.doneText
+                        : isSunrise
+                        ? p.mutedText
+                        : isArrived
+                        ? p.secondaryText
+                        : p.mutedText;
+                      const timeColor = isActive
+                        ? p.activeCellText
+                        : isPrayed
+                        ? p.primaryText
+                        : isSunrise
+                        ? p.mutedText
+                        : isArrived
+                        ? p.primaryText
+                        : p.secondaryText;
+
+                      return (
                         <button
+                          key={key}
                           type="button"
-                          onClick={() => triggerRefreshSpin('main')}
-                          aria-label="تحديث الويدجيت"
-                          className={`w-5 h-5 rounded-md border flex items-center justify-center cursor-pointer shrink-0 ${
-                            isAdaptiveGlass && isLightWallpaper
-                              ? 'bg-slate-900/5 hover:bg-slate-900/12 border-slate-900/15 text-slate-700'
-                              : 'bg-white/5 hover:bg-white/15 border-white/10 text-white'
+                          onClick={() => {
+                            if (!isSunrise) handleTogglePrayerWithUndo(key);
+                          }}
+                          disabled={isSunrise}
+                          style={{
+                            backgroundColor: isActive ? p.activeCellBg : 'transparent',
+                          }}
+                          className={`min-h-[44px] rounded-[12px] py-[5px] px-[1px] flex flex-col items-center justify-center transition-colors ${
+                            isSunrise ? 'cursor-default' : 'cursor-pointer'
                           }`}
                         >
-                          <RotateCw
-                            className={`w-2.5 h-2.5 transition-transform duration-500 ${
-                              refreshingId === 'main' ? 'rotate-180' : ''
+                          <span
+                            className={`text-[10.5px] leading-tight truncate max-w-full ${
+                              isActive ? 'font-bold' : 'font-normal'
                             }`}
-                          />
+                            style={{ color: nameColor }}
+                          >
+                            {label}
+                          </span>
+                          <span
+                            className={`text-[10px] tabular-nums leading-tight mt-0.5 truncate max-w-full ${
+                              isActive ? 'font-bold' : 'font-normal'
+                            }`}
+                            style={{ color: timeColor }}
+                          >
+                            {formattedTime}
+                          </span>
+                          <span
+                            className="text-[9px] leading-none mt-0.5 h-[9px]"
+                            style={{
+                              color: isActive ? p.activeCellText : p.doneText,
+                              visibility: isActive || isPrayed ? 'visible' : 'hidden',
+                            }}
+                          >
+                            {isPrayed ? '✓' : '•'}
+                          </span>
                         </button>
-                      </div>
-                    </div>
-                  )}
+                      );
+                    })}
+                  </div>
+                )}
 
-                  {/* Hero Next Prayer / Active Iqama & Clean Countdown */}
-                  {showNextPrayerBox && (
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="min-w-0 text-right">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span
-                            className={`text-sm font-black leading-tight ${
-                              activeIqama
-                                ? isAdaptiveGlass && isLightWallpaper
-                                  ? 'text-emerald-800'
-                                  : 'text-emerald-300'
-                                : ''
-                            }`}
-                          >
-                            {activeIqama
-                              ? `إقامة ${getArabicName(activeIqama.prayerKey)}`
-                              : nextPrayerArabic}
-                          </span>
-                          {!activeIqama && (
-                            <span
-                              className={`text-[10px] font-bold tabular-nums px-1.5 py-0.5 rounded-md border ${
-                                isAdaptiveGlass && isLightWallpaper
-                                  ? 'bg-emerald-700/10 border-emerald-700/20 text-emerald-900'
-                                  : 'bg-amber-300/12 border-amber-300/30 text-amber-200'
-                              }`}
-                            >
-                              {nextPrayerTime}
-                            </span>
-                          )}
-                        </div>
-                        {showContextBadge && contextBadge && !activeIqama && (
-                          <span
-                            className={`text-[9.5px] font-bold inline-block mt-1 px-1.5 py-0.5 rounded-md border ${
-                              contextBadge.isWarning
-                                ? isAdaptiveGlass && isLightWallpaper
-                                  ? 'bg-amber-500/15 border-amber-600/35 text-amber-900'
-                                  : 'bg-amber-400/12 border-amber-300/35 text-amber-100'
-                                : isAdaptiveGlass && isLightWallpaper
-                                ? 'bg-emerald-600/12 border-emerald-700/30 text-emerald-900'
-                                : 'bg-emerald-500/12 border-emerald-400/30 text-emerald-200'
-                            }`}
-                          >
-                            {contextBadge.text}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="shrink-0 text-left">
-                        <span
-                          dir="ltr"
-                          className={`text-xl sm:text-2xl font-black tabular-nums leading-none block tracking-tight ${
-                            isAdaptiveGlass ? glassAccentText : 'text-amber-300'
-                          }`}
-                        >
-                          {activeIqama
-                            ? `${toArabicNumbers(activeIqama.remainingMinutes)} د`
-                            : showLiveChronometer
-                            ? chronometerText
-                            : nextPrayerTime}
-                        </span>
-                        <span
-                          className={`text-[9px] font-bold block mt-1 ${
-                            isAdaptiveGlass ? glassMutedText : 'text-white/65'
-                          }`}
-                        >
-                          {activeIqama ? 'متبقي للإقامة' : `متبقي للأذان`}
-                        </span>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Slim 4-Stage Progress Bar */}
-                  {showProgressBar && (
-                    <FourStageWidgetProgressBar
-                      progressPct={activeIqama ? activeIqama.progressPct : progressPct}
-                      slim
-                    />
-                  )}
-                </div>
-              </div>
-
-              {/* Zone B: Full-Width Uncluttered 5-Prayer Row (every name & time 100% readable) */}
-              {showAllPrayersRow && (
-                <div
-                  className={`px-2.5 sm:px-3.5 py-2 border-t grid grid-cols-5 gap-1.5 text-center ${
-                    isAdaptiveGlass
-                      ? isLightWallpaper
-                        ? 'border-slate-900/10 bg-white/35'
-                        : 'border-white/12 bg-black/20'
-                      : 'border-white/10 bg-[#05101b]/70'
-                  }`}
-                >
-                  {OBLIGATORY_KEYS.map((pKey) => {
-                    const isNext = nextPrayer === pKey && !activeIqama;
-                    const isIqamaNow = activeIqama?.prayerKey === pKey;
-                    const isPrayed = prayedTodayMap[pKey] === true;
-                    const isArrived = isPrayerTimeArrived(pKey, prayerTimes, internalTime);
-                    const isFutureUnprayed = !isArrived && !isPrayed;
-                    const isLegacyFuturePrayed = !isArrived && isPrayed;
-                    const isCurrentDue = currentObligatoryPrayer === pKey && isArrived && !isPrayed && !isIqamaNow;
-                    const IconComp = getPrayerIcon(pKey);
-                    const pTime = toArabicNumbers(
-                      ((prayerTimes as Record<string, string>)[pKey] || '٠٠:٠٠').replace(/\s*[صم]/g, '')
-                    );
-                    const pName = getArabicName(pKey);
-                    const cellTitle = isLegacyFuturePrayed
-                      ? `اضغط لإلغاء توثيق صلاة ${pName} — لم يدخل وقتها بعد`
-                      : isFutureUnprayed
-                      ? `لم يدخل وقت صلاة ${pName} بعد`
-                      : isPrayed
-                      ? `اضغط لإلغاء توثيق صلاة ${pName}`
-                      : `اضغط لتوثيق صلاة ${pName}`;
-                    return (
-                      <button
-                        key={pKey}
-                        type="button"
-                        aria-disabled={isFutureUnprayed || undefined}
-                        onClick={() => handleTogglePrayerWithUndo(pKey)}
-                        className={`py-1.5 px-1 rounded-xl border transition-all flex flex-col items-center justify-center gap-0.5 min-w-0 ${
-                          isIqamaNow
-                            ? 'bg-gradient-to-b from-emerald-400/35 to-emerald-700/25 border-emerald-300/70 border-b-2 border-b-emerald-950/70 shadow-[0_4px_10px_-3px_rgba(16,185,129,0.5),inset_0_1px_0_rgba(255,255,255,0.3)] text-emerald-100 font-black cursor-pointer'
-                            : isNext
-                            ? isAdaptiveGlass && isLightWallpaper
-                              ? 'bg-gradient-to-b from-amber-300/45 to-amber-500/25 border-amber-500/70 border-b-2 border-b-amber-700/50 text-slate-950 font-black cursor-pointer'
-                              : 'bg-gradient-to-b from-amber-300/35 via-amber-400/20 to-amber-700/20 border-amber-200/80 border-b-2 border-b-amber-950/75 shadow-[0_5px_12px_-3px_rgba(234,191,85,0.42),inset_0_1px_0_rgba(255,248,214,0.45)] text-amber-100 font-black cursor-pointer -translate-y-[1px]'
-                            : isLegacyFuturePrayed
-                            ? 'bg-emerald-500/18 border-dashed border-amber-300/60 text-emerald-200 font-bold cursor-pointer'
-                            : isPrayed
-                            ? isAdaptiveGlass && isLightWallpaper
-                              ? 'bg-gradient-to-b from-emerald-500/20 to-emerald-700/10 border-emerald-700/40 text-emerald-900 font-bold cursor-pointer'
-                              : 'bg-gradient-to-b from-emerald-400/28 to-emerald-800/22 border-emerald-300/55 border-b-2 border-b-emerald-950/70 shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] text-emerald-100 font-bold cursor-pointer'
-                            : isFutureUnprayed
-                            ? isAdaptiveGlass && isLightWallpaper
-                              ? 'bg-slate-900/[0.04] border-dashed border-slate-900/15 text-slate-600 opacity-60 cursor-not-allowed'
-                              : 'bg-black/22 shadow-[inset_0_2px_4px_rgba(0,0,0,0.35)] border-dashed border-white/10 text-white/48 opacity-65 cursor-not-allowed'
-                            : isCurrentDue
-                            ? isAdaptiveGlass && isLightWallpaper
-                              ? 'bg-emerald-600/12 border-emerald-700/45 text-slate-900 font-bold cursor-pointer hover:bg-emerald-600/20'
-                              : 'bg-gradient-to-b from-white/12 to-white/[0.04] border-emerald-400/45 border-b-2 border-b-black/50 shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] text-white font-bold cursor-pointer hover:bg-white/14'
-                            : isAdaptiveGlass && isLightWallpaper
-                            ? 'bg-white/40 border-slate-900/10 text-slate-800 hover:bg-white/70 cursor-pointer'
-                            : 'bg-gradient-to-b from-white/[0.06] to-black/20 border-white/10 text-white/80 hover:bg-white/10 cursor-pointer'
-                        }`}
-                        title={cellTitle}
-                      >
-                        <div className="flex items-center justify-center gap-0.5">
-                          {isPrayed ? (
-                            <Check className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
-                          ) : isFutureUnprayed && !isNext ? (
-                            <Clock className="w-2.5 h-2.5 shrink-0 opacity-80" aria-hidden="true" />
-                          ) : (
-                            <IconComp className="w-2.5 h-2.5 shrink-0 opacity-90" aria-hidden="true" />
-                          )}
-                        </div>
-                        <span className="text-[10.5px] font-extrabold leading-tight whitespace-nowrap">
-                          {pName}
-                        </span>
-                        <span
-                          className={`text-[10px] tabular-nums font-bold leading-tight whitespace-nowrap ${
-                            isNext || isIqamaNow
-                              ? ''
-                              : isFutureUnprayed
-                              ? ''
-                              : isAdaptiveGlass && isLightWallpaper
-                              ? 'text-slate-700'
-                              : 'text-white/80'
-                          }`}
-                        >
-                          {pTime}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              {/* Zone C: Sleek Bottom Status / Action Bar */}
-              {showMarkPrayedBtn && (
-                <div
-                  className={`px-3 sm:px-4 py-2 border-t flex items-center justify-between gap-2 text-[11px] ${
-                    isAdaptiveGlass
-                      ? isLightWallpaper
-                        ? 'bg-white/50 border-slate-900/10'
-                        : 'bg-black/28 border-white/15'
-                      : 'bg-[#031316]/90 border-amber-200/15'
-                  }`}
-                >
+                {/* 5. Quiet Optional Dhikr Quote */}
+                {showDhikr && (
                   <button
                     type="button"
-                    aria-disabled={(!isCurrentPrayed && !isCurrentArrived) || undefined}
-                    onClick={() => handleTogglePrayerWithUndo(currentObligatoryPrayer)}
-                    className={`min-h-9 px-4 py-1.5 rounded-xl font-black flex items-center gap-1.5 transition-all whitespace-nowrap border-t ${
-                      isCurrentPrayed
-                        ? 'bg-gradient-to-b from-[#0f6b5d] to-[#063a33] border-white/20 border-b-2 border-b-[#021916] text-emerald-200 shadow-[inset_0_1px_0_rgba(110,231,183,0.3)] cursor-pointer active:translate-y-[1px]'
-                        : isCurrentArrived
-                        ? 'bg-gradient-to-b from-emerald-400 via-emerald-500 to-emerald-600 border-white/30 border-b-[3px] border-b-emerald-900 text-slate-950 shadow-[0_6px_14px_-4px_rgba(16,185,129,0.55),inset_0_1px_0_rgba(255,255,255,0.55)] cursor-pointer active:translate-y-[1px]'
-                        : isAdaptiveGlass && isLightWallpaper
-                        ? 'bg-slate-900/8 border-slate-900/10 text-slate-600 cursor-not-allowed'
-                        : 'bg-black/25 border-white/10 text-white/60 shadow-[inset_0_2px_4px_rgba(0,0,0,0.35)] cursor-not-allowed'
-                    }`}
+                    onClick={onCycleDhikr}
+                    className="mt-1.5 w-full text-center truncate text-[10px] cursor-pointer hover:opacity-80"
+                    style={{ color: p.mutedText }}
                   >
-                    {isCurrentPrayed || isCurrentArrived ? (
-                      <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                    ) : (
-                      <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                    )}
-                    <span>
-                      {isCurrentPrayed
-                        ? `تمت ${currentObligatoryArabic}`
-                        : isCurrentArrived
-                        ? `توثيق ${currentObligatoryArabic}`
-                        : 'لم يدخل وقتها بعد'}
+                    {currentDhikrText}
+                  </button>
+                )}
+
+                {/* 6. Flat Bottom Action Bar: Mark Prayed (primary) | Tasbeeh | Khushu | Reset */}
+                <div className="mt-2 flex items-center gap-[6px]">
+                  {showMarkPrayedBtn && (
+                    <button
+                      type="button"
+                      onClick={() => handleTogglePrayerWithUndo(currentObligatoryPrayer)}
+                      style={{
+                        backgroundColor: isCurrentPrayed ? p.doneSoftBg : p.accentBg,
+                        color: isCurrentPrayed ? p.doneText : p.onAccentFg,
+                      }}
+                      className="flex-[1.25] min-w-0 h-[40px] px-2.5 rounded-[12px] text-[11px] font-bold flex items-center justify-center cursor-pointer transition-opacity hover:opacity-90"
+                    >
+                      <span className="truncate">
+                        {isCurrentPrayed ? `✓ تم: ${currentObligatoryArabic}` : 'تسجيل الصلاة'}
+                      </span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={handleTasbihTap}
+                    aria-label={`التسبيح ${toArabicNumbers(subhaCount)} من ٣٣`}
+                    style={{
+                      backgroundColor: p.secondaryBtnBg,
+                      borderColor: p.secondaryBtnBorder,
+                      color: p.secondaryBtnText,
+                    }}
+                    className="flex-[0.9] min-w-[64px] shrink-0 h-[40px] px-2.5 rounded-[12px] border flex flex-col items-center justify-center leading-none cursor-pointer transition-opacity hover:opacity-90"
+                  >
+                    <span className="text-[10px] font-bold whitespace-nowrap">التسبيح</span>
+                    <span
+                      dir="ltr"
+                      className="text-[10.5px] font-bold tabular-nums whitespace-nowrap mt-[2px]"
+                    >
+                      {toArabicNumbers(subhaCount)}/٣٣
                     </span>
                   </button>
 
-                  <div className="flex items-center gap-2 shrink-0 font-bold">
-                    {showDailyCompletion && (
-                      <span
-                        className={`tabular-nums text-[10.5px] px-2 py-0.5 rounded-lg border ${
-                          isAdaptiveGlass && isLightWallpaper
-                            ? 'bg-emerald-700/10 border-emerald-700/25 text-emerald-900'
-                            : 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]'
-                        }`}
-                      >
-                        {dailyBadgeLabel}
-                      </span>
-                    )}
-                    <span className={`text-[10.5px] ${isAdaptiveGlass ? glassMutedText : 'text-white/75'}`}>
-                      {isCurrentPrayed ? 'تقبل الله' : isCurrentArrived ? 'لم تُصلَّ بعد' : 'انتظار الأذان'}
-                    </span>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsKhushuPreviewActive(!isKhushuPreviewActive)}
+                    style={{
+                      backgroundColor: isKhushuPreviewActive ? p.activeCellBg : p.secondaryBtnBg,
+                      borderColor: isKhushuPreviewActive ? p.activeCellBg : p.secondaryBtnBorder,
+                      color: isKhushuPreviewActive ? p.activeCellText : p.secondaryBtnText,
+                    }}
+                    className="shrink-0 h-[40px] px-2.5 rounded-[12px] border text-[10.5px] font-bold flex items-center justify-center whitespace-nowrap cursor-pointer transition-opacity hover:opacity-90"
+                  >
+                    {isKhushuPreviewActive ? 'الخشوع نشط' : 'الخشوع'}
+                  </button>
+
+                  {subhaCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleResetTasbihWithUndo}
+                      aria-label="إعادة تعيين التسبيح"
+                      style={{
+                        backgroundColor: p.secondaryBtnBg,
+                        borderColor: p.secondaryBtnBorder,
+                        color: p.secondaryBtnText,
+                      }}
+                      className="w-[34px] h-[40px] rounded-[12px] border flex items-center justify-center shrink-0 cursor-pointer transition-opacity hover:opacity-90"
+                    >
+                      <RotateCcw className="w-[14px] h-[14px]" aria-hidden="true" />
+                    </button>
+                  )}
                 </div>
-              )}
+              </div>
             </div>
-          </div>
-        </div>
+          );
+        })()}
 
         {/* 2. CLASSIC CLEAN MINIMAL ALTERNATIVE (Photo-Free Everyday Card for Variety) */}
         <div className="space-y-2 max-w-[540px] mx-auto w-full pt-1">

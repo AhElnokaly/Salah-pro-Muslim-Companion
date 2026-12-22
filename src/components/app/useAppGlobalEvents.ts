@@ -124,7 +124,7 @@ export interface ExecuteAthanSimulationTriggerOptions {
     prayerName?: PrayerName;
     muezzinId?: string;
     autoAthan?: boolean;
-  };
+  } | null;
   current: PrayerName | 'Sunrise' | null;
   next: PrayerName | 'Sunrise' | null;
   setAthanOverlayPrayer: (prayer: PrayerName) => void;
@@ -136,7 +136,7 @@ export interface ExecuteAthanSimulationTriggerOptions {
 }
 
 export async function executeAthanSimulationTrigger({
-  detail = {},
+  detail,
   current,
   next,
   setAthanOverlayPrayer,
@@ -146,16 +146,17 @@ export async function executeAthanSimulationTrigger({
   isNativePlatform = Capacitor.isNativePlatform(),
   getRingCoordinatorEnabledImpl = getRingCoordinatorEnabled,
 }: ExecuteAthanSimulationTriggerOptions): Promise<void> {
+  const safeDetail = detail ?? {};
   const activePrayer =
-    (detail.prayerName as PrayerName) ||
+    (safeDetail.prayerName as PrayerName) ||
     (current && current !== 'Sunrise' ? current : next === 'Sunrise' ? 'Dhuhr' : next) ||
     'Dhuhr';
-  const muezzinId = detail.muezzinId as string | undefined;
+  const muezzinId = safeDetail.muezzinId as string | undefined;
 
   setAthanOverlayPrayer(activePrayer);
   setShowAthanOverlay(true);
 
-  if (detail.autoAthan && isNativePlatform) {
+  if (safeDetail.autoAthan && isNativePlatform) {
     let coordinatorEnabled = false;
     try {
       coordinatorEnabled = Boolean(await getRingCoordinatorEnabledImpl());

@@ -50,6 +50,43 @@ object WidgetAppearancePrefs {
     }
 
     /**
+     * Loads the explicit Day/Night mode for a single widget instance.
+     * Any unset or legacy AUTO value resolves deterministically from system mode.
+     */
+    fun loadThemeMode(context: Context, appWidgetId: Int): WidgetThemeMode {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString(prefix(appWidgetId) + SUFFIX_THEME, null)
+        return when {
+            raw.equals(WidgetThemeMode.DAY.storageKey, ignoreCase = true) -> WidgetThemeMode.DAY
+            raw.equals(WidgetThemeMode.NIGHT.storageKey, ignoreCase = true) -> WidgetThemeMode.NIGHT
+            else -> if (WidgetAppearanceResolver.isSystemDarkMode(context)) WidgetThemeMode.NIGHT else WidgetThemeMode.DAY
+        }
+    }
+
+    /**
+     * Persists ONLY the explicit Day/Night theme for this appWidgetId.
+     * Other widget instances and global prayer/Tasbeeh/Dhikr data are untouched.
+     */
+    fun saveThemeMode(context: Context, appWidgetId: Int, mode: WidgetThemeMode) {
+        val explicit = if (mode == WidgetThemeMode.DAY) WidgetThemeMode.DAY else WidgetThemeMode.NIGHT
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(prefix(appWidgetId) + SUFFIX_THEME, explicit.storageKey)
+            .apply()
+    }
+
+    /**
+     * Resets only this widget instance's theme preference to the calm Night default.
+     */
+    fun resetThemeMode(context: Context, appWidgetId: Int): WidgetThemeMode {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .remove(prefix(appWidgetId) + SUFFIX_THEME)
+            .apply()
+        return if (WidgetAppearanceResolver.isSystemDarkMode(context)) WidgetThemeMode.NIGHT else WidgetThemeMode.DAY
+    }
+
+    /**
      * Resets only this widget instance's visual appearance to the recommended default.
      * Never deletes prayer records, Dhikr progress, or Tasbeeh counts.
      */

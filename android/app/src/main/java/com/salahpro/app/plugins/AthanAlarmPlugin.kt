@@ -87,13 +87,13 @@ class AthanAlarmPlugin : Plugin() {
         const val KEY_ATHAN_DURATION_SIG_PREFIX = "athan_duration_sig_"
         const val EXTRA_LIST_ORDER = "extra_list_order"
 
-        @JvmStatic
         @Synchronized
-        fun logNativeEvent(
+        private fun logNativeEventInternal(
             context: Context,
             event: String,
             details: String = "",
-            error: String? = null
+            error: String? = null,
+            sync: Boolean = false
         ) {
             try {
                 val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -118,7 +118,12 @@ class AthanAlarmPlugin : Plugin() {
                 } else {
                     array
                 }
-                prefs.edit().putString(KEY_NATIVE_EVENT_LOG, trimmedArray.toString()).apply()
+                val editor = prefs.edit().putString(KEY_NATIVE_EVENT_LOG, trimmedArray.toString())
+                if (sync) {
+                    editor.commit()
+                } else {
+                    editor.apply()
+                }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to log native event: $event", e)
             }
@@ -129,10 +134,41 @@ class AthanAlarmPlugin : Plugin() {
             context: Context,
             event: String,
             details: String = "",
+            error: String? = null
+        ) {
+            logNativeEventInternal(context, event, details, error, sync = false)
+        }
+
+        @JvmStatic
+        fun logNativeEvent(
+            context: Context,
+            event: String,
+            details: String = "",
             throwable: Throwable
         ) {
             val errStr = "${throwable.javaClass.simpleName}: ${throwable.message ?: "no message"}"
-            logNativeEvent(context, event, details, errStr)
+            logNativeEventInternal(context, event, details, errStr, sync = false)
+        }
+
+        @JvmStatic
+        fun logNativeEventSync(
+            context: Context,
+            event: String,
+            details: String = "",
+            error: String? = null
+        ) {
+            logNativeEventInternal(context, event, details, error, sync = true)
+        }
+
+        @JvmStatic
+        fun logNativeEventSync(
+            context: Context,
+            event: String,
+            details: String = "",
+            throwable: Throwable
+        ) {
+            val errStr = "${throwable.javaClass.simpleName}: ${throwable.message ?: "no message"}"
+            logNativeEventInternal(context, event, details, errStr, sync = true)
         }
 
         @JvmStatic
@@ -231,7 +267,8 @@ class AthanAlarmPlugin : Plugin() {
             soundType: String = "reminder",
             notifyMode: String = "both",
             autoKhushu: Boolean = false,
-            listOrder: Int = 0
+            listOrder: Int = 0,
+            requestCode: Int = -1
         ): Intent {
             val resolvedType = if (alarmType.isNotEmpty()) {
                 alarmType
@@ -259,6 +296,9 @@ class AthanAlarmPlugin : Plugin() {
                 putExtra("notifyMode", notifyMode)
                 putExtra("autoKhushu", autoKhushu)
                 putExtra(EXTRA_LIST_ORDER, listOrder)
+                if (requestCode >= 0) {
+                    putExtra("requestCode", requestCode)
+                }
             }
         }
 
@@ -446,7 +486,8 @@ class AthanAlarmPlugin : Plugin() {
                         soundType = soundType,
                         notifyMode = notifyMode,
                         autoKhushu = autoKhushu,
-                        listOrder = listOrder
+                        listOrder = listOrder,
+                        requestCode = reqCode
                     )
                     val pendingIntent = getAthanPendingIntent(context, reqCode, intent)
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {

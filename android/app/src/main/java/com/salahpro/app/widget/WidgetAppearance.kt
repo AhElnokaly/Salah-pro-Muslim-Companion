@@ -167,7 +167,111 @@ data class WidgetResolvedPalette(
     val headerIconTint: Int
 )
 
+/**
+ * Explicit flat Day/Night appearance palette for the Main Salah Widget.
+ * Values mirror the Hemmaty app tokens in src/index.css for visual unity
+ * across the home-screen widget, native config preview, and in-app preview.
+ *
+ * Background image / gradient / accent-swatch customization is postponed
+ * to a future phase; these tokens provide clean, high-contrast flat surfaces.
+ */
+data class MainWidgetPalette(
+    val isDark: Boolean,
+    val surfaceBg: Int,
+    val surfaceBorder: Int,
+    val dividerColor: Int,
+    val primaryText: Int,
+    val secondaryText: Int,
+    val mutedText: Int,
+    val accentBg: Int,
+    val onAccentFg: Int,
+    val accentText: Int,
+    val activeCellBg: Int,
+    val activeCellText: Int,
+    val doneSoftBg: Int,
+    val doneText: Int,
+    val warningText: Int,
+    val progressTrack: Int,
+    val progressFill: Int,
+    val secondaryBtnBg: Int,
+    val secondaryBtnBorder: Int,
+    val secondaryBtnText: Int,
+    val headerIconTint: Int
+)
+
 object WidgetAppearanceResolver {
+
+    /**
+     * Resolves an explicit DAY or NIGHT mode for the Main Salah Widget.
+     * Legacy AUTO or unknown values fall back deterministically using system theme.
+     */
+    fun normalizeExplicitTheme(context: Context, mode: WidgetThemeMode): WidgetThemeMode {
+        return when (mode) {
+            WidgetThemeMode.DAY -> WidgetThemeMode.DAY
+            WidgetThemeMode.NIGHT -> WidgetThemeMode.NIGHT
+            WidgetThemeMode.AUTO -> if (isSystemDarkMode(context)) WidgetThemeMode.NIGHT else WidgetThemeMode.DAY
+        }
+    }
+
+    /**
+     * Single source of truth for Main Salah Widget Day & Night flat colors.
+     * Mirrored 1:1 in src/components/widgets/AndroidWidgetsShowcase.tsx.
+     */
+    fun resolveMainDayNight(mode: WidgetThemeMode): MainWidgetPalette {
+        return if (mode == WidgetThemeMode.DAY) {
+            // Day — warm Hemmaty light card surface (#FFFFFF / #E2D8C3 / #F3EEE3)
+            // Emerald-700 (#047857) gives 5.48:1 contrast with white ink (WCAG AA).
+            MainWidgetPalette(
+                isDark = false,
+                surfaceBg = 0xFFFFFFFF.toInt(),
+                surfaceBorder = 0xFFE2D8C3.toInt(),
+                dividerColor = 0xFFE2D8C3.toInt(),
+                primaryText = 0xFF1E293B.toInt(),
+                secondaryText = 0xFF475569.toInt(),
+                mutedText = 0xFF556377.toInt(),
+                accentBg = 0xFF047857.toInt(),
+                onAccentFg = 0xFFFFFFFF.toInt(),
+                accentText = 0xFF047857.toInt(),
+                activeCellBg = 0xFFECFDF5.toInt(),
+                activeCellText = 0xFF047857.toInt(),
+                doneSoftBg = 0xFFECFDF5.toInt(),
+                doneText = 0xFF047857.toInt(),
+                warningText = 0xFF991B1B.toInt(),
+                progressTrack = 0xFFE2D8C3.toInt(),
+                progressFill = 0xFF047857.toInt(),
+                secondaryBtnBg = 0xFFF3EEE3.toInt(),
+                secondaryBtnBorder = 0xFFE2D8C3.toInt(),
+                secondaryBtnText = 0xFF1E293B.toInt(),
+                headerIconTint = 0xFF475569.toInt()
+            )
+        } else {
+            // Night — calm Hemmaty dark card surface (#14191B / #252E32 / #1D2427)
+            // Emerald-500 (#10B981) with dark ink (#0B0F10) gives 7.7:1 contrast.
+            MainWidgetPalette(
+                isDark = true,
+                surfaceBg = 0xFF14191B.toInt(),
+                surfaceBorder = 0xFF252E32.toInt(),
+                dividerColor = 0xFF252E32.toInt(),
+                primaryText = 0xFFF3F5F6.toInt(),
+                secondaryText = 0xFFA3ADB3.toInt(),
+                mutedText = 0xFF8B969C.toInt(),
+                accentBg = 0xFF10B981.toInt(),
+                onAccentFg = 0xFF0B0F10.toInt(),
+                accentText = 0xFF34D399.toInt(),
+                activeCellBg = 0xFF1A2B26.toInt(),
+                activeCellText = 0xFF6EE7B7.toInt(),
+                doneSoftBg = 0xFF1A2B26.toInt(),
+                doneText = 0xFF6EE7B7.toInt(),
+                warningText = 0xFFFCA5A5.toInt(),
+                progressTrack = 0xFF252E32.toInt(),
+                progressFill = 0xFF10B981.toInt(),
+                secondaryBtnBg = 0xFF1D2427.toInt(),
+                secondaryBtnBorder = 0xFF252E32.toInt(),
+                secondaryBtnText = 0xFFF3F5F6.toInt(),
+                headerIconTint = 0xFFA3ADB3.toInt()
+            )
+        }
+    }
 
     private const val DARK_INK = 0xFF0F172A.toInt()
     private const val LIGHT_INK = 0xFFFFFFFF.toInt()

@@ -186,4 +186,31 @@ describe('useAppGlobalEvents - ?autoAthan=true native RingCoordinator guard', ()
     assert.equal(overlayOpen, true);
     assert.deepEqual(toggleCalls, [{ muezzinId: 'makkah', prayerName: 'Dhuhr' }]);
   });
+
+  it('Handles null CustomEvent.detail without throwing (e.g. AppHeader simulator trigger)', async () => {
+    let overlayPrayer: PrayerName | null = null;
+    let overlayOpen = false;
+    const toggleCalls: Array<{ muezzinId?: string; prayerName?: PrayerName }> = [];
+
+    await executeAthanSimulationTrigger({
+      detail: null,
+      current: 'Asr',
+      next: 'Maghrib',
+      setAthanOverlayPrayer: (p) => {
+        overlayPrayer = p;
+      },
+      setShowAthanOverlay: (show) => {
+        overlayOpen = show;
+      },
+      globalAudioRef: { current: null },
+      togglePlayAthanGlobal: (muezzinId, prayerName) => {
+        toggleCalls.push({ muezzinId, prayerName });
+      },
+      isNativePlatform: false,
+    });
+
+    assert.equal(overlayPrayer, 'Asr');
+    assert.equal(overlayOpen, true);
+    assert.deepEqual(toggleCalls, [{ muezzinId: undefined, prayerName: 'Asr' }]);
+  });
 });
