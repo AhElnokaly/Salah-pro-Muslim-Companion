@@ -911,29 +911,29 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
           // Exact 1:1 mirror of WidgetAppearanceResolver.resolveMainDayNight(...) in WidgetAppearance.kt
           const p = isMainDay
             ? {
-                surfaceBg: '#FCFBF8',
-                surfaceBorder: '#E3DCD0',
-                divider: '#DFD7C8',
-                diamondAccent: '#0E7C7B',
-                controlBtnBg: '#F4EFE6',
-                controlBtnBorder: '#DDD4C4',
-                primaryText: '#16292B',
-                secondaryText: '#485E60',
-                mutedText: '#5C7072',
+                surfaceBg: '#F3EEE3',
+                surfaceBorder: '#E2D8C3',
+                divider: '#E2D8C3',
+                diamondAccent: '#0B6E5C',
+                controlBtnBg: '#FAF7F0',
+                controlBtnBorder: '#E2D8C3',
+                primaryText: '#1E293B',
+                secondaryText: '#475569',
+                mutedText: '#556377',
                 accentBg: '#0B6E5C',
                 onAccentFg: '#FFFFFF',
                 accentText: '#0B6E5C',
-                goldColor: '#B8862D',
+                goldColor: '#92400E',
                 activeCellBg: '#E6F4F1',
                 activeCellText: '#0B6E5C',
                 doneSoftBg: '#E6F4F1',
                 doneText: '#0B6E5C',
                 warningText: '#B91C1C',
-                progressTrack: '#E7E2D8',
+                progressTrack: '#DDD3BE',
                 progressFill: '#0B6E5C',
-                secondaryBtnBg: '#F2EDE3',
-                secondaryBtnBorder: '#DDD4C4',
-                secondaryBtnText: '#1E2F31',
+                secondaryBtnBg: '#FAF7F0',
+                secondaryBtnBorder: '#E2D8C3',
+                secondaryBtnText: '#1E293B',
                 headerIconTint: '#3E5557',
               }
             : {
@@ -995,9 +995,10 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
           const showHeaderOccasionDot = showDate && (isFriday || isWhiteDaysOccasion);
           const occasionLabel = isFriday ? 'يوم الجمعة' : 'الأيام البيض';
           const heroPrayerKey = isMainCountUp && prevPrayerKey ? prevPrayerKey : (nextPrayer as PrayerName);
+          const highlightedPrayerKey = heroPrayerKey;
           const renderHeroPrayerIcon = () => {
             const iconProps = {
-              className: 'w-[16px] h-[16px] shrink-0',
+              className: 'w-[20px] h-[20px] shrink-0',
               style: { color: p.accentText },
               strokeWidth: 1.8,
               'aria-hidden': true as const,
@@ -1016,8 +1017,6 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
             { key: 'Maghrib', label: 'المغرب' },
             { key: 'Isha', label: 'العشاء' },
           ];
-          const prayedClamped = Math.min(5, Math.max(0, dailyPrayedCount));
-          const dailyCompletionPct = Math.round((prayedClamped / 5) * 100);
           const tasbeehTarget =
             subhaCount < 33 ? 33 : subhaCount < 100 ? 100 : (Math.floor(subhaCount / 100) + 1) * 100;
 
@@ -1105,7 +1104,7 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                   )}
                   <div className="flex-1 min-w-0 flex items-center gap-1.5">
                     <span
-                      className="truncate text-[11px] font-bold text-right"
+                      className="truncate text-[12px] font-bold text-right"
                       style={{ color: p.secondaryText }}
                     >
                       {showDate ? mainShortDate : ''}
@@ -1128,11 +1127,11 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                   )}
                   {cityLabel && (
                     <span
-                      className="flex items-center gap-[3px] shrink-0 max-w-[92px] text-[10.5px] font-normal ms-0.5"
+                      className="flex items-center gap-[3px] shrink-0 max-w-[100px] text-[12px] font-normal ms-0.5"
                       style={{ color: p.secondaryText }}
                     >
                       <MapPin
-                        className="w-[11px] h-[11px] shrink-0"
+                        className="w-[12px] h-[12px] shrink-0"
                         style={{ color: p.accentText }}
                         aria-hidden="true"
                       />
@@ -1180,32 +1179,32 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
 
                 {/* B. Primary Hero Focus: Count-Up (+) first 25% (max 60m) then Next Prayer Countdown */}
                 {showNextPrayerBox && (
-                  <div className="flex flex-col items-center justify-center text-center pt-2.5 pb-2">
+                  <div className="flex flex-col items-center justify-center text-center pt-2 pb-1.5">
                     <span
-                      className="text-[10px] font-normal leading-tight"
+                      className="text-[12px] font-normal leading-tight"
                       style={{ color: isMainCountUp ? p.accentText : p.secondaryText }}
                     >
                       {heroKicker}
                     </span>
-                    <div className="flex items-center justify-center gap-1.5 mt-0.5 min-h-[28px]">
+                    <div className="flex items-center justify-center gap-1.5 mt-0.5 min-h-[32px]">
                       {renderHeroPrayerIcon()}
                       <span
-                        className="text-[22px] font-bold leading-snug"
+                        className="text-[24px] font-bold leading-snug"
                         style={{ color: p.primaryText }}
                       >
                         {heroTitle}
                       </span>
                     </div>
                     {/* Borderless Timer directly on the surface */}
-                    <div className="flex items-center justify-center gap-1.5 mt-0.5 min-h-[28px]">
+                    <div className="flex items-center justify-center gap-1.5 mt-0.5 min-h-[32px]">
                       <Clock
-                        className="w-[15px] h-[15px] shrink-0"
+                        className="w-[17px] h-[17px] shrink-0"
                         style={{ color: p.accentText }}
                         aria-hidden="true"
                       />
                       <span
                         dir={!isMainCountUp && showLiveChronometer ? 'ltr' : 'rtl'}
-                        className="text-[22px] font-bold tabular-nums leading-snug tracking-tight"
+                        className="text-[24px] font-bold tabular-nums leading-snug tracking-tight"
                         style={{ color: isMainCountUp ? p.accentText : p.primaryText }}
                       >
                         {mainTimerText}
@@ -1213,13 +1212,13 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                     </div>
                     {/* Quiet Supporting Meta Line (only warning badges appear here; occasions moved to gold header dot) */}
                     <div
-                      className="flex items-center justify-center gap-1.5 mt-0.5 text-[10px] max-w-full px-1.5 leading-snug"
+                      className="flex items-center justify-center gap-1.5 mt-0.5 text-[12px] max-w-full px-1.5 leading-snug"
                       style={{ color: p.secondaryText }}
                     >
                       <span className="tabular-nums shrink-0">{mainMetaTimeText}</span>
                       {showContextBadge && contextBadge?.isWarning && (
                         <span
-                          className="truncate max-w-[160px]"
+                          className="truncate max-w-[180px]"
                           style={{ color: p.warningText }}
                         >
                           • {contextBadge.text}
@@ -1229,38 +1228,86 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                   </div>
                 )}
 
-                {/* C. Daily Progress: Clear X/5 relationship + ONE restrained horizontal accent bar */}
-                {showProgressBar && showNextPrayerBox && (
-                  <div className="mt-0.5 mb-1.5">
-                    {showDailyCompletion && (
-                      <div className="flex items-center justify-between gap-2 mb-1">
-                        <span className="text-[9.5px] font-normal" style={{ color: p.secondaryText }}>
-                          تقدم اليوم
-                        </span>
-                        <span
-                          className="text-[10px] font-bold tabular-nums"
-                          style={{ color: prayedClamped >= 5 ? p.doneText : p.accentText }}
-                        >
-                          {prayedClamped >= 5
-                            ? '٥ من ٥ صلوات ✓'
-                            : `${toArabicNumbers(prayedClamped)} من ٥ صلوات`}
-                        </span>
-                      </div>
-                    )}
-                    <div
-                      className="w-full h-[6px] rounded-full overflow-hidden flex justify-start"
-                      style={{ backgroundColor: p.progressTrack }}
-                    >
+                {/* C. Hero-style 4-stage color-coded quarter progress track with milestone dots */}
+                {showProgressBar && showNextPrayerBox && (() => {
+                  const stagePalette = isMainDay
+                    ? ['#059669', '#2563EB', '#D97706', '#DC2626']
+                    : ['#10B981', '#60A5FA', '#F59E0B', '#F87171'];
+                  const pct = Math.min(100, Math.max(0, progressPct));
+                  const currentLabel = getArabicName(prevPrayerKey || currentObligatoryPrayer);
+                  return (
+                    <div className="mt-0.5 mb-1.5">
+                      {showDailyCompletion && (
+                        <div className="flex items-center justify-between gap-2 mb-1.5 text-[12px] font-semibold">
+                          <span className="flex items-center gap-1 truncate">
+                            <span style={{ color: p.secondaryText }}>الحالية:</span>
+                            <span style={{ color: p.accentText }}>{currentLabel}</span>
+                          </span>
+                          <span className="flex items-center gap-1 truncate">
+                            <span style={{ color: p.secondaryText }}>التالية:</span>
+                            <span style={{ color: p.goldColor }}>{nextPrayerArabic}</span>
+                          </span>
+                        </div>
+                      )}
                       <div
-                        className="h-full rounded-full transition-all duration-300"
-                        style={{
-                          width: `${dailyCompletionPct}%`,
-                          backgroundColor: p.progressFill,
-                        }}
-                      />
+                        className="grid grid-cols-4 gap-1.5 items-center w-full h-[16px]"
+                        aria-label={`نسبة انقضاء وقت الصلاة الحالية: ${toArabicNumbers(Math.round(pct))}٪`}
+                      >
+                        {stagePalette.map((stageColor, idx) => {
+                          const start = idx * 25;
+                          const end = (idx + 1) * 25;
+                          const localPct = Math.min(100, Math.max(0, ((pct - start) / 25) * 100));
+                          const isPassed = pct >= end;
+                          const isActive = (pct >= start && pct < end) || (idx === 3 && pct >= 100);
+                          return (
+                            <div key={start} className="flex items-center gap-1">
+                              <div
+                                className="flex-1 h-[8px] rounded-full overflow-hidden border"
+                                style={{
+                                  backgroundColor: p.progressTrack,
+                                  borderColor: p.surfaceBorder,
+                                }}
+                              >
+                                <div
+                                  className="h-full rounded-full transition-all duration-700 ease-out"
+                                  style={{
+                                    width: `${localPct}%`,
+                                    backgroundColor: stageColor,
+                                  }}
+                                />
+                              </div>
+                              <span
+                                className="rounded-full shrink-0 transition-colors"
+                                style={
+                                  isPassed
+                                    ? {
+                                        width: 8,
+                                        height: 8,
+                                        backgroundColor: stageColor,
+                                        border: `1.5px solid ${isMainDay ? 'rgba(255,255,255,0.8)' : 'rgba(255,255,255,0.6)'}`,
+                                      }
+                                    : isActive
+                                      ? {
+                                          width: 12,
+                                          height: 12,
+                                          backgroundColor: '#FFFFFF',
+                                          border: `2.5px solid ${stageColor}`,
+                                        }
+                                      : {
+                                          width: 8,
+                                          height: 8,
+                                          backgroundColor: p.progressTrack,
+                                          border: `1.5px solid ${p.surfaceBorder}`,
+                                        }
+                                }
+                              />
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
-                )}
+                  );
+                })()}
 
                 {/* Ornamental Hairline Divider with Centered Diamond */}
                 {showAllPrayersRow && (
@@ -1298,7 +1345,7 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                         <path d="M2,19.5h20v1.8h-20z" />
                       </svg>
                       <span
-                        className="text-[9.5px] font-bold leading-none"
+                        className="text-[12px] font-bold leading-none"
                         style={{ color: p.secondaryText }}
                       >
                         مواقيت الصلاة
@@ -1308,7 +1355,7 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                     <div className="flex items-center">
                       {mainScheduleKeys.map(({ key, label }, idx) => {
                         const isSunrise = key === 'Sunrise';
-                        const isActive = nextPrayer === key;
+                        const isActive = key === highlightedPrayerKey;
                         const isPrayed = !isSunrise && prayedTodayMap[key] === true;
                         const isArrived = !isSunrise && isPrayerTimeArrived(key, prayerTimes, internalTime);
                         const rawTime = ((prayerTimes as Record<string, string>)[key] || '00:00')
@@ -1318,7 +1365,7 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                         const formattedTime = toArabicNumbers(rawTime);
 
                         const nameColor = isActive
-                          ? p.activeCellText
+                          ? p.onAccentFg
                           : isPrayed
                           ? p.doneText
                           : isSunrise
@@ -1327,7 +1374,7 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                           ? p.goldColor
                           : p.mutedText;
                         const timeColor = isActive
-                          ? p.activeCellText
+                          ? p.onAccentFg
                           : isPrayed
                           ? p.primaryText
                           : isSunrise
@@ -1336,7 +1383,7 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                           ? p.primaryText
                           : p.secondaryText;
                         const dotColor = isActive
-                          ? p.activeCellText
+                          ? p.onAccentFg
                           : isPrayed
                           ? p.doneText
                           : p.goldColor;
@@ -1346,7 +1393,7 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                           <React.Fragment key={key}>
                             {idx > 0 && (
                               <span
-                                className="w-[1px] h-[26px] shrink-0"
+                                className="w-[1px] h-[34px] shrink-0"
                                 style={{ backgroundColor: p.divider }}
                                 aria-hidden="true"
                               />
@@ -1358,21 +1405,14 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                               }}
                               disabled={isSunrise}
                               style={{
-                                backgroundColor: isActive ? p.activeCellBg : 'transparent',
+                                backgroundColor: isActive ? p.accentBg : 'transparent',
                               }}
-                              className={`relative flex-1 min-w-0 min-h-[42px] rounded-[10px] py-[4px] px-[1px] flex flex-col items-center justify-center overflow-hidden transition-colors ${
+                              className={`relative flex-1 min-w-0 min-h-[52px] rounded-[12px] py-[4px] px-[1px] flex flex-col items-center justify-center overflow-hidden transition-colors ${
                                 isSunrise ? 'cursor-default' : 'cursor-pointer'
                               }`}
                             >
-                              {isActive && (
-                                <span
-                                  className="absolute top-0 inset-x-[6px] h-[2px] rounded-full"
-                                  style={{ backgroundColor: p.accentText }}
-                                  aria-hidden="true"
-                                />
-                              )}
                               <span
-                                className={`text-[10px] leading-tight truncate max-w-full ${
+                                className={`text-[13px] leading-tight truncate max-w-full ${
                                   isActive ? 'font-bold' : 'font-normal'
                                 }`}
                                 style={{ color: nameColor }}
@@ -1380,7 +1420,7 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                                 {label}
                               </span>
                               <span
-                                className={`text-[9.5px] tabular-nums leading-tight mt-0.5 truncate max-w-full ${
+                                className={`text-[13px] tabular-nums leading-tight mt-0.5 truncate max-w-full ${
                                   isActive ? 'font-bold' : 'font-normal'
                                 }`}
                                 style={{ color: timeColor }}
@@ -1388,7 +1428,7 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                                 {formattedTime}
                               </span>
                               <span
-                                className="text-[9px] leading-none mt-0.5 h-[9px]"
+                                className="text-[12px] leading-none mt-0.5 h-[12px]"
                                 style={{
                                   color: dotColor,
                                   visibility: showStateDot ? 'visible' : 'hidden',
@@ -1411,12 +1451,12 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                       <span className="flex-1 h-[1px]" style={{ backgroundColor: p.divider }} />
                       <span className="flex items-center gap-1 shrink-0">
                         <Leaf
-                          className="w-[10px] h-[10px]"
+                          className="w-[11px] h-[11px]"
                           style={{ color: p.accentText }}
                           aria-hidden="true"
                         />
                         <span
-                          className="text-[9px] font-bold leading-none"
+                          className="text-[12px] font-bold leading-none"
                           style={{ color: p.secondaryText }}
                         >
                           ذكر اليوم
@@ -1427,7 +1467,7 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                     <button
                       type="button"
                       onClick={onCycleDhikr}
-                      className="mt-1 w-full text-center truncate text-[10px] cursor-pointer hover:opacity-80"
+                      className="mt-1 w-full text-center truncate text-[12px] cursor-pointer hover:opacity-80"
                       style={{ color: p.mutedText }}
                     >
                       {currentDhikrText}
@@ -1445,7 +1485,7 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                         backgroundColor: isCurrentPrayed ? p.doneSoftBg : p.accentBg,
                         color: isCurrentPrayed ? p.doneText : p.onAccentFg,
                       }}
-                      className="flex-[1.15] min-w-0 h-[36px] px-2 rounded-[12px] text-[11px] font-bold flex items-center justify-center cursor-pointer transition-opacity hover:opacity-90"
+                      className="flex-[1.15] min-w-0 h-[36px] px-2 rounded-[12px] text-[12px] font-bold flex items-center justify-center cursor-pointer transition-opacity hover:opacity-90"
                     >
                       <span className="truncate">
                         {isCurrentPrayed ? `✓ تم: ${currentObligatoryArabic}` : 'تسجيل الصلاة'}
@@ -1483,7 +1523,7 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                       <circle cx="5.4" cy="13.2" r="2.1" />
                       <circle cx="6.4" cy="7.4" r="2.1" />
                     </svg>
-                    <span className="text-[10px] font-bold tabular-nums whitespace-nowrap">
+                    <span className="text-[12px] font-bold tabular-nums whitespace-nowrap">
                       التسبيح {toArabicNumbers(subhaCount)}/{toArabicNumbers(tasbeehTarget)}
                     </span>
                   </button>
@@ -1498,7 +1538,7 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                       borderColor: isKhushuPreviewActive ? p.activeCellBg : p.secondaryBtnBorder,
                       color: isKhushuPreviewActive ? p.activeCellText : p.secondaryBtnText,
                     }}
-                    className="shrink-0 h-[36px] px-2.5 rounded-[12px] border text-[10px] font-bold flex items-center justify-center whitespace-nowrap cursor-pointer transition-opacity hover:opacity-90"
+                    className="shrink-0 h-[36px] px-2.5 rounded-[12px] border text-[12px] font-bold flex items-center justify-center whitespace-nowrap cursor-pointer transition-opacity hover:opacity-90"
                   >
                     {isKhushuPreviewActive ? 'الخشوع نشط' : 'الخشوع'}
                   </button>

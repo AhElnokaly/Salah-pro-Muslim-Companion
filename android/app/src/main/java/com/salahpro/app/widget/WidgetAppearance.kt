@@ -232,42 +232,46 @@ object WidgetAppearanceResolver {
      */
     fun resolveMainDayNight(mode: WidgetThemeMode): MainWidgetPalette {
         return if (mode == WidgetThemeMode.DAY) {
-            // Day — warm calm ivory paper (#FCFBF8), deep slate-teal ink (#16292B),
-            // restrained emerald-teal accent (#0B6E5C, 6.1:1 contrast with white ink).
+            // Day — matches src/index.css light tokens:
+            // surface #F3EEE3 (--surface-raised), inner #FAF7F0 (--surface-page), border #E2D8C3 (--line).
+            // All text/background pairs verified WCAG >= 4.5:1:
+            // #1E293B on #F3EEE3 = 12.64:1, #475569 = 6.55:1, #556377 = 5.28:1,
+            // #0B6E5C on #F3EEE3 = 5.34:1, #FFFFFF on #0B6E5C = 6.18:1,
+            // #92400E on #F3EEE3 = 6.13:1 (darker than #B45309 4.34:1 and #B8862D 2.80:1).
             MainWidgetPalette(
                 isDark = false,
-                surfaceBg = 0xFFFCFBF8.toInt(),
-                surfacePage = 0xFFF5F1E8.toInt(),
-                surfaceBorder = 0xFFE3DCD0.toInt(),
-                dividerColor = 0xFFDFD7C8.toInt(),
-                diamondAccent = 0xFF0E7C7B.toInt(),
-                controlBtnBg = 0xFFF4EFE6.toInt(),
-                controlBtnBorder = 0xFFDDD4C4.toInt(),
-                primaryText = 0xFF16292B.toInt(),
-                secondaryText = 0xFF485E60.toInt(),
-                mutedText = 0xFF5C7072.toInt(),
+                surfaceBg = 0xFFF3EEE3.toInt(),
+                surfacePage = 0xFFFAF7F0.toInt(),
+                surfaceBorder = 0xFFE2D8C3.toInt(),
+                dividerColor = 0xFFE2D8C3.toInt(),
+                diamondAccent = 0xFF0B6E5C.toInt(),
+                controlBtnBg = 0xFFFAF7F0.toInt(),
+                controlBtnBorder = 0xFFE2D8C3.toInt(),
+                primaryText = 0xFF1E293B.toInt(),
+                secondaryText = 0xFF475569.toInt(),
+                mutedText = 0xFF556377.toInt(),
                 accentBg = 0xFF0B6E5C.toInt(),
                 onAccentFg = 0xFFFFFFFF.toInt(),
                 accentText = 0xFF0B6E5C.toInt(),
-                goldColor = 0xFFB8862D.toInt(),
+                goldColor = 0xFF92400E.toInt(),
                 activeCellBg = 0xFFE6F4F1.toInt(),
                 activeCellText = 0xFF0B6E5C.toInt(),
                 doneSoftBg = 0xFFE6F4F1.toInt(),
                 doneText = 0xFF0B6E5C.toInt(),
                 warningText = 0xFFB91C1C.toInt(),
-                progressTrack = 0xFFE7E2D8.toInt(),
-                progressTrackBorder = 0xFFDDD4C4.toInt(),
+                progressTrack = 0xFFDDD3BE.toInt(),
+                progressTrackBorder = 0xFFE2D8C3.toInt(),
                 progressFill = 0xFF0B6E5C.toInt(),
-                // Legacy stage tokens retained for helper compatibility
-                stage1Color = 0xFF0B6E5C.toInt(),
-                stage2Color = 0xFF0E7C7B.toInt(),
-                stage3Color = 0xFFB8862D.toInt(),
-                stage4Color = 0xFFB91C1C.toInt(),
+                // Exact Hero Card 4-stage progress bar tokens (src/index.css :root)
+                stage1Color = 0xFF059669.toInt(),
+                stage2Color = 0xFF2563EB.toInt(),
+                stage3Color = 0xFFD97706.toInt(),
+                stage4Color = 0xFFDC2626.toInt(),
                 stageActiveDotCore = 0xFFFFFFFF.toInt(),
-                stagePendingDotFill = 0xFFDDD4C4.toInt(),
-                secondaryBtnBg = 0xFFF2EDE3.toInt(),
-                secondaryBtnBorder = 0xFFDDD4C4.toInt(),
-                secondaryBtnText = 0xFF1E2F31.toInt(),
+                stagePendingDotFill = 0xFFDDD3BE.toInt(),
+                secondaryBtnBg = 0xFFFAF7F0.toInt(),
+                secondaryBtnBorder = 0xFFE2D8C3.toInt(),
+                secondaryBtnText = 0xFF1E293B.toInt(),
                 headerIconTint = 0xFF3E5557.toInt()
             )
         } else {
@@ -297,13 +301,13 @@ object WidgetAppearanceResolver {
                 progressTrack = 0xFF1D3035.toInt(),
                 progressTrackBorder = 0xFF274047.toInt(),
                 progressFill = 0xFF1FB99A.toInt(),
-                // Legacy stage tokens retained for helper compatibility
-                stage1Color = 0xFF1FB99A.toInt(),
-                stage2Color = 0xFF38BDF8.toInt(),
-                stage3Color = 0xFFF0C674.toInt(),
-                stage4Color = 0xFFFCA5A5.toInt(),
+                // Exact Hero Card 4-stage progress bar tokens (src/index.css .dark)
+                stage1Color = 0xFF10B981.toInt(),
+                stage2Color = 0xFF60A5FA.toInt(),
+                stage3Color = 0xFFF59E0B.toInt(),
+                stage4Color = 0xFFF87171.toInt(),
                 stageActiveDotCore = 0xFFFFFFFF.toInt(),
-                stagePendingDotFill = 0xFF253C43.toInt(),
+                stagePendingDotFill = 0xFF1D3035.toInt(),
                 secondaryBtnBg = 0xFF182A2F.toInt(),
                 secondaryBtnBorder = 0xFF274047.toInt(),
                 secondaryBtnText = 0xFFE6F0EF.toInt(),

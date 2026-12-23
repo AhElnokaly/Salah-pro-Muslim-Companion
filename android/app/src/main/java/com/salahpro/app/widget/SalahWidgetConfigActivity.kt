@@ -244,7 +244,7 @@ class SalahWidgetConfigActivity : AppCompatActivity() {
                     putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 320)
                 }
                 if (getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) <= 0) {
-                    putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 240)
+                    putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 340)
                 }
             }
             val remoteViews = SalahWidgetProvider.buildRemoteViews(
@@ -413,26 +413,24 @@ class SalahWidgetConfigActivity : AppCompatActivity() {
             setTextColor(palette.warningText)
         }
 
-        // C. Daily Progress (single simple bar matching X/5 prayers)
-        val prayedClamped = s.dailyPrayedCount.coerceIn(0, 5)
-        val dailyCompletionPct = ((prayedClamped / 5f) * 100f).toInt().coerceIn(0, 100)
+        // C. Hero-style 4-stage color-coded quarter progress track with milestone dots
         view.findViewById<View>(R.id.widget_progress_header_row).visibility =
             if (s.showDailyCompletion) View.VISIBLE else View.GONE
+        val currentLabel = s.currentPrayerDisplayLabel.ifBlank { s.currentObligatoryArabic }
         view.findViewById<TextView>(R.id.widget_progress_title).apply {
-            text = "تقدم اليوم"
-            setTextColor(palette.secondaryText)
+            text = "الحالية: $currentLabel"
+            setTextColor(palette.accentText)
         }
         view.findViewById<TextView>(R.id.widget_progress_percent).apply {
-            text = if (prayedClamped >= 5) "٥ من ٥ صلوات ✓" else "${WidgetRenderHelper.toArabicDigits(prayedClamped)} من ٥ صلوات"
-            setTextColor(if (prayedClamped >= 5) palette.doneText else palette.accentText)
+            text = "التالية: $nextPrayerLabel"
+            setTextColor(palette.goldColor)
         }
         view.findViewById<ImageView>(R.id.widget_progress_bar_img).setImageBitmap(
-            WidgetSurfaceRenderer.progressBar(
+            WidgetSurfaceRenderer.fourStageProgressBar(
                 widthPx = 560,
-                heightPx = 14,
-                progressPercent = dailyCompletionPct,
-                trackColor = palette.progressTrack,
-                fillColor = palette.progressFill,
+                heightPx = 30,
+                progressPercent = s.progressPercent,
+                palette = palette,
                 isRtl = true
             )
         )
@@ -454,16 +452,15 @@ class SalahWidgetConfigActivity : AppCompatActivity() {
 
         val activeCellBg = WidgetSurfaceRenderer.roundedSurface(
             widthPx = 104,
-            heightPx = 84,
-            radiusPx = 16f,
-            fillColor = palette.activeCellBg
+            heightPx = 110,
+            radiusPx = 18f,
+            fillColor = palette.accentBg
         )
-        val activeTopBarBmp = WidgetSurfaceRenderer.roundedSurface(
-            widthPx = 72,
-            heightPx = 6,
-            radiusPx = 3f,
-            fillColor = palette.accentText
-        )
+        val highlightedPrayerKey = if (s.isCountUp) {
+            s.currentObligatoryPrayer.lowercase()
+        } else {
+            s.activePrayer.lowercase()
+        }
 
         data class PreviewCell(
             val key: String,
@@ -487,7 +484,7 @@ class SalahWidgetConfigActivity : AppCompatActivity() {
         )
 
         for (c in cells) {
-            val isActive = c.key.equals(s.activePrayer, ignoreCase = true)
+            val isActive = c.key.equals(highlightedPrayerKey, ignoreCase = true)
             val isSunrise = c.key == "sunrise"
             val isPrayed = !isSunrise && s.prayedTodayMap[c.canonical] == true
             val isArrived = !isSunrise && WidgetRenderHelper.isPrayerTimeArrived(c.canonical, s, nowMin)
@@ -508,13 +505,12 @@ class SalahWidgetConfigActivity : AppCompatActivity() {
             if (isActive) {
                 bgView.visibility = View.VISIBLE
                 bgView.setImageBitmap(activeCellBg)
-                topBarView.visibility = View.VISIBLE
-                topBarView.setImageBitmap(activeTopBarBmp)
-                nameView.setTextColor(palette.activeCellText)
-                timeView.setTextColor(palette.activeCellText)
+                topBarView.visibility = View.INVISIBLE
+                nameView.setTextColor(palette.onAccentFg)
+                timeView.setTextColor(palette.onAccentFg)
                 stateView.visibility = View.VISIBLE
                 stateView.text = if (isPrayed) "✓" else "•"
-                stateView.setTextColor(palette.activeCellText)
+                stateView.setTextColor(palette.onAccentFg)
             } else {
                 bgView.visibility = View.INVISIBLE
                 topBarView.visibility = View.INVISIBLE

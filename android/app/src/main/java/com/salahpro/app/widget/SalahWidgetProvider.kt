@@ -99,12 +99,13 @@ class SalahWidgetProvider : AppWidgetProvider() {
             val effectiveW = if (minWidthDp > 0) minWidthDp else 300
             val effectiveH = if (minHeightDp > 0) minHeightDp else 210
 
-            // Responsive Content Priority Tiers (tuned for Samsung One UI 4x3 height budget)
+            // Responsive Content Priority Tiers (tuned for 12/13/24sp fonts on Samsung One UI 4x3)
+            // Hide order when height is tight: (1) digital clock, (2) dhikr, (3) schedule heading.
             val isVeryTightHeight = minHeightDp in 1..114
             val isCompactHeight = minHeightDp in 1..144
             val isTallHeight = minHeightDp == 0 || minHeightDp >= 180
-            val isHeadingRoomAvailable = minHeightDp == 0 || minHeightDp >= 225
-            val isVeryTallHeight = minHeightDp == 0 || minHeightDp >= 265
+            val isHeadingRoomAvailable = minHeightDp == 0 || minHeightDp >= 295
+            val isVeryTallHeight = minHeightDp == 0 || minHeightDp >= 325
             val isWidthNarrow = minWidthDp in 1..219
             val isWidthWide = minWidthDp == 0 || minWidthDp >= 250
 
@@ -270,7 +271,8 @@ class SalahWidgetProvider : AppWidgetProvider() {
                 } catch (_: Exception) {
                 }
             }
-            val isExtraTallHeight = minHeightDp == 0 || minHeightDp >= 225
+            // Digital clock is hidden FIRST when height is tight (requires extra-tall space above 4x3)
+            val isExtraTallHeight = minHeightDp >= 365
             val isClockVisible = s.clockStyle.equals("digital", ignoreCase = true) && isExtraTallHeight && !isWidthNarrow
             views.setViewVisibility(R.id.widget_clock_box, if (isClockVisible) View.VISIBLE else View.GONE)
             views.setTextColor(R.id.widget_clock_time, palette.primaryText)
@@ -335,9 +337,7 @@ class SalahWidgetProvider : AppWidgetProvider() {
                 views.setTextColor(R.id.widget_context_badge, palette.warningText)
             }
 
-            // C. Daily Progress: Clear relationship between completed prayers (X/5) & single accent bar
-            val prayedClamped = s.dailyPrayedCount.coerceIn(0, 5)
-            val dailyCompletionPct = ((prayedClamped / 5f) * 100f).toInt().coerceIn(0, 100)
+            // C. Hero-style 4-stage color-coded quarter progress track with milestone dots
             val isProgressVisible = s.showProgressBar && isNextPrayerVisible
             views.setViewVisibility(R.id.widget_progress_bar, if (isProgressVisible) View.VISIBLE else View.GONE)
             if (isProgressVisible) {
@@ -345,25 +345,17 @@ class SalahWidgetProvider : AppWidgetProvider() {
                     R.id.widget_progress_header_row,
                     if (s.showDailyCompletion && !isVeryTightHeight) View.VISIBLE else View.GONE
                 )
-                views.setTextViewText(R.id.widget_progress_title, "تقدم اليوم")
-                views.setTextColor(R.id.widget_progress_title, palette.secondaryText)
-                val progressLabel = if (prayedClamped >= 5) {
-                    "٥ من ٥ صلوات ✓"
-                } else {
-                    "${WidgetRenderHelper.toArabicDigits(prayedClamped)} من ٥ صلوات"
-                }
-                views.setTextViewText(R.id.widget_progress_percent, progressLabel)
-                views.setTextColor(
-                    R.id.widget_progress_percent,
-                    if (prayedClamped >= 5) palette.doneText else palette.accentText
-                )
+                val currentLabel = s.currentPrayerDisplayLabel.ifBlank { s.currentObligatoryArabic }
+                views.setTextViewText(R.id.widget_progress_title, "الحالية: $currentLabel")
+                views.setTextColor(R.id.widget_progress_title, palette.accentText)
+                views.setTextViewText(R.id.widget_progress_percent, "التالية: $nextPrayerLabel")
+                views.setTextColor(R.id.widget_progress_percent, palette.goldColor)
 
-                val pbBmp = WidgetSurfaceRenderer.progressBar(
+                val pbBmp = WidgetSurfaceRenderer.fourStageProgressBar(
                     widthPx = 560,
-                    heightPx = 14,
-                    progressPercent = dailyCompletionPct,
-                    trackColor = palette.progressTrack,
-                    fillColor = palette.progressFill,
+                    heightPx = 30,
+                    progressPercent = s.progressPercent,
+                    palette = palette,
                     isRtl = true
                 )
                 views.setImageViewBitmap(R.id.widget_progress_bar_img, pbBmp)
@@ -395,18 +387,18 @@ class SalahWidgetProvider : AppWidgetProvider() {
                     views.setInt(divId, "setBackgroundColor", palette.dividerColor)
                 }
 
+                // Solid accent fill for the highlighted prayer column (current during count-up, next during countdown)
                 val activeCellBg = WidgetSurfaceRenderer.roundedSurface(
                     widthPx = 104,
-                    heightPx = 84,
-                    radiusPx = 16f,
-                    fillColor = palette.activeCellBg
+                    heightPx = 110,
+                    radiusPx = 18f,
+                    fillColor = palette.accentBg
                 )
-                val activeTopBarBmp = WidgetSurfaceRenderer.roundedSurface(
-                    widthPx = 72,
-                    heightPx = 6,
-                    radiusPx = 3f,
-                    fillColor = palette.accentText
-                )
+                val highlightedPrayerKey = if (s.isCountUp) {
+                    s.currentObligatoryPrayer.lowercase()
+                } else {
+                    s.activePrayer.lowercase()
+                }
 
                 val prayers = listOf(
                     PrayerCellInfo("fajr", "Fajr", "الفجر", s.fajr, R.id.cell_fajr, R.id.cell_fajr_bg, R.id.cell_fajr_top_bar, R.id.text_fajr_name, R.id.widget_time_fajr, R.id.state_fajr, 1),
@@ -418,7 +410,7 @@ class SalahWidgetProvider : AppWidgetProvider() {
                 )
 
                 for (cell in prayers) {
-                    val isActive = cell.key.equals(s.activePrayer, ignoreCase = true)
+                    val isActive = cell.key.equals(highlightedPrayerKey, ignoreCase = true)
                     val isSunrise = cell.key == "sunrise"
                     val isPrayed = !isSunrise && s.prayedTodayMap[cell.canonicalKey] == true
                     val isArrived = !isSunrise && WidgetRenderHelper.isPrayerTimeArrived(cell.canonicalKey, s, nowMin)
@@ -448,13 +440,13 @@ class SalahWidgetProvider : AppWidgetProvider() {
                     if (isActive) {
                         views.setViewVisibility(cell.bgId, View.VISIBLE)
                         views.setImageViewBitmap(cell.bgId, activeCellBg)
-                        views.setViewVisibility(cell.topBarId, View.VISIBLE)
-                        views.setImageViewBitmap(cell.topBarId, activeTopBarBmp)
-                        views.setTextColor(cell.nameId, palette.activeCellText)
-                        views.setTextColor(cell.timeId, palette.activeCellText)
+                        // Hide top bar on solid accent fill (same-color bar would be invisible/redundant)
+                        views.setViewVisibility(cell.topBarId, View.INVISIBLE)
+                        views.setTextColor(cell.nameId, palette.onAccentFg)
+                        views.setTextColor(cell.timeId, palette.onAccentFg)
                         views.setViewVisibility(cell.stateId, View.VISIBLE)
                         views.setTextViewText(cell.stateId, if (isPrayed) "✓" else "•")
-                        views.setTextColor(cell.stateId, palette.activeCellText)
+                        views.setTextColor(cell.stateId, palette.onAccentFg)
                     } else {
                         views.setViewVisibility(cell.bgId, View.INVISIBLE)
                         views.setViewVisibility(cell.topBarId, View.INVISIBLE)
