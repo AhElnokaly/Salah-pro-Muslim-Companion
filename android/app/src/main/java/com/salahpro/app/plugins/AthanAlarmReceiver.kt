@@ -143,10 +143,11 @@ class AthanAlarmReceiver : BroadcastReceiver() {
 
             val restoreIntent = Intent(context, KhushuRestoreReceiver::class.java).apply {
                 action = KhushuRestoreReceiver.ACTION_RESTORE_KHUSHU
+                putExtra(KhushuRestoreReceiver.EXTRA_RESTORE_SOURCE, "notification_button")
             }
             val restorePendingIntent = PendingIntent.getBroadcast(
                 context,
-                KhushuRestoreReceiver.KHUSHU_RESTORE_REQUEST_CODE,
+                KhushuRestoreReceiver.KHUSHU_NOTIF_RESTORE_REQUEST_CODE,
                 restoreIntent,
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -629,28 +630,16 @@ class AthanAlarmReceiver : BroadcastReceiver() {
 
                 // If notification posting failed and autoKhushu was requested, activate immediately as safe fallback
                 if (autoKhushu && !isKhushuActive) {
-                    val activatedAtMs = System.currentTimeMillis()
-                    val result = KhushuRestoreReceiver.activateKhushuDirectly(context, khushuMode, durationMinutes, sourceKey = prayerKey, origin = "native_fallback_notify_failed")
-                    if (result == KhushuActivationResult.ACTIVATED) {
-                        showKhushuActivatedNotification(context, prayerName, durationMinutes, prayerKey)
-                        try {
-                            AthanAlarmPlugin.logNativeEvent(
-                                context,
-                                "KHUSHU_ACTIVATED",
-                                "prayerKey=$prayerKey, mode=$khushuMode, durationMinutes=$durationMinutes, activatedAtMs=$activatedAtMs, reason=fallback_immediate_notify_failed"
-                            )
-                        } catch (e: Exception) {
-                            Log.w(TAG, "Failed logging KHUSHU_ACTIVATED", e)
-                        }
-                    } else if (result != KhushuActivationResult.ALREADY_ACTIVE) {
-                        try {
-                            AthanAlarmPlugin.logNativeEvent(
-                                context,
-                                "KHUSHU_ACTIVATION_FAILED",
-                                "prayerKey=$prayerKey, reason=fallback_immediate_notify_failed, result=$result"
-                            )
-                        } catch (_: Exception) {}
-                    }
+                    KhushuAudioService.startActivate(
+                        context = context,
+                        mode = khushuMode,
+                        durationMinutes = durationMinutes,
+                        sourceKey = prayerKey,
+                        origin = "native_fallback_notify_failed",
+                        prayerName = prayerName,
+                        logReason = "fallback_immediate_notify_failed",
+                        showNotification = true
+                    )
                 }
                 logFireEvent(context, prayerName, prayerKey, "custom", "failed", "custom_alarm_notification_failed (sound: $soundType)")
                 return
@@ -660,29 +649,18 @@ class AthanAlarmReceiver : BroadcastReceiver() {
             if (!decisionResult.shouldScheduleKhushu) {
                 Log.d(TAG, "No khushu scheduled for $prayerKey: ${decisionResult.reason}")
             } else if (decisionResult.isImmediate) {
-                // Immediate activation (silent, vibrate, or notification-only mode)
-                val activatedAtMs = System.currentTimeMillis()
-                val result = KhushuRestoreReceiver.activateKhushuDirectly(context, khushuMode, durationMinutes, sourceKey = prayerKey, origin = "native_immediate_custom_alarm")
-                if (result == KhushuActivationResult.ACTIVATED) {
-                    showKhushuActivatedNotification(context, prayerName, durationMinutes, prayerKey)
-                    try {
-                        AthanAlarmPlugin.logNativeEvent(
-                            context,
-                            "KHUSHU_ACTIVATED",
-                            "prayerKey=$prayerKey, mode=$khushuMode, durationMinutes=$durationMinutes, activatedAtMs=$activatedAtMs, immediate=true, reason=${decisionResult.reason}"
-                        )
-                    } catch (e: Exception) {
-                        Log.w(TAG, "Failed logging KHUSHU_ACTIVATED", e)
-                    }
-                } else if (result != KhushuActivationResult.ALREADY_ACTIVE) {
-                    try {
-                        AthanAlarmPlugin.logNativeEvent(
-                            context,
-                            "KHUSHU_ACTIVATION_FAILED",
-                            "prayerKey=$prayerKey, reason=immediate_custom_alarm, result=$result"
-                        )
-                    } catch (_: Exception) {}
-                }
+                // Immediate activation (silent, vibrate, or notification-only mode) via short-lived FGS
+                KhushuAudioService.startActivate(
+                    context = context,
+                    mode = khushuMode,
+                    durationMinutes = durationMinutes,
+                    sourceKey = prayerKey,
+                    origin = "native_immediate_custom_alarm",
+                    prayerName = prayerName,
+                    logReason = decisionResult.reason,
+                    showNotification = true,
+                    logImmediate = true
+                )
             } else {
                 // Deferred activation: schedule AlarmManager intent after estimated audio delay
                 val scheduledAtMs = System.currentTimeMillis()
@@ -743,28 +721,16 @@ class AthanAlarmReceiver : BroadcastReceiver() {
                         Log.w(TAG, "Failed logging AUDIO_ERROR", e)
                     }
 
-                    val activatedAtMs = System.currentTimeMillis()
-                    val result = KhushuRestoreReceiver.activateKhushuDirectly(context, khushuMode, durationMinutes, sourceKey = prayerKey, origin = "native_fallback_scheduling_failed")
-                    if (result == KhushuActivationResult.ACTIVATED) {
-                        showKhushuActivatedNotification(context, prayerName, durationMinutes, prayerKey)
-                        try {
-                            AthanAlarmPlugin.logNativeEvent(
-                                context,
-                                "KHUSHU_ACTIVATED",
-                                "prayerKey=$prayerKey, mode=$khushuMode, durationMinutes=$durationMinutes, activatedAtMs=$activatedAtMs, reason=fallback_immediate"
-                            )
-                        } catch (e: Exception) {
-                            Log.w(TAG, "Failed logging KHUSHU_ACTIVATED fallback", e)
-                        }
-                    } else if (result != KhushuActivationResult.ALREADY_ACTIVE) {
-                        try {
-                            AthanAlarmPlugin.logNativeEvent(
-                                context,
-                                "KHUSHU_ACTIVATION_FAILED",
-                                "prayerKey=$prayerKey, reason=fallback_scheduling_failed, result=$result"
-                            )
-                        } catch (_: Exception) {}
-                    }
+                    KhushuAudioService.startActivate(
+                        context = context,
+                        mode = khushuMode,
+                        durationMinutes = durationMinutes,
+                        sourceKey = prayerKey,
+                        origin = "native_fallback_scheduling_failed",
+                        prayerName = prayerName,
+                        logReason = "fallback_immediate",
+                        showNotification = true
+                    )
                 }
             }
 
@@ -828,15 +794,16 @@ class AthanAlarmReceiver : BroadcastReceiver() {
         if (alarmType == "khushu" || prayerKey.contains("khushu")) {
             val durationMinutes = intent.getIntExtra(EXTRA_DURATION_MINUTES, 15)
             val khushuMode = intent.getStringExtra(EXTRA_KHUSHU_MODE) ?: "silent"
-            val result = KhushuRestoreReceiver.activateKhushuDirectly(context, khushuMode, durationMinutes, sourceKey = prayerKey, origin = "native_alarm_action")
-            if (result == KhushuActivationResult.ACTIVATED) {
-                showKhushuActivatedNotification(context, prayerName, durationMinutes, prayerKey)
-                logFireEvent(context, prayerName, prayerKey, "khushu", "played", "khushu_activated (mode: $khushuMode, duration: ${durationMinutes}m)")
-            } else if (result == KhushuActivationResult.ALREADY_ACTIVE) {
-                logFireEvent(context, prayerName, prayerKey, "khushu", "skipped", "khushu_already_active")
-            } else {
-                logFireEvent(context, prayerName, prayerKey, "khushu", "failed", "khushu_activation_failed (result: $result)")
-            }
+            KhushuAudioService.startActivate(
+                context = context,
+                mode = khushuMode,
+                durationMinutes = durationMinutes,
+                sourceKey = prayerKey,
+                origin = "native_alarm_action",
+                prayerName = prayerName,
+                showNotification = true,
+                logAsFireEvent = true
+            )
             return
         }
 

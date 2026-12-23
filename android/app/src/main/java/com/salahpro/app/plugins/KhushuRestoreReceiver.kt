@@ -1,6 +1,7 @@
 package com.salahpro.app.plugins
 
 import android.app.AlarmManager
+import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -9,6 +10,8 @@ import android.content.Intent
 import android.media.AudioManager
 import android.os.Build
 import android.util.Log
+import androidx.core.app.NotificationCompat
+import com.salahpro.app.MainActivity
 import com.salahpro.app.widget.WidgetRenderHelper
 
 /**
@@ -30,9 +33,16 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
         const val KEY_DURATION_MINUTES = "khushu_duration_minutes"
         const val KEY_MODE = "khushu_mode"
         const val KEY_ORIGIN = "khushu_origin"
+        const val KEY_PENDING_MANUAL_RESTORE = "khushu_pending_manual_restore"
         const val KHUSHU_RESTORE_REQUEST_CODE = 998877 // Constant, deterministic request code (No index collision)
         const val CUSTOM_ALARM_DEFERRED_KHUSHU_REQUEST_CODE = 998878 // Dedicated request code for deferred custom alarm Khushu
+        const val KHUSHU_NOTIF_RESTORE_REQUEST_CODE = 998880 // Dedicated request code for notification button so it won't overwrite alarm PI
+        const val KHUSHU_RESTORE_FALLBACK_REQUEST_CODE = 998881 // Dedicated request code for fallback open-app restore notification
         const val KHUSHU_NOTIFICATION_ID = 8888 // Fixed notification ID for Khushu status
+        const val KHUSHU_RESTORE_FALLBACK_NOTIFICATION_ID = 8890 // Distinct fallback notification ID when background restore fails
+        const val KHUSHU_RESTORE_FALLBACK_CHANNEL_ID = "khushu_restore_fallback_channel_v1"
+        const val EXTRA_RESTORE_SOURCE = "extra_restore_source"
+        const val EXTRA_RESTORE_KHUSHU_ON_OPEN = "hemmaty_restore_khushu_on_open"
         private const val RESTORE_DIAG_DELAY_MS = 2_000L
 
         const val EXTRA_DEFERRED_KHUSHU_MODE = "extra_deferred_khushu_mode"
@@ -174,12 +184,12 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
                 val elapsedMs = System.currentTimeMillis() - activatedAt
                 val totalMs = durationMinutes * 60_000L
                 if (elapsedMs >= totalMs) {
-                    restoreOriginalState(context, source = "expired_heal")
+                    KhushuAudioService.startRestore(context, source = "expired_heal")
                     return false
                 }
             } else {
-                // If isActive flag is true but activatedAt is 0 or corrupt, heal state to prevent permanent lock
-                restoreOriginalState(context, source = "expired_heal")
+                // If isActive flag is true but activatedAt is 0 or corrupt, heal state via FGS to prevent permanent lock
+                KhushuAudioService.startRestore(context, source = "expired_heal")
                 return false
             }
             return true
@@ -399,24 +409,48 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
                             notificationManager?.setInterruptionFilter(initialFilter)
                         }
                         audioManager?.ringerMode = initialRinger
+                        val rolledBackRinger = audioManager?.ringerMode ?: -1
+                        val rolledBackFilter = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                            notificationManager?.currentInterruptionFilter ?: -1
+                        } else -1
+                        val rollbackMatched = isRestoreStateMatched(
+                            requestedRinger = initialRinger,
+                            requestedFilter = initialFilter,
+                            actualRinger = rolledBackRinger,
+                            actualFilter = rolledBackFilter,
+                            dndAccess = hasDndPermission
+                        )
+                        val rollbackStatus = if (rollbackMatched) "success" else "mismatch"
                         AthanAlarmPlugin.logNativeEvent(
                             context,
-                            "KHUSHU_ROLLBACK_EXECUTED",
-                            "sourceKey=$sourceKey, restoredRinger=$initialRinger, restoredFilter=$initialFilter"
+                            if (rollbackMatched) "KHUSHU_ROLLBACK_EXECUTED" else "KHUSHU_ROLLBACK_FAILED",
+                            "sourceKey=$sourceKey, status=$rollbackStatus, verified=$rollbackMatched, restoredRinger=$rolledBackRinger, restoredFilter=$rolledBackFilter, requestedRinger=$initialRinger, requestedFilter=$initialFilter, ${deviceDiagInfo()}"
                         )
                     } catch (re: Exception) {
                         Log.e(TAG, "Failed during Khushu rollback", re)
+                        try {
+                            AthanAlarmPlugin.logNativeEvent(
+                                context,
+                                "KHUSHU_ROLLBACK_FAILED",
+                                "sourceKey=$sourceKey, status=error, requestedRinger=$initialRinger, requestedFilter=$initialFilter, ${deviceDiagInfo()}",
+                                re
+                            )
+                        } catch (_: Exception) {}
                     }
                 },
                 persistState = { dur, m ->
                     val now = System.currentTimeMillis()
                     prefs.edit()
                         .putBoolean(KEY_IS_ACTIVE, true)
+                        .putBoolean(KEY_PENDING_MANUAL_RESTORE, false)
                         .putString(KEY_MODE, m)
                         .putInt(KEY_DURATION_MINUTES, dur)
                         .putLong(KEY_ACTIVATED_AT, now)
                         .putString(KEY_ORIGIN, origin)
                         .commit()
+                    try {
+                        notificationManager?.cancel(KHUSHU_RESTORE_FALLBACK_NOTIFICATION_ID)
+                    } catch (_: Exception) {}
                     WidgetRenderHelper.updateAllHemmatyWidgets(context)
                 },
                 clearState = {
@@ -437,21 +471,25 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
             val appliedFilter = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 notificationManager?.currentInterruptionFilter ?: -1
             } else -1
+            val ringerMutedMatched = appliedRinger == AudioManager.RINGER_MODE_SILENT || appliedRinger == AudioManager.RINGER_MODE_VIBRATE
+            val filterAppliedMatched = mode != "dnd" || !hasDndPermission || appliedFilter == NotificationManager.INTERRUPTION_FILTER_ALARMS
+            val activateVerified = ringerMutedMatched && filterAppliedMatched
 
             try {
                 if (result == KhushuActivationResult.ACTIVATED) {
+                    val statusLabel = if (activateVerified) "success" else "mismatch"
                     if (ringerError != null) {
                         AthanAlarmPlugin.logNativeEvent(
                             context,
                             "khushu_result",
-                            "mode=$mode, origin=$origin, sourceKey=$sourceKey, appliedRinger=$appliedRinger, appliedFilter=$appliedFilter, hasDndPermission=$hasDndPermission, fallback_vibrate=true",
+                            "mode=$mode, origin=$origin, sourceKey=$sourceKey, appliedRinger=$appliedRinger, appliedFilter=$appliedFilter, hasDndPermission=$hasDndPermission, verified=$activateVerified, status=$statusLabel, fallback_vibrate=true, ${deviceDiagInfo()}",
                             ringerError
                         )
                     } else {
                         AthanAlarmPlugin.logNativeEvent(
                             context,
                             "khushu_result",
-                            "mode=$mode, durationMinutes=$durationMinutes, origin=$origin, sourceKey=$sourceKey, appliedRinger=$appliedRinger, appliedFilter=$appliedFilter, hasDndPermission=$hasDndPermission, status=success"
+                            "mode=$mode, durationMinutes=$durationMinutes, origin=$origin, sourceKey=$sourceKey, appliedRinger=$appliedRinger, appliedFilter=$appliedFilter, hasDndPermission=$hasDndPermission, verified=$activateVerified, status=$statusLabel, ${deviceDiagInfo()}"
                         )
                     }
                 } else if (result == KhushuActivationResult.ALREADY_ACTIVE) {
@@ -476,7 +514,7 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
             return result
         }
 
-        private fun captureAudioStateLog(
+        internal fun captureAudioStateLog(
             audioManager: AudioManager?,
             notificationManager: NotificationManager?
         ): String {
@@ -515,14 +553,91 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
             }
         }
 
-        private fun deviceDiagInfo(): String {
+        internal fun deviceDiagInfo(): String {
             return "manufacturer=${Build.MANUFACTURER}, model=${Build.MODEL}, sdkInt=${Build.VERSION.SDK_INT}"
         }
 
-        fun restoreOriginalState(context: Context, source: String = "manual") {
+        internal fun isRestoreStateMatched(
+            requestedRinger: Int,
+            requestedFilter: Int,
+            actualRinger: Int,
+            actualFilter: Int,
+            dndAccess: Boolean
+        ): Boolean {
+            if (actualRinger != requestedRinger) return false
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && dndAccess && actualFilter != requestedFilter) {
+                return false
+            }
+            return true
+        }
+
+        fun showRestoreFallbackNotification(
+            context: Context,
+            requestedRinger: Int,
+            actualRinger: Int,
+            requestedFilter: Int,
+            actualFilter: Int,
+            reason: String
+        ) {
+            try {
+                val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    val channel = NotificationChannel(
+                        KHUSHU_RESTORE_FALLBACK_CHANNEL_ID,
+                        "تنبيه استعادة وضع الرنين",
+                        NotificationManager.IMPORTANCE_HIGH
+                    ).apply {
+                        description = "يظهر فقط إذا تعذّرت استعادة وضع رنين الهاتف تلقائياً بعد انتهاء الخشوع"
+                        setShowBadge(true)
+                    }
+                    nm.createNotificationChannel(channel)
+                }
+
+                val openIntent = Intent(context, MainActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    putExtra(EXTRA_RESTORE_KHUSHU_ON_OPEN, true)
+                }
+                val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                    (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
+                val openPendingIntent = PendingIntent.getActivity(
+                    context,
+                    KHUSHU_RESTORE_FALLBACK_REQUEST_CODE,
+                    openIntent,
+                    flags
+                )
+
+                val body = "اضغط لفتح التطبيق واستعادة وضع رنين الهاتف الآن."
+                val notification = NotificationCompat.Builder(context, KHUSHU_RESTORE_FALLBACK_CHANNEL_ID)
+                    .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                    .setContentTitle("تعذّرت استعادة الصوت تلقائياً")
+                    .setContentText(body)
+                    .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                    .setPriority(NotificationCompat.PRIORITY_HIGH)
+                    .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                    .setAutoCancel(true)
+                    .setContentIntent(openPendingIntent)
+                    .build()
+
+                nm.notify(KHUSHU_RESTORE_FALLBACK_NOTIFICATION_ID, notification)
+                AthanAlarmPlugin.logNativeEvent(
+                    context,
+                    "KHUSHU_RESTORE_FALLBACK_NOTIF_POSTED",
+                    "reason=$reason, requestedRinger=$requestedRinger, actualRinger=$actualRinger, requestedFilter=$requestedFilter, actualFilter=$actualFilter, ${deviceDiagInfo()}"
+                )
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed posting Khushu restore fallback notification", e)
+            }
+        }
+
+        fun restoreOriginalState(
+            context: Context,
+            source: String = "manual",
+            allowPendingRestore: Boolean = false
+        ) {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val isActive = prefs.getBoolean(KEY_IS_ACTIVE, false)
-            if (!isActive) {
+            val hasPending = allowPendingRestore && prefs.getBoolean(KEY_PENDING_MANUAL_RESTORE, false)
+            if (!isActive && !hasPending) {
                 Log.d(TAG, "Khushu mode was already inactive, skipping duplicate restore")
                 WidgetRenderHelper.updateAllHemmatyWidgets(context)
                 return
@@ -602,35 +717,67 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
             val afterState = captureAudioStateLog(audioManager, nm)
             val errorStr = if (errors.isEmpty()) null else errors.joinToString("; ")
 
-            // 3. Mark inactive in prefs (unchanged behavior)
+            val verified = isRestoreStateMatched(
+                requestedRinger = originalRinger,
+                requestedFilter = originalFilter,
+                actualRinger = actualRinger,
+                actualFilter = actualFilter,
+                dndAccess = dndAccess
+            )
+
+            // 3. Mark session inactive in prefs; keep KEY_PENDING_MANUAL_RESTORE=true only when read-back differs
             prefs.edit()
                 .putBoolean(KEY_IS_ACTIVE, false)
+                .putBoolean(KEY_PENDING_MANUAL_RESTORE, !verified)
                 .putLong(KEY_ACTIVATED_AT, 0L)
                 .putInt(KEY_DURATION_MINUTES, 0)
                 .remove(KEY_ORIGIN)
                 .apply()
 
             cancelRestoreAlarm(context)
-            Log.d(TAG, "Khushu mode successfully deactivated and marked inactive")
+            Log.d(TAG, "Khushu restore executed (verified=$verified, restoredRinger=$actualRinger, requestedRinger=$originalRinger)")
 
-            // 4. Log KHUSHU_RESTORED event with actual read-back values plus requested targets, errors, and device info
+            // 4. Never log KHUSHU_RESTORED (success) unless read-back actually matches the requested target
             try {
-                AthanAlarmPlugin.logNativeEvent(
-                    context,
-                    "KHUSHU_RESTORED",
-                    "source=$source, restoredRinger=$actualRinger, restoredFilter=$actualFilter, timestampMs=${System.currentTimeMillis()}, requestedRinger=$originalRinger, requestedFilter=$originalFilter, dndAccess=$dndAccess, filterStatus=$filterStatus, ringerStatus=$ringerStatus, $deviceInfo, $afterState",
-                    errorStr
-                )
+                if (verified) {
+                    AthanAlarmPlugin.logNativeEvent(
+                        context,
+                        "KHUSHU_RESTORED",
+                        "source=$source, restoredRinger=$actualRinger, restoredFilter=$actualFilter, timestampMs=${System.currentTimeMillis()}, status=success, verified=true, requestedRinger=$originalRinger, requestedFilter=$originalFilter, dndAccess=$dndAccess, filterStatus=$filterStatus, ringerStatus=$ringerStatus, $deviceInfo, $afterState",
+                        errorStr
+                    )
+                } else {
+                    AthanAlarmPlugin.logNativeEvent(
+                        context,
+                        "KHUSHU_RESTORE_FAILED",
+                        "source=$source, restoredRinger=$actualRinger, restoredFilter=$actualFilter, timestampMs=${System.currentTimeMillis()}, status=mismatch, verified=false, requestedRinger=$originalRinger, requestedFilter=$originalFilter, dndAccess=$dndAccess, filterStatus=$filterStatus, ringerStatus=$ringerStatus, $deviceInfo, $afterState",
+                        errorStr
+                    )
+                }
             } catch (e: Exception) {
-                Log.w(TAG, "Failed logging KHUSHU_RESTORED", e)
+                Log.w(TAG, "Failed logging Khushu restore result", e)
             }
 
-            // 5. Dismiss Khushu status notification
+            // 5. Dismiss Khushu status notification; show or clear fallback notification based on read-back
             try {
                 val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
                 notificationManager?.cancel(KHUSHU_NOTIFICATION_ID)
+                if (verified) {
+                    notificationManager?.cancel(KHUSHU_RESTORE_FALLBACK_NOTIFICATION_ID)
+                }
             } catch (e: Exception) {
-                Log.w(TAG, "Failed cancelling Khushu notification", e)
+                Log.w(TAG, "Failed updating Khushu notifications", e)
+            }
+
+            if (!verified) {
+                showRestoreFallbackNotification(
+                    context = context,
+                    requestedRinger = originalRinger,
+                    actualRinger = actualRinger,
+                    requestedFilter = originalFilter,
+                    actualFilter = actualFilter,
+                    reason = "readback_mismatch"
+                )
             }
 
             // 6. Update Widgets
@@ -656,103 +803,21 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
                 return
             }
 
-            val activatedAtMs = System.currentTimeMillis()
-            val result = activateKhushuDirectly(context, mode, durationMinutes, sourceKey = prayerKey, origin = "native_deferred_custom_alarm")
-            when (result) {
-                KhushuActivationResult.ACTIVATED -> {
-                    AthanAlarmReceiver.showKhushuActivatedNotification(context, prayerName, durationMinutes, prayerKey)
-                    try {
-                        AthanAlarmPlugin.logNativeEvent(
-                            context,
-                            "KHUSHU_ACTIVATED",
-                            "prayerKey=$prayerKey, mode=$mode, durationMinutes=$durationMinutes, activatedAtMs=$activatedAtMs, source=deferred_custom_alarm"
-                        )
-                    } catch (e: Exception) {
-                        Log.w(TAG, "Failed logging KHUSHU_ACTIVATED", e)
-                    }
-                }
-                KhushuActivationResult.ALREADY_ACTIVE -> {
-                    Log.d(TAG, "Deferred Khushu arrived while Khushu is already active, ignoring duplicate")
-                }
-                KhushuActivationResult.SCHEDULE_FAILED,
-                KhushuActivationResult.MUTING_FAILED -> {
-                    Log.w(TAG, "Deferred Khushu activation failed with result $result")
-                    try {
-                        AthanAlarmPlugin.logNativeEvent(
-                            context,
-                            "KHUSHU_ACTIVATION_FAILED",
-                            "prayerKey=$prayerKey, mode=$mode, durationMinutes=$durationMinutes, result=$result, source=deferred_custom_alarm"
-                        )
-                    } catch (e: Exception) {
-                        Log.w(TAG, "Failed logging KHUSHU_ACTIVATION_FAILED", e)
-                    }
-                }
-            }
+            KhushuAudioService.startActivate(
+                context = context,
+                mode = mode,
+                durationMinutes = durationMinutes,
+                sourceKey = prayerKey,
+                origin = "native_deferred_custom_alarm",
+                prayerName = prayerName,
+                logEventSource = "deferred_custom_alarm",
+                showNotification = true
+            )
             return
         }
 
-        // Default or ACTION_RESTORE_KHUSHU: restore original device state
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val wasActive = prefs.getBoolean(KEY_IS_ACTIVE, false)
-        val requestedFilter = prefs.getInt(KEY_ORIGINAL_FILTER, NotificationManager.INTERRUPTION_FILTER_ALL)
-        val requestedRinger = prefs.getInt(KEY_ORIGINAL_RINGER, AudioManager.RINGER_MODE_NORMAL)
-
-        restoreOriginalState(context, source = "alarm")
-
-        if (wasActive) {
-            val restoreFinishedAtMs = System.currentTimeMillis()
-            val pendingResult = goAsync()
-            val appContext = context.applicationContext
-            try {
-                Thread({
-                    try {
-                        try {
-                            Thread.sleep(RESTORE_DIAG_DELAY_MS)
-                        } catch (_: InterruptedException) {
-                            Thread.currentThread().interrupt()
-                        }
-                        val elapsedMs = System.currentTimeMillis() - restoreFinishedAtMs
-                        val nm = appContext.getSystemService(NotificationManager::class.java)
-                        val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-                        val actualRinger = try {
-                            am?.ringerMode ?: -1
-                        } catch (_: Exception) { -1 }
-                        val actualFilter = try {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                                nm?.currentInterruptionFilter ?: -1
-                            } else -1
-                        } catch (_: Exception) { -1 }
-                        val dndAccess = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                            nm?.isNotificationPolicyAccessGranted == true
-                        } else true
-                        val delayedState = captureAudioStateLog(am, nm)
-                        val deviceInfo = deviceDiagInfo()
-                        AthanAlarmPlugin.logNativeEvent(
-                            appContext,
-                            "KHUSHU_RESTORE_DIAG_2S",
-                            "source=alarm_plus_2s, elapsedMs=$elapsedMs, requestedRinger=$requestedRinger, requestedFilter=$requestedFilter, actualRinger=$actualRinger, actualFilter=$actualFilter, dndAccess=$dndAccess, $deviceInfo, $delayedState"
-                        )
-                    } catch (e: Exception) {
-                        Log.e(TAG, "Failed delayed Khushu restore diagnostic read", e)
-                        try {
-                            AthanAlarmPlugin.logNativeEvent(
-                                appContext,
-                                "KHUSHU_RESTORE_DIAG_2S",
-                                "source=alarm_plus_2s, status=error, requestedRinger=$requestedRinger, requestedFilter=$requestedFilter, ${deviceDiagInfo()}",
-                                e
-                            )
-                        } catch (_: Exception) {}
-                    } finally {
-                        try {
-                            pendingResult.finish()
-                        } catch (_: Exception) {}
-                    }
-                }, "khushu-restore-diag-2s").start()
-            } catch (_: Throwable) {
-                try {
-                    pendingResult.finish()
-                } catch (_: Exception) {}
-            }
-        }
+        // Default or ACTION_RESTORE_KHUSHU (alarm or notification action button): route via short-lived FGS
+        val restoreSource = intent?.getStringExtra(EXTRA_RESTORE_SOURCE)?.takeIf { it.isNotBlank() } ?: "alarm"
+        KhushuAudioService.startRestore(context, source = restoreSource)
     }
 }

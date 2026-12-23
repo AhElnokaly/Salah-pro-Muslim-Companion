@@ -1,5 +1,6 @@
 package com.salahpro.app.widget
 
+import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -14,7 +15,7 @@ import android.view.View
 import android.widget.RemoteViews
 import com.salahpro.app.R
 import com.salahpro.app.plugins.AthanAlarmPlugin
-import com.salahpro.app.plugins.KhushuActivationResult
+import com.salahpro.app.plugins.KhushuAudioService
 import com.salahpro.app.plugins.KhushuRestoreReceiver
 import java.util.Calendar
 import java.util.TimeZone
@@ -40,6 +41,7 @@ class SalahWidgetProvider : AppWidgetProvider() {
         private const val MARK_PRAYED_REQUEST_CODE = 1006
         private const val PRAYER_CELL_BASE_REQUEST_CODE = 1010
         private const val SETTINGS_BASE_REQUEST_CODE = 1100
+        private const val COUNT_UP_END_REQUEST_CODE = 1201
 
         fun updateAllWidgets(context: Context) {
             try {
@@ -97,11 +99,12 @@ class SalahWidgetProvider : AppWidgetProvider() {
             val effectiveW = if (minWidthDp > 0) minWidthDp else 300
             val effectiveH = if (minHeightDp > 0) minHeightDp else 210
 
-            // Responsive Content Priority Tiers
+            // Responsive Content Priority Tiers (tuned for Samsung One UI 4x3 height budget)
             val isVeryTightHeight = minHeightDp in 1..114
             val isCompactHeight = minHeightDp in 1..144
             val isTallHeight = minHeightDp == 0 || minHeightDp >= 180
-            val isVeryTallHeight = minHeightDp == 0 || minHeightDp >= 210
+            val isHeadingRoomAvailable = minHeightDp == 0 || minHeightDp >= 225
+            val isVeryTallHeight = minHeightDp == 0 || minHeightDp >= 265
             val isWidthNarrow = minWidthDp in 1..219
             val isWidthWide = minWidthDp == 0 || minWidthDp >= 250
 
@@ -206,14 +209,28 @@ class SalahWidgetProvider : AppWidgetProvider() {
                 )
             }
 
-            // 1. Minimal Header
+            // A. Refined Header: Lunar Phase + Hijri Date + Quiet Occasion Dot | Location + Outlined Controls
+            val tz = if (s.widgetTimeZone.isNotBlank()) TimeZone.getTimeZone(s.widgetTimeZone) else TimeZone.getDefault()
+            val cal = Calendar.getInstance(tz)
+            val isFriday = s.isJumuah || cal.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
+            val nowMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+            val hijriDay = WidgetRenderHelper.extractHijriDay(s.hijriDate) ?: 1
+
             views.setTextViewText(R.id.widget_date_text, s.shortHijriDate.ifBlank { s.hijriDate })
             views.setTextColor(R.id.widget_date_text, palette.secondaryText)
             views.setViewVisibility(R.id.widget_date_text, if (s.showDate) View.VISIBLE else View.GONE)
 
+            val isWhiteDays = hijriDay in listOf(13, 14, 15)
+            val showOccasionDot = s.showDate && (isFriday || isWhiteDays)
+            views.setViewVisibility(R.id.widget_header_occasion_dot, if (showOccasionDot) View.VISIBLE else View.GONE)
+            if (showOccasionDot) {
+                views.setInt(R.id.widget_header_occasion_dot, "setColorFilter", palette.goldColor)
+                val desc = if (isFriday) "يوم الجمعة" else "الأيام البيض"
+                views.setContentDescription(R.id.widget_header_occasion_dot, desc)
+            }
+
             views.setViewVisibility(R.id.widget_moon_icon, if (s.showMoonPhase) View.VISIBLE else View.GONE)
             if (s.showMoonPhase) {
-                val hijriDay = WidgetRenderHelper.extractHijriDay(s.hijriDate) ?: 1
                 val moonBmp = WidgetSurfaceRenderer.moonPhaseBitmap(
                     hijriDay = hijriDay,
                     sizePx = 64,
@@ -224,14 +241,29 @@ class SalahWidgetProvider : AppWidgetProvider() {
 
             val showCity = s.cityName.isNotEmpty() && s.cityName != "مواقيت الصلاة" && isWidthWide
             views.setViewVisibility(R.id.widget_city_group, if (showCity) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.widget_header_sep_city, if (showCity && s.showDate) View.VISIBLE else View.GONE)
+            views.setInt(R.id.widget_header_sep_city, "setBackgroundColor", palette.dividerColor)
             views.setTextViewText(R.id.widget_city_text, s.cityName)
             views.setTextColor(R.id.widget_city_text, palette.secondaryText)
-            views.setInt(R.id.widget_city_icon, "setColorFilter", palette.mutedText)
+            views.setInt(R.id.widget_city_icon, "setColorFilter", palette.accentText)
 
+            val controlBtnBmp = WidgetSurfaceRenderer.roundedSurface(
+                widthPx = 64,
+                heightPx = 64,
+                radiusPx = 32f,
+                fillColor = palette.controlBtnBg,
+                strokeColor = palette.controlBtnBorder,
+                strokeWidthPx = 2f
+            )
+            views.setImageViewBitmap(R.id.widget_settings_bg, controlBtnBmp)
+            views.setImageViewBitmap(R.id.widget_refresh_bg, controlBtnBmp)
             views.setInt(R.id.widget_settings_icon, "setColorFilter", palette.headerIconTint)
             views.setInt(R.id.widget_refresh_icon, "setColorFilter", palette.headerIconTint)
 
-            // 2. Optional Digital Clock (lowest height priority — hidden on tight 4x3 heights so countdown never clips)
+            // Subtle horizontal hairline separating header from hero
+            views.setInt(R.id.widget_header_divider, "setBackgroundColor", palette.dividerColor)
+
+            // Optional Digital Clock (lowest height priority — hidden on tight 4x3 heights)
             if (s.widgetTimeZone.isNotEmpty()) {
                 try {
                     views.setString(R.id.widget_clock_time, "setTimeZone", s.widgetTimeZone)
@@ -244,118 +276,145 @@ class SalahWidgetProvider : AppWidgetProvider() {
             views.setTextColor(R.id.widget_clock_time, palette.primaryText)
             views.setTextColor(R.id.widget_clock_label, palette.mutedText)
 
-            // 3. Primary Hero Focus: Next Prayer + Borderless Countdown
+            // B. Primary Hero Focus: Count-Up (+) for first 25% (max 60m) then Next Prayer Countdown
             val isNextPrayerVisible = !s.prayerDisplay.equals("none", ignoreCase = true)
             views.setViewVisibility(R.id.widget_next_prayer_box, if (isNextPrayerVisible) View.VISIBLE else View.GONE)
 
-            val kickerLabel = if (s.activePrayer.equals("sunrise", ignoreCase = true)) {
-                "الوقت القادم"
-            } else {
-                "الصلاة القادمة"
-            }
-            views.setTextViewText(R.id.widget_next_prayer_kicker, kickerLabel)
-            views.setTextColor(R.id.widget_next_prayer_kicker, palette.secondaryText)
-
-            // Concise hero prayer name (strip redundant "صلاة " prefix)
-            val heroPrayerName = s.nextPrayerShortTitle
+            val nextPrayerLabel = s.nextPrayerShortTitle
                 .removePrefix("صلاة ")
                 .trim()
                 .ifEmpty { s.nextPrayerShortTitle }
+
+            val kickerLabel = when {
+                s.isCountUp -> "الوقت الحالي"
+                s.activePrayer.equals("sunrise", ignoreCase = true) -> "الوقت القادم"
+                else -> "الصلاة القادمة"
+            }
+            views.setTextViewText(R.id.widget_next_prayer_kicker, kickerLabel)
+            views.setTextColor(R.id.widget_next_prayer_kicker, if (s.isCountUp) palette.accentText else palette.secondaryText)
+
+            val heroPrayerName = if (s.isCountUp && s.currentPrayerDisplayLabel.isNotBlank()) {
+                s.currentPrayerDisplayLabel
+            } else {
+                nextPrayerLabel
+            }
+            val heroPrayerKey = if (s.isCountUp) s.currentObligatoryPrayer.lowercase() else s.activePrayer.lowercase()
+            views.setImageViewResource(R.id.widget_next_prayer_icon, resolvePrayerIconRes(heroPrayerKey))
+            views.setInt(R.id.widget_next_prayer_icon, "setColorFilter", palette.accentText)
             views.setTextViewText(R.id.widget_next_prayer_title, heroPrayerName)
             views.setTextColor(R.id.widget_next_prayer_title, palette.primaryText)
 
-            // Borderless countdown directly on card surface (no white pill)
+            val timerColor = if (s.isCountUp) palette.accentText else palette.primaryText
             views.setInt(R.id.widget_clock_icon, "setColorFilter", palette.accentText)
-            views.setTextColor(R.id.widget_chronometer, palette.primaryText)
-            views.setTextColor(R.id.widget_remaining_text, palette.primaryText)
+            views.setTextColor(R.id.widget_chronometer, timerColor)
+            views.setTextColor(R.id.widget_remaining_text, timerColor)
             bindCountdown(views, s)
-
-            // Quiet Secondary Meta Line
-            val showMetaRow = isNextPrayerVisible && !isVeryTightHeight
-            views.setViewVisibility(R.id.widget_meta_row, if (showMetaRow) View.VISIBLE else View.GONE)
-            views.setTextViewText(R.id.widget_next_prayer_time_badge, s.nextPrayerTime)
-            views.setTextColor(R.id.widget_next_prayer_time_badge, palette.secondaryText)
-            views.setTextColor(R.id.widget_daily_separator, palette.mutedText)
-
-            val showDaily = s.showDailyCompletion && isWidthWide
-            views.setViewVisibility(R.id.widget_daily_separator, if (showDaily) View.VISIBLE else View.GONE)
-            views.setViewVisibility(R.id.widget_daily_badge, if (showDaily) View.VISIBLE else View.GONE)
-            if (showDaily) {
-                views.setTextViewText(
-                    R.id.widget_daily_badge,
-                    "${WidgetRenderHelper.toArabicDigits(s.dailyPrayedCount)}/٥ اليوم"
-                )
-                views.setTextColor(
-                    R.id.widget_daily_badge,
-                    if (s.dailyPrayedCount >= 5) palette.doneText else palette.secondaryText
-                )
+            if (!forPreview) {
+                scheduleCountUpTransition(context, s)
             }
 
-            val contextText = s.prohibitedWindowBadge.ifEmpty { s.sunnahFastBadge }
+            // Quiet Secondary Meta Line (next prayer time during count-up, or current next time; daily count lives in section C)
+            val showMetaRow = isNextPrayerVisible && !isVeryTightHeight
+            views.setViewVisibility(R.id.widget_meta_row, if (showMetaRow) View.VISIBLE else View.GONE)
+            val metaTimeText = if (s.isCountUp) {
+                "التالية: $nextPrayerLabel ${s.nextPrayerTime}"
+            } else {
+                s.nextPrayerTime
+            }
+            views.setTextViewText(R.id.widget_next_prayer_time_badge, metaTimeText)
+            views.setTextColor(R.id.widget_next_prayer_time_badge, palette.secondaryText)
+            views.setViewVisibility(R.id.widget_daily_separator, View.GONE)
+            views.setViewVisibility(R.id.widget_daily_badge, View.GONE)
+
+            // Only show concise prohibited-window warnings here; Friday & White Days moved to quiet gold header dot
+            val contextText = s.prohibitedWindowBadge
             val showContext = s.showContextBadge && contextText.isNotEmpty() && isWidthWide && !isCompactHeight
             views.setViewVisibility(R.id.widget_context_badge, if (showContext) View.VISIBLE else View.GONE)
             if (showContext) {
                 views.setTextViewText(R.id.widget_context_badge, "• $contextText")
-                views.setTextColor(
-                    R.id.widget_context_badge,
-                    if (s.prohibitedWindowBadge.isNotEmpty()) palette.warningText else palette.secondaryText
-                )
+                views.setTextColor(R.id.widget_context_badge, palette.warningText)
             }
 
-            // 4. Hero Card 4-Stage Color-Coded RTL Progress Bar with Milestone Dots
+            // C. Daily Progress: Clear relationship between completed prayers (X/5) & single accent bar
+            val prayedClamped = s.dailyPrayedCount.coerceIn(0, 5)
+            val dailyCompletionPct = ((prayedClamped / 5f) * 100f).toInt().coerceIn(0, 100)
             val isProgressVisible = s.showProgressBar && isNextPrayerVisible
             views.setViewVisibility(R.id.widget_progress_bar, if (isProgressVisible) View.VISIBLE else View.GONE)
             if (isProgressVisible) {
-                val pbBmp = WidgetSurfaceRenderer.fourStageProgressBar(
+                views.setViewVisibility(
+                    R.id.widget_progress_header_row,
+                    if (s.showDailyCompletion && !isVeryTightHeight) View.VISIBLE else View.GONE
+                )
+                views.setTextViewText(R.id.widget_progress_title, "تقدم اليوم")
+                views.setTextColor(R.id.widget_progress_title, palette.secondaryText)
+                val progressLabel = if (prayedClamped >= 5) {
+                    "٥ من ٥ صلوات ✓"
+                } else {
+                    "${WidgetRenderHelper.toArabicDigits(prayedClamped)} من ٥ صلوات"
+                }
+                views.setTextViewText(R.id.widget_progress_percent, progressLabel)
+                views.setTextColor(
+                    R.id.widget_progress_percent,
+                    if (prayedClamped >= 5) palette.doneText else palette.accentText
+                )
+
+                val pbBmp = WidgetSurfaceRenderer.progressBar(
                     widthPx = 560,
-                    heightPx = 32,
-                    progressPercent = s.progressPercent,
-                    palette = palette,
+                    heightPx = 14,
+                    progressPercent = dailyCompletionPct,
+                    trackColor = palette.progressTrack,
+                    fillColor = palette.progressFill,
                     isRtl = true
                 )
                 views.setImageViewBitmap(R.id.widget_progress_bar_img, pbBmp)
-                val showPercent = isTallHeight && !isWidthNarrow
-                views.setViewVisibility(R.id.widget_progress_percent, if (showPercent) View.VISIBLE else View.GONE)
-                val stageLabel = when {
-                    s.progressPercent < 25 -> "أول الوقت"
-                    s.progressPercent < 50 -> "الربع الثاني"
-                    s.progressPercent < 75 -> "الربع الثالث"
-                    else -> "نهاية الوقت"
-                }
-                views.setTextViewText(
-                    R.id.widget_progress_percent,
-                    "مضى ${WidgetRenderHelper.toArabicDigits(s.progressPercent)}٪ • $stageLabel"
-                )
-                views.setTextColor(R.id.widget_progress_percent, palette.mutedText)
             }
 
-            // Single Hairline Divider separating Hero from Open 6-Prayer Schedule
+            // Ornamental Hairline Divider with Centered Diamond
             val isAllPrayersVisible = !isCompactHeight && s.prayerDisplay.equals("all_prayers", ignoreCase = true)
-            views.setViewVisibility(R.id.widget_schedule_divider, if (isAllPrayersVisible) View.VISIBLE else View.GONE)
-            views.setInt(R.id.widget_schedule_divider, "setBackgroundColor", palette.dividerColor)
+            views.setViewVisibility(R.id.widget_schedule_divider_row, if (isAllPrayersVisible) View.VISIBLE else View.GONE)
+            views.setInt(R.id.widget_schedule_divider_right, "setBackgroundColor", palette.dividerColor)
+            views.setInt(R.id.widget_schedule_divider_left, "setBackgroundColor", palette.dividerColor)
+            views.setInt(R.id.widget_schedule_diamond, "setColorFilter", palette.diamondAccent)
 
-            // 5. Open 6-Prayer Schedule Row (NO outer card box, subtle active tint only)
+            // D. Prayer Schedule Heading + Open 6-Prayer Row with Subtle Vertical Hairlines
+            val showScheduleHeading = isAllPrayersVisible && isHeadingRoomAvailable && !isWidthNarrow
+            views.setViewVisibility(R.id.widget_schedule_heading_row, if (showScheduleHeading) View.VISIBLE else View.GONE)
+            views.setInt(R.id.widget_schedule_heading_icon, "setColorFilter", palette.accentText)
+            views.setTextColor(R.id.widget_schedule_heading_text, palette.secondaryText)
+
             views.setViewVisibility(R.id.widget_prayers_grid, if (isAllPrayersVisible) View.VISIBLE else View.GONE)
             if (isAllPrayersVisible) {
+                val cellDividerIds = intArrayOf(
+                    R.id.cell_div_1,
+                    R.id.cell_div_2,
+                    R.id.cell_div_3,
+                    R.id.cell_div_4,
+                    R.id.cell_div_5
+                )
+                for (divId in cellDividerIds) {
+                    views.setInt(divId, "setBackgroundColor", palette.dividerColor)
+                }
+
                 val activeCellBg = WidgetSurfaceRenderer.roundedSurface(
                     widthPx = 104,
                     heightPx = 84,
-                    radiusPx = 18f,
+                    radiusPx = 16f,
                     fillColor = palette.activeCellBg
                 )
-
-                val tz = if (s.widgetTimeZone.isNotBlank()) TimeZone.getTimeZone(s.widgetTimeZone) else TimeZone.getDefault()
-                val cal = Calendar.getInstance(tz)
-                val isFriday = s.isJumuah || cal.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
-                val nowMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+                val activeTopBarBmp = WidgetSurfaceRenderer.roundedSurface(
+                    widthPx = 72,
+                    heightPx = 6,
+                    radiusPx = 3f,
+                    fillColor = palette.accentText
+                )
 
                 val prayers = listOf(
-                    PrayerCellInfo("fajr", "Fajr", "الفجر", s.fajr, R.id.cell_fajr, R.id.cell_fajr_bg, R.id.text_fajr_name, R.id.widget_time_fajr, R.id.state_fajr, 1),
-                    PrayerCellInfo("sunrise", "Sunrise", "الشروق", s.sunrise, R.id.cell_sunrise, R.id.cell_sunrise_bg, R.id.text_sunrise_name, R.id.widget_time_sunrise, R.id.state_sunrise, 2),
-                    PrayerCellInfo("dhuhr", "Dhuhr", if (isFriday) "الجمعة" else "الظهر", s.dhuhr, R.id.cell_dhuhr, R.id.cell_dhuhr_bg, R.id.text_dhuhr_name, R.id.widget_time_dhuhr, R.id.state_dhuhr, 3),
-                    PrayerCellInfo("asr", "Asr", "العصر", s.asr, R.id.cell_asr, R.id.cell_asr_bg, R.id.text_asr_name, R.id.widget_time_asr, R.id.state_asr, 4),
-                    PrayerCellInfo("maghrib", "Maghrib", "المغرب", s.maghrib, R.id.cell_maghrib, R.id.cell_maghrib_bg, R.id.text_maghrib_name, R.id.widget_time_maghrib, R.id.state_maghrib, 5),
-                    PrayerCellInfo("isha", "Isha", "العشاء", s.isha, R.id.cell_isha, R.id.cell_isha_bg, R.id.text_isha_name, R.id.widget_time_isha, R.id.state_isha, 6)
+                    PrayerCellInfo("fajr", "Fajr", "الفجر", s.fajr, R.id.cell_fajr, R.id.cell_fajr_bg, R.id.cell_fajr_top_bar, R.id.text_fajr_name, R.id.widget_time_fajr, R.id.state_fajr, 1),
+                    PrayerCellInfo("sunrise", "Sunrise", "الشروق", s.sunrise, R.id.cell_sunrise, R.id.cell_sunrise_bg, R.id.cell_sunrise_top_bar, R.id.text_sunrise_name, R.id.widget_time_sunrise, R.id.state_sunrise, 2),
+                    PrayerCellInfo("dhuhr", "Dhuhr", if (isFriday) "الجمعة" else "الظهر", s.dhuhr, R.id.cell_dhuhr, R.id.cell_dhuhr_bg, R.id.cell_dhuhr_top_bar, R.id.text_dhuhr_name, R.id.widget_time_dhuhr, R.id.state_dhuhr, 3),
+                    PrayerCellInfo("asr", "Asr", "العصر", s.asr, R.id.cell_asr, R.id.cell_asr_bg, R.id.cell_asr_top_bar, R.id.text_asr_name, R.id.widget_time_asr, R.id.state_asr, 4),
+                    PrayerCellInfo("maghrib", "Maghrib", "المغرب", s.maghrib, R.id.cell_maghrib, R.id.cell_maghrib_bg, R.id.cell_maghrib_top_bar, R.id.text_maghrib_name, R.id.widget_time_maghrib, R.id.state_maghrib, 5),
+                    PrayerCellInfo("isha", "Isha", "العشاء", s.isha, R.id.cell_isha, R.id.cell_isha_bg, R.id.cell_isha_top_bar, R.id.text_isha_name, R.id.widget_time_isha, R.id.state_isha, 6)
                 )
 
                 for (cell in prayers) {
@@ -386,10 +445,11 @@ class SalahWidgetProvider : AppWidgetProvider() {
                         }
                     }
 
-                    // Low visual weight: subtle flat tint + accent text/dot for active prayer only
                     if (isActive) {
                         views.setViewVisibility(cell.bgId, View.VISIBLE)
                         views.setImageViewBitmap(cell.bgId, activeCellBg)
+                        views.setViewVisibility(cell.topBarId, View.VISIBLE)
+                        views.setImageViewBitmap(cell.topBarId, activeTopBarBmp)
                         views.setTextColor(cell.nameId, palette.activeCellText)
                         views.setTextColor(cell.timeId, palette.activeCellText)
                         views.setViewVisibility(cell.stateId, View.VISIBLE)
@@ -397,6 +457,7 @@ class SalahWidgetProvider : AppWidgetProvider() {
                         views.setTextColor(cell.stateId, palette.activeCellText)
                     } else {
                         views.setViewVisibility(cell.bgId, View.INVISIBLE)
+                        views.setViewVisibility(cell.topBarId, View.INVISIBLE)
                         when {
                             isPrayed -> {
                                 views.setTextColor(cell.nameId, palette.doneText)
@@ -411,9 +472,12 @@ class SalahWidgetProvider : AppWidgetProvider() {
                                 views.setViewVisibility(cell.stateId, View.INVISIBLE)
                             }
                             isArrived -> {
-                                views.setTextColor(cell.nameId, palette.secondaryText)
+                                // Calm muted amber-gold tint for arrived obligatory prayers not yet logged
+                                views.setTextColor(cell.nameId, palette.goldColor)
                                 views.setTextColor(cell.timeId, palette.primaryText)
-                                views.setViewVisibility(cell.stateId, View.INVISIBLE)
+                                views.setViewVisibility(cell.stateId, View.VISIBLE)
+                                views.setTextViewText(cell.stateId, "•")
+                                views.setTextColor(cell.stateId, palette.goldColor)
                             }
                             else -> {
                                 views.setTextColor(cell.nameId, palette.mutedText)
@@ -425,15 +489,19 @@ class SalahWidgetProvider : AppWidgetProvider() {
                 }
             }
 
-            // 6. Quiet Optional Dhikr Quote
-            val isDhikrVisible = s.showDhikr && isVeryTallHeight && !isWidthNarrow
-            views.setViewVisibility(R.id.widget_dhikr_text, if (isDhikrVisible) View.VISIBLE else View.GONE)
+            // E. Decorated Dhikr Section (flanking thin hairlines + leaf icon + heading)
+            val isDhikrVisible = s.showDhikr && s.dhikrText.isNotBlank() && isVeryTallHeight && !isWidthNarrow
+            views.setViewVisibility(R.id.widget_dhikr_section, if (isDhikrVisible) View.VISIBLE else View.GONE)
             if (isDhikrVisible) {
+                views.setInt(R.id.widget_dhikr_line_right, "setBackgroundColor", palette.dividerColor)
+                views.setInt(R.id.widget_dhikr_line_left, "setBackgroundColor", palette.dividerColor)
+                views.setInt(R.id.widget_dhikr_icon, "setColorFilter", palette.accentText)
+                views.setTextColor(R.id.widget_dhikr_label, palette.secondaryText)
                 views.setTextViewText(R.id.widget_dhikr_text, s.dhikrText)
                 views.setTextColor(R.id.widget_dhikr_text, palette.mutedText)
             }
 
-            // 7. Flat Bottom Action Bar
+            // F. Flat Bottom Action Bar
             val showMarkPrayed = s.showMarkPrayedBtn && !isVeryTightHeight
             val showTasbeehControls = s.showSubhaBtn && isTallHeight
             val showKhushuControl = s.showKhushuBtn && isTallHeight && !isWidthNarrow
@@ -469,19 +537,37 @@ class SalahWidgetProvider : AppWidgetProvider() {
                 radiusPx = 24f,
                 fillColor = palette.secondaryBtnBg,
                 strokeColor = palette.secondaryBtnBorder,
-                strokeWidthPx = 1.5f
+                strokeWidthPx = 2f
             )
 
             if (showTasbeehControls) {
                 views.setViewVisibility(R.id.widget_tasbeeh_btn, View.VISIBLE)
-                views.setImageViewBitmap(R.id.widget_tasbeeh_bg, secondaryBtnBmp)
-                val tasbeehLabel = if (isWidthNarrow) {
-                    WidgetRenderHelper.toArabicDigits(s.tasbeehCount)
+                val isMilestone = s.tasbeehCount > 0 && (s.tasbeehCount % 33 == 0 || s.tasbeehCount % 100 == 0)
+                val tasbeehBtnBmp = if (isMilestone) {
+                    WidgetSurfaceRenderer.roundedSurface(
+                        widthPx = 220,
+                        heightPx = 72,
+                        radiusPx = 24f,
+                        fillColor = palette.activeCellBg,
+                        strokeColor = palette.accentText,
+                        strokeWidthPx = 3f
+                    )
                 } else {
-                    WidgetRenderHelper.formatTasbeehButtonLabel("التسبيح", s.tasbeehCount)
+                    secondaryBtnBmp
+                }
+                views.setImageViewBitmap(R.id.widget_tasbeeh_bg, tasbeehBtnBmp)
+                views.setInt(R.id.widget_tasbeeh_icon, "setColorFilter", palette.accentText)
+                val target = WidgetRenderHelper.tasbeehMilestoneTarget(s.tasbeehCount)
+                val tasbeehLabel = if (isWidthNarrow) {
+                    "${WidgetRenderHelper.toArabicDigits(s.tasbeehCount)}/${WidgetRenderHelper.toArabicDigits(target)}"
+                } else {
+                    "التسبيح ${WidgetRenderHelper.toArabicDigits(s.tasbeehCount)}/${WidgetRenderHelper.toArabicDigits(target)}"
                 }
                 views.setTextViewText(R.id.widget_tasbeeh_text, tasbeehLabel)
-                views.setTextColor(R.id.widget_tasbeeh_text, palette.secondaryBtnText)
+                views.setTextColor(
+                    R.id.widget_tasbeeh_text,
+                    if (isMilestone) palette.activeCellText else palette.secondaryBtnText
+                )
 
                 val showReset = s.tasbeehCount > 0 && !isWidthNarrow
                 views.setViewVisibility(R.id.widget_tasbeeh_reset_btn, if (showReset) View.VISIBLE else View.GONE)
@@ -492,7 +578,7 @@ class SalahWidgetProvider : AppWidgetProvider() {
                         radiusPx = 24f,
                         fillColor = palette.secondaryBtnBg,
                         strokeColor = palette.secondaryBtnBorder,
-                        strokeWidthPx = 1.5f
+                        strokeWidthPx = 2f
                     )
                     views.setImageViewBitmap(R.id.widget_tasbeeh_reset_bg, resetBmp)
                     views.setInt(R.id.widget_tasbeeh_reset_icon, "setColorFilter", palette.secondaryBtnText)
@@ -548,6 +634,21 @@ class SalahWidgetProvider : AppWidgetProvider() {
         }
 
         private fun bindCountdown(views: RemoteViews, snapshot: WidgetRenderHelper.WidgetSnapshot) {
+            if (snapshot.isCountUp) {
+                if (snapshot.showLiveChronometer) {
+                    val base = SystemClock.elapsedRealtime() - snapshot.currentPrayerElapsedMs.coerceAtLeast(0L)
+                    views.setViewVisibility(R.id.widget_chronometer, View.VISIBLE)
+                    views.setViewVisibility(R.id.widget_remaining_text, View.GONE)
+                    views.setChronometerCountDown(R.id.widget_chronometer, false)
+                    views.setChronometer(R.id.widget_chronometer, base, "\u200E+%s\u200E", true)
+                } else {
+                    views.setViewVisibility(R.id.widget_chronometer, View.GONE)
+                    views.setViewVisibility(R.id.widget_remaining_text, View.VISIBLE)
+                    views.setTextViewText(R.id.widget_remaining_text, snapshot.countUpText.ifBlank { "دخل الوقت الآن" })
+                }
+                return
+            }
+
             val useChronometer = snapshot.showLiveChronometer && snapshot.remainingMinutes in 1..90
             if (useChronometer && snapshot.remainingMs > 0L) {
                 val base = SystemClock.elapsedRealtime() + snapshot.remainingMs
@@ -559,6 +660,38 @@ class SalahWidgetProvider : AppWidgetProvider() {
                 views.setViewVisibility(R.id.widget_chronometer, View.GONE)
                 views.setViewVisibility(R.id.widget_remaining_text, View.VISIBLE)
                 views.setTextViewText(R.id.widget_remaining_text, snapshot.remainingText)
+            }
+        }
+
+        private fun scheduleCountUpTransition(context: Context, snapshot: WidgetRenderHelper.WidgetSnapshot) {
+            try {
+                val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+                val intent = Intent(context, SalahWidgetProvider::class.java).apply {
+                    action = ACTION_REFRESH_WIDGET
+                }
+                val pi = PendingIntent.getBroadcast(
+                    context,
+                    COUNT_UP_END_REQUEST_CODE,
+                    intent,
+                    WidgetRenderHelper.pendingIntentFlags()
+                )
+                if (snapshot.isCountUp && snapshot.countUpRemainingMs > 0L) {
+                    val triggerAt = System.currentTimeMillis() + snapshot.countUpRemainingMs + 1_500L
+                    alarmManager.set(AlarmManager.RTC, triggerAt, pi)
+                } else {
+                    alarmManager.cancel(pi)
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed scheduling count-up end transition", e)
+            }
+        }
+
+        private fun resolvePrayerIconRes(prayerKey: String): Int {
+            return when (prayerKey.lowercase()) {
+                "sunrise" -> R.drawable.ic_widget_prayer_sunrise
+                "dhuhr", "jumuah", "asr" -> R.drawable.ic_widget_prayer_sun
+                "maghrib" -> R.drawable.ic_widget_prayer_sunset
+                else -> R.drawable.ic_widget_prayer_moon
             }
         }
 
@@ -576,6 +709,7 @@ class SalahWidgetProvider : AppWidgetProvider() {
         val timeRaw: String,
         val containerId: Int,
         val bgId: Int,
+        val topBarId: Int,
         val nameId: Int,
         val timeId: Int,
         val stateId: Int,
@@ -614,12 +748,16 @@ class SalahWidgetProvider : AppWidgetProvider() {
             ACTION_TOGGLE_KHUSHU -> {
                 val isActive = KhushuRestoreReceiver.isKhushuActive(context)
                 if (isActive) {
-                    KhushuRestoreReceiver.restoreOriginalState(context)
+                    KhushuAudioService.startRestore(context, source = "widget_ui")
                 } else {
-                    val result = KhushuRestoreReceiver.activateKhushuDirectly(context, "silent", 30, sourceKey = "", origin = "widget_ui")
-                    if (result != KhushuActivationResult.ACTIVATED && result != KhushuActivationResult.ALREADY_ACTIVE) {
-                        Log.e(TAG, "Failed activating Khushu from widget: $result")
-                    }
+                    KhushuAudioService.startActivate(
+                        context = context,
+                        mode = "silent",
+                        durationMinutes = 30,
+                        sourceKey = "",
+                        origin = "widget_ui",
+                        showNotification = false
+                    )
                 }
                 WidgetRenderHelper.updateAllHemmatyWidgets(context)
             }

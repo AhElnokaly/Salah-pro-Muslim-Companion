@@ -14,6 +14,7 @@ import androidx.work.WorkManager
 import com.getcapacitor.BridgeActivity
 import com.salahpro.app.plugins.AthanAlarmPlugin
 import com.salahpro.app.plugins.KhushuModePlugin
+import com.salahpro.app.plugins.KhushuRestoreReceiver
 import com.salahpro.app.plugins.ScheduleRenewalWorker
 import com.salahpro.app.ring.RingFlags
 import java.util.concurrent.TimeUnit
@@ -64,6 +65,7 @@ class MainActivity : BridgeActivity() {
             Log.e("MainActivity", "Failed to enqueue AthanScheduleRenewal WorkManager job", t)
         }
 
+        dispatchPendingKhushuRestoreFromIntent(intent)
         dispatchAthanOverlayFromIntent(intent, delayMs = 950L)
         dispatchTargetTabFromIntent(intent, delayMs = 900L)
     }
@@ -71,8 +73,39 @@ class MainActivity : BridgeActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        dispatchPendingKhushuRestoreFromIntent(intent)
         dispatchAthanOverlayFromIntent(intent, delayMs = 150L)
         dispatchTargetTabFromIntent(intent, delayMs = 150L)
+    }
+
+    private fun dispatchPendingKhushuRestoreFromIntent(intent: Intent?) {
+        if (intent == null) return
+        try {
+            if (!intent.getBooleanExtra(KhushuRestoreReceiver.EXTRA_RESTORE_KHUSHU_ON_OPEN, false)) return
+            intent.removeExtra(KhushuRestoreReceiver.EXTRA_RESTORE_KHUSHU_ON_OPEN)
+            val decor = window?.decorView
+            if (decor != null) {
+                decor.post {
+                    try {
+                        KhushuRestoreReceiver.restoreOriginalState(
+                            context = this,
+                            source = "fallback_notification",
+                            allowPendingRestore = true
+                        )
+                    } catch (t: Throwable) {
+                        Log.w("MainActivity", "Failed restoring pending Khushu state on open", t)
+                    }
+                }
+            } else {
+                KhushuRestoreReceiver.restoreOriginalState(
+                    context = this,
+                    source = "fallback_notification",
+                    allowPendingRestore = true
+                )
+            }
+        } catch (t: Throwable) {
+            Log.w("MainActivity", "Failed handling pending Khushu restore intent", t)
+        }
     }
 
     fun applyAthanLockScreenFlags(enable: Boolean) {

@@ -111,7 +111,14 @@ object WidgetRenderHelper {
         val showDailyCompletion: Boolean,
         val showContextBadge: Boolean,
         val cardSize: String,
-        val widgetTimeZone: String
+        val widgetTimeZone: String,
+        val isCountUp: Boolean = false,
+        val elapsedMinutes: Int = 0,
+        val countUpWindowMinutes: Int = 0,
+        val countUpText: String = "",
+        val currentPrayerDisplayLabel: String = "",
+        val currentPrayerElapsedMs: Long = 0L,
+        val countUpRemainingMs: Long = 0L
     )
 
     fun pendingIntentFlags(): Int {
@@ -609,6 +616,13 @@ object WidgetRenderHelper {
         var currentObligatoryPrayer = "Fajr"
         var remainingMs = remainingMinutes * 60_000L
         var prohibitedWindowBadge = ""
+        var isCountUp = false
+        var elapsedMinutes = 0
+        var countUpWindowMinutes = 0
+        var countUpText = ""
+        var currentPrayerDisplayLabel = ""
+        var currentPrayerElapsedMs = 0L
+        var countUpRemainingMs = 0L
 
         if (fMin != null && sMin != null && dMin != null && aMin != null && mMin != null && iMin != null) {
             data class Slot(val key: String, val label: String, val timeStr: String, val min: Int)
@@ -623,15 +637,18 @@ object WidgetRenderHelper {
             )
 
             val nextIdx = slots.indexOfFirst { it.min > nowMin }
+            val prevSlot: Slot
             val prevMin: Int
             val nextSlot: Slot
             if (nextIdx == -1) {
                 nextSlot = slots[0]
-                prevMin = slots.last().min
+                prevSlot = slots.last()
+                prevMin = prevSlot.min
                 remainingMinutes = (24 * 60 - nowMin) + nextSlot.min
             } else {
                 nextSlot = slots[nextIdx]
-                prevMin = if (nextIdx == 0) slots.last().min - 24 * 60 else slots[nextIdx - 1].min
+                prevSlot = if (nextIdx == 0) slots.last() else slots[nextIdx - 1]
+                prevMin = if (nextIdx == 0) prevSlot.min - 24 * 60 else prevSlot.min
                 remainingMinutes = nextSlot.min - nowMin
             }
 
@@ -645,6 +662,20 @@ object WidgetRenderHelper {
             nextPrayerTitle = if (nextSlot.key == "sunrise") "الوقت القادم: الشروق" else "الصلاة القادمة: ${nextSlot.label}"
             nextPrayerTime = nextSlot.timeStr
             isJumuah = isFriday && nextSlot.key == "dhuhr"
+
+            // Count-up window: first 25% of current obligatory prayer interval, capped at 60 mins (Sunrise excluded)
+            if (prevSlot.key != "sunrise" && span > 0) {
+                val windowDouble = minOf(span * 0.25, 60.0)
+                if (elapsed >= 0 && elapsed.toDouble() < windowDouble) {
+                    isCountUp = true
+                    elapsedMinutes = elapsed
+                    countUpWindowMinutes = kotlin.math.ceil(windowDouble).toInt().coerceAtLeast(1)
+                    currentPrayerElapsedMs = ((elapsed * 60L) + nowSec).coerceAtLeast(0L) * 1000L
+                    countUpRemainingMs = ((countUpWindowMinutes * 60_000L) - currentPrayerElapsedMs).coerceAtLeast(1_000L)
+                    currentPrayerDisplayLabel = prevSlot.label.removePrefix("صلاة ").trim().ifEmpty { prevSlot.label }
+                    countUpText = if (elapsed <= 0) "دخل الوقت الآن" else "مضى +${toArabicDigits(elapsed)} د"
+                }
+            }
 
             remainingText = when {
                 remainingMinutes <= 0 -> "حان الآن ${nextSlot.label}"
@@ -775,7 +806,14 @@ object WidgetRenderHelper {
             showDailyCompletion = showDailyCompletion,
             showContextBadge = showContextBadge,
             cardSize = cardSize,
-            widgetTimeZone = widgetTimeZone
+            widgetTimeZone = widgetTimeZone,
+            isCountUp = isCountUp,
+            elapsedMinutes = elapsedMinutes,
+            countUpWindowMinutes = countUpWindowMinutes,
+            countUpText = countUpText,
+            currentPrayerDisplayLabel = currentPrayerDisplayLabel,
+            currentPrayerElapsedMs = currentPrayerElapsedMs,
+            countUpRemainingMs = countUpRemainingMs
         )
     }
 

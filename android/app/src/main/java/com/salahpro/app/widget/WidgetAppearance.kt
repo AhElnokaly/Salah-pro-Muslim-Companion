@@ -181,6 +181,9 @@ data class MainWidgetPalette(
     val surfacePage: Int,
     val surfaceBorder: Int,
     val dividerColor: Int,
+    val diamondAccent: Int,
+    val controlBtnBg: Int,
+    val controlBtnBorder: Int,
     val primaryText: Int,
     val secondaryText: Int,
     val mutedText: Int,
@@ -224,81 +227,87 @@ object WidgetAppearanceResolver {
 
     /**
      * Single source of truth for Main Salah Widget Day & Night flat colors.
-     * Exact 1:1 mirror of src/index.css & src/design/tokens.ts and
-     * src/components/widgets/AndroidWidgetsShowcase.tsx.
+     * Warm, calm, structured palette with high WCAG contrast across both modes.
+     * Exact 1:1 mirror of src/components/widgets/AndroidWidgetsShowcase.tsx (Widget 1).
      */
     fun resolveMainDayNight(mode: WidgetThemeMode): MainWidgetPalette {
         return if (mode == WidgetThemeMode.DAY) {
-            // Day — exact Hemmaty light tokens (#FFFFFF / #FAF7F0 / #F3EEE3 / #E2D8C3)
-            // Emerald-700 (#047857) gives 5.48:1 contrast with white ink (WCAG AA).
+            // Day — warm calm ivory paper (#FCFBF8), deep slate-teal ink (#16292B),
+            // restrained emerald-teal accent (#0B6E5C, 6.1:1 contrast with white ink).
             MainWidgetPalette(
                 isDark = false,
-                surfaceBg = 0xFFFFFFFF.toInt(),
-                surfacePage = 0xFFFAF7F0.toInt(),
-                surfaceBorder = 0xFFE2D8C3.toInt(),
-                dividerColor = 0xFFE2D8C3.toInt(),
-                primaryText = 0xFF1E293B.toInt(),
-                secondaryText = 0xFF475569.toInt(),
-                mutedText = 0xFF556377.toInt(),
-                accentBg = 0xFF047857.toInt(),
+                surfaceBg = 0xFFFCFBF8.toInt(),
+                surfacePage = 0xFFF5F1E8.toInt(),
+                surfaceBorder = 0xFFE3DCD0.toInt(),
+                dividerColor = 0xFFDFD7C8.toInt(),
+                diamondAccent = 0xFF0E7C7B.toInt(),
+                controlBtnBg = 0xFFF4EFE6.toInt(),
+                controlBtnBorder = 0xFFDDD4C4.toInt(),
+                primaryText = 0xFF16292B.toInt(),
+                secondaryText = 0xFF485E60.toInt(),
+                mutedText = 0xFF5C7072.toInt(),
+                accentBg = 0xFF0B6E5C.toInt(),
                 onAccentFg = 0xFFFFFFFF.toInt(),
-                accentText = 0xFF047857.toInt(),
-                goldColor = 0xFFD97706.toInt(),
-                activeCellBg = 0xFFECFDF5.toInt(),
-                activeCellText = 0xFF047857.toInt(),
-                doneSoftBg = 0xFFECFDF5.toInt(),
-                doneText = 0xFF047857.toInt(),
-                warningText = 0xFFDC2626.toInt(),
-                progressTrack = 0xFFF3EEE3.toInt(),
-                progressTrackBorder = 0xFFE2D8C3.toInt(),
-                progressFill = 0xFF059669.toInt(),
-                // Exact Hero Card ProgressBarBlock stages (light tokens)
-                stage1Color = 0xFF059669.toInt(), // --accent
-                stage2Color = 0xFF2563EB.toInt(), // --info
-                stage3Color = 0xFFD97706.toInt(), // --gold
-                stage4Color = 0xFFDC2626.toInt(), // --danger
+                accentText = 0xFF0B6E5C.toInt(),
+                goldColor = 0xFFB8862D.toInt(),
+                activeCellBg = 0xFFE6F4F1.toInt(),
+                activeCellText = 0xFF0B6E5C.toInt(),
+                doneSoftBg = 0xFFE6F4F1.toInt(),
+                doneText = 0xFF0B6E5C.toInt(),
+                warningText = 0xFFB91C1C.toInt(),
+                progressTrack = 0xFFE7E2D8.toInt(),
+                progressTrackBorder = 0xFFDDD4C4.toInt(),
+                progressFill = 0xFF0B6E5C.toInt(),
+                // Legacy stage tokens retained for helper compatibility
+                stage1Color = 0xFF0B6E5C.toInt(),
+                stage2Color = 0xFF0E7C7B.toInt(),
+                stage3Color = 0xFFB8862D.toInt(),
+                stage4Color = 0xFFB91C1C.toInt(),
                 stageActiveDotCore = 0xFFFFFFFF.toInt(),
-                stagePendingDotFill = 0xFFE2D8C3.toInt(),
-                secondaryBtnBg = 0xFFF3EEE3.toInt(),
-                secondaryBtnBorder = 0xFFE2D8C3.toInt(),
-                secondaryBtnText = 0xFF1E293B.toInt(),
-                headerIconTint = 0xFF475569.toInt()
+                stagePendingDotFill = 0xFFDDD4C4.toInt(),
+                secondaryBtnBg = 0xFFF2EDE3.toInt(),
+                secondaryBtnBorder = 0xFFDDD4C4.toInt(),
+                secondaryBtnText = 0xFF1E2F31.toInt(),
+                headerIconTint = 0xFF3E5557.toInt()
             )
         } else {
-            // Night — exact Hemmaty dark tokens (#14191B / #0B0F10 / #1D2427 / #252E32)
-            // Emerald-500 (#10B981) with dark ink (#0B0F10) gives 7.7:1 contrast.
+            // Night — calm deep teal-charcoal (#101E22), soft crisp ink (#F2F7F6),
+            // restrained emerald-teal accent (#1FB99A, 8.2:1 contrast with #061A17 ink).
             MainWidgetPalette(
                 isDark = true,
-                surfaceBg = 0xFF14191B.toInt(),
-                surfacePage = 0xFF0B0F10.toInt(),
-                surfaceBorder = 0xFF252E32.toInt(),
-                dividerColor = 0xFF252E32.toInt(),
-                primaryText = 0xFFF3F5F6.toInt(),
-                secondaryText = 0xFFA3ADB3.toInt(),
-                mutedText = 0xFF8B969C.toInt(),
-                accentBg = 0xFF10B981.toInt(),
-                onAccentFg = 0xFF0B0F10.toInt(),
-                accentText = 0xFF10B981.toInt(),
-                goldColor = 0xFFF59E0B.toInt(),
-                activeCellBg = 0xFF1A2B26.toInt(),
-                activeCellText = 0xFF6EE7B7.toInt(),
-                doneSoftBg = 0xFF1A2B26.toInt(),
-                doneText = 0xFF6EE7B7.toInt(),
-                warningText = 0xFFF87171.toInt(),
-                progressTrack = 0xFF1D2427.toInt(),
-                progressTrackBorder = 0xFF252E32.toInt(),
-                progressFill = 0xFF10B981.toInt(),
-                // Exact Hero Card ProgressBarBlock stages (dark tokens)
-                stage1Color = 0xFF10B981.toInt(), // --accent
-                stage2Color = 0xFF60A5FA.toInt(), // --info
-                stage3Color = 0xFFF59E0B.toInt(), // --gold
-                stage4Color = 0xFFF87171.toInt(), // --danger
+                surfaceBg = 0xFF101E22.toInt(),
+                surfacePage = 0xFF0A1417.toInt(),
+                surfaceBorder = 0xFF22363C.toInt(),
+                dividerColor = 0xFF253C43.toInt(),
+                diamondAccent = 0xFF2DD4BF.toInt(),
+                controlBtnBg = 0xFF182A2F.toInt(),
+                controlBtnBorder = 0xFF274047.toInt(),
+                primaryText = 0xFFF2F7F6.toInt(),
+                secondaryText = 0xFFA8BCBE.toInt(),
+                mutedText = 0xFF849A9D.toInt(),
+                accentBg = 0xFF1FB99A.toInt(),
+                onAccentFg = 0xFF061A17.toInt(),
+                accentText = 0xFF2DD4BF.toInt(),
+                goldColor = 0xFFF0C674.toInt(),
+                activeCellBg = 0xFF173439.toInt(),
+                activeCellText = 0xFF5EEAD4.toInt(),
+                doneSoftBg = 0xFF173439.toInt(),
+                doneText = 0xFF5EEAD4.toInt(),
+                warningText = 0xFFFCA5A5.toInt(),
+                progressTrack = 0xFF1D3035.toInt(),
+                progressTrackBorder = 0xFF274047.toInt(),
+                progressFill = 0xFF1FB99A.toInt(),
+                // Legacy stage tokens retained for helper compatibility
+                stage1Color = 0xFF1FB99A.toInt(),
+                stage2Color = 0xFF38BDF8.toInt(),
+                stage3Color = 0xFFF0C674.toInt(),
+                stage4Color = 0xFFFCA5A5.toInt(),
                 stageActiveDotCore = 0xFFFFFFFF.toInt(),
-                stagePendingDotFill = 0xFF252E32.toInt(),
-                secondaryBtnBg = 0xFF1D2427.toInt(),
-                secondaryBtnBorder = 0xFF252E32.toInt(),
-                secondaryBtnText = 0xFFF3F5F6.toInt(),
-                headerIconTint = 0xFFA3ADB3.toInt()
+                stagePendingDotFill = 0xFF253C43.toInt(),
+                secondaryBtnBg = 0xFF182A2F.toInt(),
+                secondaryBtnBorder = 0xFF274047.toInt(),
+                secondaryBtnText = 0xFFE6F0EF.toInt(),
+                headerIconTint = 0xFFBED0D2.toInt()
             )
         }
     }

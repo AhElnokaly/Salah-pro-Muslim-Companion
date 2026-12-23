@@ -11,7 +11,7 @@ import android.util.Log
 import android.view.View
 import android.widget.RemoteViews
 import com.salahpro.app.R
-import com.salahpro.app.plugins.KhushuActivationResult
+import com.salahpro.app.plugins.KhushuAudioService
 import com.salahpro.app.plugins.KhushuRestoreReceiver
 
 class StripWidgetProvider : AppWidgetProvider() {
@@ -168,12 +168,16 @@ class StripWidgetProvider : AppWidgetProvider() {
             ACTION_STRIP_TOGGLE_KHUSHU -> {
                 val isActive = KhushuRestoreReceiver.isKhushuActive(context)
                 if (isActive) {
-                    KhushuRestoreReceiver.restoreOriginalState(context)
+                    KhushuAudioService.startRestore(context, source = "widget_strip")
                 } else {
-                    val result = KhushuRestoreReceiver.activateKhushuDirectly(context, "silent", 30, sourceKey = "", origin = "widget_strip")
-                    if (result != KhushuActivationResult.ACTIVATED && result != KhushuActivationResult.ALREADY_ACTIVE) {
-                        Log.e(TAG, "Failed activating Khushu from strip widget: $result")
-                    }
+                    KhushuAudioService.startActivate(
+                        context = context,
+                        mode = "silent",
+                        durationMinutes = 30,
+                        sourceKey = "",
+                        origin = "widget_strip",
+                        showNotification = false
+                    )
                 }
                 WidgetRenderHelper.updateAllHemmatyWidgets(context)
             }

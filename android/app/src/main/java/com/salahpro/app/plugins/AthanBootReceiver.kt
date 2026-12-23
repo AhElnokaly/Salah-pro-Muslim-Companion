@@ -49,8 +49,8 @@ class AthanBootReceiver : BroadcastReceiver() {
                     Log.d(TAG, "Khushu mode still active after boot, rescheduling restore in $remainingMins minutes")
                     KhushuRestoreReceiver.scheduleRestoreAlarm(context, remainingMins)
                 } else {
-                    Log.d(TAG, "Khushu mode expired during reboot, restoring original sound state now")
-                    KhushuRestoreReceiver.restoreOriginalState(context)
+                    Log.d(TAG, "Khushu mode expired during reboot, restoring original sound state via FGS")
+                    KhushuAudioService.startRestore(context, source = "boot_expired")
                 }
             }
         } catch (e: Exception) {
