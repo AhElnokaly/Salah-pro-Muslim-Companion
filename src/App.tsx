@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { MotionConfig } from 'motion/react';
 import { 
   AppSettings, 
@@ -16,7 +16,7 @@ import {
 import Onboarding from './components/Onboarding';
 import AthanOverlay from './components/AthanOverlay';
 
-import { safeGetItem } from './utils/storage';
+import { safeGetItem, safeGetJSON, safeSetJSON } from './utils/storage';
 
 import { AppHeader } from './components/layout/AppHeader';
 import { AppBottomNav } from './components/layout/AppBottomNav';
@@ -40,11 +40,13 @@ import { usePrayerScheduler } from './hooks/usePrayerScheduler';
 import { useAndroidBackButton } from './hooks/useAndroidBackButton';
 import { useSmartNotificationsSystemSync } from './hooks/useSmartNotificationsSystemSync';
 
-import { formatDateKey } from './utils/prayerDayBoundary';
+import { formatDateKey, formatDateKeyInTimeZone, resolvePrayerTargetDateKey, shiftDateKey } from './utils/prayerDayBoundary';
 import { trackFeatureUsage } from './utils/analyticsStorage';
 import { PrayerKey } from './utils/adhkarCalc';
 import { logPrayerStatus } from './domain/worshipLogging';
-import { consumeWidgetPrayerLogs, consumeWidgetTasbeehLogs, clearAthanLockScreenFlags } from './services/athanAlarmPlugin';
+import { syncAndAckWidgetPrayerEvents } from './domain/worshipLogging/reconcileWidgetPrayerEvents';
+import { StorageFacade } from './domain/storage/StorageFacade';
+import { consumeWidgetPrayerLogs, ackWidgetPrayerLogs, consumeWidgetTasbeehLogs, clearAthanLockScreenFlags } from './services/athanAlarmPlugin';
 
 // Import Hemmaty app logo icon
 import companionIcon from './assets/images/hemmaty_logo.png';
@@ -273,7 +275,13 @@ export default function App() {
   );
   const progressPercent = getPrayerProgressPercentage(now, times);
 
-  const todayKey = formatDateKey(now);
+  const effectiveTimeZone =
+    settings.timezoneId || Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const todayKey = formatDateKeyInTimeZone(now, effectiveTimeZone);
+  const yesterdayKey = shiftDateKey(todayKey, -1);
+  const ishaTargetKey = resolvePrayerTargetDateKey('Isha', now, times.Fajr || '', effectiveTimeZone);
+  const isBeforeFajr = ishaTargetKey === yesterdayKey;
+
   const todayLogs = prayerLogs[todayKey] || {};
   const prayedTodayMap: Record<string, boolean> = {
     Fajr: todayLogs.Fajr?.status === 'A' || todayLogs.Fajr?.status === 'B' || todayLogs.Fajr?.status === 'done',
@@ -282,46 +290,95 @@ export default function App() {
     Maghrib: todayLogs.Maghrib?.status === 'A' || todayLogs.Maghrib?.status === 'B' || todayLogs.Maghrib?.status === 'done',
     Isha: todayLogs.Isha?.status === 'A' || todayLogs.Isha?.status === 'B' || todayLogs.Isha?.status === 'done',
   };
+  const yesterdayIshaLog = prayerLogs[yesterdayKey]?.Isha;
+  const yesterdayIshaPrayed =
+    yesterdayIshaLog?.status === 'A' ||
+    yesterdayIshaLog?.status === 'B' ||
+    yesterdayIshaLog?.status === 'done';
+
+  // Gate pushing prayedToday to native until the initial widget reconciliation finishes
+  const [widgetSyncReady, setWidgetSyncReady] = useState<boolean>(false);
+  const widgetSyncInFlightRef = useRef<boolean>(false);
+  const prayerLogsRef = useRef(prayerLogs);
+  const pendingQadaRef = useRef(pendingQadaPrayers);
+  const settingsRefForWidget = useRef(settings);
+  const todayKeyRef = useRef(todayKey);
+
+  useEffect(() => {
+    prayerLogsRef.current = prayerLogs;
+    pendingQadaRef.current = pendingQadaPrayers;
+    settingsRefForWidget.current = settings;
+    todayKeyRef.current = todayKey;
+  }, [prayerLogs, pendingQadaPrayers, settings, todayKey]);
 
   // Reconcile any prayer check-offs and tasbeeh increments toggled from Android home screen widgets
   useEffect(() => {
     if (!isLoaded) return;
+    let cancelled = false;
+    const APPLIED_IDS_KEY = 'hemmaty_applied_widget_event_ids';
+
     const syncFromWidget = async () => {
-      const [widgetEvents, tasbeehEvents] = await Promise.all([
-        consumeWidgetPrayerLogs(),
-        consumeWidgetTasbeehLogs(),
-      ]);
+      if (widgetSyncInFlightRef.current) return;
+      widgetSyncInFlightRef.current = true;
+      try {
+        const [widgetEvents, tasbeehEvents] = await Promise.all([
+          consumeWidgetPrayerLogs(),
+          consumeWidgetTasbeehLogs(),
+        ]);
 
-      if (widgetEvents.length > 0) {
-        setPrayerLogs((prev) => {
-          const nextLogs = { ...prev };
-          for (const ev of widgetEvents) {
-            if (!ev.dateKey || !ev.prayerKey) continue;
-            const dayLogs = { ...(nextLogs[ev.dateKey] || {}) };
-            const existing = dayLogs[ev.prayerKey] || { status: 'not_yet' as const };
-            dayLogs[ev.prayerKey] = {
-              ...existing,
-              status: ev.status === 'A' ? 'A' : 'not_yet',
-              timestamp: ev.timestamp || Date.now(),
-            };
-            nextLogs[ev.dateKey] = dayLogs;
-          }
-          return nextLogs;
-        });
-      }
+        if (widgetEvents.length > 0 && !cancelled) {
+          const appliedEventIds = safeGetJSON<string[]>(APPLIED_IDS_KEY, []);
+          const currentState = {
+            prayerLogs: prayerLogsRef.current,
+            pendingQadaPrayers: pendingQadaRef.current,
+          };
+          const { reconciled, saveConfirmed } = await syncAndAckWidgetPrayerEvents(
+            currentState,
+            widgetEvents,
+            {
+              todayStr: todayKeyRef.current,
+              gender: settingsRefForWidget.current.gender,
+              hijriOffset: settingsRefForWidget.current.hijriOffset,
+              appliedEventIds,
+              savePrayerLogs: (logs) => StorageFacade.savePrayerLogs(logs),
+              saveQadaLedger: (ledger) => StorageFacade.saveQadaLedger(ledger),
+              saveAppliedEventIds: (ids) => {
+                safeSetJSON(APPLIED_IDS_KEY, ids);
+              },
+              ackWidgetPrayerLogs,
+            }
+          );
 
-      if (tasbeehEvents.length > 0) {
-        setDhikrLogs((prev) => {
-          const nextLogs = { ...prev };
-          for (const ev of tasbeehEvents) {
-            if (!ev.dateKey || !ev.delta) continue;
-            const dayObj = { ...(nextLogs[ev.dateKey] || {}) };
-            const currentVal = dayObj.widget_tasbeeh || 0;
-            dayObj.widget_tasbeeh = Math.max(0, currentVal + ev.delta);
-            nextLogs[ev.dateKey] = dayObj;
+          if (saveConfirmed) {
+            if (reconciled.prayerLogsChanged) {
+              prayerLogsRef.current = reconciled.nextState.prayerLogs;
+              setPrayerLogs(reconciled.nextState.prayerLogs);
+            }
+            if (reconciled.pendingQadaChanged) {
+              pendingQadaRef.current = reconciled.nextState.pendingQadaPrayers;
+              setPendingQadaPrayers(reconciled.nextState.pendingQadaPrayers);
+            }
           }
-          return nextLogs;
-        });
+        }
+
+        if (tasbeehEvents.length > 0 && !cancelled) {
+          setDhikrLogs((prev) => {
+            const nextLogs = { ...prev };
+            for (const ev of tasbeehEvents) {
+              if (!ev.dateKey || !ev.delta) continue;
+              const dayObj = { ...(nextLogs[ev.dateKey] || {}) };
+              const currentVal = dayObj.widget_tasbeeh || 0;
+              dayObj.widget_tasbeeh = Math.max(0, currentVal + ev.delta);
+              nextLogs[ev.dateKey] = dayObj;
+            }
+            return nextLogs;
+          });
+        }
+      } finally {
+        widgetSyncInFlightRef.current = false;
+        if (!cancelled) {
+          setWidgetSyncReady(true);
+        }
       }
     };
 
@@ -330,8 +387,11 @@ export default function App() {
       if (document.visibilityState === 'visible') syncFromWidget();
     };
     document.addEventListener('visibilitychange', handleVis);
-    return () => document.removeEventListener('visibilitychange', handleVis);
-  }, [isLoaded, setPrayerLogs, setDhikrLogs]);
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', handleVis);
+    };
+  }, [isLoaded, setPrayerLogs, setPendingQadaPrayers, setDhikrLogs]);
 
   // Silent Background Smart Notifications System Sync (Android Ongoing Notification Shade + Android Homescreen Widget)
   useSmartNotificationsSystemSync({
@@ -350,8 +410,16 @@ export default function App() {
     progressPercent,
     isJumuah: now.getDay() === 5 && next === 'Dhuhr',
     pinnedWidget: settings.pinnedWidget,
+    timeZone: effectiveTimeZone,
+    canPushPrayedToday: isLoaded && widgetSyncReady,
     prayedToday: prayedTodayMap,
     prayedDateKey: todayKey,
+    ...(isBeforeFajr
+      ? {
+          prayedYesterdayDateKey: yesterdayKey,
+          prayedYesterdayIsha: yesterdayIshaPrayed,
+        }
+      : {}),
   });
 
   // Register Android Hardware Back Button Handling (Task 26)

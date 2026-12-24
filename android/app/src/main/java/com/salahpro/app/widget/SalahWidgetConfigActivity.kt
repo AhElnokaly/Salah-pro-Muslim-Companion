@@ -244,7 +244,7 @@ class SalahWidgetConfigActivity : AppCompatActivity() {
                     putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 320)
                 }
                 if (getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) <= 0) {
-                    putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 340)
+                    putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 360)
                 }
             }
             val remoteViews = SalahWidgetProvider.buildRemoteViews(

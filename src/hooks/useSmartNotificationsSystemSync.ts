@@ -32,8 +32,12 @@ interface UseSmartNotificationsSystemSyncProps {
   progressPercent?: number;
   isJumuah?: boolean;
   pinnedWidget?: AppSettings['pinnedWidget'];
+  timeZone?: string;
+  canPushPrayedToday?: boolean;
   prayedToday?: Record<string, boolean>;
   prayedDateKey?: string;
+  prayedYesterdayDateKey?: string;
+  prayedYesterdayIsha?: boolean;
 }
 
 const DISPATCHED_STORAGE_KEY = 'hemmaty_smart_notifications_dispatched_log';
@@ -67,8 +71,12 @@ export function useSmartNotificationsSystemSync({
   progressPercent,
   isJumuah,
   pinnedWidget,
+  timeZone,
+  canPushPrayedToday = false,
   prayedToday,
   prayedDateKey,
+  prayedYesterdayDateKey,
+  prayedYesterdayIsha,
 }: UseSmartNotificationsSystemSyncProps) {
   const lastOngoingUpdateRef = useRef<number>(0);
   const settingsRef = useRef<SmartNotificationsSettings>(getSmartNotificationsSettings());
@@ -130,7 +138,11 @@ export function useSmartNotificationsSystemSync({
           activePrayer: (nextPrayerKey || 'dhuhr').toLowerCase(),
           isJumuah: Boolean(isJumuah),
           timePeriod,
-          ...(prayedToday && prayedDateKey ? { prayedToday, prayedDateKey } : {}),
+          ...(timeZone ? { timeZone } : {}),
+          ...(canPushPrayedToday && prayedToday && prayedDateKey ? { prayedToday, prayedDateKey } : {}),
+          ...(canPushPrayedToday && prayedYesterdayDateKey && prayedYesterdayIsha !== undefined
+            ? { prayedYesterdayDateKey, prayedYesterdayIsha }
+            : {}),
           ...(pinned ? {
             theme: pinned.theme,
             widgetTheme: pinned.theme,
@@ -192,8 +204,12 @@ export function useSmartNotificationsSystemSync({
     progressPercent,
     isJumuah,
     pinnedWidget,
+    timeZone,
+    canPushPrayedToday,
     prayedToday,
     prayedDateKey,
+    prayedYesterdayDateKey,
+    prayedYesterdayIsha,
   ]);
 
   // 2. Periodic Time Watcher for Contextual Adhkar (Respects Quiet Hours; reading & listening are scheduled via unified alarm pipeline)

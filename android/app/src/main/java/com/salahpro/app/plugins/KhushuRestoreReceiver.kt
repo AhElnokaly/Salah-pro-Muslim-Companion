@@ -366,7 +366,16 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
                         .putInt(KEY_ORIGINAL_RINGER, initialRinger)
                         .commit()
 
-                    // 2. Apply DND if requested
+                    // 2. Audio stream logging before applying DND or ringer changes
+                    try {
+                        AthanAlarmPlugin.logNativeEvent(
+                            context,
+                            "khushu_audio_state_before",
+                            "sourceKey=$sourceKey, " + captureAudioStateLog(audioManager, notificationManager)
+                        )
+                    } catch (_: Exception) {}
+
+                    // 3. Apply DND if requested
                     if (requestedMode == "dnd" && hasDndPermission) {
                         try {
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -376,15 +385,6 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
                             Log.w(TAG, "Error setting DND interruption filter", e)
                         }
                     }
-
-                    // 3. Audio stream logging before
-                    try {
-                        AthanAlarmPlugin.logNativeEvent(
-                            context,
-                            "khushu_audio_state_before",
-                            "sourceKey=$sourceKey, " + captureAudioStateLog(audioManager, notificationManager)
-                        )
-                    } catch (_: Exception) {}
 
                     // 4. Silence ringer with fallback to Vibrate
                     try {

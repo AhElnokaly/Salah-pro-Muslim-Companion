@@ -1419,6 +1419,11 @@ class AthanAlarmPlugin : Plugin() {
             if (prayedTodayObj != null && prayedDateKey.isNotBlank()) {
                 com.salahpro.app.widget.WidgetRenderHelper.applyAppPrayedToday(context, prayedDateKey, prayedTodayObj)
             }
+            val prayedYesterdayDateKey = dataObj.optString("prayedYesterdayDateKey", "")
+            if (prayedYesterdayDateKey.isNotBlank() && dataObj.has("prayedYesterdayIsha")) {
+                val yesterdayIshaPrayed = dataObj.optBoolean("prayedYesterdayIsha", false)
+                com.salahpro.app.widget.WidgetRenderHelper.applyAppYesterdayIsha(context, prayedYesterdayDateKey, yesterdayIshaPrayed)
+            }
 
             prefs.edit()
                 .putString("widget_data_json", merged)
@@ -1434,11 +1439,12 @@ class AthanAlarmPlugin : Plugin() {
 
     @PluginMethod
     fun consumeWidgetPrayerLogs(call: PluginCall) {
-        val logsArr = com.salahpro.app.widget.WidgetRenderHelper.consumePendingSyncLogs(context)
+        val logsArr = com.salahpro.app.widget.WidgetRenderHelper.peekPendingSyncLogs(context)
         val jsArr = JSArray()
         for (i in 0 until logsArr.length()) {
             val item = logsArr.optJSONObject(i) ?: continue
             jsArr.put(JSObject().apply {
+                put("eventId", item.optString("eventId", ""))
                 put("dateKey", item.optString("dateKey", ""))
                 put("prayerKey", item.optString("prayerKey", ""))
                 put("status", item.optString("status", "A"))
@@ -1447,6 +1453,22 @@ class AthanAlarmPlugin : Plugin() {
         }
         val ret = JSObject()
         ret.put("logs", jsArr)
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun ackWidgetPrayerLogs(call: PluginCall) {
+        val idsArr = call.getArray("eventIds")
+        val idSet = mutableSetOf<String>()
+        if (idsArr != null) {
+            for (i in 0 until idsArr.length()) {
+                val id = idsArr.optString(i, "").trim()
+                if (id.isNotEmpty()) idSet.add(id)
+            }
+        }
+        val removed = com.salahpro.app.widget.WidgetRenderHelper.ackPendingSyncLogs(context, idSet)
+        val ret = JSObject()
+        ret.put("removed", removed)
         call.resolve(ret)
     }
 
@@ -1492,6 +1514,7 @@ class AthanAlarmPlugin : Plugin() {
                 "dhikr" -> com.salahpro.app.widget.DhikrWidgetProvider::class.java
                 "prayer_hub_premium" -> com.salahpro.app.widget.PrayerHubPremiumWidgetProvider::class.java
                 "ramadan" -> com.salahpro.app.widget.RamadanCountdownWidgetProvider::class.java
+                "next_prayer_progress" -> com.salahpro.app.widget.NextPrayerProgressWidgetProvider::class.java
                 else -> com.salahpro.app.widget.SalahWidgetProvider::class.java
             }
             val provider = android.content.ComponentName(context, providerClass)

@@ -200,6 +200,21 @@ describe('worshipLogging — logPrayerStatus', () => {
     };
     const initialQada: PendingQadaPrayer[] = [];
 
+    const stripTimestamp = (state: { prayerLogs: Record<string, Record<string, PrayerLog>>; pendingQadaPrayers: PendingQadaPrayer[] }) => ({
+      ...state,
+      prayerLogs: Object.fromEntries(
+        Object.entries(state.prayerLogs).map(([d, day]) => [
+          d,
+          Object.fromEntries(
+            Object.entries(day).map(([p, log]) => {
+              const { timestamp: _ts, ...rest } = log;
+              return [p, rest];
+            })
+          ),
+        ])
+      ),
+    });
+
     // 1. Mark A
     const leg1 = legacyUsePrayerManagerHandleLogPrayerStatus(
       initialPrayerLogs,
@@ -216,7 +231,8 @@ describe('worshipLogging — logPrayerStatus', () => {
       { prayer: 'Fajr', status: 'A', todayStr: TODAY, qadaId: 'q-1' }
     );
     assert.equal(res1.ok, true);
-    assert.deepEqual(res1.state, leg1);
+    assert.equal(typeof res1.state.prayerLogs[YESTERDAY].Fajr.timestamp, 'number');
+    assert.deepEqual(stripTimestamp(res1.state), leg1);
 
     // 2. Change to D (adds pendingQada)
     const leg2 = legacyUsePrayerManagerHandleLogPrayerStatus(
@@ -235,7 +251,8 @@ describe('worshipLogging — logPrayerStatus', () => {
       qadaId: 'q-2',
     });
     assert.equal(res2.ok, true);
-    assert.deepEqual(res2.state, leg2);
+    assert.equal(typeof res2.state.prayerLogs[YESTERDAY].Fajr.timestamp, 'number');
+    assert.deepEqual(stripTimestamp(res2.state), leg2);
     assert.equal(res2.state.pendingQadaPrayers.length, 1);
 
     // 3. Resolve from D to B (removes pendingQada, preserves sunnahBefore: 2)
@@ -255,7 +272,8 @@ describe('worshipLogging — logPrayerStatus', () => {
       qadaId: 'q-3',
     });
     assert.equal(res3.ok, true);
-    assert.deepEqual(res3.state, leg3);
+    assert.equal(typeof res3.state.prayerLogs[YESTERDAY].Fajr.timestamp, 'number');
+    assert.deepEqual(stripTimestamp(res3.state), leg3);
     assert.equal(res3.state.pendingQadaPrayers.length, 0);
     assert.equal(res3.state.prayerLogs[YESTERDAY].Fajr.sunnahBefore, 2);
   });

@@ -21,6 +21,11 @@ class DhikrWidgetProvider : AppWidgetProvider() {
         const val ACTION_DHIKR_RESET = "com.salahpro.app.widget.ACTION_DHIKR_RESET"
         const val ACTION_DHIKR_CYCLE = "com.salahpro.app.widget.ACTION_DHIKR_CYCLE"
 
+        private const val REQ_LAUNCH_APP = 6000
+        private const val REQ_CYCLE = 6001
+        private const val REQ_TASBEEH = 6002
+        private const val REQ_RESET = 6003
+
         fun updateAllWidgets(context: Context) {
             try {
                 val manager = AppWidgetManager.getInstance(context)
@@ -50,11 +55,11 @@ class DhikrWidgetProvider : AppWidgetProvider() {
                 val isNarrow = minWidthDp in 1..209
                 val isShort = minHeightDp in 1..104
 
-                views.setOnClickPendingIntent(R.id.dhikr_widget_root, WidgetRenderHelper.launchAppPendingIntent(context, 30))
+                views.setOnClickPendingIntent(R.id.dhikr_widget_root, WidgetRenderHelper.launchAppPendingIntent(context, REQ_LAUNCH_APP))
 
                 val cycleIntent = PendingIntent.getBroadcast(
                     context,
-                    4001,
+                    REQ_CYCLE,
                     Intent(context, DhikrWidgetProvider::class.java).apply { action = ACTION_DHIKR_CYCLE },
                     flags
                 )
@@ -65,7 +70,7 @@ class DhikrWidgetProvider : AppWidgetProvider() {
                     R.id.dhikr_widget_tasbeeh_btn,
                     PendingIntent.getBroadcast(
                         context,
-                        4002,
+                        REQ_TASBEEH,
                         Intent(context, DhikrWidgetProvider::class.java).apply { action = ACTION_DHIKR_TASBEEH },
                         flags
                     )
@@ -75,7 +80,7 @@ class DhikrWidgetProvider : AppWidgetProvider() {
                     R.id.dhikr_widget_reset_btn,
                     PendingIntent.getBroadcast(
                         context,
-                        4003,
+                        REQ_RESET,
                         Intent(context, DhikrWidgetProvider::class.java).apply { action = ACTION_DHIKR_RESET },
                         flags
                     )

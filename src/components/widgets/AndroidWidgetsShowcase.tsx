@@ -48,6 +48,8 @@ import {
 } from './widgetContentHelpers';
 import { PrayerHubPremiumPreview } from './PrayerHubPremiumPreview';
 import { RamadanCountdownWidget } from './RamadanCountdownWidget';
+import { CompactStripWidgetPreview } from './CompactStripWidgetPreview';
+import { NextPrayerProgressWidgetPreview } from './NextPrayerProgressWidgetPreview';
 import {
   getSmartNotificationsSettings,
   saveSmartNotificationsSettings,
@@ -395,6 +397,7 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
   showDate,
   showMoonPhase,
   showDhikr,
+  showKhushuBtn,
   showMarkPrayedBtn,
   showProgressBar,
   showDailyCompletion,
@@ -1234,7 +1237,8 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                     ? ['#059669', '#2563EB', '#D97706', '#DC2626']
                     : ['#10B981', '#60A5FA', '#F59E0B', '#F87171'];
                   const pct = Math.min(100, Math.max(0, progressPct));
-                  const currentLabel = getArabicName(prevPrayerKey || currentObligatoryPrayer);
+                  const currentLabel =
+                    isMainCountUp && mainCurrentLabel ? mainCurrentLabel : currentObligatoryArabic;
                   return (
                     <div className="mt-0.5 mb-1.5">
                       {showDailyCompletion && (
@@ -1824,87 +1828,31 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
             </div>
           </div>
 
-          {/* Concept #5: Compact Next Prayer Strip */}
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2 px-1">
-              <span className={`text-xs font-extrabold truncate ${labelHeadingClass}`}>
-                ٥. الصلاة القادمة بإيجاز (٤×١)
-              </span>
-              <button
-                type="button"
-                onClick={() => onRequestPinWidget('strip')}
-                className="min-h-7 px-2 py-0.5 rounded-lg bg-accent text-white text-[10px] font-bold cursor-pointer flex items-center gap-1 shrink-0"
-              >
-                <Pin className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
-                <span>تثبيت</span>
-              </button>
-            </div>
-
-            <div
-              style={!isAdaptiveGlass && todVisuals.useCustomBg ? { background: todVisuals.cardBg } : undefined}
-              className={`w-full rounded-[28px] overflow-hidden select-none border border-b-[3px] flex items-center justify-between min-h-[76px] relative ${
-                isAdaptiveGlass
-                  ? glassSurfaceClass
-                  : `${todVisuals.borderColor} border-b-black/60 text-white shadow-[0_14px_26px_-12px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.2)] ${themeCardClass}`
-              }`}
-            >
-              {showBackdropPhoto && (
-                <div className="relative w-24 self-stretch overflow-hidden shrink-0">
-                  <img
-                    src={backdropImageSrc}
-                    alt="صورة المسجد المصغرة"
-                    className="w-full h-full object-cover object-center"
-                    referrerPolicy="no-referrer"
-                  />
-                  <div
-                    style={{
-                      background: `linear-gradient(to left, ${todVisuals.fadeFromColor} 0%, ${todVisuals.fadeViaColor} 45%, transparent 100%)`,
-                    }}
-                    className="absolute inset-0 pointer-events-none"
-                  />
-                </div>
-              )}
-
-              <div className="flex-1 min-w-0 px-3 text-center">
-                <span
-                  className={`text-[11px] font-bold block truncate ${
-                    isAdaptiveGlass && isLightWallpaper ? 'text-slate-800' : 'text-white/90'
-                  }`}
-                >
-                  {activeIqama ? `إقامة ${getArabicName(activeIqama.prayerKey)}` : nextPrayerArabic}
-                </span>
-                <span
-                  dir="ltr"
-                  className={`text-xl font-black tabular-nums leading-tight block ${
-                    isAdaptiveGlass ? glassAccentText : todVisuals.accentText
-                  }`}
-                >
-                  {activeIqama
-                    ? `${toArabicNumbers(activeIqama.remainingMinutes)} د`
-                    : showLiveChronometer
-                    ? chronometerText
-                    : nextPrayerTime}
-                </span>
-              </div>
-
-              <div className={`w-px h-9 shrink-0 ${isAdaptiveGlass ? glassDivider : 'bg-amber-200/20'}`} />
-
-              <div className="px-3.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => handleTogglePrayerWithUndo(currentObligatoryPrayer)}
-                  aria-label={isCurrentPrayed ? `تمت صلاة ${currentObligatoryArabic}` : `توثيق صلاة ${currentObligatoryArabic}`}
-                  className={`w-11 h-11 rounded-full flex items-center justify-center transition-all active:translate-y-[1px] cursor-pointer border-t border-white/40 ${
-                    isCurrentPrayed
-                      ? 'bg-gradient-to-b from-emerald-300 via-emerald-500 to-emerald-600 border-b-[3px] border-b-emerald-900 text-slate-950 shadow-[0_6px_14px_-4px_rgba(16,185,129,0.6),inset_0_1px_0_rgba(255,255,255,0.6)]'
-                      : 'bg-gradient-to-b from-emerald-500/35 to-emerald-900/35 hover:from-emerald-400/45 border border-emerald-300/60 border-b-[3px] border-b-black/60 text-emerald-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.25)]'
-                  }`}
-                >
-                  <Check className="w-4 h-4" aria-hidden="true" />
-                </button>
-              </div>
-            </div>
-          </div>
+          {/* Concept #5: Isolated Slim Strip Widget Preview (4x1) */}
+          <CompactStripWidgetPreview
+            internalTime={internalTime}
+            prayerTimes={prayerTimes}
+            nextPrayer={nextPrayer}
+            currentObligatoryPrayer={currentObligatoryPrayer}
+            currentObligatoryArabic={currentObligatoryArabic}
+            nextPrayerArabic={nextPrayerArabic}
+            nextPrayerTime={nextPrayerTime}
+            chronometerText={chronometerText}
+            remainingFormatted={remainingFormatted}
+            progressPct={progressPct}
+            isCurrentPrayed={isCurrentPrayed}
+            isKhushuActive={isKhushuPreviewActive}
+            showLiveChronometer={showLiveChronometer}
+            showProgressBar={showProgressBar}
+            showKhushuBtn={showKhushuBtn}
+            activeIqama={activeIqama}
+            getArabicName={getArabicName}
+            onToggleMarkPrayed={handleTogglePrayerWithUndo}
+            onToggleKhushu={() => setIsKhushuPreviewActive((prev) => !prev)}
+            onRequestPinWidget={onRequestPinWidget}
+            isLightMode={mainWidgetMode === 'day'}
+            labelHeadingClass={labelHeadingClass}
+          />
         </div>
 
         {/* 3. WARM DHIKR (#3) + SMART SEASONAL WIDGET (Ramadan / Friday / White Days / Dhul Hijjah) */}
@@ -2385,6 +2333,17 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
             onPinWidget={() => onRequestPinWidget('ramadan')}
             onOpenStudio={(params) => onOpenRamadanStudio?.(params)}
             isLightWallpaper={isLightWallpaper}
+          />
+        </div>
+
+        {/* 4.75. ISOLATED NEXT PRAYER FULL-SURFACE PROGRESS WIDGET (4x1) */}
+        <div className={`pt-3 border-t ${rowDividerClass}`}>
+          <NextPrayerProgressWidgetPreview
+            internalTime={internalTime}
+            prayerTimes={prayerTimes}
+            onRequestPinWidget={onRequestPinWidget}
+            isLightMode={mainWidgetMode === 'day'}
+            labelHeadingClass={labelHeadingClass}
           />
         </div>
 

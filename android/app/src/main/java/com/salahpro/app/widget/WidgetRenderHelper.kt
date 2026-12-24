@@ -17,6 +17,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import java.util.UUID
 
 object WidgetRenderHelper {
 
@@ -234,11 +235,83 @@ object WidgetRenderHelper {
         return "ذكر وآية اليوم" to GENERAL_ADHKAR
     }
 
+    fun resolveDateKeyForCalendar(cal: Calendar, dayOffset: Int = 0): String {
+        val copy = cal.clone() as Calendar
+        if (dayOffset != 0) copy.add(Calendar.DAY_OF_YEAR, dayOffset)
+        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        sdf.timeZone = copy.timeZone
+        return sdf.format(copy.time)
+    }
+
+    fun prayerTargetDateKey(
+        prayerKey: String,
+        nowCal: Calendar,
+        fajrMin: Int?
+    ): String {
+        val canonical = canonicalPrayerKey(prayerKey)
+        val nowMin = nowCal.get(Calendar.HOUR_OF_DAY) * 60 + nowCal.get(Calendar.MINUTE)
+        val isBeforeFajr = fajrMin != null && nowMin < fajrMin
+        return if (canonical == "Isha" && isBeforeFajr) {
+            resolveDateKeyForCalendar(nowCal, -1)
+        } else {
+            resolveDateKeyForCalendar(nowCal, 0)
+        }
+    }
+
     fun todayDateKey(timeZoneId: String = ""): String {
         val tz = if (timeZoneId.isNotBlank()) TimeZone.getTimeZone(timeZoneId) else TimeZone.getDefault()
-        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-        sdf.timeZone = tz
-        return sdf.format(Date())
+        return resolveDateKeyForCalendar(Calendar.getInstance(tz), 0)
+    }
+
+    fun eventIdForPendingItem(item: JSONObject): String {
+        val existing = item.optString("eventId", "").trim()
+        if (existing.isNotEmpty()) return existing
+        val dateKey = item.optString("dateKey", "")
+        val prayerKey = item.optString("prayerKey", "")
+        val status = item.optString("status", "A")
+        val timestamp = item.optLong("timestamp", 0L)
+        return "legacy:$dateKey:$prayerKey:$status:$timestamp"
+    }
+
+    private fun readPendingSyncArray(prefs: android.content.SharedPreferences): JSONArray {
+        val rawPending = prefs.getString(PREF_PENDING_SYNC, null)
+        return try {
+            if (!rawPending.isNullOrBlank()) JSONArray(rawPending) else JSONArray()
+        } catch (_: Exception) {
+            JSONArray()
+        }
+    }
+
+    private fun overlayPendingEventsForDate(
+        prefs: android.content.SharedPreferences,
+        dateKey: String,
+        targetDay: JSONObject
+    ) {
+        val pendingArr = readPendingSyncArray(prefs)
+        if (pendingArr.length() == 0) return
+
+        data class PendingEntry(
+            val index: Int,
+            val timestamp: Long,
+            val prayerKey: String,
+            val isPrayed: Boolean
+        )
+
+        val entries = mutableListOf<PendingEntry>()
+        for (i in 0 until pendingArr.length()) {
+            val item = pendingArr.optJSONObject(i) ?: continue
+            if (item.optString("dateKey", "") != dateKey) continue
+            val rawPrayerKey = item.optString("prayerKey", "")
+            val canonical = canonicalPrayerKey(rawPrayerKey)
+            if (canonical == "Sunrise") continue
+            if (rawPrayerKey.lowercase() !in setOf("fajr", "dhuhr", "jumuah", "asr", "maghrib", "isha")) continue
+            val status = item.optString("status", "A")
+            entries.add(PendingEntry(i, item.optLong("timestamp", 0L), canonical, status == "A"))
+        }
+        entries.sortWith(compareBy<PendingEntry> { it.timestamp }.thenBy { it.index })
+        for (e in entries) {
+            targetDay.put(e.prayerKey, e.isPrayed)
+        }
     }
 
     fun canonicalPrayerKey(key: String): String {
@@ -297,8 +370,27 @@ object WidgetRenderHelper {
             val k = keys.next()
             cleanDay.put(canonicalPrayerKey(k), dayObj.optBoolean(k, false))
         }
+        // Never let an app push overwrite unacknowledged widget events for the same date
+        overlayPendingEventsForDate(prefs, dateKey, cleanDay)
         root.put(dateKey, cleanDay)
         pruneOldDates(root, dateKey)
+        prefs.edit().putString(PREF_PRAYED_LOGS, root.toString()).apply()
+    }
+
+    fun applyAppYesterdayIsha(context: Context, yesterdayDateKey: String, ishaPrayed: Boolean) {
+        val prefs = context.getSharedPreferences(AthanAlarmPlugin.PREFS_NAME, Context.MODE_PRIVATE)
+        val root = try {
+            val raw = prefs.getString(PREF_PRAYED_LOGS, null)
+            if (!raw.isNullOrBlank()) JSONObject(raw) else JSONObject()
+        } catch (_: Exception) {
+            JSONObject()
+        }
+        val dayObj = root.optJSONObject(yesterdayDateKey) ?: JSONObject()
+        dayObj.put("Isha", ishaPrayed)
+        // Never let an app push overwrite unacknowledged widget events for yesterday's Isha
+        overlayPendingEventsForDate(prefs, yesterdayDateKey, dayObj)
+        root.put(yesterdayDateKey, dayObj)
+        pruneOldDates(root, yesterdayDateKey)
         prefs.edit().putString(PREF_PRAYED_LOGS, root.toString()).apply()
     }
 
@@ -310,6 +402,11 @@ object WidgetRenderHelper {
     fun isPrayerTimeArrived(prayerKey: String, snapshot: WidgetSnapshot, nowMin: Int): Boolean {
         val canonical = canonicalPrayerKey(prayerKey)
         if (canonical == "Sunrise") return false
+        val fMin = parseTimeStringToMinutes(snapshot.fajr)
+        if (canonical == "Isha" && fMin != null && nowMin < fMin) {
+            // Between 00:00 and Fajr, yesterday's Isha is the active obligatory prayer.
+            return true
+        }
         val rawTime = when (canonical) {
             "Fajr" -> snapshot.fajr
             "Dhuhr" -> snapshot.dhuhr
@@ -326,7 +423,11 @@ object WidgetRenderHelper {
         val canonical = canonicalPrayerKey(prayerKey)
         if (canonical == "Sunrise") return false
         val snapshot = loadSnapshot(context)
-        val dateKey = todayDateKey(snapshot.widgetTimeZone)
+        val tz = if (snapshot.widgetTimeZone.isNotBlank()) TimeZone.getTimeZone(snapshot.widgetTimeZone) else TimeZone.getDefault()
+        val cal = Calendar.getInstance(tz)
+        val nowMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+        val fMin = parseTimeStringToMinutes(snapshot.fajr)
+        val dateKey = prayerTargetDateKey(canonical, cal, fMin)
         val prefs = context.getSharedPreferences(AthanAlarmPlugin.PREFS_NAME, Context.MODE_PRIVATE)
 
         val root = try {
@@ -340,27 +441,18 @@ object WidgetRenderHelper {
         val newValue = !currentlyPrayed
 
         // Block marking a prayer whose time has not arrived yet; always allow unmarking accidental/legacy entries.
-        if (newValue) {
-            val tz = if (snapshot.widgetTimeZone.isNotBlank()) TimeZone.getTimeZone(snapshot.widgetTimeZone) else TimeZone.getDefault()
-            val cal = Calendar.getInstance(tz)
-            val nowMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
-            if (!isPrayerTimeArrived(canonical, snapshot, nowMin)) {
-                return false
-            }
+        if (newValue && !isPrayerTimeArrived(canonical, snapshot, nowMin)) {
+            return false
         }
 
         dayObj.put(canonical, newValue)
         root.put(dateKey, dayObj)
         pruneOldDates(root, dateKey)
 
-        // Queue sync event for in-app prayerLogs reconciliation
-        val pendingArr = try {
-            val rawPending = prefs.getString(PREF_PENDING_SYNC, null)
-            if (!rawPending.isNullOrBlank()) JSONArray(rawPending) else JSONArray()
-        } catch (_: Exception) {
-            JSONArray()
-        }
+        // Queue durable sync event with unique eventId for ack-based reconciliation in JS
+        val pendingArr = readPendingSyncArray(prefs)
         pendingArr.put(JSONObject().apply {
+            put("eventId", UUID.randomUUID().toString())
             put("dateKey", dateKey)
             put("prayerKey", canonical)
             put("status", if (newValue) "A" else "not_yet")
@@ -407,18 +499,43 @@ object WidgetRenderHelper {
         prefs.edit().putInt("widget_dhikr_index", currentIdx + 1).apply()
     }
 
-    fun consumePendingSyncLogs(context: Context): JSONArray {
+    fun peekPendingSyncLogs(context: Context): JSONArray {
         val prefs = context.getSharedPreferences(AthanAlarmPlugin.PREFS_NAME, Context.MODE_PRIVATE)
-        val rawPending = prefs.getString(PREF_PENDING_SYNC, null)
-        val arr = try {
-            if (!rawPending.isNullOrBlank()) JSONArray(rawPending) else JSONArray()
-        } catch (_: Exception) {
-            JSONArray()
+        return readPendingSyncArray(prefs)
+    }
+
+    fun ackPendingSyncLogs(context: Context, eventIds: Set<String>): Int {
+        if (eventIds.isEmpty()) return 0
+        val prefs = context.getSharedPreferences(AthanAlarmPlugin.PREFS_NAME, Context.MODE_PRIVATE)
+        val pendingArr = readPendingSyncArray(prefs)
+        if (pendingArr.length() == 0) return 0
+
+        val remaining = JSONArray()
+        var removedCount = 0
+        for (i in 0 until pendingArr.length()) {
+            val item = pendingArr.optJSONObject(i) ?: continue
+            val itemId = eventIdForPendingItem(item)
+            if (itemId in eventIds) {
+                removedCount++
+            } else {
+                remaining.put(item)
+            }
         }
-        if (arr.length() > 0) {
-            prefs.edit().remove(PREF_PENDING_SYNC).apply()
+        if (removedCount > 0) {
+            val editor = prefs.edit()
+            if (remaining.length() == 0) {
+                editor.remove(PREF_PENDING_SYNC)
+            } else {
+                editor.putString(PREF_PENDING_SYNC, remaining.toString())
+            }
+            editor.apply()
         }
-        return arr
+        return removedCount
+    }
+
+    fun consumePendingSyncLogs(context: Context): JSONArray {
+        // Non-destructive read: callers must acknowledge saved events via ackPendingSyncLogs.
+        return peekPendingSyncLogs(context)
     }
 
     fun consumePendingTasbeehLogs(context: Context): JSONArray {
@@ -717,11 +834,22 @@ object WidgetRenderHelper {
             else -> ""
         }
 
-        val dateKey = todayDateKey(widgetTimeZone)
-        val prayedMap = getPrayedTodayMap(context, dateKey)
+        val todayKey = resolveDateKeyForCalendar(cal, 0)
+        val todayPrayedMap = getPrayedTodayMap(context, todayKey)
+        val isBeforeFajr = fMin != null && nowMin < fMin
+        val displayPrayedMap = if (isBeforeFajr) {
+            val yesterdayKey = resolveDateKeyForCalendar(cal, -1)
+            val yesterdayPrayedMap = getPrayedTodayMap(context, yesterdayKey)
+            todayPrayedMap.toMutableMap().apply {
+                put("Isha", yesterdayPrayedMap["Isha"] == true)
+            }
+        } else {
+            todayPrayedMap
+        }
         val obligatoryKeys = listOf("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha")
-        val dailyPrayedCount = obligatoryKeys.count { prayedMap[it] == true }
-        val isCurrentPrayed = prayedMap[currentObligatoryPrayer] == true
+        // Daily completion count strictly tracks today's calendar date (midnight 00:00 boundary)
+        val dailyPrayedCount = obligatoryKeys.count { todayPrayedMap[it] == true }
+        val isCurrentPrayed = displayPrayedMap[currentObligatoryPrayer] == true
         val currentObligatoryArabic = prayerArabicLabel(currentObligatoryPrayer, isFriday)
 
         val isDaytime = hour in 6..17
@@ -775,7 +903,7 @@ object WidgetRenderHelper {
             currentObligatoryPrayer = currentObligatoryPrayer,
             currentObligatoryArabic = currentObligatoryArabic,
             isCurrentPrayed = isCurrentPrayed,
-            prayedTodayMap = prayedMap,
+            prayedTodayMap = displayPrayedMap,
             dailyPrayedCount = dailyPrayedCount,
             sunnahFastBadge = sunnahFastBadge,
             prohibitedWindowBadge = prohibitedWindowBadge,
@@ -824,5 +952,6 @@ object WidgetRenderHelper {
         DhikrWidgetProvider.updateAllWidgets(context)
         PrayerHubPremiumWidgetProvider.updateAllWidgets(context)
         RamadanCountdownWidgetProvider.updateAllWidgets(context)
+        NextPrayerProgressWidgetProvider.updateAllWidgets(context)
     }
 }

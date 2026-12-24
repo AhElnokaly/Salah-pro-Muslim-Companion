@@ -40,6 +40,7 @@ export interface LogPrayerStatusAction {
   hijriDateString?: string;
   todayStr?: string;
   qadaId?: string;
+  timestamp?: number;
 }
 
 export interface SunnahRakahsState {

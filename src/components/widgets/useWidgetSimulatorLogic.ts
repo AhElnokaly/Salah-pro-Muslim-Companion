@@ -535,6 +535,7 @@ export function useWidgetSimulatorLogic({
       dhikr: 'الأذكار والتسبيح (٤×٢)',
       prayer_hub_premium: 'مركز الصلاة (Prayer Hub Premium)',
       ramadan: 'العد التنازلي لرمضان (مطرز)',
+      next_prayer_progress: 'شريط الصلاة المتدرّج (٤×١)',
     };
     const res = await requestPinNativeWidget(kind);
     if (res.requested) {

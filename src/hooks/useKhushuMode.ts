@@ -3,6 +3,20 @@ import { KhushuMode, KhushuModeType } from '../services/khushuModePlugin';
 import { KhushuSettings } from '../domain/khushu/khushuTypes';
 import { KhushuStorage } from '../domain/khushu/khushuStorage';
 
+export const MANUAL_UI_ORIGIN = 'manual_ui';
+
+export function invokeKhushuPluginActivate(params: {
+  mode: KhushuModeType;
+  durationMinutes: number;
+  origin?: string;
+}) {
+  return KhushuMode.activate({
+    mode: params.mode,
+    durationMinutes: params.durationMinutes,
+    origin: params.origin ?? MANUAL_UI_ORIGIN,
+  });
+}
+
 export function useKhushuMode() {
   const [isActive, setIsActive] = useState(false);
   const [currentMode, setCurrentMode] = useState<KhushuModeType>('silent');
@@ -105,7 +119,11 @@ export function useKhushuMode() {
 
   // تفعيل وضع الخشوع
   const activate = useCallback(
-    async (durationMinutes?: number, modeOverride?: KhushuModeType): Promise<boolean> => {
+    async (
+      durationMinutes?: number,
+      modeOverride?: KhushuModeType,
+      origin: string = MANUAL_UI_ORIGIN
+    ): Promise<boolean> => {
       const mode = modeOverride || settings.preferredMode || 'silent';
       const duration = durationMinutes || settings.defaultDurationMinutes || 15;
 
@@ -124,10 +142,10 @@ export function useKhushuMode() {
           }
         }
 
-        const res = await KhushuMode.activate({
+        const res = await invokeKhushuPluginActivate({
           mode,
           durationMinutes: duration,
-          origin: 'manual_ui',
+          origin,
         });
 
         if (res.active) {

@@ -88,9 +88,10 @@ export interface AthanAlarmPlugin {
   cancelAllAlarms(): Promise<{ cancelled: boolean }>;
   cancelAlarm(options: { alarmId?: string; requestCode?: number }): Promise<{ cancelled: boolean; requestCode?: number }>;
   updateWidgetData(options: { data: Record<string, any>; cityName: string }): Promise<{ updated: boolean }>;
-  consumeWidgetPrayerLogs?(): Promise<{ logs: Array<{ dateKey: string; prayerKey: string; status: string; timestamp: number }> }>;
+  consumeWidgetPrayerLogs?(): Promise<{ logs: Array<{ eventId?: string; dateKey: string; prayerKey: string; status: string; timestamp: number }> }>;
+  ackWidgetPrayerLogs?(options: { eventIds: string[] }): Promise<{ removed: number }>;
   consumeWidgetTasbeehLogs?(): Promise<{ logs: Array<{ dateKey: string; delta: number; totalCount: number; timestamp: number }> }>;
-  requestPinWidget?(options: { kind: 'main' | 'compact' | 'strip' | 'dhikr' | 'prayer_hub_premium' | 'ramadan' }): Promise<{ supported: boolean; requested: boolean }>;
+  requestPinWidget?(options: { kind: NativeWidgetKind }): Promise<{ supported: boolean; requested: boolean }>;
   updatePrayerHubPremiumPrefs?(options: {
     theme?: 'auto' | 'navy' | 'emerald' | 'onyx';
     showMosqueImage?: boolean;
@@ -429,6 +430,9 @@ const AthanAlarm = registerPlugin<AthanAlarmPlugin>('AthanAlarm', {
     },
     consumeWidgetPrayerLogs: async () => {
       return { logs: [] };
+    },
+    ackWidgetPrayerLogs: async () => {
+      return { removed: 0 };
     },
     consumeWidgetTasbeehLogs: async () => {
       return { logs: [] };
@@ -1285,12 +1289,16 @@ export interface NativeWidgetPayload {
   showDailyCompletion?: boolean;
   showContextBadge?: boolean;
   cardSize?: string;
+  timeZone?: string;
   prayedToday?: Record<string, boolean>;
   prayedDateKey?: string;
+  prayedYesterdayDateKey?: string;
+  prayedYesterdayIsha?: boolean;
   pinnedWidget?: any;
 }
 
 export interface WidgetPrayerLogEvent {
+  eventId?: string;
   dateKey: string;
   prayerKey: string;
   status: string;
@@ -1304,7 +1312,7 @@ export interface WidgetTasbeehLogEvent {
   timestamp: number;
 }
 
-export type NativeWidgetKind = 'main' | 'compact' | 'strip' | 'dhikr' | 'prayer_hub_premium' | 'ramadan';
+export type NativeWidgetKind = 'main' | 'compact' | 'strip' | 'dhikr' | 'prayer_hub_premium' | 'ramadan' | 'next_prayer_progress';
 
 export interface PrayerHubPremiumPrefsInput {
   theme?: 'auto' | 'navy' | 'emerald' | 'onyx';
@@ -1358,6 +1366,19 @@ export async function consumeWidgetPrayerLogs(): Promise<WidgetPrayerLogEvent[]>
   } catch (e) {
     console.warn('[AthanAlarm]: Failed to consume widget prayer logs:', e);
     return [];
+  }
+}
+
+export async function ackWidgetPrayerLogs(eventIds: string[]): Promise<number> {
+  try {
+    const cleanIds = eventIds.filter((id) => typeof id === 'string' && id.trim().length > 0);
+    if (cleanIds.length === 0) return 0;
+    if (!Capacitor.isNativePlatform() || !AthanAlarm.ackWidgetPrayerLogs) return 0;
+    const res = await AthanAlarm.ackWidgetPrayerLogs({ eventIds: cleanIds });
+    return typeof res?.removed === 'number' ? res.removed : 0;
+  } catch (e) {
+    console.warn('[AthanAlarm]: Failed to acknowledge widget prayer logs:', e);
+    return 0;
   }
 }
 

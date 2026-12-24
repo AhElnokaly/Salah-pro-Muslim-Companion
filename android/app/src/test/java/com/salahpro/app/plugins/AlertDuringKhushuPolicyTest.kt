@@ -264,7 +264,8 @@ class AlertDuringKhushuPolicyTest {
             "native_deferred_custom_alarm",
             "native_immediate_custom_alarm",
             "native_fallback_notify_failed",
-            "native_fallback_scheduling_failed"
+            "native_fallback_scheduling_failed",
+            "auto_iqama_js"
         )
         for (origin in origins) {
             val result = AlertDuringKhushuPolicy.evaluate(
@@ -291,7 +292,8 @@ class AlertDuringKhushuPolicyTest {
             "native_deferred_custom_alarm",
             "native_immediate_custom_alarm",
             "native_fallback_notify_failed",
-            "native_fallback_scheduling_failed"
+            "native_fallback_scheduling_failed",
+            "auto_iqama_js"
         )
         for (origin in allowedOrigins) {
             val result = AlertDuringKhushuPolicy.evaluate(

@@ -179,6 +179,24 @@
                 android:resource="@xml/ramadan_countdown_widget_info" />
         </receiver>
 
+        <receiver
+            android:name=".widget.NextPrayerProgressWidgetProvider"
+            android:label="@string/widget_label_next_prayer_progress"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.salahpro.app.widget.ACTION_NPP_REFRESH" />
+                <action android:name="com.salahpro.app.widget.ACTION_NPP_TICK" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/next_prayer_progress_widget_info" />
+        </receiver>
+
         <service
             android:name=".plugins.AthanForegroundService"
             android:enabled="true"

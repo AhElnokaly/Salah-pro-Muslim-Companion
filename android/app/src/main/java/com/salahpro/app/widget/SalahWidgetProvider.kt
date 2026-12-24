@@ -104,8 +104,8 @@ class SalahWidgetProvider : AppWidgetProvider() {
             val isVeryTightHeight = minHeightDp in 1..114
             val isCompactHeight = minHeightDp in 1..144
             val isTallHeight = minHeightDp == 0 || minHeightDp >= 180
-            val isHeadingRoomAvailable = minHeightDp == 0 || minHeightDp >= 295
-            val isVeryTallHeight = minHeightDp == 0 || minHeightDp >= 325
+            val isHeadingRoomAvailable = minHeightDp == 0 || minHeightDp >= 320
+            val isVeryTallHeight = minHeightDp == 0 || minHeightDp >= 360
             val isWidthNarrow = minWidthDp in 1..219
             val isWidthWide = minWidthDp == 0 || minWidthDp >= 250
 
@@ -272,7 +272,7 @@ class SalahWidgetProvider : AppWidgetProvider() {
                 }
             }
             // Digital clock is hidden FIRST when height is tight (requires extra-tall space above 4x3)
-            val isExtraTallHeight = minHeightDp >= 365
+            val isExtraTallHeight = minHeightDp >= 390
             val isClockVisible = s.clockStyle.equals("digital", ignoreCase = true) && isExtraTallHeight && !isWidthNarrow
             views.setViewVisibility(R.id.widget_clock_box, if (isClockVisible) View.VISIBLE else View.GONE)
             views.setTextColor(R.id.widget_clock_time, palette.primaryText)

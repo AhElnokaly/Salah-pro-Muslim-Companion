@@ -51,6 +51,7 @@ export function logPrayerStatus(
       [action.prayer]: {
         ...existingLog,
         status: action.status,
+        timestamp: action.timestamp ?? Date.now(),
       },
     },
   };
