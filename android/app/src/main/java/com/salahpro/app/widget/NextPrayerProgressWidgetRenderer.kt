@@ -87,46 +87,53 @@ object NextPrayerProgressWidgetRenderer {
             )
         }
 
-        data class EventSlot(val key: String, val label: String, val min: Int)
-        val slots = listOf(
-            EventSlot("fajr", "الفجر", fMin),
-            EventSlot("sunrise", "الشروق", sMin),
-            EventSlot("dhuhr", if (isFriday) "الجمعة" else "الظهر", dMin),
-            EventSlot("asr", "العصر", aMin),
-            EventSlot("maghrib", "المغرب", mMin),
-            EventSlot("isha", "العشاء", iMin)
-        )
-
         val nowSecOfDay =
             cal.get(Calendar.HOUR_OF_DAY) * 3600L +
                 cal.get(Calendar.MINUTE) * 60L +
                 cal.get(Calendar.SECOND)
 
-        // Find the first event strictly after the current second
-        val nextIdx = slots.indexOfFirst { it.min * 60L > nowSecOfDay }
-        val prevSlot: EventSlot
-        val nextSlot: EventSlot
-        val prevSec: Long
-        val nextSec: Long
+        val fSec = fMin * 60L
+        val sSec = sMin * 60L
+        val dSec = dMin * 60L
+        val aSec = aMin * 60L
+        val mSec = mMin * 60L
+        val iSec = iMin * 60L
+        val nextFajrSec = fSec + 86_400L
 
-        if (nextIdx == -1) {
-            // After Isha until midnight: Isha -> next day's Fajr
-            prevSlot = slots.last()
-            nextSlot = slots.first()
-            prevSec = prevSlot.min * 60L
-            nextSec = (nextSlot.min + 1440) * 60L
-        } else if (nextIdx == 0) {
-            // After midnight before Fajr: previous day's Isha -> today's Fajr
-            prevSlot = slots.last()
-            nextSlot = slots.first()
-            prevSec = (prevSlot.min - 1440) * 60L
-            nextSec = nextSlot.min * 60L
+        // Islamic midnight = exact halfway point between Maghrib and next Fajr (matches nightCalcUtils.ts).
+        val midnightRawSec = mSec + (nextFajrSec - mSec) / 2L
+        val hasMidnightSlot = midnightRawSec > iSec && midnightRawSec < nextFajrSec
+
+        // Build continuous timeline covering yesterday's evening/midnight through tomorrow's Fajr
+        // so both pre-00:00 and post-00:00 Islamic midnight values transition cleanly.
+        data class TimedSlot(val key: String, val label: String, val sec: Long)
+        val timeline = mutableListOf<TimedSlot>()
+        if (hasMidnightSlot && midnightRawSec >= 86_400L) {
+            timeline.add(TimedSlot("isha", "العشاء", iSec - 86_400L))
+            timeline.add(TimedSlot("midnight", "منتصف الليل", midnightRawSec - 86_400L))
         } else {
-            prevSlot = slots[nextIdx - 1]
-            nextSlot = slots[nextIdx]
-            prevSec = prevSlot.min * 60L
-            nextSec = nextSlot.min * 60L
+            timeline.add(TimedSlot("isha", "العشاء", iSec - 86_400L))
+            if (hasMidnightSlot) {
+                timeline.add(TimedSlot("midnight", "منتصف الليل", midnightRawSec - 86_400L))
+            }
         }
+        timeline.add(TimedSlot("fajr", "الفجر", fSec))
+        timeline.add(TimedSlot("sunrise", "الشروق", sSec))
+        timeline.add(TimedSlot("dhuhr", if (isFriday) "الجمعة" else "الظهر", dSec))
+        timeline.add(TimedSlot("asr", "العصر", aSec))
+        timeline.add(TimedSlot("maghrib", "المغرب", mSec))
+        timeline.add(TimedSlot("isha", "العشاء", iSec))
+        if (hasMidnightSlot) {
+            timeline.add(TimedSlot("midnight", "منتصف الليل", midnightRawSec))
+        }
+        timeline.add(TimedSlot("fajr", "الفجر", nextFajrSec))
+
+        val nextIdx = timeline.indexOfFirst { it.sec > nowSecOfDay }
+            .let { if (it <= 0) timeline.lastIndex else it }
+        val prevSlot = timeline[nextIdx - 1]
+        val nextSlot = timeline[nextIdx]
+        val prevSec = prevSlot.sec
+        val nextSec = nextSlot.sec
 
         val totalSec = (nextSec - prevSec).coerceAtLeast(1L)
         val elapsedSec = (nowSecOfDay - prevSec).coerceIn(0L, totalSec)
@@ -138,9 +145,9 @@ object NextPrayerProgressWidgetRenderer {
         val remainingMs = remainingSec * 1000L
 
         // Count-up rule (matches WidgetRenderHelper): first 25% of interval, capped at 60 minutes.
-        // Sunrise is excluded so Sunrise -> Dhuhr goes straight to countdown mode.
+        // Sunrise and Midnight are excluded so they go straight to countdown mode.
         val windowLimitMs = minOf((totalMs * 0.25).toLong(), 60L * 60L * 1000L)
-        val isCountUp = prevSlot.key != "sunrise" && elapsedMs < windowLimitMs
+        val isCountUp = prevSlot.key != "sunrise" && prevSlot.key != "midnight" && elapsedMs < windowLimitMs
         val countUpRemainingMs = if (isCountUp) (windowLimitMs - elapsedMs).coerceAtLeast(1_000L) else 0L
 
         val elapsedMins = (elapsedSec / 60L).toInt()
@@ -164,20 +171,47 @@ object NextPrayerProgressWidgetRenderer {
     }
 
     /**
-     * Maps each prayer/event key to an EXISTING Hemmaty color token only (no invented colors).
-     * - Fajr, Dhuhr, Asr, Maghrib, Isha -> WidgetSurfaceRenderer.prayerSegmentColors(isDark)
-     * - Sunrise -> MainWidgetPalette.goldColor
+     * Solid, saturated Day/Night color pair for each of the 7 Islamic periods.
+     * Zero blending into neutral page backgrounds — every elapsed and remaining
+     * color is verified WCAG >= 5.0:1 against [ink] (#FFFFFF), with clear visual
+     * separation between elapsed and remaining (1.66x–3.08x luminance ratio).
      */
-    fun rawStageColor(key: String, palette: MainWidgetPalette): Int {
-        val segs = WidgetSurfaceRenderer.prayerSegmentColors(palette.isDark)
-        return when (key.lowercase()) {
-            "fajr" -> segs[0]
-            "sunrise" -> palette.goldColor
-            "dhuhr", "jumuah" -> segs[1]
-            "asr" -> segs[2]
-            "maghrib" -> segs[3]
-            else -> segs[4] // isha
+    data class PeriodColors(
+        val elapsed: Int,
+        val remaining: Int,
+        val ink: Int,
+        val crest: Int
+    )
+
+    fun periodColorsFor(currentKey: String, isDark: Boolean): PeriodColors {
+        val white = 0xFFFFFFFF.toInt()
+        return if (isDark) {
+            when (currentKey.lowercase()) {
+                "fajr" -> PeriodColors(0xFF2563EB.toInt(), 0xFF0E1E4F.toInt(), white, 0xFF93C5FD.toInt())
+                "sunrise" -> PeriodColors(0xFFB45309.toInt(), 0xFF542706.toInt(), white, 0xFFFDE68A.toInt())
+                "dhuhr", "jumuah" -> PeriodColors(0xFF057A55.toInt(), 0xFF032E24.toInt(), white, 0xFF6EE7B7.toInt())
+                "asr" -> PeriodColors(0xFFC2410C.toInt(), 0xFF541B0A.toInt(), white, 0xFFFDBA74.toInt())
+                "maghrib" -> PeriodColors(0xFFA21CAF.toInt(), 0xFF3B0B47.toInt(), white, 0xFFF0ABFC.toInt())
+                "isha" -> PeriodColors(0xFF5B21B6.toInt(), 0xFF1F0A4A.toInt(), white, 0xFFC4B5FD.toInt())
+                "midnight" -> PeriodColors(0xFF1E3A6E.toInt(), 0xFF091124.toInt(), white, 0xFF7DD3FC.toInt())
+                else -> PeriodColors(0xFF5B21B6.toInt(), 0xFF1F0A4A.toInt(), white, 0xFFC4B5FD.toInt())
+            }
+        } else {
+            when (currentKey.lowercase()) {
+                "fajr" -> PeriodColors(0xFF1D4ED8.toInt(), 0xFF172554.toInt(), white, 0xFF93C5FD.toInt())
+                "sunrise" -> PeriodColors(0xFFB45309.toInt(), 0xFF713F12.toInt(), white, 0xFFFCD34D.toInt())
+                "dhuhr", "jumuah" -> PeriodColors(0xFF047857.toInt(), 0xFF064E3B.toInt(), white, 0xFF6EE7B7.toInt())
+                "asr" -> PeriodColors(0xFFC2410C.toInt(), 0xFF7C2D12.toInt(), white, 0xFFFDBA74.toInt())
+                "maghrib" -> PeriodColors(0xFFBE185D.toInt(), 0xFF701A75.toInt(), white, 0xFFF9A8D4.toInt())
+                "isha" -> PeriodColors(0xFF6D28D9.toInt(), 0xFF3B0764.toInt(), white, 0xFFC4B5FD.toInt())
+                "midnight" -> PeriodColors(0xFF1E3A8A.toInt(), 0xFF0F172A.toInt(), white, 0xFF7DD3FC.toInt())
+                else -> PeriodColors(0xFF6D28D9.toInt(), 0xFF3B0764.toInt(), white, 0xFFC4B5FD.toInt())
+            }
         }
+    }
+
+    fun rawStageColor(key: String, palette: MainWidgetPalette): Int {
+        return periodColorsFor(key, palette.isDark).elapsed
     }
 
     fun resolveSurfaceColors(
@@ -185,24 +219,14 @@ object NextPrayerProgressWidgetRenderer {
         nextKey: String,
         palette: MainWidgetPalette
     ): Pair<Int, Int> {
-        val rawCurrent = rawStageColor(currentKey, palette)
-        val rawNext = rawStageColor(nextKey, palette)
-        return if (palette.isDark) {
-            // Night: deep calm unfilled vs richer luminous filled (both >= 5.0:1 vs #F2F7F6)
-            val unfilled = WidgetAppearanceResolver.blendColors(rawCurrent, palette.surfacePage, 0.72f)
-            val filled = WidgetAppearanceResolver.blendColors(rawNext, palette.surfacePage, 0.52f)
-            unfilled to filled
-        } else {
-            // Day: calm sunlit unfilled vs warmer deeper filled (both >= 6.5:1 vs #1E293B)
-            val unfilled = WidgetAppearanceResolver.blendColors(rawCurrent, palette.surfacePage, 0.74f)
-            val filled = WidgetAppearanceResolver.blendColors(rawNext, palette.surfacePage, 0.56f)
-            unfilled to filled
-        }
+        val period = periodColorsFor(currentKey, palette.isDark)
+        // Return (remaining / unfilled, elapsed / filled) as pure solid saturated colors.
+        return period.remaining to period.elapsed
     }
 
     /**
-     * Renders the full-surface RTL progress bitmap with a soft feathered gradient seam
-     * and crisp hairline border matching Hemmaty's rounded card geometry.
+     * Renders the full-surface RTL progress bitmap with solid saturated period colors,
+     * a crisp feathered transition seam, and a subtle hairline border.
      */
     fun renderFullSurfaceBitmap(
         widthPx: Int,
@@ -218,8 +242,10 @@ object NextPrayerProgressWidgetRenderer {
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
 
-        val (unfilledColor, filledColor) = resolveSurfaceColors(currentKey, nextKey, palette)
-        val accentEdgeColor = rawStageColor(nextKey, palette)
+        val period = periodColorsFor(currentKey, palette.isDark)
+        val unfilledColor = period.remaining
+        val filledColor = period.elapsed
+        val accentEdgeColor = period.crest
 
         val radius = (h * 0.28f).coerceIn(28f, 46f)
         val inset = 1.5f
@@ -232,18 +258,18 @@ object NextPrayerProgressWidgetRenderer {
         canvas.save()
         canvas.clipPath(clipPath)
 
-        // Base unfilled surface (current stage color)
+        // Base unfilled surface (remaining part — solid saturated companion shade)
         val basePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
             color = unfilledColor
         }
         canvas.drawRect(rect, basePaint)
 
-        // Filled region growing from RIGHT to LEFT (RTL)
+        // Filled region growing from RIGHT to LEFT (RTL) (elapsed part — solid saturated period color)
         if (p > 0.001f) {
             val fillWidth = w * p
             val boundaryX = (w - fillWidth).coerceIn(0f, w.toFloat())
-            val featherHalf = 18f
+            val featherHalf = 10f
 
             if (p >= 0.999f) {
                 basePaint.color = filledColor
@@ -256,7 +282,7 @@ object NextPrayerProgressWidgetRenderer {
                     canvas.drawRect(solidLeft, 0f, w.toFloat(), h.toFloat(), basePaint)
                 }
 
-                // Soft feathered gradient across the RTL transition edge
+                // Smooth tight gradient across the RTL transition edge
                 val gradLeft = (boundaryX - featherHalf).coerceAtLeast(0f)
                 val gradRight = (boundaryX + featherHalf).coerceAtMost(w.toFloat())
                 if (gradRight > gradLeft) {
@@ -274,28 +300,14 @@ object NextPrayerProgressWidgetRenderer {
                     canvas.drawRect(gradLeft, 0f, gradRight, h.toFloat(), featherPaint)
                 }
 
-                // Subtle luminous crest line at leading edge
+                // Crisp luminous divider line at leading edge
                 val crestPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    strokeWidth = 2.2f
-                    color = WidgetAppearanceResolver.withAlpha(accentEdgeColor, if (palette.isDark) 130 else 95)
+                    strokeWidth = 2.4f
+                    color = WidgetAppearanceResolver.withAlpha(accentEdgeColor, 185)
                 }
                 canvas.drawLine(boundaryX, 0f, boundaryX, h.toFloat(), crestPaint)
             }
         }
-
-        // Ultra-subtle vertical depth sheen for tactile polish
-        val sheenPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(
-                0f,
-                0f,
-                0f,
-                h.toFloat(),
-                WidgetAppearanceResolver.withAlpha(0xFFFFFFFF.toInt(), if (palette.isDark) 14 else 28),
-                WidgetAppearanceResolver.withAlpha(0xFF000000.toInt(), if (palette.isDark) 26 else 8),
-                Shader.TileMode.CLAMP
-            )
-        }
-        canvas.drawRect(rect, sheenPaint)
 
         canvas.restore()
 
@@ -304,8 +316,8 @@ object NextPrayerProgressWidgetRenderer {
             style = Paint.Style.STROKE
             strokeWidth = 2.4f
             color = WidgetAppearanceResolver.withAlpha(
-                if (palette.isDark) 0xFFFFFFFF.toInt() else 0xFF0F172A.toInt(),
-                if (palette.isDark) 42 else 30
+                0xFFFFFFFF.toInt(),
+                if (palette.isDark) 52 else 46
             )
         }
         canvas.drawRoundRect(rect, radius, radius, borderPaint)
@@ -341,13 +353,10 @@ object NextPrayerProgressWidgetRenderer {
         views.setImageViewBitmap(R.id.npp_surface_img, surfaceBmp)
         views.setOnClickPendingIntent(R.id.npp_widget_root, appLaunchIntent)
 
-        // Contrast-verified foreground inks matching Day/Night blended surfaces
-        val primaryInk = palette.primaryText
-        val secondaryInk = if (palette.isDark) {
-            WidgetAppearanceResolver.withAlpha(0xFFF2F7F6.toInt(), 216)
-        } else {
-            WidgetAppearanceResolver.withAlpha(0xFF1E293B.toInt(), 212)
-        }
+        // Contrast-verified solid foreground ink (>= 5.02:1 on BOTH elapsed and remaining, Day & Night)
+        val period = periodColorsFor(state.currentKey, palette.isDark)
+        val primaryInk = period.ink
+        val secondaryInk = period.ink
 
         // Right (start in RTL): Current prayer/event
         views.setTextViewText(R.id.npp_current_name, state.currentLabel)

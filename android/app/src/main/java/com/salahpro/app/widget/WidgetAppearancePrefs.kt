@@ -20,6 +20,7 @@ object WidgetAppearancePrefs {
     private const val SUFFIX_BG_TYPE = "_bg_type"
     private const val SUFFIX_IMAGE_FIT = "_image_fit"
     private const val SUFFIX_SCRIM = "_scrim"
+    private const val SUFFIX_LOOK = "_look"
 
     private val KEY_PATTERN = Regex("""^w_(\d+)_""")
 
@@ -87,6 +88,34 @@ object WidgetAppearancePrefs {
     }
 
     /**
+     * Loads the visual look for a single widget instance.
+     * Unset or unknown values always resolve to [WidgetLook.CURRENT] so existing widgets stay unchanged.
+     */
+    fun loadLook(context: Context, appWidgetId: Int): WidgetLook {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return WidgetLook.fromKey(prefs.getString(prefix(appWidgetId) + SUFFIX_LOOK, null))
+    }
+
+    /**
+     * Persists ONLY the visual look for this appWidgetId.
+     * Other widget instances and global prayer/Tasbeeh/Dhikr data are untouched.
+     */
+    fun saveLook(context: Context, appWidgetId: Int, look: WidgetLook) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(prefix(appWidgetId) + SUFFIX_LOOK, look.storageKey)
+            .apply()
+    }
+
+    fun resetLook(context: Context, appWidgetId: Int): WidgetLook {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .remove(prefix(appWidgetId) + SUFFIX_LOOK)
+            .apply()
+        return WidgetLook.CURRENT
+    }
+
+    /**
      * Resets only this widget instance's visual appearance to the recommended default.
      * Never deletes prayer records, Dhikr progress, or Tasbeeh counts.
      */
@@ -104,6 +133,7 @@ object WidgetAppearancePrefs {
             .remove(p + SUFFIX_BG_TYPE)
             .remove(p + SUFFIX_IMAGE_FIT)
             .remove(p + SUFFIX_SCRIM)
+            .remove(p + SUFFIX_LOOK)
             .apply()
     }
 
@@ -117,6 +147,7 @@ object WidgetAppearancePrefs {
                 .remove(p + SUFFIX_BG_TYPE)
                 .remove(p + SUFFIX_IMAGE_FIT)
                 .remove(p + SUFFIX_SCRIM)
+                .remove(p + SUFFIX_LOOK)
         }
         editor.apply()
     }

@@ -29,6 +29,46 @@ enum class WidgetThemeMode(val storageKey: String, val labelAr: String) {
 }
 
 /**
+ * Per-instance visual layout options for the Main Salah Widget (`SalahWidgetProvider`).
+ * Defaults to [CURRENT] so existing placed widgets remain visually identical after updates.
+ */
+enum class WidgetLook(
+    val storageKey: String,
+    val labelAr: String,
+    val subtitleAr: String,
+    val minWidthDp: Int,
+    val minHeightDp: Int
+) {
+    CURRENT(
+        storageKey = "current",
+        labelAr = "الحالي",
+        subtitleAr = "التصميم الافتراضي",
+        minWidthDp = 250,
+        minHeightDp = 110
+    ),
+    LOOK_A(
+        storageKey = "look_a",
+        labelAr = "تصميم أ",
+        subtitleAr = "طويل • مسجد بالخلفية",
+        minWidthDp = 250,
+        minHeightDp = 280
+    ),
+    LOOK_B(
+        storageKey = "look_b",
+        labelAr = "تصميم ب",
+        subtitleAr = "عريض • مسجد بجانب العد",
+        minWidthDp = 250,
+        minHeightDp = 180
+    );
+
+    companion object {
+        fun fromKey(key: String?): WidgetLook {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: CURRENT
+        }
+    }
+}
+
+/**
  * Reuses the Hemmaty Hero Card accent palette (src/types.ts CardBlockAccent +
  * src/components/MosqueBackdrop.tsx) plus optional Material You on API 31+.
  */

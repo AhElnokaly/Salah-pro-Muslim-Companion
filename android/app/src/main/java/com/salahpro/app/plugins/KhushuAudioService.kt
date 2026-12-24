@@ -9,9 +9,11 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioManager
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.ResultReceiver
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -45,22 +47,93 @@ class KhushuAudioService : Service() {
         const val EXTRA_SHOW_NOTIFICATION = "extra_khushu_show_notification"
         const val EXTRA_LOG_AS_FIRE_EVENT = "extra_khushu_log_as_fire_event"
         const val EXTRA_LOG_IMMEDIATE = "extra_khushu_log_immediate"
+        const val EXTRA_RESULT_RECEIVER = "extra_khushu_result_receiver"
+
+        const val RESULT_CODE_VERIFIED = 1
+        const val RESULT_CODE_UNVERIFIED = 0
+        const val RESULT_KEY_EXECUTED = "executed"
+        const val RESULT_KEY_VERIFIED = "verified"
+        const val RESULT_KEY_REQUESTED_RINGER = "requestedRinger"
+        const val RESULT_KEY_ACTUAL_RINGER = "actualRinger"
+        const val RESULT_KEY_REQUESTED_FILTER = "requestedFilter"
+        const val RESULT_KEY_ACTUAL_FILTER = "actualFilter"
+        const val RESULT_KEY_PENDING_MANUAL_RESTORE = "pendingManualRestore"
+        const val RESULT_KEY_RINGER_STATUS = "ringerStatus"
+        const val RESULT_KEY_FILTER_STATUS = "filterStatus"
+        const val RESULT_KEY_REASON = "reason"
 
         private const val RESTORE_DIAG_DELAY_MS = 2_000L
 
         @Volatile
         private var lastExpiredHealTriggerMs: Long = 0L
 
+        private fun sendRestoreResult(receiver: ResultReceiver?, result: KhushuRestoreResult) {
+            if (receiver == null) return
+            try {
+                val bundle = Bundle().apply {
+                    putBoolean(RESULT_KEY_EXECUTED, result.executed)
+                    putBoolean(RESULT_KEY_VERIFIED, result.verified)
+                    putInt(RESULT_KEY_REQUESTED_RINGER, result.requestedRinger)
+                    putInt(RESULT_KEY_ACTUAL_RINGER, result.actualRinger)
+                    putInt(RESULT_KEY_REQUESTED_FILTER, result.requestedFilter)
+                    putInt(RESULT_KEY_ACTUAL_FILTER, result.actualFilter)
+                    putBoolean(RESULT_KEY_PENDING_MANUAL_RESTORE, result.pendingManualRestore)
+                    putString(RESULT_KEY_RINGER_STATUS, result.ringerStatus)
+                    putString(RESULT_KEY_FILTER_STATUS, result.filterStatus)
+                    if (result.reason != null) putString(RESULT_KEY_REASON, result.reason)
+                }
+                receiver.send(
+                    if (result.verified) RESULT_CODE_VERIFIED else RESULT_CODE_UNVERIFIED,
+                    bundle
+                )
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed sending Khushu restore result to receiver", e)
+            }
+        }
+
+        private fun extractResultReceiver(intent: Intent): ResultReceiver? {
+            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableExtra(EXTRA_RESULT_RECEIVER, ResultReceiver::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                intent.getParcelableExtra(EXTRA_RESULT_RECEIVER)
+            }
+        }
+
         fun startRestore(
             context: Context,
             source: String,
-            allowPendingRestore: Boolean = false
+            allowPendingRestore: Boolean = false,
+            resultReceiver: ResultReceiver? = null
         ): Boolean {
             val appContext = context.applicationContext
             val prefs = appContext.getSharedPreferences(KhushuRestoreReceiver.PREFS_NAME, Context.MODE_PRIVATE)
             val isActive = prefs.getBoolean(KhushuRestoreReceiver.KEY_IS_ACTIVE, false)
             val hasPending = allowPendingRestore && prefs.getBoolean(KhushuRestoreReceiver.KEY_PENDING_MANUAL_RESTORE, false)
             if (!isActive && !hasPending) {
+                if (resultReceiver != null) {
+                    val nm = appContext.getSystemService(NotificationManager::class.java)
+                    val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                    val actualRinger = try { am?.ringerMode ?: -1 } catch (_: Exception) { -1 }
+                    val actualFilter = try {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                            nm?.currentInterruptionFilter ?: -1
+                        } else -1
+                    } catch (_: Exception) { -1 }
+                    sendRestoreResult(
+                        resultReceiver,
+                        KhushuRestoreResult(
+                            executed = false,
+                            verified = true,
+                            requestedRinger = prefs.getInt(KhushuRestoreReceiver.KEY_ORIGINAL_RINGER, AudioManager.RINGER_MODE_NORMAL),
+                            actualRinger = actualRinger,
+                            requestedFilter = prefs.getInt(KhushuRestoreReceiver.KEY_ORIGINAL_FILTER, NotificationManager.INTERRUPTION_FILTER_ALL),
+                            actualFilter = actualFilter,
+                            pendingManualRestore = prefs.getBoolean(KhushuRestoreReceiver.KEY_PENDING_MANUAL_RESTORE, false),
+                            reason = "already_inactive"
+                        )
+                    )
+                }
                 return false
             }
 
@@ -68,6 +141,29 @@ class KhushuAudioService : Service() {
             if (source == "expired_heal") {
                 val now = System.currentTimeMillis()
                 if (now - lastExpiredHealTriggerMs < 3_000L) {
+                    if (resultReceiver != null) {
+                        val nm = appContext.getSystemService(NotificationManager::class.java)
+                        val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                        val actualRinger = try { am?.ringerMode ?: -1 } catch (_: Exception) { -1 }
+                        val actualFilter = try {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                                nm?.currentInterruptionFilter ?: -1
+                            } else -1
+                        } catch (_: Exception) { -1 }
+                        sendRestoreResult(
+                            resultReceiver,
+                            KhushuRestoreResult(
+                                executed = false,
+                                verified = false,
+                                requestedRinger = prefs.getInt(KhushuRestoreReceiver.KEY_ORIGINAL_RINGER, AudioManager.RINGER_MODE_NORMAL),
+                                actualRinger = actualRinger,
+                                requestedFilter = prefs.getInt(KhushuRestoreReceiver.KEY_ORIGINAL_FILTER, NotificationManager.INTERRUPTION_FILTER_ALL),
+                                actualFilter = actualFilter,
+                                pendingManualRestore = prefs.getBoolean(KhushuRestoreReceiver.KEY_PENDING_MANUAL_RESTORE, false),
+                                reason = "debounced"
+                            )
+                        )
+                    }
                     return false
                 }
                 lastExpiredHealTriggerMs = now
@@ -77,6 +173,9 @@ class KhushuAudioService : Service() {
                 action = ACTION_SERVICE_RESTORE_KHUSHU
                 putExtra(EXTRA_SOURCE, source)
                 putExtra(EXTRA_ALLOW_PENDING_RESTORE, allowPendingRestore)
+                if (resultReceiver != null) {
+                    putExtra(EXTRA_RESULT_RECEIVER, resultReceiver)
+                }
             }
             return try {
                 ContextCompat.startForegroundService(appContext, intent)
@@ -130,6 +229,19 @@ class KhushuAudioService : Service() {
                     reason = "fgs_start_failed"
                 )
                 WidgetRenderHelper.updateAllHemmatyWidgets(appContext)
+                sendRestoreResult(
+                    resultReceiver,
+                    KhushuRestoreResult(
+                        executed = false,
+                        verified = false,
+                        requestedRinger = requestedRinger,
+                        actualRinger = actualRinger,
+                        requestedFilter = requestedFilter,
+                        actualFilter = actualFilter,
+                        pendingManualRestore = true,
+                        reason = "fgs_start_failed"
+                    )
+                )
                 false
             }
         }
@@ -233,6 +345,7 @@ class KhushuAudioService : Service() {
     private fun handleRestore(intent: Intent) {
         val source = intent.getStringExtra(EXTRA_SOURCE) ?: "alarm"
         val allowPendingRestore = intent.getBooleanExtra(EXTRA_ALLOW_PENDING_RESTORE, false)
+        val resultReceiver = extractResultReceiver(intent)
         val appContext = applicationContext
 
         val prefs = appContext.getSharedPreferences(KhushuRestoreReceiver.PREFS_NAME, Context.MODE_PRIVATE)
@@ -242,7 +355,7 @@ class KhushuAudioService : Service() {
         val requestedFilter = prefs.getInt(KhushuRestoreReceiver.KEY_ORIGINAL_FILTER, NotificationManager.INTERRUPTION_FILTER_ALL)
         val requestedRinger = prefs.getInt(KhushuRestoreReceiver.KEY_ORIGINAL_RINGER, AudioManager.RINGER_MODE_NORMAL)
 
-        try {
+        val restoreResult: KhushuRestoreResult = try {
             KhushuRestoreReceiver.restoreOriginalState(
                 context = appContext,
                 source = source,
@@ -266,7 +379,20 @@ class KhushuAudioService : Service() {
                 actualFilter = -1,
                 reason = "service_exception"
             )
+            KhushuRestoreResult(
+                executed = false,
+                verified = false,
+                requestedRinger = requestedRinger,
+                actualRinger = -1,
+                requestedFilter = requestedFilter,
+                actualFilter = -1,
+                pendingManualRestore = prefs.getBoolean(KhushuRestoreReceiver.KEY_PENDING_MANUAL_RESTORE, false),
+                reason = "service_exception"
+            )
         }
+
+        // Report immediate verified read-back result to caller without blocking for the 2s diag wait
+        sendRestoreResult(resultReceiver, restoreResult)
 
         if (!shouldCheck2s) {
             finishOperation()
@@ -469,6 +595,19 @@ class KhushuAudioService : Service() {
                 reason = "start_foreground_failed"
             )
             WidgetRenderHelper.updateAllHemmatyWidgets(appContext)
+            sendRestoreResult(
+                extractResultReceiver(intent),
+                KhushuRestoreResult(
+                    executed = false,
+                    verified = false,
+                    requestedRinger = requestedRinger,
+                    actualRinger = -1,
+                    requestedFilter = requestedFilter,
+                    actualFilter = -1,
+                    pendingManualRestore = true,
+                    reason = "start_foreground_failed"
+                )
+            )
         }
     }
 

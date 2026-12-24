@@ -82,16 +82,30 @@ class SalahWidgetProvider : AppWidgetProvider() {
             appWidgetId: Int,
             options: Bundle? = null,
             overrideTheme: WidgetThemeMode? = null,
+            overrideLook: WidgetLook? = null,
             forPreview: Boolean = false
         ): RemoteViews {
-            val views = RemoteViews(context.packageName, R.layout.salah_widget_layout)
             val s = WidgetRenderHelper.loadSnapshot(context)
 
-            // Explicit Day / Night theme saved independently per appWidgetId
+            // Explicit Day / Night theme & visual look saved independently per appWidgetId
             val resolvedTheme = WidgetAppearanceResolver.normalizeExplicitTheme(
                 context,
                 overrideTheme ?: WidgetAppearancePrefs.loadThemeMode(context, appWidgetId)
             )
+            val resolvedLook = overrideLook ?: WidgetAppearancePrefs.loadLook(context, appWidgetId)
+            if (resolvedLook == WidgetLook.LOOK_A || resolvedLook == WidgetLook.LOOK_B) {
+                return SalahWidgetLookRenderer.buildLookRemoteViews(
+                    context = context,
+                    appWidgetId = appWidgetId,
+                    look = resolvedLook,
+                    options = options,
+                    resolvedTheme = resolvedTheme,
+                    snapshot = s,
+                    forPreview = forPreview
+                )
+            }
+
+            val views = RemoteViews(context.packageName, R.layout.salah_widget_layout)
             val palette = WidgetAppearanceResolver.resolveMainDayNight(resolvedTheme)
 
             val minWidthDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) ?: 0
@@ -625,7 +639,7 @@ class SalahWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        private fun bindCountdown(views: RemoteViews, snapshot: WidgetRenderHelper.WidgetSnapshot) {
+        internal fun bindCountdown(views: RemoteViews, snapshot: WidgetRenderHelper.WidgetSnapshot) {
             if (snapshot.isCountUp) {
                 if (snapshot.showLiveChronometer) {
                     val base = SystemClock.elapsedRealtime() - snapshot.currentPrayerElapsedMs.coerceAtLeast(0L)
@@ -655,7 +669,7 @@ class SalahWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        private fun scheduleCountUpTransition(context: Context, snapshot: WidgetRenderHelper.WidgetSnapshot) {
+        internal fun scheduleCountUpTransition(context: Context, snapshot: WidgetRenderHelper.WidgetSnapshot) {
             try {
                 val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
                 val intent = Intent(context, SalahWidgetProvider::class.java).apply {

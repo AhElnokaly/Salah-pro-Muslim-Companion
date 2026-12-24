@@ -189,7 +189,7 @@ export function useKhushuMode() {
         setRemainingSeconds(0);
         await syncStatus();
       }
-      return !res.active;
+      return !res.active && res.verified !== false;
     } catch (e) {
       console.error('[useKhushuMode] deactivate error:', e);
       return false;

@@ -20,6 +20,20 @@ export interface KhushuStatusResult {
   interruptionFilter?: number;
 }
 
+export interface KhushuDeactivateResult {
+  active: boolean;
+  executed?: boolean;
+  verified?: boolean;
+  ringerMode?: number;
+  interruptionFilter?: number;
+  requestedRinger?: number;
+  requestedFilter?: number;
+  pendingManualRestore?: boolean;
+  ringerStatus?: string;
+  filterStatus?: string;
+  reason?: string;
+}
+
 export interface KhushuModePluginInterface {
   checkPermission(): Promise<{ granted: boolean }>;
   requestPermission(): Promise<{ requested: boolean }>;
@@ -29,7 +43,7 @@ export interface KhushuModePluginInterface {
     durationMinutes: number;
     alreadyActive?: boolean;
   }>;
-  deactivate(): Promise<{ active: boolean }>;
+  deactivate(): Promise<KhushuDeactivateResult>;
   getStatus(): Promise<KhushuStatusResult>;
 }
 
@@ -103,7 +117,7 @@ class KhushuModeWebFallback implements KhushuModePluginInterface {
     };
   }
 
-  async deactivate(): Promise<{ active: boolean }> {
+  async deactivate(): Promise<KhushuDeactivateResult> {
     if (khushuPluginBridgeForTesting?.deactivate) {
       return khushuPluginBridgeForTesting.deactivate();
     }
@@ -111,7 +125,7 @@ class KhushuModeWebFallback implements KhushuModePluginInterface {
     state.active = false;
     state.activatedAt = 0;
     safeSetJSON(this.STORAGE_KEY, state);
-    return { active: false };
+    return { active: false, executed: true, verified: true };
   }
 
   async getStatus(): Promise<KhushuStatusResult> {

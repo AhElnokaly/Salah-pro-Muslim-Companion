@@ -7,6 +7,10 @@ import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
 import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.ResultReceiver
 import android.provider.Settings
 import android.util.Log
 import com.getcapacitor.JSObject
@@ -15,12 +19,14 @@ import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.salahpro.app.widget.SalahWidgetProvider
+import java.util.concurrent.atomic.AtomicBoolean
 
 @CapacitorPlugin(name = "KhushuMode")
 class KhushuModePlugin : Plugin() {
 
     companion object {
         const val TAG = "KhushuModePlugin"
+        private const val RESTORE_RESULT_TIMEOUT_MS = 5_000L
     }
 
     private val prefs by lazy {
@@ -106,18 +112,77 @@ class KhushuModePlugin : Plugin() {
         }
     }
 
-    // 4. استعادة يدوية فورية (لو المستخدم قفل الوضع بنفسه قبل انتهاء المدة)
+    // 4. استعادة يدوية فورية (تمر عبر KhushuAudioService وتُرجع نتيجة التحقق الفعلية)
     @PluginMethod
     fun deactivate(call: PluginCall) {
-        try {
-            KhushuRestoreReceiver.restoreOriginalState(context)
+        val answered = AtomicBoolean(false)
+        val mainHandler = Handler(Looper.getMainLooper())
 
-            val ret = JSObject()
-            ret.put("active", false)
-            call.resolve(ret)
+        val timeoutRunnable = Runnable {
+            if (answered.compareAndSet(false, true)) {
+                val activeNow = prefs.getBoolean(KhushuRestoreReceiver.KEY_IS_ACTIVE, false)
+                val actualRinger = try { audioManager?.ringerMode ?: -1 } catch (_: Exception) { -1 }
+                val actualFilter = try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        notificationManager?.currentInterruptionFilter ?: -1
+                    } else -1
+                } catch (_: Exception) { -1 }
+                val ret = JSObject().apply {
+                    put("active", activeNow)
+                    put("executed", false)
+                    put("verified", false)
+                    put("ringerMode", actualRinger)
+                    put("interruptionFilter", actualFilter)
+                    put("pendingManualRestore", prefs.getBoolean(KhushuRestoreReceiver.KEY_PENDING_MANUAL_RESTORE, false))
+                    put("reason", "service_timeout")
+                }
+                call.resolve(ret)
+            }
+        }
+
+        val receiver = object : ResultReceiver(mainHandler) {
+            override fun onReceiveResult(resultCode: Int, resultData: Bundle?) {
+                mainHandler.removeCallbacks(timeoutRunnable)
+                if (!answered.compareAndSet(false, true)) return
+                val activeNow = prefs.getBoolean(KhushuRestoreReceiver.KEY_IS_ACTIVE, false)
+                val verified = resultData?.getBoolean(KhushuAudioService.RESULT_KEY_VERIFIED, resultCode == KhushuAudioService.RESULT_CODE_VERIFIED)
+                    ?: (resultCode == KhushuAudioService.RESULT_CODE_VERIFIED)
+                val ret = JSObject().apply {
+                    put("active", activeNow)
+                    put("executed", resultData?.getBoolean(KhushuAudioService.RESULT_KEY_EXECUTED, false) ?: false)
+                    put("verified", verified)
+                    if (resultData != null) {
+                        put("ringerMode", resultData.getInt(KhushuAudioService.RESULT_KEY_ACTUAL_RINGER, -1))
+                        put("interruptionFilter", resultData.getInt(KhushuAudioService.RESULT_KEY_ACTUAL_FILTER, -1))
+                        put("requestedRinger", resultData.getInt(KhushuAudioService.RESULT_KEY_REQUESTED_RINGER, -1))
+                        put("requestedFilter", resultData.getInt(KhushuAudioService.RESULT_KEY_REQUESTED_FILTER, -1))
+                        put("pendingManualRestore", resultData.getBoolean(KhushuAudioService.RESULT_KEY_PENDING_MANUAL_RESTORE, false))
+                        val ringerStatus = resultData.getString(KhushuAudioService.RESULT_KEY_RINGER_STATUS)
+                        val filterStatus = resultData.getString(KhushuAudioService.RESULT_KEY_FILTER_STATUS)
+                        val reason = resultData.getString(KhushuAudioService.RESULT_KEY_REASON)
+                        if (!ringerStatus.isNullOrEmpty()) put("ringerStatus", ringerStatus)
+                        if (!filterStatus.isNullOrEmpty()) put("filterStatus", filterStatus)
+                        if (!reason.isNullOrEmpty()) put("reason", reason)
+                    }
+                }
+                call.resolve(ret)
+            }
+        }
+
+        try {
+            mainHandler.postDelayed(timeoutRunnable, RESTORE_RESULT_TIMEOUT_MS)
+            KhushuAudioService.startRestore(
+                context = context,
+                source = "manual",
+                allowPendingRestore = false,
+                resultReceiver = receiver
+            )
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to deactivate Khushu mode", e)
-            call.reject("Failed to deactivate Khushu mode: ${e.message}")
+            mainHandler.removeCallbacks(timeoutRunnable)
+            if (answered.compareAndSet(false, true)) {
+                Log.e(TAG, "Failed to deactivate Khushu mode", e)
+                call.reject("Failed to deactivate Khushu mode: ${e.message}")
+            }
         }
     }
 
@@ -142,7 +207,7 @@ class KhushuModePlugin : Plugin() {
             val leftMs = totalMs - elapsedMs
             remainingSeconds = if (leftMs > 0L) (leftMs / 1000L).toInt() else 0
             if (leftMs <= 0L) {
-                KhushuRestoreReceiver.restoreOriginalState(context)
+                KhushuAudioService.startRestore(context, source = "expired_heal")
             }
         }
 

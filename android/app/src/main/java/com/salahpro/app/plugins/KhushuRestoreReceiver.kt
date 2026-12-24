@@ -19,6 +19,19 @@ import com.salahpro.app.widget.WidgetRenderHelper
  * BroadcastReceiver triggered by AlarmManager to reliably restore original
  * audio and notification interruption filter even if the application process was killed.
  */
+data class KhushuRestoreResult(
+    val executed: Boolean,
+    val verified: Boolean,
+    val requestedRinger: Int,
+    val actualRinger: Int,
+    val requestedFilter: Int,
+    val actualFilter: Int,
+    val pendingManualRestore: Boolean,
+    val ringerStatus: String = "",
+    val filterStatus: String = "",
+    val reason: String? = null
+)
+
 class KhushuRestoreReceiver : BroadcastReceiver() {
 
     companion object {
@@ -633,14 +646,33 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
             context: Context,
             source: String = "manual",
             allowPendingRestore: Boolean = false
-        ) {
+        ): KhushuRestoreResult {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val isActive = prefs.getBoolean(KEY_IS_ACTIVE, false)
             val hasPending = allowPendingRestore && prefs.getBoolean(KEY_PENDING_MANUAL_RESTORE, false)
             if (!isActive && !hasPending) {
                 Log.d(TAG, "Khushu mode was already inactive, skipping duplicate restore")
+                val nm = context.getSystemService(NotificationManager::class.java)
+                val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                val actualRinger = try {
+                    audioManager?.ringerMode ?: -1
+                } catch (_: Exception) { -1 }
+                val actualFilter = try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        nm?.currentInterruptionFilter ?: -1
+                    } else -1
+                } catch (_: Exception) { -1 }
                 WidgetRenderHelper.updateAllHemmatyWidgets(context)
-                return
+                return KhushuRestoreResult(
+                    executed = false,
+                    verified = true,
+                    requestedRinger = prefs.getInt(KEY_ORIGINAL_RINGER, AudioManager.RINGER_MODE_NORMAL),
+                    actualRinger = actualRinger,
+                    requestedFilter = prefs.getInt(KEY_ORIGINAL_FILTER, NotificationManager.INTERRUPTION_FILTER_ALL),
+                    actualFilter = actualFilter,
+                    pendingManualRestore = prefs.getBoolean(KEY_PENDING_MANUAL_RESTORE, false),
+                    reason = "already_inactive"
+                )
             }
 
             val originalFilter = prefs.getInt(KEY_ORIGINAL_FILTER, NotificationManager.INTERRUPTION_FILTER_ALL)
@@ -782,6 +814,19 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
 
             // 6. Update Widgets
             WidgetRenderHelper.updateAllHemmatyWidgets(context)
+
+            return KhushuRestoreResult(
+                executed = true,
+                verified = verified,
+                requestedRinger = originalRinger,
+                actualRinger = actualRinger,
+                requestedFilter = originalFilter,
+                actualFilter = actualFilter,
+                pendingManualRestore = !verified,
+                ringerStatus = ringerStatus,
+                filterStatus = filterStatus,
+                reason = if (verified) null else "readback_mismatch"
+            )
         }
     }
 

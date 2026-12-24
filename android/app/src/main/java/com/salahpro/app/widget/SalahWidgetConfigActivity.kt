@@ -38,6 +38,7 @@ class SalahWidgetConfigActivity : AppCompatActivity() {
 
     private var appWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
     private var draftTheme: WidgetThemeMode = WidgetThemeMode.NIGHT
+    private var draftLook: WidgetLook = WidgetLook.CURRENT
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,6 +57,7 @@ class SalahWidgetConfigActivity : AppCompatActivity() {
         setContentView(R.layout.activity_salah_widget_config)
 
         draftTheme = WidgetAppearancePrefs.loadThemeMode(this, appWidgetId)
+        draftLook = WidgetAppearancePrefs.loadLook(this, appWidgetId)
 
         bindControls()
         renderPreviewAndSelection()
@@ -70,6 +72,19 @@ class SalahWidgetConfigActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.config_close_btn).setOnClickListener { cancelAndClose() }
         findViewById<TextView>(R.id.config_cancel_btn).setOnClickListener { cancelAndClose() }
 
+        findViewById<LinearLayout>(R.id.config_look_current_card).setOnClickListener {
+            draftLook = WidgetLook.CURRENT
+            renderPreviewAndSelection()
+        }
+        findViewById<LinearLayout>(R.id.config_look_a_card).setOnClickListener {
+            draftLook = WidgetLook.LOOK_A
+            renderPreviewAndSelection()
+        }
+        findViewById<LinearLayout>(R.id.config_look_b_card).setOnClickListener {
+            draftLook = WidgetLook.LOOK_B
+            renderPreviewAndSelection()
+        }
+
         findViewById<LinearLayout>(R.id.config_theme_day_card).setOnClickListener {
             draftTheme = WidgetThemeMode.DAY
             renderPreviewAndSelection()
@@ -81,6 +96,7 @@ class SalahWidgetConfigActivity : AppCompatActivity() {
 
         findViewById<TextView>(R.id.config_apply_btn).setOnClickListener {
             WidgetAppearancePrefs.saveThemeMode(this, appWidgetId, draftTheme)
+            WidgetAppearancePrefs.saveLook(this, appWidgetId, draftLook)
             SalahWidgetProvider.updateSingleWidget(this, appWidgetId)
             val resultIntent = Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
             setResult(RESULT_OK, resultIntent)
@@ -93,6 +109,7 @@ class SalahWidgetConfigActivity : AppCompatActivity() {
             } else {
                 WidgetThemeMode.DAY
             }
+            draftLook = WidgetLook.CURRENT
             renderPreviewAndSelection()
         }
     }
@@ -129,7 +146,8 @@ class SalahWidgetConfigActivity : AppCompatActivity() {
         }
         findViewById<TextView>(R.id.config_label_preview).setTextColor(chrome.secondaryText)
         findViewById<TextView>(R.id.config_preview_badge).apply {
-            text = if (draftTheme == WidgetThemeMode.DAY) "نهاري • مباشر" else "مسائي • مباشر"
+            val modeLabel = if (draftTheme == WidgetThemeMode.DAY) "نهاري" else "مسائي"
+            text = "${draftLook.labelAr} • $modeLabel"
             background = GradientDrawable().apply {
                 cornerRadius = dp(999f)
                 setColor(chrome.activeCellBg)
@@ -138,13 +156,44 @@ class SalahWidgetConfigActivity : AppCompatActivity() {
             setTextColor(chrome.activeCellText)
         }
 
-        // Live preview container: try exact RemoteViews, guarantee non-blank via direct View binder
+        // Live preview container sized to match the selected look's natural proportion
         val previewContainer = findViewById<FrameLayout>(R.id.config_preview_container)
+        val previewHeightDp = if (draftLook == WidgetLook.LOOK_B) 268f else 360f
+        previewContainer.layoutParams = previewContainer.layoutParams.apply {
+            height = dp(previewHeightDp).toInt()
+        }
         previewContainer.removeAllViews()
         renderLiveWidgetPreview(previewContainer, widgetPalette, snapshot)
 
-        // Section title
+        // Section titles
+        findViewById<TextView>(R.id.config_label_look).setTextColor(chrome.primaryText)
         findViewById<TextView>(R.id.config_label_theme).setTextColor(chrome.primaryText)
+
+        // Tactile Look Selector Cards
+        styleLookCard(
+            card = findViewById(R.id.config_look_current_card),
+            title = findViewById(R.id.config_look_current_title),
+            subtitle = findViewById(R.id.config_look_current_sub),
+            check = findViewById(R.id.config_look_current_check),
+            selected = draftLook == WidgetLook.CURRENT,
+            chrome = chrome
+        )
+        styleLookCard(
+            card = findViewById(R.id.config_look_a_card),
+            title = findViewById(R.id.config_look_a_title),
+            subtitle = findViewById(R.id.config_look_a_sub),
+            check = findViewById(R.id.config_look_a_check),
+            selected = draftLook == WidgetLook.LOOK_A,
+            chrome = chrome
+        )
+        styleLookCard(
+            card = findViewById(R.id.config_look_b_card),
+            title = findViewById(R.id.config_look_b_title),
+            subtitle = findViewById(R.id.config_look_b_sub),
+            check = findViewById(R.id.config_look_b_check),
+            selected = draftLook == WidgetLook.LOOK_B,
+            chrome = chrome
+        )
 
         // Tactile Day / Night Selector Cards
         val daySelected = draftTheme == WidgetThemeMode.DAY
@@ -187,7 +236,8 @@ class SalahWidgetConfigActivity : AppCompatActivity() {
         }
         findViewById<TextView>(R.id.config_info_title).setTextColor(chrome.primaryText)
         findViewById<TextView>(R.id.config_info_meta).apply {
-            text = "$cityText • $moonName • فواصل وتنظيم هادئ"
+            val minSize = "${WidgetRenderHelper.toArabicDigits(draftLook.minWidthDp)}×${WidgetRenderHelper.toArabicDigits(draftLook.minHeightDp)} dp"
+            text = "$cityText • $moonName • أقل حجم موصى به: $minSize"
             setTextColor(chrome.accentText)
         }
         findViewById<TextView>(R.id.config_theme_hint).setTextColor(chrome.mutedText)
@@ -227,12 +277,14 @@ class SalahWidgetConfigActivity : AppCompatActivity() {
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT
         )
-        try {
-            val directView = bindDirectPreview(previewContainer, palette, snapshot)
-            previewContainer.addView(directView, params)
-            return
-        } catch (e: Exception) {
-            Log.w(TAG, "Direct preview bind failed, trying RemoteViews.apply fallback", e)
+        if (draftLook == WidgetLook.CURRENT) {
+            try {
+                val directView = bindDirectPreview(previewContainer, palette, snapshot)
+                previewContainer.addView(directView, params)
+                return
+            } catch (e: Exception) {
+                Log.w(TAG, "Direct preview bind failed, trying RemoteViews.apply fallback", e)
+            }
         }
 
         try {
@@ -240,18 +292,18 @@ class SalahWidgetConfigActivity : AppCompatActivity() {
             val existingOptions = manager.getAppWidgetOptions(appWidgetId)
             val previewOptions = Bundle().apply {
                 if (existingOptions != null) putAll(existingOptions)
-                if (getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) <= 0) {
-                    putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 320)
-                }
-                if (getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) <= 0) {
-                    putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 360)
-                }
+                putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 320)
+                putInt(
+                    AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,
+                    if (draftLook == WidgetLook.LOOK_B) 250 else 360
+                )
             }
             val remoteViews = SalahWidgetProvider.buildRemoteViews(
                 context = this,
                 appWidgetId = appWidgetId,
                 options = previewOptions,
                 overrideTheme = draftTheme,
+                overrideLook = draftLook,
                 forPreview = true
             )
             val appliedView = remoteViews.apply(this, previewContainer)
@@ -630,6 +682,28 @@ class SalahWidgetConfigActivity : AppCompatActivity() {
             shape = GradientDrawable.OVAL
             setColor(swatchFill)
             setStroke(dp(3f).toInt(), swatchBorder)
+        }
+        title.setTextColor(if (selected) chrome.activeCellText else chrome.primaryText)
+        subtitle.setTextColor(chrome.mutedText)
+        check.setTextColor(chrome.accentText)
+        check.visibility = if (selected) View.VISIBLE else View.INVISIBLE
+    }
+
+    private fun styleLookCard(
+        card: LinearLayout,
+        title: TextView,
+        subtitle: TextView,
+        check: TextView,
+        selected: Boolean,
+        chrome: MainWidgetPalette
+    ) {
+        card.background = GradientDrawable().apply {
+            cornerRadius = dp(16f)
+            setColor(if (selected) chrome.activeCellBg else chrome.surfaceBg)
+            setStroke(
+                dp(if (selected) 2f else 1f).toInt(),
+                if (selected) chrome.accentBg else chrome.surfaceBorder
+            )
         }
         title.setTextColor(if (selected) chrome.activeCellText else chrome.primaryText)
         subtitle.setTextColor(chrome.mutedText)

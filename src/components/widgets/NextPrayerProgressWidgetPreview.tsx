@@ -7,9 +7,21 @@ import React from 'react';
 import { Pin } from 'lucide-react';
 import type { PrayerTimes } from '../../types';
 import type { NativeWidgetKind } from '../../services/athanAlarmPlugin';
-import { computeNextPrayerInterval, type NextPrayerIntervalState } from './nextPrayerProgressLogic';
+import {
+  computeNextPrayerInterval,
+  PROGRESS_PERIOD_DAY_COLORS,
+  PROGRESS_PERIOD_NIGHT_COLORS,
+  type NextPrayerIntervalState,
+  type ProgressPeriodColors,
+} from './nextPrayerProgressLogic';
 
-export { computeNextPrayerInterval, type NextPrayerIntervalState };
+export {
+  computeNextPrayerInterval,
+  PROGRESS_PERIOD_DAY_COLORS,
+  PROGRESS_PERIOD_NIGHT_COLORS,
+  type NextPrayerIntervalState,
+  type ProgressPeriodColors,
+};
 
 export interface NextPrayerProgressWidgetPreviewProps {
   internalTime: Date;
@@ -17,34 +29,6 @@ export interface NextPrayerProgressWidgetPreviewProps {
   onRequestPinWidget: (widgetKind: NativeWidgetKind) => void;
   isLightMode: boolean;
   labelHeadingClass: string;
-}
-
-const NIGHT_TOKENS: Record<string, string> = {
-  fajr: '#60A5FA',
-  sunrise: '#F0C674',
-  dhuhr: '#F59E0B',
-  asr: '#10B981',
-  maghrib: '#F87171',
-  isha: '#A78BFA',
-};
-
-const DAY_TOKENS: Record<string, string> = {
-  fajr: '#2563EB',
-  sunrise: '#92400E',
-  dhuhr: '#D97706',
-  asr: '#059669',
-  maghrib: '#DC2626',
-  isha: '#7C3AED',
-};
-
-function blendHex(fromHex: string, toHex: string, ratio: number): string {
-  const t = Math.min(1, Math.max(0, ratio));
-  const f = fromHex.replace('#', '');
-  const to = toHex.replace('#', '');
-  const r = Math.round(parseInt(f.slice(0, 2), 16) * (1 - t) + parseInt(to.slice(0, 2), 16) * t);
-  const g = Math.round(parseInt(f.slice(2, 4), 16) * (1 - t) + parseInt(to.slice(2, 4), 16) * t);
-  const b = Math.round(parseInt(f.slice(4, 6), 16) * (1 - t) + parseInt(to.slice(4, 6), 16) * t);
-  return `#${[r, g, b].map((c) => c.toString(16).padStart(2, '0')).join('')}`;
 }
 
 /**
@@ -59,22 +43,18 @@ export const NextPrayerProgressWidgetPreview: React.FC<NextPrayerProgressWidgetP
   labelHeadingClass,
 }) => {
   const state = computeNextPrayerInterval(internalTime, prayerTimes);
-  const paletteTokens = isLightMode ? DAY_TOKENS : NIGHT_TOKENS;
-  const baseSurface = isLightMode ? '#FAF7F0' : '#0A1417';
+  const paletteMap = isLightMode ? PROGRESS_PERIOD_DAY_COLORS : PROGRESS_PERIOD_NIGHT_COLORS;
+  const period = paletteMap[state.currentKey] || paletteMap.isha;
 
-  const rawCurrent = paletteTokens[state.currentKey] || paletteTokens.isha;
-  const rawNext = paletteTokens[state.nextKey] || paletteTokens.fajr;
-
-  const unfilledColor = blendHex(rawCurrent, baseSurface, isLightMode ? 0.74 : 0.72);
-  const filledColor = blendHex(rawNext, baseSurface, isLightMode ? 0.56 : 0.52);
-
-  const primaryInk = isLightMode ? '#1E293B' : '#F2F7F6';
-  const secondaryInk = isLightMode ? 'rgba(30,41,59,0.84)' : 'rgba(242,247,246,0.85)';
-  const borderColor = isLightMode ? 'rgba(15,23,42,0.14)' : 'rgba(255,255,255,0.16)';
+  const unfilledColor = period.remaining;
+  const filledColor = period.elapsed;
+  const primaryInk = period.ink;
+  const secondaryInk = period.ink;
+  const borderColor = isLightMode ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.20)';
 
   const pct = Math.min(100, Math.max(0, state.progress * 100));
-  const featherStart = Math.max(0, pct - 3.5);
-  const featherEnd = Math.min(100, pct + 3.5);
+  const featherStart = Math.max(0, pct - 2.0);
+  const featherEnd = Math.min(100, pct + 2.0);
 
   const backgroundStyle =
     pct <= 0.1
@@ -110,20 +90,17 @@ export const NextPrayerProgressWidgetPreview: React.FC<NextPrayerProgressWidgetP
         style={{
           background: backgroundStyle,
           borderColor,
-          boxShadow: isLightMode
-            ? 'inset 0 1px 0 rgba(255,255,255,0.45)'
-            : 'inset 0 1px 0 rgba(255,255,255,0.12)',
         }}
       >
-        {/* Subtle luminous crest line at RTL progress boundary */}
+        {/* Crisp luminous divider line at RTL progress boundary */}
         {pct > 0.5 && pct < 99.5 && (
           <div
             aria-hidden="true"
             className="absolute top-0 bottom-0 w-[1.5px] pointer-events-none transition-all duration-700"
             style={{
               right: `${pct}%`,
-              backgroundColor: rawNext,
-              opacity: isLightMode ? 0.36 : 0.5,
+              backgroundColor: period.crest,
+              opacity: 0.72,
             }}
           />
         )}
