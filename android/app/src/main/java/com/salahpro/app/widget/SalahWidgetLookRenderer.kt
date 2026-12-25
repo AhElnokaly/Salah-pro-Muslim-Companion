@@ -195,6 +195,38 @@ object SalahWidgetLookRenderer {
         TimelineCellSpec("isha", "Isha", "العشاء", snapshot.isha, R.id.cell_isha, R.id.badge_isha, R.id.check_isha, R.id.text_isha_name, R.id.widget_time_isha, 6)
     )
 
+    internal fun resolveScene(
+        requested: WidgetBackdropScene,
+        snapshot: WidgetRenderHelper.WidgetSnapshot,
+        cal: Calendar
+    ): WidgetBackdropScene {
+        if (requested != WidgetBackdropScene.AUTO) return requested
+        val hijri = snapshot.hijriDate
+        val day = WidgetRenderHelper.extractHijriDay(hijri) ?: 0
+        val isFriday = snapshot.isJumuah || cal.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
+        return when {
+            hijri.contains("رمضان") -> WidgetBackdropScene.RAMADAN
+            (hijri.contains("شوال") && day in 1..3) || (hijri.contains("ذو الحجة") && day in 10..13) -> WidgetBackdropScene.EID
+            hijri.contains("ذو الحجة") && day in 1..9 -> WidgetBackdropScene.NIGHT_MOSQUE
+            isFriday -> WidgetBackdropScene.FRIDAY
+            day in 13..15 -> WidgetBackdropScene.DAY_MOSQUE
+            else -> WidgetBackdropScene.DEFAULT
+        }
+    }
+
+    internal fun sceneDrawableRes(scene: WidgetBackdropScene): Int {
+        return when (scene) {
+            WidgetBackdropScene.FRIDAY -> R.drawable.widget_backdrop_friday
+            WidgetBackdropScene.RAMADAN -> R.drawable.widget_scene_ramadan
+            WidgetBackdropScene.EID -> R.drawable.widget_scene_eid
+            WidgetBackdropScene.COURTYARD -> R.drawable.widget_scene_courtyard
+            WidgetBackdropScene.NIGHT_MOSQUE -> R.drawable.widget_backdrop_hero
+            WidgetBackdropScene.DAY_MOSQUE -> R.drawable.widget_backdrop_light
+            WidgetBackdropScene.AUTO,
+            WidgetBackdropScene.DEFAULT -> R.drawable.widget_look_mosque_scene
+        }
+    }
+
     internal fun buildLookRemoteViews(
         context: Context,
         appWidgetId: Int,
@@ -202,7 +234,10 @@ object SalahWidgetLookRenderer {
         options: Bundle?,
         resolvedTheme: WidgetThemeMode,
         snapshot: WidgetRenderHelper.WidgetSnapshot,
-        forPreview: Boolean
+        forPreview: Boolean,
+        showPhoto: Boolean = true,
+        backdropScene: WidgetBackdropScene = WidgetBackdropScene.AUTO,
+        actionTargetClass: Class<*> = SalahWidgetProvider::class.java
     ): RemoteViews {
         val isLookA = look == WidgetLook.LOOK_A
         val layoutRes = if (isLookA) R.layout.salah_widget_look_a_layout else R.layout.salah_widget_look_b_layout
@@ -226,12 +261,14 @@ object SalahWidgetLookRenderer {
         views.setInt(R.id.widget_root, "setBackgroundResource", p.surfaceBgRes)
         views.setInt(R.id.widget_bottom_panel, "setBackgroundResource", p.bottomPanelBgRes)
 
-        // Wire exact same tap actions as SalahWidgetProvider (skipped during live config preview)
+        // Wire intentional tap actions ONLY (no blanket root/hero tap hijack so accidental touches never launch the app)
         val flags = WidgetRenderHelper.pendingIntentFlags()
-        val appPendingIntent = if (!forPreview) WidgetRenderHelper.launchAppPendingIntent(context, 0) else null
+        val reqOffset = if (isLookA) 0 else 4000
+        val appPendingIntent = if (!forPreview) WidgetRenderHelper.launchAppPendingIntent(context, reqOffset) else null
         if (!forPreview && appPendingIntent != null) {
-            views.setOnClickPendingIntent(R.id.widget_root, appPendingIntent)
-            views.setOnClickPendingIntent(R.id.widget_next_prayer_box, appPendingIntent)
+            views.setOnClickPendingIntent(R.id.widget_countdown_pill, appPendingIntent)
+            views.setOnClickPendingIntent(R.id.widget_next_prayer_title, appPendingIntent)
+            views.setOnClickPendingIntent(R.id.widget_look_clock, appPendingIntent)
 
             val settingsIntent = Intent(context, SalahWidgetConfigActivity::class.java).apply {
                 action = android.appwidget.AppWidgetManager.ACTION_APPWIDGET_CONFIGURE
@@ -249,11 +286,23 @@ object SalahWidgetLookRenderer {
                 )
             )
             views.setOnClickPendingIntent(
+                R.id.widget_theme_toggle_btn,
+                PendingIntent.getBroadcast(
+                    context,
+                    (if (isLookA) 1300 else 4300) + (appWidgetId and 0xFF),
+                    Intent(context, actionTargetClass).apply {
+                        action = SalahWidgetProvider.ACTION_TOGGLE_THEME_MODE
+                        putExtra(SalahWidgetProvider.EXTRA_THEME_WIDGET_ID, appWidgetId)
+                    },
+                    flags
+                )
+            )
+            views.setOnClickPendingIntent(
                 R.id.widget_refresh_btn,
                 PendingIntent.getBroadcast(
                     context,
-                    1005,
-                    Intent(context, SalahWidgetProvider::class.java).apply {
+                    if (isLookA) 1005 else 4001,
+                    Intent(context, actionTargetClass).apply {
                         action = SalahWidgetProvider.ACTION_REFRESH_WIDGET
                     },
                     flags
@@ -326,8 +375,18 @@ object SalahWidgetLookRenderer {
         val hijriDay = WidgetRenderHelper.extractHijriDay(snapshot.hijriDate) ?: 1
 
         views.setTextColor(R.id.widget_look_clock, p.skyPrimaryText)
-        views.setInt(R.id.widget_refresh_btn, "setBackgroundResource", p.skyCtrlBgRes)
-        views.setInt(R.id.widget_settings_btn, "setBackgroundResource", p.skyCtrlBgRes)
+        views.setInt(R.id.widget_theme_toggle_bg, "setBackgroundResource", p.skyCtrlBgRes)
+        views.setImageViewResource(
+            R.id.widget_theme_toggle_icon,
+            if (p.isDark) R.drawable.ic_widget_prayer_sun else R.drawable.ic_widget_prayer_moon
+        )
+        views.setInt(R.id.widget_theme_toggle_icon, "setColorFilter", if (p.isDark) p.goldText else p.skyPrimaryText)
+        views.setContentDescription(
+            R.id.widget_theme_toggle_btn,
+            if (p.isDark) "التبديل للوضع النهاري" else "التبديل للوضع المسائي"
+        )
+        views.setInt(R.id.widget_refresh_bg, "setBackgroundResource", p.skyCtrlBgRes)
+        views.setInt(R.id.widget_settings_bg, "setBackgroundResource", p.skyCtrlBgRes)
         views.setInt(R.id.widget_refresh_icon, "setColorFilter", p.skyPrimaryText)
         views.setInt(R.id.widget_settings_icon, "setColorFilter", p.skyPrimaryText)
 
@@ -346,12 +405,21 @@ object SalahWidgetLookRenderer {
         views.setTextColor(R.id.widget_date_text, p.skyPrimaryText)
         views.setInt(R.id.widget_date_icon, "setColorFilter", p.skyIconTint)
 
+        val dow = cal.get(Calendar.DAY_OF_WEEK)
         val isWhiteDays = hijriDay in listOf(13, 14, 15)
-        val showOccasionDot = snapshot.showDate && (isFriday || isWhiteDays)
+        val isMonFast = dow == Calendar.MONDAY
+        val isThuFast = dow == Calendar.THURSDAY
+        val showOccasionDot = snapshot.showDate && (isFriday || isWhiteDays || isMonFast || isThuFast)
         views.setViewVisibility(R.id.widget_header_occasion_dot, if (showOccasionDot) View.VISIBLE else View.GONE)
         if (showOccasionDot) {
             views.setInt(R.id.widget_header_occasion_dot, "setColorFilter", p.goldText)
-            views.setContentDescription(R.id.widget_header_occasion_dot, if (isFriday) "يوم الجمعة" else "الأيام البيض")
+            val occasionDesc = when {
+                isFriday -> "يوم الجمعة"
+                isWhiteDays -> "الأيام البيض"
+                isMonFast -> "صيام الإثنين"
+                else -> "صيام الخميس"
+            }
+            views.setContentDescription(R.id.widget_header_occasion_dot, occasionDesc)
         }
 
         val showCity = snapshot.cityName.isNotEmpty() && snapshot.cityName != "مواقيت الصلاة" && isWidthWide
@@ -360,16 +428,42 @@ object SalahWidgetLookRenderer {
         views.setTextColor(R.id.widget_city_text, p.skySecondaryText)
         views.setInt(R.id.widget_city_icon, "setColorFilter", p.skyIconTint)
 
-        // B. Full-Bleed Bespoke Scenic Mosque Hero (rounded top corners baked in for all Android versions)
-        val heroBmp = buildScenicHeroBitmap(
-            context = context,
-            resId = p.mosqueResId,
-            panelColor = p.panelColor,
-            isDark = p.isDark,
-            isLookA = isLookA,
-            targetW = 384,
-            targetH = if (isLookA) 196 else 168
-        )
+        // B. Full-Bleed Scenic Hero OR Calm Tonal No-Photo Surface (exact same proportions — zero layout jump!)
+        val effectiveW = if (minWidthDp > 0) minWidthDp else 320
+        val lowerPanelEstDp = when {
+            isLookA && showDhikrRoom && showBottomRoom -> 182
+            isLookA && showBottomRoom -> 124
+            showBottomRoom -> 114
+            else -> 64
+        }
+        val heroEstDp = ((if (minHeightDp > 0) minHeightDp else if (isLookA) 320 else 190) - lowerPanelEstDp)
+            .coerceAtLeast(if (isLookA) 138 else 116)
+        val heroAspect = (effectiveW.toFloat() / heroEstDp.toFloat()).coerceIn(1.30f, 2.65f)
+        val targetW = 384
+        val targetH = (targetW / heroAspect).toInt().coerceIn(140, 250)
+
+        val resolvedScene = resolveScene(backdropScene, snapshot, cal)
+        val heroBmp = if (showPhoto) {
+            buildScenicHeroBitmap(
+                context = context,
+                resId = sceneDrawableRes(resolvedScene),
+                panelColor = p.panelColor,
+                isDark = p.isDark,
+                isLookA = isLookA,
+                targetW = targetW,
+                targetH = targetH,
+                focusBiasX = resolvedScene.focusBiasX,
+                focusBiasY = resolvedScene.focusBiasY
+            )
+        } else {
+            buildTonalNoPhotoHeroBitmap(
+                panelColor = p.panelColor,
+                isDark = p.isDark,
+                accentColor = p.accentFill,
+                targetW = targetW,
+                targetH = targetH
+            )
+        }
         if (heroBmp != null) {
             views.setViewVisibility(R.id.widget_look_mosque_img, View.VISIBLE)
             views.setImageViewBitmap(R.id.widget_look_mosque_img, heroBmp)
@@ -418,17 +512,57 @@ object SalahWidgetLookRenderer {
         views.setTextViewText(R.id.widget_next_prayer_time_badge, metaTimeText)
         views.setTextColor(R.id.widget_next_prayer_time_badge, p.skySecondaryText)
 
+        // Smart subtle travel city-change / fasting-eve reminder
         val contextText = snapshot.prohibitedWindowBadge
-        val showContext = snapshot.showContextBadge && contextText.isNotEmpty() && isWidthWide
+        val hasSuggestedCity = snapshot.suggestedCityName.isNotBlank()
+        val maghribMin = WidgetRenderHelper.parseTimeStringToMinutes(snapshot.maghrib) ?: -1
+        val isAfterMaghrib = maghribMin >= 0 && nowMin >= maghribMin
+        val smartContextHint = when {
+            contextText.isNotEmpty() -> contextText
+            hasSuggestedCity -> "تغيّر موقعك إلى ${snapshot.suggestedCityName} · تحديث"
+            isAfterMaghrib && (dow == Calendar.SUNDAY || dow == Calendar.WEDNESDAY || hijriDay == 12) ->
+                if (hijriDay == 12) "غداً أول الأيام البيض · جهّز نيتك"
+                else if (dow == Calendar.SUNDAY) "غداً صيام الإثنين · جهّز نيتك"
+                else "غداً صيام الخميس · جهّز نيتك"
+            isFriday && !isAfterMaghrib -> "لا تنسَ سورة الكهف"
+            else -> ""
+        }
+        val showContext = (snapshot.showContextBadge || hasSuggestedCity) && smartContextHint.isNotEmpty() && isWidthWide
         views.setViewVisibility(R.id.widget_context_badge, if (showContext) View.VISIBLE else View.GONE)
         if (showContext) {
-            views.setTextViewText(R.id.widget_context_badge, "• $contextText")
-            views.setTextColor(R.id.widget_context_badge, p.warningText)
+            views.setTextViewText(R.id.widget_context_badge, "• $smartContextHint")
+            views.setTextColor(
+                R.id.widget_context_badge,
+                if (contextText.isNotEmpty()) p.warningText else p.goldText
+            )
+            if (!forPreview && hasSuggestedCity && contextText.isEmpty()) {
+                views.setOnClickPendingIntent(
+                    R.id.widget_context_badge,
+                    PendingIntent.getBroadcast(
+                        context,
+                        (if (isLookA) 1350 else 4350) + (appWidgetId and 0xFF),
+                        Intent(context, SalahWidgetProvider::class.java).apply {
+                            action = SalahWidgetProvider.ACTION_ACCEPT_CITY_CHANGE
+                        },
+                        flags
+                    )
+                )
+            }
         }
 
-        // C. Edge-to-Edge Glowing Emerald Progress Seam
+        // C. Edge-to-Edge Glowing Progress Seam (turns warm golden-amber inside last 10 mins before Athan!)
         val doneCount = snapshot.dailyPrayedCount.coerceIn(0, 5)
+        val isAllPrayed = doneCount == 5
         val pct = (doneCount * 100) / 5
+        val nextPrayerMin = WidgetRenderHelper.parseTimeStringToMinutes(snapshot.nextPrayerTime) ?: -1
+        val minsUntilNext = if (nextPrayerMin >= 0) {
+            val d = nextPrayerMin - nowMin
+            if (d in 0..1440) d else if (d < 0) d + 1440 else 999
+        } else 999
+        val isPreAthanSoon = !snapshot.isCountUp && minsUntilNext in 1..10
+        val seamFill = if (isPreAthanSoon || isAllPrayed) p.goldText else p.accentFill
+        val seamGlow = if (isPreAthanSoon) 0xFFFFE6A3.toInt() else if (isAllPrayed) 0xFFFCE59B.toInt() else p.accentGlow
+
         views.setInt(R.id.widget_progress_bar_img, "setBackgroundColor", p.panelColor)
         val seamBmp = buildProgressSeamBitmap(
             widthPx = 360,
@@ -436,8 +570,8 @@ object SalahWidgetLookRenderer {
             progressPercent = pct,
             panelColor = p.panelColor,
             trackColor = p.progressTrack,
-            fillColor = p.accentFill,
-            glowColor = p.accentGlow,
+            fillColor = seamFill,
+            glowColor = seamGlow,
             isRtl = true
         )
         views.setImageViewBitmap(R.id.widget_progress_bar_img, seamBmp)
@@ -447,11 +581,35 @@ object SalahWidgetLookRenderer {
             views.setViewVisibility(R.id.widget_progress_bar, if (showProgress) View.VISIBLE else View.GONE)
             if (showProgress) {
                 views.setTextColor(R.id.widget_progress_title, p.secondaryText)
+                val showStreak = snapshot.prayerStreakDays >= 1
+                views.setViewVisibility(R.id.widget_streak_text, if (showStreak) View.VISIBLE else View.GONE)
+                if (showStreak) {
+                    views.setTextViewText(
+                        R.id.widget_streak_text,
+                        "✦ ${WidgetRenderHelper.toArabicDigits(snapshot.prayerStreakDays)}"
+                    )
+                    views.setTextColor(R.id.widget_streak_text, p.goldText)
+                }
                 views.setTextViewText(
                     R.id.widget_progress_percent,
-                    "${WidgetRenderHelper.toArabicDigits(doneCount)} من ٥ صلوات"
+                    if (isAllPrayed) "ما شاء الله · أتممت ٥/٥"
+                    else "${WidgetRenderHelper.toArabicDigits(doneCount)} من ٥ صلوات"
                 )
-                views.setTextColor(R.id.widget_progress_percent, p.accentText)
+                views.setTextColor(
+                    R.id.widget_progress_percent,
+                    if (isAllPrayed) p.goldText else p.accentText
+                )
+
+                val smartAction = WidgetRenderHelper.resolveSmartDailyAction(cal, snapshot)
+                views.setViewVisibility(R.id.widget_smart_action_btn, if (isWidthNarrow) View.GONE else View.VISIBLE)
+                if (!isWidthNarrow) {
+                    views.setInt(R.id.widget_smart_action_btn, "setBackgroundResource", p.btnSecondaryBgRes)
+                    views.setTextColor(R.id.widget_smart_action_btn, p.secondaryBtnText)
+                    views.setTextViewText(R.id.widget_smart_action_btn, smartAction.label)
+                    if (!forPreview && appPendingIntent != null) {
+                        views.setOnClickPendingIntent(R.id.widget_smart_action_btn, appPendingIntent)
+                    }
+                }
             }
         }
 
@@ -636,6 +794,74 @@ object SalahWidgetLookRenderer {
      * - Day mode: luminous airy mint-morning lift keeping mosque silhouette crisp under dark emerald ink.
      * - Smooth bottom dissolve directly into [panelColor] so there is zero rectangular seam.
      */
+    /**
+     * Calm, serene emerald/mint tonal gradient hero used when "بدون صورة" is enabled.
+     * Matches the exact geometry and rounded top corners of the photo hero so toggling
+     * between photo and no-photo causes zero layout jump.
+     */
+    internal fun buildTonalNoPhotoHeroBitmap(
+        panelColor: Int,
+        isDark: Boolean,
+        accentColor: Int,
+        targetW: Int,
+        targetH: Int
+    ): Bitmap {
+        val w = targetW.coerceIn(240, 420)
+        val h = targetH.coerceIn(120, 260)
+        val key = "tonal|$panelColor|$isDark|$accentColor|$w|$h"
+        artCache.get(key)?.let { if (!it.isRecycled) return it }
+
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val radius = (21f * (w / 320f)).coerceIn(16f, 32f)
+        val clipPath = Path().apply {
+            addRoundRect(
+                RectF(0f, 0f, w.toFloat(), h.toFloat()),
+                floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f),
+                Path.Direction.CW
+            )
+        }
+        canvas.save()
+        canvas.clipPath(clipPath)
+
+        val topColor = if (isDark) 0xFF0A3237.toInt() else 0xFFD9ECE6.toInt()
+        val midColor = if (isDark) 0xFF07282C.toInt() else 0xFFE5F2EE.toInt()
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, 0f, w * 0.45f, h.toFloat(),
+                intArrayOf(topColor, midColor, panelColor),
+                floatArrayOf(0f, 0.56f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), bgPaint)
+
+        // Subtle serene geometric arch glow anchored gently in the upper horizon
+        val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = withAlpha(accentColor, if (isDark) 34 else 24)
+        }
+        canvas.drawCircle(w * 0.5f, h * 0.22f, h * 0.65f, glowPaint)
+        val innerGlow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = withAlpha(accentColor, if (isDark) 20 else 14)
+        }
+        canvas.drawCircle(w * 0.5f, h * 0.28f, h * 0.44f, innerGlow)
+
+        // Silky bottom dissolve directly into panelColor
+        val bottomFade = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, h * 0.66f, 0f, h.toFloat(),
+                intArrayOf(withAlpha(panelColor, 0), panelColor),
+                floatArrayOf(0f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRect(0f, h * 0.66f, w.toFloat(), h.toFloat(), bottomFade)
+
+        canvas.restore()
+        artCache.put(key, out)
+        return out
+    }
+
     internal fun buildScenicHeroBitmap(
         context: Context,
         resId: Int,
@@ -643,11 +869,15 @@ object SalahWidgetLookRenderer {
         isDark: Boolean,
         isLookA: Boolean,
         targetW: Int,
-        targetH: Int
+        targetH: Int,
+        focusBiasX: Float = 0.50f,
+        focusBiasY: Float = 0.45f
     ): Bitmap? {
         val w = targetW.coerceIn(240, 420)
-        val h = targetH.coerceIn(120, 220)
-        val key = "scenic|$resId|$panelColor|$isDark|$isLookA|$w|$h"
+        val h = targetH.coerceIn(120, 260)
+        val biasXKey = (focusBiasX * 100).toInt()
+        val biasYKey = (focusBiasY * 100).toInt()
+        val key = "scenic|$resId|$panelColor|$isDark|$isLookA|$w|$h|$biasXKey|$biasYKey"
         artCache.get(key)?.let { if (!it.isRecycled) return it }
 
         return try {
@@ -676,17 +906,16 @@ object SalahWidgetLookRenderer {
             canvas.clipPath(clipPath)
             canvas.drawColor(panelColor)
 
-            // Center-crop favoring slightly right-anchored mosque and lower shoreline
+            // Aspect-matched crop using per-scene focal bias so domes & minarets remain cleanly framed
             val srcRatio = raw.width.toFloat() / raw.height.toFloat().coerceAtLeast(1f)
             val dstRatio = w.toFloat() / h.toFloat()
             val srcRect = if (srcRatio > dstRatio) {
                 val cropW = (raw.height * dstRatio).toInt().coerceIn(1, raw.width)
-                val biasRight = if (isLookA) 0.72f else 0.85f
-                val left = ((raw.width - cropW) * biasRight).toInt().coerceIn(0, raw.width - cropW)
+                val left = ((raw.width - cropW) * focusBiasX.coerceIn(0f, 1f)).toInt().coerceIn(0, raw.width - cropW)
                 Rect(left, 0, left + cropW, raw.height)
             } else {
                 val cropH = (raw.width / dstRatio).toInt().coerceIn(1, raw.height)
-                val top = ((raw.height - cropH) * 0.45f).toInt().coerceIn(0, raw.height - cropH)
+                val top = ((raw.height - cropH) * focusBiasY.coerceIn(0f, 1f)).toInt().coerceIn(0, raw.height - cropH)
                 Rect(0, top, raw.width, top + cropH)
             }
 

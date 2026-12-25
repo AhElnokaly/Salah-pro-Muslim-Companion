@@ -3,10 +3,13 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import { Pin } from 'lucide-react';
 import type { PrayerTimes } from '../../types';
 import type { NativeWidgetKind } from '../../services/athanAlarmPlugin';
+import widgetMosqueSceneImg from '../../assets/images/widget_mosque_scene_1798176410520.jpg';
+import ramadanNightImg from '../../assets/images/widget_ramadan_night_1797681499814.jpg';
+import courtyardWarmImg from '../../assets/images/widget_courtyard_warm_1797681499573.jpg';
 import {
   computeNextPrayerInterval,
   PROGRESS_PERIOD_DAY_COLORS,
@@ -14,6 +17,33 @@ import {
   type NextPrayerIntervalState,
   type ProgressPeriodColors,
 } from './nextPrayerProgressLogic';
+import { computeRamadanProgressOverride } from './smartWidgetLogic';
+
+const RAMADAN_PERIOD_COLORS: Record<'ramadan_fast' | 'ramadan_night', ProgressPeriodColors> = {
+  ramadan_fast: { elapsed: '#065F46', remaining: '#022C22', ink: '#FFFFFF', crest: '#FCD34D' },
+  ramadan_night: { elapsed: '#4338CA', remaining: '#1E1B4B', ink: '#FFFFFF', crest: '#FDE68A' },
+};
+
+function photoForPeriod(key: string): string {
+  switch (key) {
+    case 'fajr':
+      return widgetMosqueSceneImg;
+    case 'sunrise':
+    case 'dhuhr':
+      return '/images/mosque_light.jpg';
+    case 'asr':
+    case 'maghrib':
+      return courtyardWarmImg;
+    case 'isha':
+      return '/images/mosque_dark.jpg';
+    case 'midnight':
+    case 'ramadan_fast':
+    case 'ramadan_night':
+      return ramadanNightImg;
+    default:
+      return widgetMosqueSceneImg;
+  }
+}
 
 export {
   computeNextPrayerInterval,
@@ -29,6 +59,7 @@ export interface NextPrayerProgressWidgetPreviewProps {
   onRequestPinWidget: (widgetKind: NativeWidgetKind) => void;
   isLightMode: boolean;
   labelHeadingClass: string;
+  hijriOffset?: number;
 }
 
 /**
@@ -41,10 +72,18 @@ export const NextPrayerProgressWidgetPreview: React.FC<NextPrayerProgressWidgetP
   onRequestPinWidget,
   isLightMode,
   labelHeadingClass,
+  hijriOffset = 0,
 }) => {
-  const state = computeNextPrayerInterval(internalTime, prayerTimes);
+  const [failedSrcs, setFailedSrcs] = useState<Record<string, boolean>>({});
+  const ramadanState = computeRamadanProgressOverride(internalTime, prayerTimes, hijriOffset);
+  const state = ramadanState || computeNextPrayerInterval(internalTime, prayerTimes);
   const paletteMap = isLightMode ? PROGRESS_PERIOD_DAY_COLORS : PROGRESS_PERIOD_NIGHT_COLORS;
-  const period = paletteMap[state.currentKey] || paletteMap.isha;
+  const period =
+    RAMADAN_PERIOD_COLORS[state.currentKey as 'ramadan_fast' | 'ramadan_night'] ||
+    paletteMap[state.currentKey] ||
+    paletteMap.isha;
+  const periodPhoto = photoForPeriod(state.currentKey);
+  const showPhoto = !failedSrcs[periodPhoto];
 
   const unfilledColor = period.remaining;
   const filledColor = period.elapsed;
@@ -86,23 +125,56 @@ export const NextPrayerProgressWidgetPreview: React.FC<NextPrayerProgressWidgetP
         aria-valuemin={0}
         aria-valuemax={100}
         aria-label={`${state.currentLabel} إلى ${state.nextLabel}`}
-        className="w-full min-h-[60px] rounded-[20px] px-5 py-2 border relative overflow-hidden select-none flex items-center justify-between gap-3 transition-all duration-700"
+        className="w-full min-h-[60px] rounded-[20px] px-5 py-2 border relative overflow-hidden select-none flex items-center justify-between gap-3 transition-all duration-700 shrink-0"
         style={{
-          background: backgroundStyle,
+          backgroundColor: unfilledColor,
           borderColor,
         }}
       >
-        {/* Crisp luminous divider line at RTL progress boundary */}
-        {pct > 0.5 && pct < 99.5 && (
-          <div
+        {/* Subtle period-matched photograph giving the progress strip real daily atmosphere */}
+        {showPhoto && (
+          <img
+            src={periodPhoto}
+            alt=""
             aria-hidden="true"
-            className="absolute top-0 bottom-0 w-[1.5px] pointer-events-none transition-all duration-700"
-            style={{
-              right: `${pct}%`,
-              backgroundColor: period.crest,
-              opacity: 0.72,
-            }}
+            referrerPolicy="no-referrer"
+            onError={() => setFailedSrcs((prev) => ({ ...prev, [periodPhoto]: true }))}
+            className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none transition-opacity duration-700"
+            style={{ opacity: isLightMode ? 0.24 : 0.28 }}
           />
+        )}
+
+        {/* Translucent RTL period color tint preserving >= 4.5:1 text contrast */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none transition-all duration-700"
+          style={{
+            background: backgroundStyle,
+            opacity: showPhoto ? 0.84 : 1,
+          }}
+        />
+        {/* Crisp luminous divider line + glowing crest dot at RTL progress boundary */}
+        {pct > 0.5 && pct < 99.5 && (
+          <>
+            <div
+              aria-hidden="true"
+              className="absolute top-0 bottom-0 w-[1.5px] pointer-events-none transition-all duration-700"
+              style={{
+                right: `${pct}%`,
+                backgroundColor: period.crest,
+                opacity: 0.72,
+              }}
+            />
+            <span
+              aria-hidden="true"
+              className="absolute bottom-[5px] w-[10px] h-[10px] rounded-full pointer-events-none transition-all duration-700 translate-x-1/2"
+              style={{
+                right: `${pct}%`,
+                backgroundColor: period.crest,
+                boxShadow: `0 0 0 3px ${period.crest}3B, 0 0 8px ${period.crest}CC`,
+              }}
+            />
+          </>
         )}
 
         {/* Right (start in RTL): Current prayer/event */}

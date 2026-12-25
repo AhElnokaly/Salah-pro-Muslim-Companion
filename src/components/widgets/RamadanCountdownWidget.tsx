@@ -4,8 +4,9 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, Pin, SlidersHorizontal, Moon } from 'lucide-react';
+import { CalendarDays, Check, Pin, SlidersHorizontal, Moon } from 'lucide-react';
 import type { AppSettings, FastingLog, PrayerTimes } from '../../types';
+import { getHijriDate } from '../../utils/hijri';
 import { parseTimeToMinutes } from '../../utils/prayerCalc';
 import { formatDateKey } from '../../utils/prayerDayBoundary';
 import { syncRamadanWidgetPrefs } from '../../services/athanAlarmPlugin';
@@ -156,6 +157,15 @@ export const RamadanCountdownWidget: React.FC<RamadanCountdownWidgetProps> = ({
     }
   });
 
+  const [widgetMode, setWidgetMode] = useState<'events' | 'ramadan'>(() => {
+    try {
+      const saved = window.localStorage.getItem('hemmaty_ramadan_mode');
+      return saved === 'ramadan' ? 'ramadan' : 'events';
+    } catch {
+      return 'events';
+    }
+  });
+
   const hijriOffset = Number.isFinite(settings.hijriOffset) ? Math.round(settings.hijriOffset) : 0;
   const clampedSightingOffset = Math.max(-1, Math.min(1, hijriOffset));
 
@@ -173,6 +183,7 @@ export const RamadanCountdownWidget: React.FC<RamadanCountdownWidgetProps> = ({
       sightingOffset: clampedSightingOffset,
       useEasternDigits,
       autoSeasonalColor: false,
+      mode: widgetMode,
     });
   };
 
@@ -186,8 +197,21 @@ export const RamadanCountdownWidget: React.FC<RamadanCountdownWidgetProps> = ({
       }
       void syncRamadanWidgetPrefs({
         autoSeasonalColor: next,
+        mode: widgetMode,
       });
       return next;
+    });
+  };
+
+  const handleSetMode = (nextMode: 'events' | 'ramadan') => {
+    setWidgetMode(nextMode);
+    try {
+      window.localStorage.setItem('hemmaty_ramadan_mode', nextMode);
+    } catch {
+      // Ignore storage error
+    }
+    void syncRamadanWidgetPrefs({
+      mode: nextMode,
     });
   };
 
@@ -201,6 +225,7 @@ export const RamadanCountdownWidget: React.FC<RamadanCountdownWidgetProps> = ({
       }
       void syncRamadanWidgetPrefs({
         useEasternDigits: next,
+        mode: widgetMode,
       });
       return next;
     });
@@ -211,8 +236,9 @@ export const RamadanCountdownWidget: React.FC<RamadanCountdownWidgetProps> = ({
       sightingOffset: clampedSightingOffset,
       useEasternDigits,
       autoSeasonalColor,
+      mode: widgetMode,
     });
-  }, [clampedSightingOffset, useEasternDigits, autoSeasonalColor]);
+  }, [clampedSightingOffset, useEasternDigits, autoSeasonalColor, widgetMode]);
 
   const cityLabel =
     settings.cityName && settings.cityName !== 'مواقيت الصلاة' ? settings.cityName : 'القاهرة';
@@ -349,6 +375,152 @@ export const RamadanCountdownWidget: React.FC<RamadanCountdownWidgetProps> = ({
     const upcoming = seasons.find((s) => s.start > internalTime) || seasons[seasons.length - 1];
     const daysLeft = Math.max(1, diffCalendarDays(upcoming.start, today0));
     const isTaraweehEve = daysLeft === 1 && internalTime.getHours() >= 16;
+
+    // Next Event & Fasting resolution (1:1 mirror of RamadanWidgetRenderer.kt MODE_EVENTS)
+    if (widgetMode === 'events' && !isTaraweehEve && daysLeft > 7) {
+      const h = getHijriDate(internalTime, hijriOffset);
+      const dow = internalTime.getDay(); // 0=Sun, 1=Mon, ..., 4=Thu, 5=Fri
+      const isMuharram = h.month === 1;
+
+      if (isMuharram && h.day === 9) {
+        return {
+          kind: 'fast_sunnah' as const,
+          numText: 'تاسوعاء',
+          subText: 'اليوم • صيام مستحب',
+          isPhrase: true,
+          badge: `9 محرم · ${cityLabel}`,
+          metaText: `رمضان بعد ${daysLeft} يوماً • الفجر ${fajrRaw}`,
+          progressPct: 0,
+          fastPct: 0,
+          isFastingNow: false,
+          fajrRaw,
+          maghribRaw,
+          isLastTen: false,
+          preMaghribSoon: false,
+          juzNumber: 0,
+        };
+      }
+      if (isMuharram && h.day === 10) {
+        return {
+          kind: 'fast_sunnah' as const,
+          numText: 'عاشوراء',
+          subText: 'اليوم • صيام يُكفّر سنة',
+          isPhrase: true,
+          badge: `10 محرم · ${cityLabel}`,
+          metaText: `رمضان بعد ${daysLeft} يوماً • الفجر ${fajrRaw}`,
+          progressPct: 0,
+          fastPct: 0,
+          isFastingNow: false,
+          fajrRaw,
+          maghribRaw,
+          isLastTen: false,
+          preMaghribSoon: false,
+          juzNumber: 0,
+        };
+      }
+      if (h.day >= 13 && h.day <= 15) {
+        return {
+          kind: 'white_days' as const,
+          numText: 'الأيام البيض',
+          subText: `اليوم ${h.day} • صيام مستحب`,
+          isPhrase: true,
+          badge: `المناسبات القادمة · ${cityLabel}`,
+          metaText: `رمضان ${upcoming.hijriYear} بعد ${daysLeft} يوماً`,
+          progressPct: 0,
+          fastPct: 0,
+          isFastingNow: false,
+          fajrRaw,
+          maghribRaw,
+          isLastTen: false,
+          preMaghribSoon: false,
+          juzNumber: 0,
+        };
+      }
+      if (dow === 1 || dow === 4) {
+        const dayName = dow === 1 ? 'الإثنين' : 'الخميس';
+        return {
+          kind: 'fast_sunnah' as const,
+          numText: `صيام ${dayName}`,
+          subText: 'اليوم • سُنّة نبوية',
+          isPhrase: true,
+          badge: `المناسبات القادمة · ${cityLabel}`,
+          metaText: `رمضان بعد ${daysLeft} يوماً • المغرب ${maghribRaw}`,
+          progressPct: 0,
+          fastPct: 0,
+          isFastingNow: false,
+          fajrRaw,
+          maghribRaw,
+          isLastTen: false,
+          preMaghribSoon: false,
+          juzNumber: 0,
+        };
+      }
+      if (dow === 5) {
+        return {
+          kind: 'friday' as const,
+          numText: 'الجمعة',
+          subText: 'سورة الكهف وساعة الإجابة',
+          isPhrase: true,
+          badge: `المناسبات القادمة · ${cityLabel}`,
+          metaText: `رمضان ${upcoming.hijriYear} بعد ${daysLeft} يوماً`,
+          progressPct: 0,
+          fastPct: 0,
+          isFastingNow: false,
+          fajrRaw,
+          maghribRaw,
+          isLastTen: false,
+          preMaghribSoon: false,
+          juzNumber: 0,
+        };
+      }
+
+      const daysToMon = (1 - dow + 7) % 7;
+      const daysToThu = (4 - dow + 7) % 7;
+      const daysToFri = (5 - dow + 7) % 7;
+      const nextFast = daysToMon <= daysToThu ? { label: 'صيام الإثنين', days: daysToMon } : { label: 'صيام الخميس', days: daysToThu };
+      const whiteDayDelta = h.day >= 1 && h.day <= 12 ? 13 - h.day : 999;
+      const isAfterMaghrib = nowMins >= maghribMins;
+
+      const upcomingEvent =
+        whiteDayDelta >= 1 && whiteDayDelta <= 2
+          ? {
+              title: 'الأيام البيض',
+              sub:
+                whiteDayDelta === 1
+                  ? isAfterMaghrib
+                    ? 'غداً صيام • جهّز نيتك'
+                    : 'غداً • صيام مستحب'
+                  : 'بعد يومين • صيام مستحب',
+              badge: 'المناسبة القادمة · صيام',
+            }
+          : nextFast.days === 1
+          ? {
+              title: nextFast.label,
+              sub: isAfterMaghrib ? 'غداً صيام • جهّز نيتك' : 'غداً • سُنّة نبوية',
+              badge: 'المناسبة القادمة · صيام',
+            }
+          : daysToFri === 1
+          ? { title: 'يوم الجمعة', sub: 'غداً • سورة الكهف', badge: 'المناسبة القادمة' }
+          : { title: nextFast.label, sub: `بعد ${nextFast.days === 2 ? 'يومين' : `${nextFast.days} أيام`}`, badge: 'المناسبة القادمة · صيام' };
+
+      return {
+        kind: 'next_event' as const,
+        numText: upcomingEvent.title,
+        subText: upcomingEvent.sub,
+        isPhrase: true,
+        badge: `${upcomingEvent.badge} · ${cityLabel}`,
+        metaText: `رمضان ${upcoming.hijriYear} بعد ${daysLeft} يوماً`,
+        progressPct: 0,
+        fastPct: 0,
+        isFastingNow: false,
+        fajrRaw,
+        maghribRaw,
+        isLastTen: false,
+        preMaghribSoon: false,
+        juzNumber: 0,
+      };
+    }
+
     const fmt = formatArabicDaysMeta(daysLeft);
     return {
       kind: 'before' as const,
@@ -366,7 +538,7 @@ export const RamadanCountdownWidget: React.FC<RamadanCountdownWidgetProps> = ({
       preMaghribSoon: false,
       juzNumber: 0,
     };
-  }, [internalTime, hijriOffset, prayerTimes, cityLabel]);
+  }, [internalTime, hijriOffset, prayerTimes, cityLabel, widgetMode]);
 
   const effectiveBg = useMemo(() => {
     if (!autoSeasonalColor) return selectedBg;
@@ -374,6 +546,8 @@ export const RamadanCountdownWidget: React.FC<RamadanCountdownWidgetProps> = ({
     if (model.kind === 'arafah') return '#5a3210';
     if (model.kind === 'ramadan' && model.isLastTen) return '#2d1b4e';
     if (model.kind === 'ramadan') return '#0d4b37';
+    if (model.kind === 'white_days') return '#efe3c8';
+    if (model.kind === 'friday') return '#0c3b3e';
     return selectedBg;
   }, [autoSeasonalColor, model.kind, model.isLastTen, selectedBg]);
 
@@ -412,7 +586,7 @@ export const RamadanCountdownWidget: React.FC<RamadanCountdownWidgetProps> = ({
       <div className="flex items-center justify-between gap-2 px-1">
         <span className={`text-xs font-extrabold flex items-center gap-1.5 ${labelHeadingClass}`}>
           <Moon className="w-3.5 h-3.5 text-amber-300 shrink-0" aria-hidden="true" />
-          <span>ويدجيت العد التنازلي لرمضان (مطرز)</span>
+          <span>ويدجيت المناسبات القادمة ورمضان (مطرز)</span>
         </span>
         <button
           type="button"
@@ -514,11 +688,31 @@ export const RamadanCountdownWidget: React.FC<RamadanCountdownWidgetProps> = ({
               </svg>
             </div>
 
+            {/* Top-left quick mode toggle hit area (mirrors ramadan_widget_toggle_mode_hit) */}
+            <button
+              type="button"
+              onClick={() => handleSetMode(widgetMode === 'events' ? 'ramadan' : 'events')}
+              title={widgetMode === 'events' ? 'التبديل إلى عداد رمضان فقط' : 'التبديل إلى المناسبات القادمة والصيام'}
+              aria-label={widgetMode === 'events' ? 'التبديل إلى عداد رمضان' : 'التبديل إلى المناسبات والصيام'}
+              className="absolute top-[16px] left-[16px] z-20 w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition-transform hover:scale-105 active:scale-95"
+              style={{
+                backgroundColor: isLightPatch ? 'rgba(16,59,45,0.1)' : 'rgba(247,243,232,0.14)',
+                color: accentColor,
+                border: `1px solid ${innerLineColor}`,
+              }}
+            >
+              {widgetMode === 'events' ? (
+                <CalendarDays className="w-4 h-4" aria-hidden="true" />
+              ) : (
+                <Moon className="w-4 h-4" aria-hidden="true" />
+              )}
+            </button>
+
             {/* Hero Countdown Numeral & Label */}
             <div className="relative z-10 px-4 pt-9 pb-3 flex flex-col items-center">
               <span
                 className={`font-black tabular-nums leading-none tracking-tight ${
-                  model.isPhrase ? 'text-[34px]' : 'text-[68px]'
+                  model.isPhrase ? 'text-[30px]' : 'text-[68px]'
                 }`}
                 style={{
                   color: model.isPhrase ? accentColor : fgColor,
@@ -527,7 +721,7 @@ export const RamadanCountdownWidget: React.FC<RamadanCountdownWidgetProps> = ({
               >
                 {formatNum(model.numText, useEasternDigits)}
               </span>
-              <span className="text-[17px] font-extrabold mt-2 leading-snug" style={{ color: fgColor }}>
+              <span className="text-[16px] font-extrabold mt-2 leading-snug" style={{ color: fgColor }}>
                 {formatNum(model.subText, useEasternDigits)}
               </span>
             </div>
@@ -570,6 +764,44 @@ export const RamadanCountdownWidget: React.FC<RamadanCountdownWidgetProps> = ({
               title="تبديل شكل الأرقام ومزامنته مع ويدجيت الشاشة الرئيسية"
             >
               {useEasternDigits ? 'الأرقام: ١٢٣' : 'الأرقام: 123'}
+            </button>
+          </div>
+
+          {/* Explicit Next Event vs Ramadan-Only Toggle */}
+          <div
+            role="group"
+            aria-label="وضع الويدجيت المطرز"
+            className={`inline-flex items-center p-0.5 rounded-xl border ${
+              isLightWallpaper ? 'bg-slate-900/5 border-slate-900/12' : 'bg-white/8 border-white/15'
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => handleSetMode('events')}
+              aria-pressed={widgetMode === 'events'}
+              className={`min-h-8 px-3 rounded-lg text-[11px] font-extrabold cursor-pointer transition-colors whitespace-nowrap ${
+                widgetMode === 'events'
+                  ? 'bg-[#0B6E5C] text-white'
+                  : isLightWallpaper
+                  ? 'text-slate-700 hover:text-slate-900'
+                  : 'text-white/75 hover:text-white'
+              }`}
+            >
+              المناسبات والصيام
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSetMode('ramadan')}
+              aria-pressed={widgetMode === 'ramadan'}
+              className={`min-h-8 px-3 rounded-lg text-[11px] font-extrabold cursor-pointer transition-colors whitespace-nowrap ${
+                widgetMode === 'ramadan'
+                  ? 'bg-[#18C794] text-[#04211B]'
+                  : isLightWallpaper
+                  ? 'text-slate-700 hover:text-slate-900'
+                  : 'text-white/75 hover:text-white'
+              }`}
+            >
+              رمضان فقط
             </button>
           </div>
 

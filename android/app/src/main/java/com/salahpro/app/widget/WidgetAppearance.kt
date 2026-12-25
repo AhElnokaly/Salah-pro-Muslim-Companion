@@ -30,7 +30,9 @@ enum class WidgetThemeMode(val storageKey: String, val labelAr: String) {
 
 /**
  * Per-instance visual layout options for the Main Salah Widget (`SalahWidgetProvider`).
- * Defaults to [CURRENT] so existing placed widgets remain visually identical after updates.
+ * Defaults to [LOOK_A] as the primary hero experience while keeping [CURRENT] available
+ * for users who prefer the classic flat card. Standalone wide [LOOK_B] lives in its own
+ * 4x2 widget (`PrayerHubPremiumWidgetProvider`).
  */
 enum class WidgetLook(
     val storageKey: String,
@@ -39,34 +41,62 @@ enum class WidgetLook(
     val minWidthDp: Int,
     val minHeightDp: Int
 ) {
-    CURRENT(
-        storageKey = "current",
-        labelAr = "الحالي",
-        subtitleAr = "التصميم الافتراضي",
-        minWidthDp = 250,
-        minHeightDp = 110
-    ),
     LOOK_A(
         storageKey = "look_a",
-        labelAr = "تصميم أ",
-        subtitleAr = "طويل • مسجد بالخلفية",
+        labelAr = "تصميم أ (الأساسي)",
+        subtitleAr = "٤×٣ • مسجد أو بدون صورة",
         minWidthDp = 250,
-        minHeightDp = 280
+        minHeightDp = 220
     ),
     LOOK_B(
         storageKey = "look_b",
-        labelAr = "تصميم ب",
-        subtitleAr = "عريض • مسجد بجانب العد",
+        labelAr = "المسجد العريض",
+        subtitleAr = "٤×٢ • مستقل بجانب العد",
         minWidthDp = 250,
-        minHeightDp = 180
+        minHeightDp = 145
+    ),
+    CURRENT(
+        storageKey = "current",
+        labelAr = "الكلاسيكي",
+        subtitleAr = "البطاقة المسطحة السابقة",
+        minWidthDp = 250,
+        minHeightDp = 110
     );
 
     companion object {
         fun fromKey(key: String?): WidgetLook {
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: CURRENT
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: LOOK_A
         }
     }
 }
+
+/**
+ * Curated occasion-based scenic backdrops for Look A and standalone Look B widgets.
+ * [AUTO] selects a fitting scene automatically based on the Hijri date and weekday.
+ */
+enum class WidgetBackdropScene(
+    val storageKey: String,
+    val labelAr: String,
+    val shortLabelAr: String,
+    val focusBiasX: Float,
+    val focusBiasY: Float
+) {
+    AUTO("auto", "تلقائي حسب المناسبة", "تلقائي", 0.90f, 0.45f),
+    DEFAULT("default", "مسجد البحيرة", "البحيرة", 0.92f, 0.46f),
+    FRIDAY("friday", "الجمعة المباركة", "الجمعة", 0.50f, 0.48f),
+    RAMADAN("ramadan", "رمضان والهلال", "رمضان", 0.62f, 0.40f),
+    EID("eid", "العيد والساحة", "العيد", 0.50f, 0.44f),
+    COURTYARD("courtyard", "الرواق المشرق", "الرواق", 0.50f, 0.48f),
+    NIGHT_MOSQUE("night_mosque", "قبة السكون", "السكون", 0.50f, 0.45f),
+    DAY_MOSQUE("day_mosque", "المسجد الأبيض", "الأبيض", 0.50f, 0.40f);
+
+    companion object {
+        fun fromKey(key: String?): WidgetBackdropScene {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: AUTO
+        }
+    }
+}
+
 
 /**
  * Reuses the Hemmaty Hero Card accent palette (src/types.ts CardBlockAccent +

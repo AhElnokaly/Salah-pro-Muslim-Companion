@@ -119,8 +119,88 @@ object WidgetRenderHelper {
         val countUpText: String = "",
         val currentPrayerDisplayLabel: String = "",
         val currentPrayerElapsedMs: Long = 0L,
-        val countUpRemainingMs: Long = 0L
+        val countUpRemainingMs: Long = 0L,
+        val prayerStreakDays: Int = 0,
+        val suggestedCityName: String = ""
     )
+
+    data class SmartDailyAction(
+        val id: String,
+        val label: String,
+        val deepLink: String
+    )
+
+    fun resolveSmartDailyAction(cal: Calendar, snapshot: WidgetSnapshot): SmartDailyAction {
+        val nowMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+        val fMin = parseTimeStringToMinutes(snapshot.fajr) ?: 300
+        val dMin = parseTimeStringToMinutes(snapshot.dhuhr) ?: 720
+        val aMin = parseTimeStringToMinutes(snapshot.asr) ?: 930
+        val mMin = parseTimeStringToMinutes(snapshot.maghrib) ?: 1080
+        val iMin = parseTimeStringToMinutes(snapshot.isha) ?: 1170
+        val isFriday = snapshot.isJumuah || cal.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
+
+        return when {
+            isFriday && nowMin < mMin -> SmartDailyAction("kahf", "سورة الكهف", "hemmaty://app/quran")
+            nowMin in fMin until dMin -> SmartDailyAction("morning_adhkar", "أذكار الصباح", "hemmaty://app/adhkar?tab=morning")
+            nowMin in aMin until iMin -> SmartDailyAction("evening_adhkar", "أذكار المساء", "hemmaty://app/adhkar?tab=evening")
+            nowMin >= iMin || nowMin < fMin -> SmartDailyAction("witr", "صلاة الوتر", "hemmaty://app/adhkar?tab=witr")
+            else -> SmartDailyAction("istighfar", "الاستغفار", "hemmaty://app/adhkar")
+        }
+    }
+
+    fun acceptSuggestedCity(context: Context): String? {
+        val prefs = context.getSharedPreferences(AthanAlarmPlugin.PREFS_NAME, Context.MODE_PRIVATE)
+        val detected = prefs.getString("widget_detected_city", "")?.trim().orEmpty()
+        if (detected.isEmpty()) return null
+        prefs.edit()
+            .putString("widget_city_name", detected)
+            .remove("widget_detected_city")
+            .apply()
+        return detected
+    }
+
+    private fun computePrayerStreakDays(
+        prefs: android.content.SharedPreferences,
+        cal: Calendar,
+        dailyPrayedCount: Int
+    ): Int {
+        val root = try {
+            val raw = prefs.getString(PREF_PRAYED_LOGS, null)
+            if (!raw.isNullOrBlank()) JSONObject(raw) else null
+        } catch (_: Exception) {
+            null
+        }
+        val obligatory = listOf("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha")
+        fun isComplete(key: String): Boolean {
+            val obj = root?.optJSONObject(key) ?: return false
+            return obligatory.all { obj.optBoolean(it, false) }
+        }
+        val cursor = cal.clone() as Calendar
+        fun keyOf(c: Calendar): String = String.format(
+            java.util.Locale.US,
+            "%04d-%02d-%02d",
+            c.get(Calendar.YEAR),
+            c.get(Calendar.MONTH) + 1,
+            c.get(Calendar.DAY_OF_MONTH)
+        )
+        var streak = 0
+        if (dailyPrayedCount >= 5 || isComplete(keyOf(cursor))) {
+            streak = 1
+            cursor.add(Calendar.DAY_OF_MONTH, -1)
+        } else {
+            cursor.add(Calendar.DAY_OF_MONTH, -1)
+            if (!isComplete(keyOf(cursor))) return 0
+        }
+        while (root != null && streak < 3650) {
+            if (isComplete(keyOf(cursor))) {
+                streak += 1
+                cursor.add(Calendar.DAY_OF_MONTH, -1)
+            } else {
+                break
+            }
+        }
+        return streak
+    }
 
     fun pendingIntentFlags(): Int {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -886,6 +966,14 @@ object WidgetRenderHelper {
             }
         }
 
+        val detectedCity = prefs.getString("widget_detected_city", "")?.trim().orEmpty()
+        val suggestedCityName = if (detectedCity.isNotEmpty() && !detectedCity.equals(savedCityName.trim(), ignoreCase = true)) {
+            detectedCity
+        } else {
+            ""
+        }
+        val prayerStreakDays = computePrayerStreakDays(prefs, cal, dailyPrayedCount)
+
         return WidgetSnapshot(
             hijriDate = hijriDate,
             shortHijriDate = extractShortHijriDate(hijriDate),
@@ -941,7 +1029,9 @@ object WidgetRenderHelper {
             countUpText = countUpText,
             currentPrayerDisplayLabel = currentPrayerDisplayLabel,
             currentPrayerElapsedMs = currentPrayerElapsedMs,
-            countUpRemainingMs = countUpRemainingMs
+            countUpRemainingMs = countUpRemainingMs,
+            prayerStreakDays = prayerStreakDays,
+            suggestedCityName = suggestedCityName
         )
     }
 

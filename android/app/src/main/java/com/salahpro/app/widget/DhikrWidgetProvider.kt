@@ -49,13 +49,19 @@ class DhikrWidgetProvider : AppWidgetProvider() {
                 val views = RemoteViews(context.packageName, R.layout.salah_dhikr_widget_layout)
                 val flags = WidgetRenderHelper.pendingIntentFlags()
                 val s = WidgetRenderHelper.loadSnapshot(context)
+                val explicitMode = WidgetAppearancePrefs.loadThemeMode(context, widgetId)
+                val p = SalahWidgetLookRenderer.paletteFor(explicitMode == WidgetThemeMode.NIGHT)
 
                 val minWidthDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) ?: 0
                 val minHeightDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) ?: 0
                 val isNarrow = minWidthDp in 1..209
                 val isShort = minHeightDp in 1..104
 
-                views.setOnClickPendingIntent(R.id.dhikr_widget_root, WidgetRenderHelper.launchAppPendingIntent(context, REQ_LAUNCH_APP))
+                // Intentional tap targets only (no blanket root launch hijack)
+                views.setOnClickPendingIntent(
+                    R.id.dhikr_widget_next_prayer,
+                    WidgetRenderHelper.launchAppPendingIntent(context, REQ_LAUNCH_APP)
+                )
 
                 val cycleIntent = PendingIntent.getBroadcast(
                     context,
@@ -86,30 +92,65 @@ class DhikrWidgetProvider : AppWidgetProvider() {
                     )
                 )
 
-                // Honor all selected themes including auto (day/night/sunset/friday) and material_you
-                views.setImageViewResource(R.id.dhikr_mosque_bg, s.backdropResId)
-                views.setInt(R.id.dhikr_widget_root, "setBackgroundResource", s.bgResId)
-                val showPhoto = !s.widgetTheme.equals("material_you", ignoreCase = true) && !s.widgetTheme.equals("system", ignoreCase = true)
-                views.setViewVisibility(R.id.dhikr_mosque_bg, if (showPhoto) View.VISIBLE else View.GONE)
+                // Serene Day/Night emerald/mint surface + soft tonal backdrop matching Look A/B
+                views.setInt(R.id.dhikr_widget_root, "setBackgroundResource", p.surfaceBgRes)
+                val tonalBmp = SalahWidgetLookRenderer.buildTonalNoPhotoHeroBitmap(
+                    panelColor = p.panelColor,
+                    isDark = p.isDark,
+                    accentColor = p.accentFill,
+                    targetW = 360,
+                    targetH = 180
+                )
+                views.setImageViewBitmap(R.id.dhikr_mosque_bg, tonalBmp)
+                views.setViewVisibility(R.id.dhikr_mosque_bg, View.VISIBLE)
 
+                // Top row
+                views.setInt(R.id.dhikr_widget_badge, "setBackgroundResource", p.kickerBgRes)
                 views.setTextViewText(R.id.dhikr_widget_badge, s.dhikrPeriodLabel)
-                views.setTextViewText(R.id.dhikr_widget_quote, s.dhikrText)
+                views.setTextColor(R.id.dhikr_widget_badge, p.activeCellTitle)
+
                 views.setViewVisibility(R.id.dhikr_widget_next_prayer, if (isNarrow) View.GONE else View.VISIBLE)
+                views.setInt(R.id.dhikr_widget_next_prayer, "setBackgroundResource", p.btnSecondaryBgRes)
                 views.setTextViewText(R.id.dhikr_widget_next_prayer, "${s.nextPrayerShortTitle} • ${s.nextPrayerTime}")
+                views.setTextColor(R.id.dhikr_widget_next_prayer, p.goldText)
 
-                // Dedicated prominent counter
-                views.setTextViewText(R.id.dhikr_counter_value, WidgetRenderHelper.toArabicDigits(s.tasbeehCount))
+                // Center quote + prominent counter
+                views.setTextViewText(R.id.dhikr_widget_quote, s.dhikrText)
+                views.setTextColor(R.id.dhikr_widget_quote, p.primaryText)
+                views.setInt(R.id.dhikr_counter_divider, "setBackgroundColor", p.dividerColor)
+
                 val hitMilestone = s.tasbeehCount > 0 && (s.tasbeehCount % 33 == 0 || s.tasbeehCount % 100 == 0)
-                val targetLabel = if (hitMilestone) "أتممت ${WidgetRenderHelper.toArabicDigits(s.tasbeehCount)}" else "من ${WidgetRenderHelper.toArabicDigits(s.tasbeehTarget)}"
+                views.setInt(
+                    R.id.dhikr_counter_box,
+                    "setBackgroundResource",
+                    if (hitMilestone) p.cellActiveBgRes else p.btnSecondaryBgRes
+                )
+                views.setTextColor(R.id.dhikr_counter_label, p.secondaryText)
+                views.setTextViewText(R.id.dhikr_counter_value, WidgetRenderHelper.toArabicDigits(s.tasbeehCount))
+                views.setTextColor(R.id.dhikr_counter_value, if (hitMilestone) p.activeCellTitle else p.accentText)
+                val targetLabel = if (hitMilestone) {
+                    "أتممت ${WidgetRenderHelper.toArabicDigits(s.tasbeehCount)}"
+                } else {
+                    "من ${WidgetRenderHelper.toArabicDigits(s.tasbeehTarget)}"
+                }
                 views.setTextViewText(R.id.dhikr_counter_target, targetLabel)
-                views.setTextColor(R.id.dhikr_counter_value, if (hitMilestone) 0xFF34D399.toInt() else 0xFFF0C674.toInt())
+                views.setTextColor(R.id.dhikr_counter_target, if (hitMilestone) p.activeCellTitle else p.secondaryText)
                 views.setViewVisibility(R.id.dhikr_counter_target, if (isShort) View.GONE else View.VISIBLE)
-                views.setViewVisibility(R.id.dhikr_counter_box, View.VISIBLE)
-                views.setViewVisibility(R.id.dhikr_counter_divider, View.VISIBLE)
 
+                // Action bar
+                views.setInt(R.id.dhikr_widget_tasbeeh_btn, "setBackgroundResource", p.btnPrimaryBgRes)
+                views.setInt(R.id.dhikr_tasbeeh_icon, "setColorFilter", p.onAccentFg)
                 views.setTextViewText(R.id.dhikr_tasbeeh_btn_text, "سبّح الآن")
+                views.setTextColor(R.id.dhikr_tasbeeh_btn_text, p.onAccentFg)
+
+                views.setInt(R.id.dhikr_widget_cycle_btn, "setBackgroundResource", p.btnSecondaryBgRes)
+                views.setInt(R.id.dhikr_cycle_icon, "setColorFilter", p.accentText)
                 views.setTextViewText(R.id.dhikr_cycle_btn_text, if (isNarrow) "تبديل" else "تبديل الذكر")
+                views.setTextColor(R.id.dhikr_cycle_btn_text, p.secondaryBtnText)
+
                 views.setViewVisibility(R.id.dhikr_widget_reset_btn, if (s.tasbeehCount > 0) View.VISIBLE else View.GONE)
+                views.setInt(R.id.dhikr_widget_reset_btn, "setBackgroundResource", p.ctrlBgRes)
+                views.setInt(R.id.dhikr_reset_icon, "setColorFilter", p.secondaryBtnText)
 
                 manager.updateAppWidget(widgetId, views)
             } catch (e: Exception) {

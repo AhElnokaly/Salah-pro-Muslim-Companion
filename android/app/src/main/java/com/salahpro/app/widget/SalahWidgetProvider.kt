@@ -31,7 +31,10 @@ class SalahWidgetProvider : AppWidgetProvider() {
         const val ACTION_REFRESH_WIDGET = "com.salahpro.app.widget.ACTION_REFRESH_WIDGET"
         const val ACTION_TOGGLE_MARK_PRAYED = "com.salahpro.app.widget.ACTION_TOGGLE_MARK_PRAYED"
         const val ACTION_TOGGLE_PRAYER_CELL = "com.salahpro.app.widget.ACTION_TOGGLE_PRAYER_CELL"
+        const val ACTION_TOGGLE_THEME_MODE = "com.salahpro.app.widget.ACTION_TOGGLE_THEME_MODE"
+        const val ACTION_ACCEPT_CITY_CHANGE = "com.salahpro.app.widget.ACTION_ACCEPT_CITY_CHANGE"
         const val EXTRA_PRAYER_KEY = "extra_prayer_key"
+        const val EXTRA_THEME_WIDGET_ID = "extra_theme_widget_id"
 
         private const val KHUSHU_TOGGLE_REQUEST_CODE = 1001
         private const val TASBEEH_REQUEST_CODE = 1002
@@ -83,6 +86,8 @@ class SalahWidgetProvider : AppWidgetProvider() {
             options: Bundle? = null,
             overrideTheme: WidgetThemeMode? = null,
             overrideLook: WidgetLook? = null,
+            overrideShowPhoto: Boolean? = null,
+            overrideScene: WidgetBackdropScene? = null,
             forPreview: Boolean = false
         ): RemoteViews {
             val s = WidgetRenderHelper.loadSnapshot(context)
@@ -90,9 +95,11 @@ class SalahWidgetProvider : AppWidgetProvider() {
             // Explicit Day / Night theme & visual look saved independently per appWidgetId
             val resolvedTheme = WidgetAppearanceResolver.normalizeExplicitTheme(
                 context,
-                overrideTheme ?: WidgetAppearancePrefs.loadThemeMode(context, appWidgetId)
+                overrideTheme ?: WidgetAppearancePrefs.resolveEffectiveThemeMode(context, appWidgetId, s)
             )
             val resolvedLook = overrideLook ?: WidgetAppearancePrefs.loadLook(context, appWidgetId)
+            val resolvedShowPhoto = overrideShowPhoto ?: WidgetAppearancePrefs.loadShowPhoto(context, appWidgetId)
+            val resolvedScene = overrideScene ?: WidgetAppearancePrefs.loadBackdropScene(context, appWidgetId)
             if (resolvedLook == WidgetLook.LOOK_A || resolvedLook == WidgetLook.LOOK_B) {
                 return SalahWidgetLookRenderer.buildLookRemoteViews(
                     context = context,
@@ -101,7 +108,14 @@ class SalahWidgetProvider : AppWidgetProvider() {
                     options = options,
                     resolvedTheme = resolvedTheme,
                     snapshot = s,
-                    forPreview = forPreview
+                    forPreview = forPreview,
+                    showPhoto = resolvedShowPhoto,
+                    backdropScene = resolvedScene,
+                    actionTargetClass = if (resolvedLook == WidgetLook.LOOK_B) {
+                        PrayerHubPremiumWidgetProvider::class.java
+                    } else {
+                        SalahWidgetProvider::class.java
+                    }
                 )
             }
 
@@ -142,7 +156,7 @@ class SalahWidgetProvider : AppWidgetProvider() {
             val flags = WidgetRenderHelper.pendingIntentFlags()
             val appPendingIntent = if (!forPreview) WidgetRenderHelper.launchAppPendingIntent(context, 0) else null
             if (!forPreview && appPendingIntent != null) {
-                views.setOnClickPendingIntent(R.id.widget_root, appPendingIntent)
+                // Only intentional targets open the app (prevents accidental launches when tapping margins or near icons)
                 views.setOnClickPendingIntent(R.id.widget_clock_box, appPendingIntent)
                 views.setOnClickPendingIntent(R.id.widget_next_prayer_box, appPendingIntent)
 
@@ -791,6 +805,22 @@ class SalahWidgetProvider : AppWidgetProvider() {
             }
             ACTION_REFRESH_WIDGET -> {
                 WidgetRenderHelper.updateAllHemmatyWidgets(context)
+            }
+            ACTION_TOGGLE_THEME_MODE -> {
+                val widgetId = intent.getIntExtra(EXTRA_THEME_WIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+                if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                    val snapshot = WidgetRenderHelper.loadSnapshot(context)
+                    val current = WidgetAppearancePrefs.resolveEffectiveThemeMode(context, widgetId, snapshot)
+                    val next = if (current == WidgetThemeMode.DAY) WidgetThemeMode.NIGHT else WidgetThemeMode.DAY
+                    WidgetAppearancePrefs.saveThemeMode(context, widgetId, next)
+                    updateSingleWidget(context, widgetId)
+                }
+            }
+            ACTION_ACCEPT_CITY_CHANGE -> {
+                val accepted = WidgetRenderHelper.acceptSuggestedCity(context)
+                if (accepted != null) {
+                    WidgetRenderHelper.updateAllHemmatyWidgets(context)
+                }
             }
             else -> {
                 super.onReceive(context, intent)

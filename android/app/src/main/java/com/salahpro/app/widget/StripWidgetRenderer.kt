@@ -35,7 +35,9 @@ object StripWidgetRenderer {
         val views = RemoteViews(context.packageName, R.layout.salah_strip_widget_layout)
         val s = WidgetRenderHelper.loadSnapshot(context)
         val explicitMode = WidgetAppearancePrefs.loadThemeMode(context, appWidgetId)
-        val palette = WidgetAppearanceResolver.resolveMainDayNight(explicitMode)
+        val p = SalahWidgetLookRenderer.paletteFor(explicitMode == WidgetThemeMode.NIGHT)
+        val controlFill = if (p.isDark) 0xFF103338.toInt() else 0xFFE2F0EB.toInt()
+        val doneSoftFill = if (p.isDark) 0xFF0E3C35.toInt() else 0xFFD9F0E8.toInt()
 
         val minWidthDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) ?: 0
         val minHeightDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) ?: 0
@@ -43,19 +45,19 @@ object StripWidgetRenderer {
         val isNarrow = minWidthDp in 1..268
         val showProgress = s.showProgressBar && (minHeightDp == 0 || minHeightDp >= 68)
 
-        // Flat Day/Night pill/card surface
+        // Emerald/Mint Day/Night card surface matching Look A & Look B
         val stripSurface = WidgetSurfaceRenderer.roundedSurface(
             widthPx = 640,
             heightPx = 152,
             radiusPx = 42f,
-            fillColor = palette.surfaceBg,
-            strokeColor = palette.surfaceBorder,
+            fillColor = p.panelColor,
+            strokeColor = p.dividerColor,
             strokeWidthPx = 2.5f
         )
         views.setImageViewBitmap(R.id.strip_surface_bg, stripSurface)
 
-        // Click targets
-        views.setOnClickPendingIntent(R.id.strip_widget_root, appLaunchIntent)
+        // Intentional click targets only
+        views.setOnClickPendingIntent(R.id.strip_info_box, appLaunchIntent)
         views.setOnClickPendingIntent(R.id.strip_mark_prayed_btn, markPrayedIntent)
         views.setOnClickPendingIntent(R.id.strip_khushu_btn, khushuIntent)
         views.setOnClickPendingIntent(R.id.strip_refresh_btn, refreshIntent)
@@ -64,7 +66,7 @@ object StripWidgetRenderer {
         views.setViewVisibility(R.id.strip_accent_icon, if (isVeryNarrow) View.GONE else View.VISIBLE)
         val heroKey = if (s.isCountUp) s.currentObligatoryPrayer.lowercase() else s.activePrayer.lowercase()
         views.setImageViewResource(R.id.strip_accent_icon, resolvePrayerIconRes(heroKey))
-        views.setInt(R.id.strip_accent_icon, "setColorFilter", palette.accentText)
+        views.setInt(R.id.strip_accent_icon, "setColorFilter", p.accentText)
 
         // Title & time (count-up aware)
         val titleText = if (s.isCountUp && s.currentPrayerDisplayLabel.isNotBlank()) {
@@ -73,40 +75,43 @@ object StripWidgetRenderer {
             s.nextPrayerShortTitle
         }
         views.setTextViewText(R.id.strip_prayer_title, titleText)
-        views.setTextColor(R.id.strip_prayer_title, palette.primaryText)
+        views.setTextColor(R.id.strip_prayer_title, p.primaryText)
 
         val nextShort = s.nextPrayerShortTitle.removePrefix("صلاة ").trim().ifEmpty { s.nextPrayerShortTitle }
         val metaText = if (s.isCountUp) "$nextShort ${s.nextPrayerTime}" else s.nextPrayerTime
         views.setViewVisibility(R.id.strip_prayer_time, if (isNarrow) View.GONE else View.VISIBLE)
         views.setTextViewText(R.id.strip_prayer_time, metaText)
-        views.setTextColor(R.id.strip_prayer_time, if (s.isCountUp) palette.secondaryText else palette.goldColor)
+        views.setTextColor(R.id.strip_prayer_time, if (s.isCountUp) p.secondaryText else p.goldText)
 
-        val timerColor = if (s.isCountUp) palette.accentText else palette.secondaryText
+        val timerColor = if (s.isCountUp) p.accentText else p.secondaryText
         views.setTextColor(R.id.strip_remaining_text, timerColor)
-        views.setTextColor(R.id.strip_chronometer, if (s.isCountUp) palette.accentText else palette.primaryText)
+        views.setTextColor(R.id.strip_chronometer, if (s.isCountUp) p.accentText else p.primaryText)
         bindTimer(views, s, isNarrow)
 
-        // Unified 4-stage Hero Card progress bar (only when height permits without clipping)
+        // Signature Glowing Emerald Progress Seam matching Look A & Look B
         views.setViewVisibility(R.id.strip_progress_bar_img, if (showProgress) View.VISIBLE else View.GONE)
         if (showProgress) {
-            val pbBmp = WidgetSurfaceRenderer.fourStageProgressBar(
-                widthPx = 560,
-                heightPx = 24,
+            val pbBmp = SalahWidgetLookRenderer.buildProgressSeamBitmap(
+                widthPx = 480,
+                heightPx = 14,
                 progressPercent = s.progressPercent,
-                palette = palette,
+                panelColor = p.panelColor,
+                trackColor = p.progressTrack,
+                fillColor = p.accentFill,
+                glowColor = p.accentGlow,
                 isRtl = true
             )
             views.setImageViewBitmap(R.id.strip_progress_bar_img, pbBmp)
         }
 
         // Primary Action: Mark Prayed
-        val markFill = if (s.isCurrentPrayed) palette.doneSoftBg else palette.accentBg
-        val markStroke = if (s.isCurrentPrayed) palette.surfaceBorder else palette.accentBg
-        val markFg = if (s.isCurrentPrayed) palette.doneText else palette.onAccentFg
+        val markFill = if (s.isCurrentPrayed) doneSoftFill else p.accentFill
+        val markStroke = if (s.isCurrentPrayed) p.accentText else p.accentFill
+        val markFg = if (s.isCurrentPrayed) p.activeCellTitle else p.onAccentFg
         val markBmp = WidgetSurfaceRenderer.roundedSurface(
             widthPx = 156,
             heightPx = 68,
-            radiusPx = 20f,
+            radiusPx = 22f,
             fillColor = markFill,
             strokeColor = markStroke,
             strokeWidthPx = 2f
@@ -120,13 +125,13 @@ object StripWidgetRenderer {
         views.setViewVisibility(R.id.strip_khushu_btn, if (showKhushu) View.VISIBLE else View.GONE)
         if (showKhushu) {
             val isKhushuActive = KhushuRestoreReceiver.isKhushuActive(context)
-            val khushuFill = if (isKhushuActive) palette.activeCellBg else palette.secondaryBtnBg
-            val khushuStroke = if (isKhushuActive) palette.accentText else palette.secondaryBtnBorder
-            val khushuFg = if (isKhushuActive) palette.activeCellText else palette.secondaryBtnText
+            val khushuFill = if (isKhushuActive) doneSoftFill else controlFill
+            val khushuStroke = if (isKhushuActive) p.accentText else p.dividerColor
+            val khushuFg = if (isKhushuActive) p.activeCellTitle else p.secondaryBtnText
             val khushuBmp = WidgetSurfaceRenderer.roundedSurface(
                 widthPx = 136,
                 heightPx = 68,
-                radiusPx = 20f,
+                radiusPx = 22f,
                 fillColor = khushuFill,
                 strokeColor = khushuStroke,
                 strokeWidthPx = 2f
@@ -143,12 +148,12 @@ object StripWidgetRenderer {
                 widthPx = 64,
                 heightPx = 64,
                 radiusPx = 32f,
-                fillColor = palette.controlBtnBg,
-                strokeColor = palette.controlBtnBorder,
+                fillColor = controlFill,
+                strokeColor = p.dividerColor,
                 strokeWidthPx = 2f
             )
             views.setImageViewBitmap(R.id.strip_refresh_btn_bg, refreshBmp)
-            views.setInt(R.id.strip_refresh_icon, "setColorFilter", palette.headerIconTint)
+            views.setInt(R.id.strip_refresh_icon, "setColorFilter", p.primaryText)
         }
 
         return views

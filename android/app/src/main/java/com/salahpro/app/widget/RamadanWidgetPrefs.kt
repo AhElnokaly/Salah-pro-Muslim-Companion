@@ -17,6 +17,10 @@ object RamadanWidgetPrefs {
     private const val KEY_HAS_CUSTOM_OFFSET = "rw_has_custom_offset"
     private const val KEY_EASTERN_DIGITS = "rw_eastern_digits"
     private const val KEY_AUTO_SEASONAL = "rw_auto_seasonal_color"
+    private const val KEY_MODE = "rw_mode"
+
+    const val MODE_EVENTS = "events"
+    const val MODE_RAMADAN = "ramadan"
 
     const val TEX_CARPET = "carpet"
     const val TEX_WOOL = "wool"
@@ -46,7 +50,8 @@ object RamadanWidgetPrefs {
         val sightingOffset: Int = 0,
         val hasCustomOffset: Boolean = false,
         val useEasternDigits: Boolean = true,
-        val autoSeasonalColor: Boolean = false
+        val autoSeasonalColor: Boolean = false,
+        val mode: String = MODE_EVENTS
     )
 
     fun normalizeHex(raw: String?): String {
@@ -69,6 +74,10 @@ object RamadanWidgetPrefs {
         }
     }
 
+    fun normalizeMode(raw: String?): String {
+        return if (raw.equals(MODE_RAMADAN, ignoreCase = true)) MODE_RAMADAN else MODE_EVENTS
+    }
+
     fun load(context: Context): Config {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val bg = normalizeHex(prefs.getString(KEY_BG_HEX, "#0d4b37"))
@@ -78,6 +87,7 @@ object RamadanWidgetPrefs {
         val hasCustomOffset = prefs.getBoolean(KEY_HAS_CUSTOM_OFFSET, false)
         val easternDigits = prefs.getBoolean(KEY_EASTERN_DIGITS, true)
         val autoSeasonal = prefs.getBoolean(KEY_AUTO_SEASONAL, false)
+        val mode = normalizeMode(prefs.getString(KEY_MODE, MODE_EVENTS))
         return Config(
             bgHex = bg,
             texture = tex,
@@ -85,7 +95,8 @@ object RamadanWidgetPrefs {
             sightingOffset = offset,
             hasCustomOffset = hasCustomOffset,
             useEasternDigits = easternDigits,
-            autoSeasonalColor = autoSeasonal
+            autoSeasonalColor = autoSeasonal,
+            mode = mode
         )
     }
 
@@ -96,7 +107,8 @@ object RamadanWidgetPrefs {
         showBraid: Boolean? = null,
         sightingOffset: Int? = null,
         useEasternDigits: Boolean? = null,
-        autoSeasonalColor: Boolean? = null
+        autoSeasonalColor: Boolean? = null,
+        mode: String? = null
     ) {
         val editor = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
         bgHex?.let { editor.putString(KEY_BG_HEX, normalizeHex(it)) }
@@ -108,7 +120,16 @@ object RamadanWidgetPrefs {
         }
         useEasternDigits?.let { editor.putBoolean(KEY_EASTERN_DIGITS, it) }
         autoSeasonalColor?.let { editor.putBoolean(KEY_AUTO_SEASONAL, it) }
+        mode?.let { editor.putString(KEY_MODE, normalizeMode(it)) }
         editor.apply()
+    }
+
+    /** Cycles between Next Events & Fasting mode and Ramadan-only countdown. */
+    fun toggleMode(context: Context): String {
+        val current = load(context).mode
+        val next = if (current == MODE_EVENTS) MODE_RAMADAN else MODE_EVENTS
+        update(context, mode = next)
+        return next
     }
 
     /** Cycles through the 14 tactile Ramadan fabric presets right from the Android home screen. */

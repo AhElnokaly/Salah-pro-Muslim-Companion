@@ -40,8 +40,11 @@ class SalahWidgetConfigActivity : AppCompatActivity() {
     }
 
     private var appWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
+    private var isStandaloneWideB: Boolean = false
     private var draftTheme: WidgetThemeMode = WidgetThemeMode.NIGHT
-    private var draftLook: WidgetLook = WidgetLook.CURRENT
+    private var draftLook: WidgetLook = WidgetLook.LOOK_A
+    private var draftShowPhoto: Boolean = true
+    private var draftScene: WidgetBackdropScene = WidgetBackdropScene.AUTO
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -57,10 +60,19 @@ class SalahWidgetConfigActivity : AppCompatActivity() {
             return
         }
 
+        val providerClass = try {
+            AppWidgetManager.getInstance(this).getAppWidgetInfo(appWidgetId)?.provider?.className
+        } catch (_: Exception) {
+            null
+        }
+        isStandaloneWideB = providerClass == PrayerHubPremiumWidgetProvider::class.java.name
+
         setContentView(R.layout.activity_salah_widget_config)
 
         draftTheme = WidgetAppearancePrefs.loadThemeMode(this, appWidgetId)
-        draftLook = WidgetAppearancePrefs.loadLook(this, appWidgetId)
+        draftLook = if (isStandaloneWideB) WidgetLook.LOOK_B else WidgetAppearancePrefs.loadLook(this, appWidgetId)
+        draftShowPhoto = WidgetAppearancePrefs.loadShowPhoto(this, appWidgetId)
+        draftScene = WidgetAppearancePrefs.loadBackdropScene(this, appWidgetId)
 
         bindControls()
         renderPreviewAndSelection()
@@ -75,16 +87,21 @@ class SalahWidgetConfigActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.config_close_btn).setOnClickListener { cancelAndClose() }
         findViewById<TextView>(R.id.config_cancel_btn).setOnClickListener { cancelAndClose() }
 
-        findViewById<LinearLayout>(R.id.config_look_current_card).setOnClickListener {
-            draftLook = WidgetLook.CURRENT
-            renderPreviewAndSelection()
-        }
         findViewById<LinearLayout>(R.id.config_look_a_card).setOnClickListener {
             draftLook = WidgetLook.LOOK_A
             renderPreviewAndSelection()
         }
-        findViewById<LinearLayout>(R.id.config_look_b_card).setOnClickListener {
-            draftLook = WidgetLook.LOOK_B
+        findViewById<LinearLayout>(R.id.config_look_current_card).setOnClickListener {
+            draftLook = WidgetLook.CURRENT
+            renderPreviewAndSelection()
+        }
+
+        findViewById<LinearLayout>(R.id.config_photo_on_card).setOnClickListener {
+            draftShowPhoto = true
+            renderPreviewAndSelection()
+        }
+        findViewById<LinearLayout>(R.id.config_photo_off_card).setOnClickListener {
+            draftShowPhoto = false
             renderPreviewAndSelection()
         }
 
@@ -99,8 +116,14 @@ class SalahWidgetConfigActivity : AppCompatActivity() {
 
         findViewById<TextView>(R.id.config_apply_btn).setOnClickListener {
             WidgetAppearancePrefs.saveThemeMode(this, appWidgetId, draftTheme)
-            WidgetAppearancePrefs.saveLook(this, appWidgetId, draftLook)
-            SalahWidgetProvider.updateSingleWidget(this, appWidgetId)
+            WidgetAppearancePrefs.saveShowPhoto(this, appWidgetId, draftShowPhoto)
+            WidgetAppearancePrefs.saveBackdropScene(this, appWidgetId, draftScene)
+            if (isStandaloneWideB) {
+                PrayerHubPremiumWidgetProvider.updateSingleWidget(this, appWidgetId)
+            } else {
+                WidgetAppearancePrefs.saveLook(this, appWidgetId, draftLook)
+                SalahWidgetProvider.updateSingleWidget(this, appWidgetId)
+            }
             val resultIntent = Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
             setResult(RESULT_OK, resultIntent)
             finish()
@@ -112,7 +135,9 @@ class SalahWidgetConfigActivity : AppCompatActivity() {
             } else {
                 WidgetThemeMode.DAY
             }
-            draftLook = WidgetLook.CURRENT
+            draftLook = if (isStandaloneWideB) WidgetLook.LOOK_B else WidgetLook.LOOK_A
+            draftShowPhoto = true
+            draftScene = WidgetBackdropScene.AUTO
             renderPreviewAndSelection()
         }
     }
@@ -127,8 +152,18 @@ class SalahWidgetConfigActivity : AppCompatActivity() {
 
         // Chrome colors strictly aligned with Hemmaty app tokens
         findViewById<ScrollView>(R.id.config_scroll_root).setBackgroundColor(chrome.surfacePage)
-        findViewById<TextView>(R.id.config_title).setTextColor(chrome.primaryText)
-        findViewById<TextView>(R.id.config_subtitle).setTextColor(chrome.mutedText)
+        findViewById<TextView>(R.id.config_title).apply {
+            text = if (isStandaloneWideB) "إعدادات المسجد العريض (٤×٢)" else getString(R.string.widget_config_title)
+            setTextColor(chrome.primaryText)
+        }
+        findViewById<TextView>(R.id.config_subtitle).apply {
+            text = if (isStandaloneWideB) {
+                "ويدجيت مستقل بجانب صورة المسجد والخط الزمني"
+            } else {
+                "الافتراضي تصميم أ • يمكنك اختيار صورة مناسبة أو لون هادئ"
+            }
+            setTextColor(chrome.mutedText)
+        }
 
         findViewById<TextView>(R.id.config_close_btn).apply {
             background = GradientDrawable().apply {
@@ -150,7 +185,12 @@ class SalahWidgetConfigActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.config_label_preview).setTextColor(chrome.secondaryText)
         findViewById<TextView>(R.id.config_preview_badge).apply {
             val modeLabel = if (draftTheme == WidgetThemeMode.DAY) "نهاري" else "مسائي"
-            text = "${draftLook.labelAr} • $modeLabel"
+            val photoLabel = when {
+                draftLook == WidgetLook.CURRENT -> ""
+                draftShowPhoto -> " • ${draftScene.shortLabelAr}"
+                else -> " • بدون صورة"
+            }
+            text = "${draftLook.labelAr} • $modeLabel$photoLabel"
             background = GradientDrawable().apply {
                 cornerRadius = dp(999f)
                 setColor(chrome.activeCellBg)
@@ -161,7 +201,7 @@ class SalahWidgetConfigActivity : AppCompatActivity() {
 
         // Live preview container sized to match the selected look's natural proportion
         val previewContainer = findViewById<FrameLayout>(R.id.config_preview_container)
-        val previewHeightDp = if (draftLook == WidgetLook.LOOK_B) 268f else 360f
+        val previewHeightDp = if (draftLook == WidgetLook.LOOK_B) 232f else 348f
         previewContainer.layoutParams = previewContainer.layoutParams.apply {
             height = dp(previewHeightDp).toInt()
         }
@@ -169,34 +209,94 @@ class SalahWidgetConfigActivity : AppCompatActivity() {
         renderLiveWidgetPreview(previewContainer, widgetPalette, snapshot)
 
         // Section titles
-        findViewById<TextView>(R.id.config_label_look).setTextColor(chrome.primaryText)
+        val labelLook = findViewById<TextView>(R.id.config_label_look)
+        val lookGroup = findViewById<LinearLayout>(R.id.config_look_group)
+        labelLook.setTextColor(chrome.primaryText)
+        labelLook.visibility = if (isStandaloneWideB) View.GONE else View.VISIBLE
+        lookGroup.visibility = if (isStandaloneWideB) View.GONE else View.VISIBLE
         findViewById<TextView>(R.id.config_label_theme).setTextColor(chrome.primaryText)
 
-        // Tactile Look Selector Cards
-        styleLookCard(
-            card = findViewById(R.id.config_look_current_card),
-            title = findViewById(R.id.config_look_current_title),
-            subtitle = findViewById(R.id.config_look_current_sub),
-            check = findViewById(R.id.config_look_current_check),
-            selected = draftLook == WidgetLook.CURRENT,
-            chrome = chrome
-        )
-        styleLookCard(
-            card = findViewById(R.id.config_look_a_card),
-            title = findViewById(R.id.config_look_a_title),
-            subtitle = findViewById(R.id.config_look_a_sub),
-            check = findViewById(R.id.config_look_a_check),
-            selected = draftLook == WidgetLook.LOOK_A,
-            chrome = chrome
-        )
-        styleLookCard(
-            card = findViewById(R.id.config_look_b_card),
-            title = findViewById(R.id.config_look_b_title),
-            subtitle = findViewById(R.id.config_look_b_sub),
-            check = findViewById(R.id.config_look_b_check),
-            selected = draftLook == WidgetLook.LOOK_B,
-            chrome = chrome
-        )
+        // Tactile Look Selector Cards (Main 4x3 only)
+        if (!isStandaloneWideB) {
+            styleLookCard(
+                card = findViewById(R.id.config_look_a_card),
+                title = findViewById(R.id.config_look_a_title),
+                subtitle = findViewById(R.id.config_look_a_sub),
+                check = findViewById(R.id.config_look_a_check),
+                selected = draftLook == WidgetLook.LOOK_A,
+                chrome = chrome
+            )
+            styleLookCard(
+                card = findViewById(R.id.config_look_current_card),
+                title = findViewById(R.id.config_look_current_title),
+                subtitle = findViewById(R.id.config_look_current_sub),
+                check = findViewById(R.id.config_look_current_check),
+                selected = draftLook == WidgetLook.CURRENT,
+                chrome = chrome
+            )
+        }
+
+        // Background Photo toggle + Occasion Scene picker (for Look A & standalone Wide B)
+        val photoSection = findViewById<LinearLayout>(R.id.config_photo_section)
+        val showPhotoControls = draftLook == WidgetLook.LOOK_A || draftLook == WidgetLook.LOOK_B
+        photoSection.visibility = if (showPhotoControls) View.VISIBLE else View.GONE
+        if (showPhotoControls) {
+            findViewById<TextView>(R.id.config_label_photo).setTextColor(chrome.primaryText)
+            styleLookCard(
+                card = findViewById(R.id.config_photo_on_card),
+                title = findViewById(R.id.config_photo_on_title),
+                subtitle = findViewById(R.id.config_photo_on_sub),
+                check = findViewById(R.id.config_photo_on_check),
+                selected = draftShowPhoto,
+                chrome = chrome
+            )
+            styleLookCard(
+                card = findViewById(R.id.config_photo_off_card),
+                title = findViewById(R.id.config_photo_off_title),
+                subtitle = findViewById(R.id.config_photo_off_sub),
+                check = findViewById(R.id.config_photo_off_check),
+                selected = !draftShowPhoto,
+                chrome = chrome
+            )
+
+            val sceneSection = findViewById<LinearLayout>(R.id.config_scene_section)
+            sceneSection.visibility = if (draftShowPhoto) View.VISIBLE else View.GONE
+            findViewById<TextView>(R.id.config_label_scene).setTextColor(chrome.secondaryText)
+            val strip = findViewById<LinearLayout>(R.id.config_scene_strip)
+            strip.removeAllViews()
+            if (draftShowPhoto) {
+                for (scene in WidgetBackdropScene.entries) {
+                    val isSelected = scene == draftScene
+                    val chip = TextView(this).apply {
+                        text = if (isSelected) "✓ ${scene.shortLabelAr}" else scene.shortLabelAr
+                        textSize = 12f
+                        setTypeface(typeface, if (isSelected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+                        setTextColor(if (isSelected) chrome.activeCellText else chrome.secondaryText)
+                        gravity = android.view.Gravity.CENTER
+                        setPadding(dp(14f).toInt(), dp(9f).toInt(), dp(14f).toInt(), dp(9f).toInt())
+                        background = GradientDrawable().apply {
+                            cornerRadius = dp(12f)
+                            setColor(if (isSelected) chrome.activeCellBg else chrome.surfaceBg)
+                            setStroke(
+                                dp(if (isSelected) 1.5f else 1f).toInt(),
+                                if (isSelected) chrome.accentBg else chrome.surfaceBorder
+                            )
+                        }
+                        layoutParams = LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.WRAP_CONTENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT
+                        ).apply {
+                            marginEnd = dp(8f).toInt()
+                        }
+                        setOnClickListener {
+                            draftScene = scene
+                            renderPreviewAndSelection()
+                        }
+                    }
+                    strip.addView(chip)
+                }
+            }
+        }
 
         // Tactile Day / Night Selector Cards
         val daySelected = draftTheme == WidgetThemeMode.DAY
@@ -307,6 +407,8 @@ class SalahWidgetConfigActivity : AppCompatActivity() {
                 options = previewOptions,
                 overrideTheme = draftTheme,
                 overrideLook = draftLook,
+                overrideShowPhoto = draftShowPhoto,
+                overrideScene = draftScene,
                 forPreview = true
             )
             // Use applicationContext so AppCompatViewInflater does not interfere with @RemoteView reflection.
@@ -368,8 +470,8 @@ class SalahWidgetConfigActivity : AppCompatActivity() {
         val hijriDay = WidgetRenderHelper.extractHijriDay(s.hijriDate) ?: 1
 
         view.findViewById<TextClock>(R.id.widget_look_clock)?.setTextColor(p.skyPrimaryText)
-        view.findViewById<View>(R.id.widget_refresh_btn)?.setBackgroundResource(p.skyCtrlBgRes)
-        view.findViewById<View>(R.id.widget_settings_btn)?.setBackgroundResource(p.skyCtrlBgRes)
+        view.findViewById<View>(R.id.widget_refresh_bg)?.setBackgroundResource(p.skyCtrlBgRes)
+        view.findViewById<View>(R.id.widget_settings_bg)?.setBackgroundResource(p.skyCtrlBgRes)
         view.findViewById<ImageView>(R.id.widget_refresh_icon)?.setColorFilter(p.skyPrimaryText)
         view.findViewById<ImageView>(R.id.widget_settings_icon)?.setColorFilter(p.skyPrimaryText)
 
@@ -404,15 +506,28 @@ class SalahWidgetConfigActivity : AppCompatActivity() {
         view.findViewById<ImageView>(R.id.widget_city_icon)?.setColorFilter(p.skyIconTint)
 
         view.findViewById<ImageView>(R.id.widget_look_mosque_img)?.apply {
-            val bmp = SalahWidgetLookRenderer.buildScenicHeroBitmap(
-                context = applicationContext,
-                resId = p.mosqueResId,
-                panelColor = p.panelColor,
-                isDark = p.isDark,
-                isLookA = isLookA,
-                targetW = 384,
-                targetH = if (isLookA) 196 else 168
-            )
+            val resolvedScene = SalahWidgetLookRenderer.resolveScene(draftScene, s, cal)
+            val bmp = if (draftShowPhoto) {
+                SalahWidgetLookRenderer.buildScenicHeroBitmap(
+                    context = applicationContext,
+                    resId = SalahWidgetLookRenderer.sceneDrawableRes(resolvedScene),
+                    panelColor = p.panelColor,
+                    isDark = p.isDark,
+                    isLookA = isLookA,
+                    targetW = 384,
+                    targetH = if (isLookA) 208 else 168,
+                    focusBiasX = resolvedScene.focusBiasX,
+                    focusBiasY = resolvedScene.focusBiasY
+                )
+            } else {
+                SalahWidgetLookRenderer.buildTonalNoPhotoHeroBitmap(
+                    panelColor = p.panelColor,
+                    isDark = p.isDark,
+                    accentColor = p.accentFill,
+                    targetW = 384,
+                    targetH = if (isLookA) 208 else 168
+                )
+            }
             if (bmp != null) {
                 visibility = View.VISIBLE
                 setImageBitmap(bmp)

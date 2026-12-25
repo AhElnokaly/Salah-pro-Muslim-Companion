@@ -9,7 +9,6 @@ import { toArabicNumbers } from '../../utils/hijri';
 import { formatCountUpLabel, getPrayerWindowTimingInfo } from '../../utils/prayerWindowTiming';
 import type { PrayerName, PrayerTimes } from '../../types';
 import type { NativeWidgetKind } from '../../services/athanAlarmPlugin';
-import { FourStageWidgetProgressBar } from './FourStageWidgetProgressBar';
 
 export interface CompactStripWidgetPreviewProps {
   internalTime: Date;
@@ -37,43 +36,47 @@ export interface CompactStripWidgetPreviewProps {
 }
 
 const DAY_PALETTE = {
-  surfaceBg: '#F3EEE3',
-  surfaceBorder: '#E2D8C3',
-  primaryText: '#1E293B',
-  secondaryText: '#475569',
+  surfaceBg: '#EFF6F3',
+  surfaceBorder: '#C5DBD3',
+  primaryText: '#0B2C29',
+  secondaryText: '#355854',
   accentBg: '#0B6E5C',
+  accentGlow: '#28B591',
   onAccentFg: '#FFFFFF',
   accentText: '#0B6E5C',
-  goldColor: '#92400E',
-  activeCellBg: '#E6F4F1',
-  doneSoftBg: '#E6F4F1',
-  doneText: '#0B6E5C',
-  secondaryBtnBg: '#FAF7F0',
-  secondaryBtnBorder: '#E2D8C3',
-  secondaryBtnText: '#1E293B',
-  controlBtnBg: '#FAF7F0',
-  controlBtnBorder: '#E2D8C3',
-  headerIconTint: '#3E5557',
+  goldColor: '#B45309',
+  activeCellBg: '#DDF0E8',
+  doneSoftBg: '#E1F3EC',
+  doneText: '#07594A',
+  secondaryBtnBg: '#E7EFEA',
+  secondaryBtnBorder: '#C5DBD3',
+  secondaryBtnText: '#0F2A28',
+  controlBtnBg: 'rgba(255, 255, 255, 0.78)',
+  controlBtnBorder: 'rgba(11, 110, 92, 0.25)',
+  headerIconTint: '#0B6E5C',
+  track: '#D0E3DC',
 } as const;
 
 const NIGHT_PALETTE = {
-  surfaceBg: '#101E22',
-  surfaceBorder: '#22363C',
-  primaryText: '#F2F7F6',
-  secondaryText: '#A8BCBE',
-  accentBg: '#1FB99A',
-  onAccentFg: '#061A17',
-  accentText: '#2DD4BF',
+  surfaceBg: '#052024',
+  surfaceBorder: '#234B50',
+  primaryText: '#FFFFFF',
+  secondaryText: '#B8D2D0',
+  accentBg: '#18C794',
+  accentGlow: '#7AF2C9',
+  onAccentFg: '#04211B',
+  accentText: '#2AE3AA',
   goldColor: '#F0C674',
-  activeCellBg: '#173439',
-  doneSoftBg: '#173439',
-  doneText: '#5EEAD4',
-  secondaryBtnBg: '#182A2F',
-  secondaryBtnBorder: '#274047',
-  secondaryBtnText: '#E6F0EF',
-  controlBtnBg: '#182A2F',
-  controlBtnBorder: '#274047',
-  headerIconTint: '#BED0D2',
+  activeCellBg: '#0E393E',
+  doneSoftBg: '#0B3A35',
+  doneText: '#7AF2C9',
+  secondaryBtnBg: '#102F34',
+  secondaryBtnBorder: '#234B50',
+  secondaryBtnText: '#E8F3F1',
+  controlBtnBg: '#102F34',
+  controlBtnBorder: '#234B50',
+  headerIconTint: '#E6F2F0',
+  track: '#163A3F',
 } as const;
 
 /**
@@ -270,9 +273,38 @@ export const CompactStripWidgetPreview: React.FC<CompactStripWidgetPreviewProps>
           </button>
         </div>
 
-        {showProgressBar && (
-          <FourStageWidgetProgressBar progressPct={progressPct} slim isLight={isLightMode} />
-        )}
+        {showProgressBar && (() => {
+          const clamped = Math.min(100, Math.max(0, progressPct));
+          return (
+            <div
+              className="relative h-[3px] w-full rounded-full overflow-visible mt-0.5"
+              style={{ backgroundColor: p.track }}
+              role="progressbar"
+              aria-valuenow={Math.round(clamped)}
+              aria-valuemin={0}
+              aria-valuemax={100}
+            >
+              <div
+                className="absolute top-0 bottom-0 right-0 rounded-full transition-all duration-700"
+                style={{
+                  width: `${clamped}%`,
+                  background: `linear-gradient(to left, ${p.accentBg}, ${p.accentGlow})`,
+                }}
+              />
+              {clamped > 2 && clamped < 98 && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-1/2 -translate-y-1/2 translate-x-1/2 w-[8px] h-[8px] rounded-full transition-all duration-700 pointer-events-none"
+                  style={{
+                    right: `${clamped}%`,
+                    backgroundColor: p.accentGlow,
+                    boxShadow: `0 0 0 2.5px ${p.accentBg}44, 0 0 8px ${p.accentGlow}`,
+                  }}
+                />
+              )}
+            </div>
+          );
+        })()}
       </div>
     </div>
   );

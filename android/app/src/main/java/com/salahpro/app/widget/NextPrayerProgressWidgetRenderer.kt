@@ -4,14 +4,17 @@ import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.os.Bundle
 import android.os.SystemClock
+import android.util.LruCache
 import android.view.View
 import android.widget.RemoteViews
 import com.salahpro.app.R
@@ -99,6 +102,54 @@ object NextPrayerProgressWidgetRenderer {
         val mSec = mMin * 60L
         val iSec = iMin * 60L
         val nextFajrSec = fSec + 86_400L
+
+        // Special Ramadan Suhoor/Iftar mode during the blessed month of Ramadan
+        if (snapshot.hijriDate.contains("رمضان") && mSec > fSec) {
+            val isFasting = nowSecOfDay in fSec until mSec
+            if (isFasting) {
+                val totalSec = (mSec - fSec).coerceAtLeast(1L)
+                val elapsedSec = (nowSecOfDay - fSec).coerceIn(0L, totalSec)
+                val remainingSec = (totalSec - elapsedSec).coerceAtLeast(0L)
+                val remMins = ceil(remainingSec / 60.0).toInt().coerceAtLeast(0)
+                return IntervalState(
+                    hasValidSchedule = true,
+                    currentKey = "ramadan_fast",
+                    nextKey = "maghrib",
+                    currentLabel = "الصيام",
+                    nextLabel = "الإفطار",
+                    progress = (elapsedSec.toFloat() / totalSec.toFloat()).coerceIn(0f, 1f),
+                    elapsedMs = elapsedSec * 1000L,
+                    remainingMs = remainingSec * 1000L,
+                    totalMs = totalSec * 1000L,
+                    isCountUp = false,
+                    countUpRemainingMs = 0L,
+                    remainingTextFallback = formatArabicDuration(remMins, isElapsed = false),
+                    countUpTextFallback = ""
+                )
+            } else {
+                val startSec = if (nowSecOfDay >= mSec) mSec else mSec - 86_400L
+                val endSec = if (nowSecOfDay >= mSec) nextFajrSec else fSec
+                val totalSec = (endSec - startSec).coerceAtLeast(1L)
+                val elapsedSec = (nowSecOfDay - startSec).coerceIn(0L, totalSec)
+                val remainingSec = (totalSec - elapsedSec).coerceAtLeast(0L)
+                val remMins = ceil(remainingSec / 60.0).toInt().coerceAtLeast(0)
+                return IntervalState(
+                    hasValidSchedule = true,
+                    currentKey = "ramadan_night",
+                    nextKey = "fajr",
+                    currentLabel = "الإفطار",
+                    nextLabel = "السحور · الفجر",
+                    progress = (elapsedSec.toFloat() / totalSec.toFloat()).coerceIn(0f, 1f),
+                    elapsedMs = elapsedSec * 1000L,
+                    remainingMs = remainingSec * 1000L,
+                    totalMs = totalSec * 1000L,
+                    isCountUp = false,
+                    countUpRemainingMs = 0L,
+                    remainingTextFallback = formatArabicDuration(remMins, isElapsed = false),
+                    countUpTextFallback = ""
+                )
+            }
+        }
 
         // Islamic midnight = exact halfway point between Maghrib and next Fajr (matches nightCalcUtils.ts).
         val midnightRawSec = mSec + (nextFajrSec - mSec) / 2L
@@ -194,6 +245,8 @@ object NextPrayerProgressWidgetRenderer {
                 "maghrib" -> PeriodColors(0xFFA21CAF.toInt(), 0xFF3B0B47.toInt(), white, 0xFFF0ABFC.toInt())
                 "isha" -> PeriodColors(0xFF5B21B6.toInt(), 0xFF1F0A4A.toInt(), white, 0xFFC4B5FD.toInt())
                 "midnight" -> PeriodColors(0xFF1E3A6E.toInt(), 0xFF091124.toInt(), white, 0xFF7DD3FC.toInt())
+                "ramadan_fast" -> PeriodColors(0xFF065F46.toInt(), 0xFF022C22.toInt(), white, 0xFFFCD34D.toInt())
+                "ramadan_night" -> PeriodColors(0xFF4338CA.toInt(), 0xFF1E1B4B.toInt(), white, 0xFFFDE68A.toInt())
                 else -> PeriodColors(0xFF5B21B6.toInt(), 0xFF1F0A4A.toInt(), white, 0xFFC4B5FD.toInt())
             }
         } else {
@@ -205,6 +258,8 @@ object NextPrayerProgressWidgetRenderer {
                 "maghrib" -> PeriodColors(0xFFBE185D.toInt(), 0xFF701A75.toInt(), white, 0xFFF9A8D4.toInt())
                 "isha" -> PeriodColors(0xFF6D28D9.toInt(), 0xFF3B0764.toInt(), white, 0xFFC4B5FD.toInt())
                 "midnight" -> PeriodColors(0xFF1E3A8A.toInt(), 0xFF0F172A.toInt(), white, 0xFF7DD3FC.toInt())
+                "ramadan_fast" -> PeriodColors(0xFF047857.toInt(), 0xFF064E3B.toInt(), white, 0xFFFCD34D.toInt())
+                "ramadan_night" -> PeriodColors(0xFF4338CA.toInt(), 0xFF1E1B4B.toInt(), white, 0xFFFDE68A.toInt())
                 else -> PeriodColors(0xFF6D28D9.toInt(), 0xFF3B0764.toInt(), white, 0xFFC4B5FD.toInt())
             }
         }
@@ -224,9 +279,41 @@ object NextPrayerProgressWidgetRenderer {
         return period.remaining to period.elapsed
     }
 
+    private val periodArtCache = object : LruCache<Int, Bitmap>(512) {
+        override fun sizeOf(key: Int, value: Bitmap): Int = (value.byteCount / 1024).coerceAtLeast(1)
+    }
+
+    private fun sceneResForPeriod(currentKey: String): Int = when (currentKey) {
+        "fajr" -> R.drawable.widget_look_mosque_scene
+        "sunrise" -> R.drawable.widget_backdrop_light
+        "dhuhr" -> R.drawable.widget_backdrop_light
+        "asr" -> R.drawable.widget_scene_courtyard
+        "maghrib" -> R.drawable.widget_scene_courtyard
+        "isha" -> R.drawable.widget_backdrop_hero
+        "midnight",
+        "ramadan_fast",
+        "ramadan_night" -> R.drawable.widget_scene_ramadan
+        else -> R.drawable.widget_look_mosque_scene
+    }
+
+    private fun loadSmallPeriodPhoto(context: Context, resId: Int): Bitmap? {
+        periodArtCache.get(resId)?.let { if (!it.isRecycled) return it }
+        return try {
+            val opts = BitmapFactory.Options().apply { inSampleSize = 2 }
+            val decoded = BitmapFactory.decodeResource(context.resources, resId, opts) ?: return null
+            val scaled = Bitmap.createScaledBitmap(decoded, 420, 234, true)
+            if (scaled !== decoded) decoded.recycle()
+            periodArtCache.put(resId, scaled)
+            scaled
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     /**
      * Renders the full-surface RTL progress bitmap with solid saturated period colors,
-     * a crisp feathered transition seam, and a subtle hairline border.
+     * a subtle atmospheric period photo underneath the tint, a crisp feathered transition seam,
+     * a glowing circular crest dot, and a subtle hairline border.
      */
     fun renderFullSurfaceBitmap(
         widthPx: Int,
@@ -234,7 +321,8 @@ object NextPrayerProgressWidgetRenderer {
         progress: Float,
         currentKey: String,
         nextKey: String,
-        palette: MainWidgetPalette
+        palette: MainWidgetPalette,
+        context: Context? = null
     ): Bitmap {
         val w = widthPx.coerceAtLeast(240)
         val h = heightPx.coerceAtLeast(96)
@@ -265,6 +353,20 @@ object NextPrayerProgressWidgetRenderer {
         }
         canvas.drawRect(rect, basePaint)
 
+        // Subtle atmospheric period photograph painted gently above the base color
+        // (keeps >= 4.5:1 contrast while giving each prayer period real visual soul)
+        val photo = if (context != null) loadSmallPeriodPhoto(context, sceneResForPeriod(currentKey)) else null
+        if (photo != null) {
+            val cropRatio = w.toFloat() / h.toFloat()
+            val srcW = photo.width
+            val srcH = (srcW / cropRatio).toInt().coerceIn(1, photo.height)
+            val srcTop = ((photo.height - srcH) * 0.48f).toInt().coerceIn(0, photo.height - srcH)
+            val photoPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                alpha = if (palette.isDark) 58 else 48
+            }
+            canvas.drawBitmap(photo, Rect(0, srcTop, srcW, srcTop + srcH), rect, photoPaint)
+        }
+
         // Filled region growing from RIGHT to LEFT (RTL) (elapsed part — solid saturated period color)
         if (p > 0.001f) {
             val fillWidth = w * p
@@ -272,13 +374,13 @@ object NextPrayerProgressWidgetRenderer {
             val featherHalf = 10f
 
             if (p >= 0.999f) {
-                basePaint.color = filledColor
+                basePaint.color = WidgetAppearanceResolver.withAlpha(filledColor, if (photo != null) 216 else 255)
                 canvas.drawRect(rect, basePaint)
             } else {
-                // Solid filled area to the right of the feather zone
+                // Solid filled area to the right of the feather zone (lightly translucent over photo)
                 val solidLeft = (boundaryX + featherHalf).coerceAtMost(w.toFloat())
                 if (solidLeft < w) {
-                    basePaint.color = filledColor
+                    basePaint.color = WidgetAppearanceResolver.withAlpha(filledColor, if (photo != null) 216 else 255)
                     canvas.drawRect(solidLeft, 0f, w.toFloat(), h.toFloat(), basePaint)
                 }
 
@@ -292,20 +394,31 @@ object NextPrayerProgressWidgetRenderer {
                             0f,
                             gradRight,
                             0f,
-                            unfilledColor,
-                            filledColor,
+                            WidgetAppearanceResolver.withAlpha(unfilledColor, if (photo != null) 180 else 255),
+                            WidgetAppearanceResolver.withAlpha(filledColor, if (photo != null) 216 else 255),
                             Shader.TileMode.CLAMP
                         )
                     }
                     canvas.drawRect(gradLeft, 0f, gradRight, h.toFloat(), featherPaint)
                 }
 
-                // Crisp luminous divider line at leading edge
+                // Crisp luminous divider line + glowing circular tip dot at leading edge
                 val crestPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    strokeWidth = 2.4f
-                    color = WidgetAppearanceResolver.withAlpha(accentEdgeColor, 185)
+                    strokeWidth = 2.6f
+                    color = WidgetAppearanceResolver.withAlpha(accentEdgeColor, 195)
                 }
                 canvas.drawLine(boundaryX, 0f, boundaryX, h.toFloat(), crestPaint)
+
+                // Signature glowing crest knob anchored subtly near the lower edge so center text stays unobstructed
+                val dotY = h - 14f
+                val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = WidgetAppearanceResolver.withAlpha(accentEdgeColor, 95)
+                }
+                canvas.drawCircle(boundaryX, dotY, 13f, haloPaint)
+                val corePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = accentEdgeColor
+                }
+                canvas.drawCircle(boundaryX, dotY, 7f, corePaint)
             }
         }
 
@@ -334,7 +447,7 @@ object NextPrayerProgressWidgetRenderer {
         val views = RemoteViews(context.packageName, R.layout.next_prayer_progress_widget_layout)
         val snapshot = WidgetRenderHelper.loadSnapshot(context)
         val state = resolveIntervalState(snapshot)
-        val explicitMode = WidgetAppearancePrefs.loadThemeMode(context, appWidgetId)
+        val explicitMode = WidgetAppearancePrefs.resolveEffectiveThemeMode(context, appWidgetId, snapshot)
         val palette = WidgetAppearanceResolver.resolveMainDayNight(explicitMode)
 
         val minWidthDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250) ?: 250
@@ -348,7 +461,8 @@ object NextPrayerProgressWidgetRenderer {
             progress = state.progress,
             currentKey = state.currentKey,
             nextKey = state.nextKey,
-            palette = palette
+            palette = palette,
+            context = context
         )
         views.setImageViewBitmap(R.id.npp_surface_img, surfaceBmp)
         views.setOnClickPendingIntent(R.id.npp_widget_root, appLaunchIntent)
@@ -393,7 +507,12 @@ object NextPrayerProgressWidgetRenderer {
             }
         } else {
             views.setViewVisibility(R.id.npp_time_mode_label, if (isNarrow) View.GONE else View.VISIBLE)
-            views.setTextViewText(R.id.npp_time_mode_label, "متبقي")
+            val modeCaption = when (state.currentKey) {
+                "ramadan_fast" -> "باقي على الإفطار"
+                "ramadan_night" -> "باقي على الفجر"
+                else -> "متبقي"
+            }
+            views.setTextViewText(R.id.npp_time_mode_label, modeCaption)
             val useLiveCountdown = snapshot.showLiveChronometer && state.remainingMs > 0L
             if (useLiveCountdown) {
                 val base = SystemClock.elapsedRealtime() + state.remainingMs

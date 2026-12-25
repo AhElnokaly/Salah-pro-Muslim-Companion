@@ -149,38 +149,75 @@
                     android:textStyle="bold" />
 
                 <FrameLayout
+                    android:id="@+id/widget_theme_toggle_btn"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:contentDescription="تبديل نهاري أو مسائي">
+
+                    <FrameLayout
+                        android:id="@+id/widget_theme_toggle_bg"
+                        android:layout_width="26dp"
+                        android:layout_height="26dp"
+                        android:layout_gravity="center"
+                        android:background="@drawable/widget_look_sky_ctrl_night">
+
+                        <ImageView
+                            android:id="@+id/widget_theme_toggle_icon"
+                            android:layout_width="13dp"
+                            android:layout_height="13dp"
+                            android:layout_gravity="center"
+                            android:contentDescription="@null"
+                            android:scaleType="fitCenter"
+                            android:src="@drawable/ic_widget_prayer_sun" />
+                    </FrameLayout>
+                </FrameLayout>
+
+                <FrameLayout
                     android:id="@+id/widget_refresh_btn"
-                    android:layout_width="26dp"
-                    android:layout_height="26dp"
-                    android:background="@drawable/widget_look_sky_ctrl_night"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
                     android:contentDescription="تحديث المواقيت">
 
-                    <ImageView
-                        android:id="@+id/widget_refresh_icon"
-                        android:layout_width="13dp"
-                        android:layout_height="13dp"
+                    <FrameLayout
+                        android:id="@+id/widget_refresh_bg"
+                        android:layout_width="26dp"
+                        android:layout_height="26dp"
                         android:layout_gravity="center"
-                        android:contentDescription="@null"
-                        android:scaleType="fitCenter"
-                        android:src="@drawable/ic_widget_refresh" />
+                        android:background="@drawable/widget_look_sky_ctrl_night">
+
+                        <ImageView
+                            android:id="@+id/widget_refresh_icon"
+                            android:layout_width="13dp"
+                            android:layout_height="13dp"
+                            android:layout_gravity="center"
+                            android:contentDescription="@null"
+                            android:scaleType="fitCenter"
+                            android:src="@drawable/ic_widget_refresh" />
+                    </FrameLayout>
                 </FrameLayout>
 
                 <FrameLayout
                     android:id="@+id/widget_settings_btn"
-                    android:layout_width="26dp"
-                    android:layout_height="26dp"
-                    android:layout_marginStart="5dp"
-                    android:background="@drawable/widget_look_sky_ctrl_night"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
                     android:contentDescription="إعدادات الويدجيت">
 
-                    <ImageView
-                        android:id="@+id/widget_settings_icon"
-                        android:layout_width="13dp"
-                        android:layout_height="13dp"
+                    <FrameLayout
+                        android:id="@+id/widget_settings_bg"
+                        android:layout_width="26dp"
+                        android:layout_height="26dp"
                         android:layout_gravity="center"
-                        android:contentDescription="@null"
-                        android:scaleType="fitCenter"
-                        android:src="@drawable/ic_widget_settings" />
+                        android:background="@drawable/widget_look_sky_ctrl_night">
+
+                        <ImageView
+                            android:id="@+id/widget_settings_icon"
+                            android:layout_width="13dp"
+                            android:layout_height="13dp"
+                            android:layout_gravity="center"
+                            android:contentDescription="@null"
+                            android:scaleType="fitCenter"
+                            android:src="@drawable/ic_widget_settings" />
+                    </FrameLayout>
                 </FrameLayout>
             </LinearLayout>
         </LinearLayout>
@@ -343,9 +380,8 @@
 
             <TextView
                 android:id="@+id/widget_progress_title"
-                android:layout_width="0dp"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
                 android:ellipsize="end"
                 android:includeFontPadding="false"
                 android:maxLines="1"
@@ -355,16 +391,49 @@
                 android:textStyle="bold" />
 
             <TextView
-                android:id="@+id/widget_progress_percent"
+                android:id="@+id/widget_streak_text"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:fontFeatureSettings="tnum"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="#F0C674"
+                android:textSize="10.5sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/widget_progress_percent"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
                 android:ellipsize="end"
                 android:fontFeatureSettings="tnum"
+                android:gravity="start"
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:text="٠ من ٥ صلوات"
                 android:textColor="#2AE3AA"
                 android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_smart_action_btn"
+                android:layout_width="wrap_content"
+                android:layout_height="22dp"
+                android:background="@drawable/widget_look_btn_secondary_night"
+                android:ellipsize="end"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:text="أذكار الصباح"
+                android:textColor="#E8F3F1"
+                android:textSize="10sp"
                 android:textStyle="bold" />
         </LinearLayout>
 

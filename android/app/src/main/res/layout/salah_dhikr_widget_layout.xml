@@ -3,29 +3,27 @@
     android:id="@+id/dhikr_widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:padding="1.5dp"
-    android:background="@drawable/widget_card_bg_green">
+    android:background="@drawable/widget_look_surface_night"
+    android:layoutDirection="rtl"
+    android:padding="1dp">
 
     <ImageView
         android:id="@+id/dhikr_mosque_bg"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:scaleType="centerCrop"
-        android:src="@drawable/widget_backdrop_hero"
-        android:contentDescription="خلفية المسجد" />
-
-    <FrameLayout
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:background="@drawable/widget_scrim_bg" />
+        android:contentDescription="@null"
+        android:scaleType="centerCrop" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
-        android:padding="11dp">
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:paddingTop="10dp"
+        android:paddingBottom="10dp">
 
-        <!-- Calm Top Row: Period Indicator + Optional Next Prayer Chip -->
+        <!-- Calm Top Row: Period Label + Next Prayer Chip (Intentional tap to open app) -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -36,16 +34,17 @@
                 android:id="@+id/dhikr_widget_badge"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:background="@drawable/widget_emerald_badge_bg"
+                android:background="@drawable/widget_look_kicker_night"
                 android:ellipsize="end"
+                android:includeFontPadding="false"
                 android:maxLines="1"
-                android:paddingLeft="8dp"
-                android:paddingRight="8dp"
-                android:paddingTop="2dp"
-                android:paddingBottom="2dp"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:paddingTop="3dp"
+                android:paddingBottom="3dp"
                 android:text="ذكر وآية اليوم"
-                android:textColor="#6EE7B7"
-                android:textSize="9sp"
+                android:textColor="#7AF2C9"
+                android:textSize="10sp"
                 android:textStyle="bold" />
 
             <FrameLayout
@@ -57,16 +56,17 @@
                 android:id="@+id/dhikr_widget_next_prayer"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:background="@drawable/widget_badge_bg"
+                android:background="@drawable/widget_look_btn_secondary_night"
                 android:ellipsize="end"
+                android:includeFontPadding="false"
                 android:maxLines="1"
-                android:paddingLeft="7dp"
-                android:paddingRight="7dp"
-                android:paddingTop="2dp"
-                android:paddingBottom="2dp"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:paddingTop="4dp"
+                android:paddingBottom="4dp"
                 android:text="الظهر • 12:54 م"
                 android:textColor="#F0C674"
-                android:textSize="8.5sp"
+                android:textSize="10sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
@@ -74,13 +74,13 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
+            android:layout_marginTop="6dp"
+            android:layout_marginBottom="6dp"
             android:layout_weight="1"
-            android:layout_marginTop="5dp"
-            android:layout_marginBottom="5dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <!-- Main Spiritual Quote (Tap to cycle) -->
+            <!-- Main Spiritual Quote (Tap to cycle dhikr) -->
             <TextView
                 android:id="@+id/dhikr_widget_quote"
                 android:layout_width="0dp"
@@ -88,64 +88,70 @@
                 android:layout_weight="1"
                 android:ellipsize="end"
                 android:gravity="center"
+                android:includeFontPadding="true"
                 android:lineSpacingExtra="2dp"
                 android:maxLines="3"
                 android:paddingEnd="8dp"
                 android:text="«سُبْحَانَ اللَّهِ وَبِحَمْدِهِ ، سُبْحَانَ اللَّهِ الْعَظِيمِ»"
                 android:textColor="#FFFFFF"
-                android:textSize="13sp"
+                android:textSize="13.5sp"
                 android:textStyle="bold" />
 
-            <!-- Hairline Vertical Gold Divider -->
+            <!-- Hairline Vertical Divider -->
             <FrameLayout
                 android:id="@+id/dhikr_counter_divider"
-                android:layout_width="0.75dp"
+                android:layout_width="1dp"
                 android:layout_height="match_parent"
-                android:layout_marginTop="4dp"
-                android:layout_marginBottom="4dp"
-                android:background="#40F0C674" />
+                android:layout_marginTop="6dp"
+                android:layout_marginBottom="6dp"
+                android:background="#234B50" />
 
             <!-- Dedicated Prominent Counter Panel -->
             <LinearLayout
                 android:id="@+id/dhikr_counter_box"
-                android:layout_width="68dp"
+                android:layout_width="72dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:background="@drawable/widget_surface_subtle_bg"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/widget_look_btn_secondary_night"
                 android:gravity="center"
                 android:orientation="vertical"
-                android:paddingTop="5dp"
-                android:paddingBottom="5dp"
-                android:paddingLeft="4dp"
-                android:paddingRight="4dp">
+                android:paddingStart="6dp"
+                android:paddingEnd="6dp"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp">
 
                 <TextView
+                    android:id="@+id/dhikr_counter_label"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:includeFontPadding="false"
                     android:maxLines="1"
                     android:text="العداد"
-                    android:textColor="#94A3B8"
-                    android:textSize="8.5sp"
+                    android:textColor="#B8D2D0"
+                    android:textSize="9.5sp"
                     android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/dhikr_counter_value"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:fontFeatureSettings="tnum"
+                    android:includeFontPadding="false"
                     android:maxLines="1"
                     android:text="٠"
-                    android:textColor="#F0C674"
-                    android:textSize="22sp"
+                    android:textColor="#2AE3AA"
+                    android:textSize="24sp"
                     android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/dhikr_counter_target"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:includeFontPadding="false"
                     android:maxLines="1"
                     android:text="من ٣٣"
-                    android:textColor="#6EE7B7"
-                    android:textSize="8.5sp"
+                    android:textColor="#B8D2D0"
+                    android:textSize="9.5sp"
                     android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
@@ -160,19 +166,21 @@
             <LinearLayout
                 android:id="@+id/dhikr_widget_tasbeeh_btn"
                 android:layout_width="0dp"
-                android:layout_height="30dp"
+                android:layout_height="34dp"
                 android:layout_weight="1.25"
-                android:background="@drawable/widget_tasbeeh_btn_bg"
+                android:background="@drawable/widget_look_btn_primary_night"
                 android:gravity="center"
                 android:orientation="horizontal"
-                android:paddingLeft="8dp"
-                android:paddingRight="8dp">
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp">
 
                 <ImageView
+                    android:id="@+id/dhikr_tasbeeh_icon"
                     android:layout_width="13dp"
                     android:layout_height="13dp"
                     android:layout_marginEnd="5dp"
                     android:contentDescription="@null"
+                    android:scaleType="fitCenter"
                     android:src="@drawable/ic_widget_beads" />
 
                 <TextView
@@ -180,53 +188,64 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:maxLines="1"
                     android:text="سبّح الآن"
-                    android:textColor="#07111F"
-                    android:textSize="10.5sp"
+                    android:textColor="#04211B"
+                    android:textSize="11.5sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
             <LinearLayout
                 android:id="@+id/dhikr_widget_cycle_btn"
                 android:layout_width="wrap_content"
-                android:layout_height="30dp"
+                android:layout_height="34dp"
                 android:layout_marginStart="6dp"
-                android:background="@drawable/widget_khushu_btn_bg"
+                android:background="@drawable/widget_look_btn_secondary_night"
                 android:gravity="center"
                 android:orientation="horizontal"
-                android:paddingLeft="10dp"
-                android:paddingRight="10dp">
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp">
 
                 <ImageView
-                    android:layout_width="11dp"
-                    android:layout_height="11dp"
-                    android:layout_marginEnd="4dp"
+                    android:id="@+id/dhikr_cycle_icon"
+                    android:layout_width="12dp"
+                    android:layout_height="12dp"
+                    android:layout_marginEnd="5dp"
                     android:contentDescription="@null"
+                    android:scaleType="fitCenter"
                     android:src="@drawable/ic_widget_swap" />
 
                 <TextView
                     android:id="@+id/dhikr_cycle_btn_text"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:includeFontPadding="false"
                     android:maxLines="1"
                     android:text="تبديل الذكر"
-                    android:textColor="#E2E8F0"
-                    android:textSize="9.5sp"
+                    android:textColor="#E8F3F1"
+                    android:textSize="10.5sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
-            <ImageView
+            <FrameLayout
                 android:id="@+id/dhikr_widget_reset_btn"
-                android:layout_width="30dp"
-                android:layout_height="30dp"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
                 android:layout_marginStart="5dp"
-                android:background="@drawable/widget_reset_btn_bg"
+                android:background="@drawable/widget_look_ctrl_night"
                 android:contentDescription="إعادة تعيين العداد"
-                android:padding="7dp"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ic_widget_reset"
-                android:visibility="gone" />
+                android:visibility="gone">
+
+                <ImageView
+                    android:id="@+id/dhikr_reset_icon"
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="@null"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_widget_reset" />
+            </FrameLayout>
         </LinearLayout>
     </LinearLayout>
 </RelativeLayout>

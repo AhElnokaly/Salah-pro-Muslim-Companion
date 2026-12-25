@@ -73,31 +73,37 @@
 
             <FrameLayout
                 android:id="@+id/compact_refresh_btn"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
-                android:layout_marginStart="4dp"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
                 android:contentDescription="تحديث">
 
-                <ImageView
-                    android:id="@+id/compact_refresh_btn_bg"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:contentDescription="@null"
-                    android:scaleType="fitXY" />
+                <FrameLayout
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:layout_gravity="center">
 
-                <ImageView
-                    android:id="@+id/compact_refresh_icon"
-                    android:layout_width="13dp"
-                    android:layout_height="13dp"
-                    android:layout_gravity="center"
-                    android:contentDescription="@null"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_widget_refresh" />
+                    <ImageView
+                        android:id="@+id/compact_refresh_btn_bg"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:contentDescription="@null"
+                        android:scaleType="fitXY" />
+
+                    <ImageView
+                        android:id="@+id/compact_refresh_icon"
+                        android:layout_width="13dp"
+                        android:layout_height="13dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="@null"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_widget_refresh" />
+                </FrameLayout>
             </FrameLayout>
         </LinearLayout>
 
-        <!-- Center Hero: Kicker + Prayer Name + Timer + Meta Time -->
+        <!-- Center Hero: Kicker + Prayer Name + Timer + Meta Time (Intentional tap target) -->
         <LinearLayout
+            android:id="@+id/compact_hero_box"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
@@ -114,7 +120,7 @@
                 android:includeFontPadding="true"
                 android:maxLines="1"
                 android:text="الصلاة القادمة"
-                android:textColor="#A8BCBE"
+                android:textColor="#B8D2D0"
                 android:textSize="12sp"
                 android:textStyle="bold" />
 
@@ -127,7 +133,7 @@
                 android:includeFontPadding="true"
                 android:maxLines="1"
                 android:text="صلاة الظهر"
-                android:textColor="#F2F7F6"
+                android:textColor="#FFFFFF"
                 android:textSize="14sp"
                 android:textStyle="bold" />
 
@@ -137,7 +143,7 @@
                 android:layout_height="wrap_content"
                 android:includeFontPadding="true"
                 android:maxLines="1"
-                android:textColor="#F2F7F6"
+                android:textColor="#FFFFFF"
                 android:textSize="20sp"
                 android:textStyle="bold"
                 android:visibility="gone" />
@@ -150,7 +156,7 @@
                 android:includeFontPadding="true"
                 android:maxLines="1"
                 android:text="متبقي ٤٣ دقيقة"
-                android:textColor="#F2F7F6"
+                android:textColor="#FFFFFF"
                 android:textSize="16sp"
                 android:textStyle="bold" />
 

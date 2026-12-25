@@ -1,35 +1,31 @@
 package com.salahpro.app.widget
 
-import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
 import android.os.Bundle
 import android.util.Log
 import android.widget.RemoteViews
 import com.salahpro.app.R
 
 /**
- * Completely standalone AppWidgetProvider for Prayer Hub Premium (مركز الصلاة).
- * Uses unique broadcast actions and PendingIntent request codes (4000–4020)
- * so interactions never collide with existing Hemmaty widgets.
+ * Standalone Wide Design B (4×2) Home Screen Widget («هِمَّتي • المسجد العريض»).
+ *
+ * Reuses the existing [PrayerHubPremiumWidgetProvider] class name & manifest receiver
+ * so installed apps never lose a widget slot or experience duplication with Main Look A (4×3).
+ * Uses per-instance appearance prefs (Day/Night, With Photo / No Photo, Occasion Scene)
+ * configured via [SalahWidgetConfigActivity].
  */
 class PrayerHubPremiumWidgetProvider : AppWidgetProvider() {
 
     companion object {
-        private const val TAG = "PrayerHubPremiumWidget"
+        private const val TAG = "WideLookBWidget"
 
         const val ACTION_PHP_REFRESH = "com.salahpro.app.widget.ACTION_PHP_REFRESH"
         const val ACTION_PHP_MARK_PRAYED = "com.salahpro.app.widget.ACTION_PHP_MARK_PRAYED"
         const val ACTION_PHP_TOGGLE_PRAYER_CELL = "com.salahpro.app.widget.ACTION_PHP_TOGGLE_PRAYER_CELL"
         const val EXTRA_PHP_PRAYER_KEY = "extra_php_prayer_key"
-
-        private const val REQ_LAUNCH_APP = 4000
-        private const val REQ_REFRESH = 4001
-        private const val REQ_MARK_PRAYED = 4002
-        private const val REQ_CELL_BASE = 4010
 
         fun updateAllWidgets(context: Context) {
             try {
@@ -41,8 +37,50 @@ class PrayerHubPremiumWidgetProvider : AppWidgetProvider() {
                     updateWidget(context, manager, id, options)
                 }
             } catch (e: Exception) {
-                Log.e(TAG, "Failed updating all Prayer Hub Premium widgets", e)
+                Log.e(TAG, "Failed updating all Wide Look B widgets", e)
             }
+        }
+
+        fun updateSingleWidget(context: Context, appWidgetId: Int) {
+            if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
+            try {
+                val manager = AppWidgetManager.getInstance(context)
+                val options = manager.getAppWidgetOptions(appWidgetId)
+                updateWidget(context, manager, appWidgetId, options)
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed updating Wide Look B widget id=$appWidgetId", e)
+            }
+        }
+
+        internal fun buildRemoteViews(
+            context: Context,
+            appWidgetId: Int,
+            options: Bundle? = null,
+            overrideTheme: WidgetThemeMode? = null,
+            overrideShowPhoto: Boolean? = null,
+            overrideScene: WidgetBackdropScene? = null,
+            forPreview: Boolean = false
+        ): RemoteViews {
+            val snapshot = WidgetRenderHelper.loadSnapshot(context)
+            val resolvedTheme = WidgetAppearanceResolver.normalizeExplicitTheme(
+                context,
+                overrideTheme ?: WidgetAppearancePrefs.resolveEffectiveThemeMode(context, appWidgetId, snapshot)
+            )
+            val resolvedShowPhoto = overrideShowPhoto ?: WidgetAppearancePrefs.loadShowPhoto(context, appWidgetId)
+            val resolvedScene = overrideScene ?: WidgetAppearancePrefs.loadBackdropScene(context, appWidgetId)
+
+            return SalahWidgetLookRenderer.buildLookRemoteViews(
+                context = context,
+                appWidgetId = appWidgetId,
+                look = WidgetLook.LOOK_B,
+                options = options,
+                resolvedTheme = resolvedTheme,
+                snapshot = snapshot,
+                forPreview = forPreview,
+                showPhoto = resolvedShowPhoto,
+                backdropScene = resolvedScene,
+                actionTargetClass = PrayerHubPremiumWidgetProvider::class.java
+            )
         }
 
         private fun updateWidget(
@@ -52,54 +90,15 @@ class PrayerHubPremiumWidgetProvider : AppWidgetProvider() {
             options: Bundle?
         ) {
             try {
-                val flags = WidgetRenderHelper.pendingIntentFlags()
-                val appLaunchIntent = WidgetRenderHelper.launchAppPendingIntent(context, REQ_LAUNCH_APP)
-
-                val refreshIntent = PendingIntent.getBroadcast(
-                    context,
-                    REQ_REFRESH,
-                    Intent(context, PrayerHubPremiumWidgetProvider::class.java).apply {
-                        action = ACTION_PHP_REFRESH
-                    },
-                    flags
-                )
-
-                val markPrayedIntent = PendingIntent.getBroadcast(
-                    context,
-                    REQ_MARK_PRAYED,
-                    Intent(context, PrayerHubPremiumWidgetProvider::class.java).apply {
-                        action = ACTION_PHP_MARK_PRAYED
-                    },
-                    flags
-                )
-
-                val views = PrayerHubPremiumRenderer.buildRemoteViews(
-                    context = context,
-                    options = options,
-                    appLaunchIntent = appLaunchIntent,
-                    refreshIntent = refreshIntent,
-                    markPrayedIntent = markPrayedIntent,
-                    prayerCellIntentFactory = { canonicalKey, offset ->
-                        PendingIntent.getBroadcast(
-                            context,
-                            REQ_CELL_BASE + offset,
-                            Intent(context, PrayerHubPremiumWidgetProvider::class.java).apply {
-                                action = ACTION_PHP_TOGGLE_PRAYER_CELL
-                                putExtra(EXTRA_PHP_PRAYER_KEY, canonicalKey)
-                            },
-                            flags
-                        )
-                    }
-                )
-
+                val views = buildRemoteViews(context, appWidgetId, options)
                 appWidgetManager.updateAppWidget(appWidgetId, views)
             } catch (e: Exception) {
-                Log.e(TAG, "Error rendering Prayer Hub Premium widget $appWidgetId, using safe fallback", e)
+                Log.e(TAG, "Error rendering Wide Look B widget $appWidgetId, using safe fallback", e)
                 try {
-                    val fallback = RemoteViews(context.packageName, R.layout.prayer_hub_premium_standard_layout)
+                    val fallback = RemoteViews(context.packageName, R.layout.salah_widget_look_b_layout)
                     appWidgetManager.updateAppWidget(appWidgetId, fallback)
                 } catch (inner: Exception) {
-                    Log.e(TAG, "Fallback render failed for Prayer Hub Premium widget", inner)
+                    Log.e(TAG, "Fallback render failed for Wide Look B widget", inner)
                 }
             }
         }
@@ -126,9 +125,15 @@ class PrayerHubPremiumWidgetProvider : AppWidgetProvider() {
         updateWidget(context, appWidgetManager, appWidgetId, newOptions)
     }
 
-    override fun onReceive(context: Context, intent: Intent) {
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        WidgetAppearancePrefs.deleteAll(context, appWidgetIds)
+    }
+
+    override fun onReceive(context: Context, intent: android.content.Intent) {
         when (intent.action) {
-            ACTION_PHP_REFRESH -> {
+            ACTION_PHP_REFRESH,
+            SalahWidgetProvider.ACTION_REFRESH_WIDGET -> {
                 updateAllWidgets(context)
             }
             ACTION_PHP_MARK_PRAYED -> {
@@ -140,9 +145,20 @@ class PrayerHubPremiumWidgetProvider : AppWidgetProvider() {
                 WidgetRenderHelper.togglePrayerByKey(context, prayerKey)
                 WidgetRenderHelper.updateAllHemmatyWidgets(context)
             }
-            else -> {
-                super.onReceive(context, intent)
+            SalahWidgetProvider.ACTION_TOGGLE_THEME_MODE -> {
+                val widgetId = intent.getIntExtra(
+                    SalahWidgetProvider.EXTRA_THEME_WIDGET_ID,
+                    AppWidgetManager.INVALID_APPWIDGET_ID
+                )
+                if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                    val snapshot = WidgetRenderHelper.loadSnapshot(context)
+                    val current = WidgetAppearancePrefs.resolveEffectiveThemeMode(context, widgetId, snapshot)
+                    val next = if (current == WidgetThemeMode.DAY) WidgetThemeMode.NIGHT else WidgetThemeMode.DAY
+                    WidgetAppearancePrefs.saveThemeMode(context, widgetId, next)
+                    updateSingleWidget(context, widgetId)
+                }
             }
+            else -> super.onReceive(context, intent)
         }
     }
 }

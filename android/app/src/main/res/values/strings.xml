@@ -8,10 +8,10 @@
     <string name="widget_label_compact">هِمَّتي • العد التنازلي المصغر (٢×٢)</string>
     <string name="widget_label_strip">هِمَّتي • الشريط الموجز (٤×١)</string>
     <string name="widget_label_dhikr">هِمَّتي • الأذكار والتسبيح (٤×٢)</string>
-    <string name="widget_label_prayer_hub_premium">مركز الصلاة • همتي</string>
-    <string name="widget_desc_prayer_hub_premium">ويدجيت مستقل بتصميم إسلامي فاخر لعرض الصلاة القادمة والخط الزمني وتوثيق الصلاة</string>
-    <string name="widget_label_ramadan">هِمَّتي • العد التنازلي لرمضان</string>
-    <string name="widget_desc_ramadan">ويدجيت مطرز بتصميم يدوي يعرض المتبقي على رمضان ومؤقت الإفطار والسحور تلقائياً</string>
+    <string name="widget_label_prayer_hub_premium">هِمَّتي • المسجد العريض (٤×٢)</string>
+    <string name="widget_desc_prayer_hub_premium">ويدجيت عريض مستقل يعرض الصلاة القادمة والخط الزمني بخلفية مسجد أو لون هادئ قابل للتخصيص</string>
+    <string name="widget_label_ramadan">هِمَّتي • المناسبات ورمضان (مطرز)</string>
+    <string name="widget_desc_ramadan">ويدجيت مطرز ينبهك لصيام الإثنين والخميس والأيام البيض والجمعة ورمضان والأعياد تلقائياً</string>
     <string name="widget_ramadan_cycle_color_desc">تغيير لون نسيج الويدجيت</string>
     <string name="widget_ramadan_refresh_desc">تحديث العد التنازلي الآن</string>
     <string name="widget_config_open_desc">تخصيص مظهر الويدجت</string>

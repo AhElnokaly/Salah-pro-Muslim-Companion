@@ -21,6 +21,8 @@ object WidgetAppearancePrefs {
     private const val SUFFIX_IMAGE_FIT = "_image_fit"
     private const val SUFFIX_SCRIM = "_scrim"
     private const val SUFFIX_LOOK = "_look"
+    private const val SUFFIX_SHOW_PHOTO = "_show_photo"
+    private const val SUFFIX_BACKDROP_SCENE = "_backdrop_scene"
 
     private val KEY_PATTERN = Regex("""^w_(\d+)_""")
 
@@ -65,11 +67,51 @@ object WidgetAppearancePrefs {
     }
 
     /**
+     * Resolves Day vs Night for a widget instance:
+     * - Explicit DAY or NIGHT is always respected (manual Sun/Moon override).
+     * - AUTO or unset follows real solar Sunrise → Maghrib times from [snapshot],
+     *   falling back to system dark mode only if prayer times are missing.
+     */
+    fun resolveEffectiveThemeMode(
+        context: Context,
+        appWidgetId: Int,
+        snapshot: WidgetRenderHelper.WidgetSnapshot? = null
+    ): WidgetThemeMode {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString(prefix(appWidgetId) + SUFFIX_THEME, null)
+        return when {
+            raw.equals(WidgetThemeMode.DAY.storageKey, ignoreCase = true) -> WidgetThemeMode.DAY
+            raw.equals(WidgetThemeMode.NIGHT.storageKey, ignoreCase = true) -> WidgetThemeMode.NIGHT
+            else -> {
+                if (snapshot != null) {
+                    val tz = if (snapshot.widgetTimeZone.isNotBlank()) {
+                        java.util.TimeZone.getTimeZone(snapshot.widgetTimeZone)
+                    } else {
+                        java.util.TimeZone.getDefault()
+                    }
+                    val cal = java.util.Calendar.getInstance(tz)
+                    val nowMin = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
+                    val sunriseMin = WidgetRenderHelper.parseTimeStringToMinutes(snapshot.sunrise)
+                    val maghribMin = WidgetRenderHelper.parseTimeStringToMinutes(snapshot.maghrib)
+                    if (sunriseMin != null && maghribMin != null && maghribMin > sunriseMin) {
+                        return if (nowMin in sunriseMin until maghribMin) WidgetThemeMode.DAY else WidgetThemeMode.NIGHT
+                    }
+                }
+                if (WidgetAppearanceResolver.isSystemDarkMode(context)) WidgetThemeMode.NIGHT else WidgetThemeMode.DAY
+            }
+        }
+    }
+
+    /**
      * Persists ONLY the explicit Day/Night theme for this appWidgetId.
      * Other widget instances and global prayer/Tasbeeh/Dhikr data are untouched.
      */
     fun saveThemeMode(context: Context, appWidgetId: Int, mode: WidgetThemeMode) {
-        val explicit = if (mode == WidgetThemeMode.DAY) WidgetThemeMode.DAY else WidgetThemeMode.NIGHT
+        val explicit = when (mode) {
+            WidgetThemeMode.DAY -> WidgetThemeMode.DAY
+            WidgetThemeMode.NIGHT -> WidgetThemeMode.NIGHT
+            WidgetThemeMode.AUTO -> WidgetThemeMode.AUTO
+        }
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(prefix(appWidgetId) + SUFFIX_THEME, explicit.storageKey)
@@ -77,7 +119,7 @@ object WidgetAppearancePrefs {
     }
 
     /**
-     * Resets only this widget instance's theme preference to the calm Night default.
+     * Resets only this widget instance's theme preference to AUTO (solar sunrise/sunset).
      */
     fun resetThemeMode(context: Context, appWidgetId: Int): WidgetThemeMode {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -89,11 +131,12 @@ object WidgetAppearancePrefs {
 
     /**
      * Loads the visual look for a single widget instance.
-     * Unset or unknown values always resolve to [WidgetLook.CURRENT] so existing widgets stay unchanged.
+     * Unset or legacy wide Look B keys on the main 4x3 widget fall back to [WidgetLook.LOOK_A].
      */
     fun loadLook(context: Context, appWidgetId: Int): WidgetLook {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return WidgetLook.fromKey(prefs.getString(prefix(appWidgetId) + SUFFIX_LOOK, null))
+        val look = WidgetLook.fromKey(prefs.getString(prefix(appWidgetId) + SUFFIX_LOOK, null))
+        return if (look == WidgetLook.LOOK_B) WidgetLook.LOOK_A else look
     }
 
     /**
@@ -112,7 +155,31 @@ object WidgetAppearancePrefs {
             .edit()
             .remove(prefix(appWidgetId) + SUFFIX_LOOK)
             .apply()
-        return WidgetLook.CURRENT
+        return WidgetLook.LOOK_A
+    }
+
+    fun loadShowPhoto(context: Context, appWidgetId: Int): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getBoolean(prefix(appWidgetId) + SUFFIX_SHOW_PHOTO, true)
+    }
+
+    fun saveShowPhoto(context: Context, appWidgetId: Int, showPhoto: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(prefix(appWidgetId) + SUFFIX_SHOW_PHOTO, showPhoto)
+            .apply()
+    }
+
+    fun loadBackdropScene(context: Context, appWidgetId: Int): WidgetBackdropScene {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return WidgetBackdropScene.fromKey(prefs.getString(prefix(appWidgetId) + SUFFIX_BACKDROP_SCENE, null))
+    }
+
+    fun saveBackdropScene(context: Context, appWidgetId: Int, scene: WidgetBackdropScene) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(prefix(appWidgetId) + SUFFIX_BACKDROP_SCENE, scene.storageKey)
+            .apply()
     }
 
     /**
@@ -134,6 +201,8 @@ object WidgetAppearancePrefs {
             .remove(p + SUFFIX_IMAGE_FIT)
             .remove(p + SUFFIX_SCRIM)
             .remove(p + SUFFIX_LOOK)
+            .remove(p + SUFFIX_SHOW_PHOTO)
+            .remove(p + SUFFIX_BACKDROP_SCENE)
             .apply()
     }
 
@@ -148,6 +217,8 @@ object WidgetAppearancePrefs {
                 .remove(p + SUFFIX_IMAGE_FIT)
                 .remove(p + SUFFIX_SCRIM)
                 .remove(p + SUFFIX_LOOK)
+                .remove(p + SUFFIX_SHOW_PHOTO)
+                .remove(p + SUFFIX_BACKDROP_SCENE)
         }
         editor.apply()
     }

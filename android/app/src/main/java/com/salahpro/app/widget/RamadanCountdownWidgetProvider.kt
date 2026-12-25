@@ -26,12 +26,14 @@ class RamadanCountdownWidgetProvider : AppWidgetProvider() {
 
         const val ACTION_RAMADAN_REFRESH = "com.salahpro.app.widget.ACTION_RAMADAN_REFRESH"
         const val ACTION_RAMADAN_CYCLE_COLOR = "com.salahpro.app.widget.ACTION_RAMADAN_CYCLE_COLOR"
+        const val ACTION_RAMADAN_TOGGLE_MODE = "com.salahpro.app.widget.ACTION_RAMADAN_TOGGLE_MODE"
         const val ACTION_RAMADAN_MIDNIGHT_TICK = "com.salahpro.app.widget.ACTION_RAMADAN_MIDNIGHT_TICK"
 
         private const val REQ_LAUNCH_APP = 5000
         private const val REQ_REFRESH = 5001
         private const val REQ_CYCLE_COLOR = 5002
         private const val REQ_MIDNIGHT = 5003
+        private const val REQ_TOGGLE_MODE = 5004
 
         fun updateAllWidgets(context: Context) {
             try {
@@ -76,13 +78,26 @@ class RamadanCountdownWidgetProvider : AppWidgetProvider() {
 
                 views.setContentDescription(
                     R.id.ramadan_widget_root,
-                    "العد التنازلي لرمضان: ${model.heroText} ${model.subText}"
+                    "المناسبات القادمة: ${model.heroText} ${model.subText}"
                 )
 
                 // Tap center/body to launch app
                 views.setOnClickPendingIntent(
                     R.id.ramadan_widget_canvas,
                     WidgetRenderHelper.launchAppPendingIntent(context, REQ_LAUNCH_APP)
+                )
+
+                // Tap top-left corner hotspot to toggle Next Events / Ramadan mode directly
+                views.setOnClickPendingIntent(
+                    R.id.ramadan_widget_toggle_mode_hit,
+                    PendingIntent.getBroadcast(
+                        context,
+                        REQ_TOGGLE_MODE,
+                        Intent(context, RamadanCountdownWidgetProvider::class.java).apply {
+                            action = ACTION_RAMADAN_TOGGLE_MODE
+                        },
+                        flags
+                    )
                 )
 
                 // Tap bottom-left corner hotspot to cycle fabric color directly on home screen
@@ -191,6 +206,10 @@ class RamadanCountdownWidgetProvider : AppWidgetProvider() {
             }
             ACTION_RAMADAN_CYCLE_COLOR -> {
                 RamadanWidgetPrefs.cycleColor(context)
+                updateAllWidgets(context)
+            }
+            ACTION_RAMADAN_TOGGLE_MODE -> {
+                RamadanWidgetPrefs.toggleMode(context)
                 updateAllWidgets(context)
             }
             else -> super.onReceive(context, intent)

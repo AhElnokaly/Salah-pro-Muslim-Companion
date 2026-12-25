@@ -58,39 +58,76 @@
                     android:textStyle="bold" />
 
                 <FrameLayout
+                    android:id="@+id/widget_theme_toggle_btn"
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
+                    android:layout_marginStart="2dp"
+                    android:contentDescription="تبديل نهاري أو مسائي">
+
+                    <FrameLayout
+                        android:id="@+id/widget_theme_toggle_bg"
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:layout_gravity="center"
+                        android:background="@drawable/widget_look_sky_ctrl_night">
+
+                        <ImageView
+                            android:id="@+id/widget_theme_toggle_icon"
+                            android:layout_width="12dp"
+                            android:layout_height="12dp"
+                            android:layout_gravity="center"
+                            android:contentDescription="@null"
+                            android:scaleType="fitCenter"
+                            android:src="@drawable/ic_widget_prayer_sun" />
+                    </FrameLayout>
+                </FrameLayout>
+
+                <FrameLayout
                     android:id="@+id/widget_refresh_btn"
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:layout_marginStart="6dp"
-                    android:background="@drawable/widget_look_sky_ctrl_night"
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
                     android:contentDescription="تحديث المواقيت">
 
-                    <ImageView
-                        android:id="@+id/widget_refresh_icon"
-                        android:layout_width="12dp"
-                        android:layout_height="12dp"
+                    <FrameLayout
+                        android:id="@+id/widget_refresh_bg"
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
                         android:layout_gravity="center"
-                        android:contentDescription="@null"
-                        android:scaleType="fitCenter"
-                        android:src="@drawable/ic_widget_refresh" />
+                        android:background="@drawable/widget_look_sky_ctrl_night">
+
+                        <ImageView
+                            android:id="@+id/widget_refresh_icon"
+                            android:layout_width="12dp"
+                            android:layout_height="12dp"
+                            android:layout_gravity="center"
+                            android:contentDescription="@null"
+                            android:scaleType="fitCenter"
+                            android:src="@drawable/ic_widget_refresh" />
+                    </FrameLayout>
                 </FrameLayout>
 
                 <FrameLayout
                     android:id="@+id/widget_settings_btn"
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:layout_marginStart="4dp"
-                    android:background="@drawable/widget_look_sky_ctrl_night"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
                     android:contentDescription="إعدادات الويدجيت">
 
-                    <ImageView
-                        android:id="@+id/widget_settings_icon"
-                        android:layout_width="12dp"
-                        android:layout_height="12dp"
+                    <FrameLayout
+                        android:id="@+id/widget_settings_bg"
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
                         android:layout_gravity="center"
-                        android:contentDescription="@null"
-                        android:scaleType="fitCenter"
-                        android:src="@drawable/ic_widget_settings" />
+                        android:background="@drawable/widget_look_sky_ctrl_night">
+
+                        <ImageView
+                            android:id="@+id/widget_settings_icon"
+                            android:layout_width="12dp"
+                            android:layout_height="12dp"
+                            android:layout_gravity="center"
+                            android:contentDescription="@null"
+                            android:scaleType="fitCenter"
+                            android:src="@drawable/ic_widget_settings" />
+                    </FrameLayout>
                 </FrameLayout>
             </LinearLayout>
 

@@ -364,15 +364,144 @@ object RamadanWidgetRenderer {
             }
         }
 
-        // Before upcoming Ramadan (default)
+        // Before upcoming Ramadan
         val upcoming = SEASONS.firstOrNull {
             parseYmd(it.startYmd, offset, tz).timeInMillis > now.timeInMillis
         } ?: SEASONS.last()
         val uStart = parseYmd(upcoming.startYmd, offset, tz)
         val daysLeft = max(1, diffCalendarDays(uStart, today0))
         val isTaraweehEve = daysLeft == 1 && now.get(Calendar.HOUR_OF_DAY) >= 16
-        val (hero, sub, isPhrase) = formatArabicDays(daysLeft)
 
+        if (wPrefs.mode == RamadanWidgetPrefs.MODE_EVENTS && !isTaraweehEve) {
+            val hijriStr = dataObj.optString("hijriDate", "")
+            val hijriDay = WidgetRenderHelper.extractHijriDay(hijriStr) ?: 0
+            val dow = now.get(Calendar.DAY_OF_WEEK)
+            val isMuharram = hijriStr.contains("محرم")
+            val isRamadanSoon = daysLeft <= 7
+
+            val nextEventModel = when {
+                isRamadanSoon -> null
+                isMuharram && hijriDay == 9 -> DisplayModel(
+                    kind = "fast_sunnah",
+                    heroText = "تاسوعاء",
+                    subText = "اليوم • صيام مستحب",
+                    metaText = "رمضان بعد $daysLeft يوماً • الفجر ${dataObj.optString("fajr", "").ifBlank { "5:13 ص" }}",
+                    badgeText = "9 محرم • صيام السنة",
+                    isPhrase = true,
+                    showProgress = false,
+                    progressPct = 0,
+                    cityLabel = cityLabel,
+                    hijriYear = upcoming.hijriYear
+                )
+                isMuharram && hijriDay == 10 -> DisplayModel(
+                    kind = "fast_sunnah",
+                    heroText = "عاشوراء",
+                    subText = "اليوم • صيام يُكفّر سنة",
+                    metaText = "رمضان بعد $daysLeft يوماً • الفجر ${dataObj.optString("fajr", "").ifBlank { "5:13 ص" }}",
+                    badgeText = "10 محرم • صيام عاشوراء",
+                    isPhrase = true,
+                    showProgress = false,
+                    progressPct = 0,
+                    cityLabel = cityLabel,
+                    hijriYear = upcoming.hijriYear
+                )
+                hijriDay in 13..15 -> DisplayModel(
+                    kind = "white_days",
+                    heroText = "الأيام البيض",
+                    subText = "اليوم $hijriDay • صيام مستحب",
+                    metaText = "رمضان بعد $daysLeft يوماً",
+                    badgeText = "المناسبات القادمة · $cityLabel",
+                    isPhrase = true,
+                    showProgress = false,
+                    progressPct = 0,
+                    cityLabel = cityLabel,
+                    hijriYear = upcoming.hijriYear
+                )
+                dow == Calendar.MONDAY || dow == Calendar.THURSDAY -> {
+                    val dayName = if (dow == Calendar.MONDAY) "الإثنين" else "الخميس"
+                    DisplayModel(
+                        kind = "fast_sunnah",
+                        heroText = "صيام $dayName",
+                        subText = "اليوم • سُنّة نبوية",
+                        metaText = "رمضان بعد $daysLeft يوماً • المغرب ${dataObj.optString("maghrib", "").ifBlank { "5:38 م" }}",
+                        badgeText = "المناسبات القادمة · $cityLabel",
+                        isPhrase = true,
+                        showProgress = false,
+                        progressPct = 0,
+                        cityLabel = cityLabel,
+                        hijriYear = upcoming.hijriYear
+                    )
+                }
+                dow == Calendar.FRIDAY -> DisplayModel(
+                    kind = "friday",
+                    heroText = "الجمعة",
+                    subText = "سورة الكهف وساعة الإجابة",
+                    metaText = "رمضان بعد $daysLeft يوماً",
+                    badgeText = "المناسبات القادمة · $cityLabel",
+                    isPhrase = true,
+                    showProgress = false,
+                    progressPct = 0,
+                    cityLabel = cityLabel,
+                    hijriYear = upcoming.hijriYear
+                )
+                else -> {
+                    val daysToMon = (Calendar.MONDAY - dow + 7) % 7
+                    val daysToThu = (Calendar.THURSDAY - dow + 7) % 7
+                    val daysToFri = (Calendar.FRIDAY - dow + 7) % 7
+                    val (nextFastLabel, nextFastDays) = if (daysToMon <= daysToThu) {
+                        "صيام الإثنين" to daysToMon
+                    } else {
+                        "صيام الخميس" to daysToThu
+                    }
+                    val whiteDayDelta = if (hijriDay in 1..12) 13 - hijriDay else 999
+                    val maghribRawStr = dataObj.optString("maghrib", "").ifBlank { "17:38" }
+                    val maghribMins = WidgetRenderHelper.parseTimeStringToMinutes(maghribRawStr) ?: (18 * 60)
+                    val nowMins = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
+                    val isAfterMaghrib = nowMins >= maghribMins
+                    val (eventTitle, eventSub, badge) = when {
+                        whiteDayDelta in 1..2 -> Triple(
+                            "الأيام البيض",
+                            when {
+                                whiteDayDelta == 1 && isAfterMaghrib -> "غداً صيام • جهّز نيتك"
+                                whiteDayDelta == 1 -> "غداً • صيام مستحب"
+                                else -> "بعد يومين • صيام مستحب"
+                            },
+                            "المناسبة القادمة · صيام"
+                        )
+                        nextFastDays == 1 -> Triple(
+                            nextFastLabel,
+                            if (isAfterMaghrib) "غداً صيام • جهّز نيتك" else "غداً • سُنّة نبوية",
+                            "المناسبة القادمة · صيام"
+                        )
+                        daysToFri == 1 -> Triple(
+                            "يوم الجمعة",
+                            "غداً • سورة الكهف",
+                            "المناسبة القادمة"
+                        )
+                        else -> Triple(
+                            nextFastLabel,
+                            "بعد ${if (nextFastDays == 2) "يومين" else "$nextFastDays أيام"}",
+                            "المناسبة القادمة · صيام"
+                        )
+                    }
+                    DisplayModel(
+                        kind = "next_event",
+                        heroText = eventTitle,
+                        subText = eventSub,
+                        metaText = "رمضان ${upcoming.hijriYear} بعد $daysLeft يوماً",
+                        badgeText = "$badge · $cityLabel",
+                        isPhrase = true,
+                        showProgress = false,
+                        progressPct = 0,
+                        cityLabel = cityLabel,
+                        hijriYear = upcoming.hijriYear
+                    )
+                }
+            }
+            if (nextEventModel != null) return nextEventModel
+        }
+
+        val (hero, sub, isPhrase) = formatArabicDays(daysLeft)
         val fajrPreview = dataObj.optString("fajr", "").ifBlank { "5:13 ص" }
         val maghribPreview = dataObj.optString("maghrib", "").ifBlank { "5:38 م" }
         val beforeMeta = if (isTaraweehEve) {
@@ -401,6 +530,8 @@ object RamadanWidgetRenderer {
             model.kind == "ramadan" && model.isLastTen -> "#2d1b4e"
             model.kind == "ramadan" -> "#0d4b37"
             model.kind == "arafah" -> "#5a3210"
+            model.kind == "white_days" -> "#0e1f2a"
+            model.kind == "friday" -> "#0c3b3e"
             else -> fallbackHex
         }
     }

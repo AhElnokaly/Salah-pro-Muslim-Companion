@@ -1566,6 +1566,7 @@ class AthanAlarmPlugin : Plugin() {
             val sightingOffset = if (call.data.has("sightingOffset")) call.getInt("sightingOffset") else null
             val useEasternDigits = if (call.data.has("useEasternDigits")) call.getBoolean("useEasternDigits") else null
             val autoSeasonalColor = if (call.data.has("autoSeasonalColor")) call.getBoolean("autoSeasonalColor") else null
+            val mode = call.getString("mode")
 
             com.salahpro.app.widget.RamadanWidgetPrefs.update(
                 context = context,
@@ -1574,7 +1575,8 @@ class AthanAlarmPlugin : Plugin() {
                 showBraid = showBraid,
                 sightingOffset = sightingOffset,
                 useEasternDigits = useEasternDigits,
-                autoSeasonalColor = autoSeasonalColor
+                autoSeasonalColor = autoSeasonalColor,
+                mode = mode
             )
             com.salahpro.app.widget.RamadanCountdownWidgetProvider.updateAllWidgets(context)
             ret.put("success", true)

@@ -106,6 +106,8 @@ export interface AthanAlarmPlugin {
     showBraid?: boolean;
     sightingOffset?: number;
     useEasternDigits?: boolean;
+    autoSeasonalColor?: boolean;
+    mode?: 'events' | 'ramadan';
   }): Promise<{ success: boolean }>;
   checkExactAlarmPermission(): Promise<{ granted: boolean }>;
   requestExactAlarmPermission(): Promise<{ requested: boolean }>;
@@ -1343,6 +1345,7 @@ export interface RamadanWidgetPrefsInput {
   sightingOffset?: number;
   useEasternDigits?: boolean;
   autoSeasonalColor?: boolean;
+  mode?: 'events' | 'ramadan';
 }
 
 export async function syncRamadanWidgetPrefs(prefs: RamadanWidgetPrefsInput): Promise<boolean> {
