@@ -1,11 +1,12 @@
 import React from 'react';
+import { Landmark } from 'lucide-react';
 import { PrayerName, PrayerLog, AppSettings, PendingQadaPrayer, PrayerStatus } from '../types';
 import { getArabicPrayerName } from '../utils/prayerCalc';
-import { safeUUID } from '../utils/uuid';
 import { PrayerObligatorySelector } from './prayer/quickLog/PrayerObligatorySelector';
 import { PrayerSunnahRow } from './prayer/quickLog/PrayerSunnahRow';
 import { PrayerNightPrayersSection } from './prayer/quickLog/PrayerNightPrayersSection';
 import { PrayerContextualGateways } from './prayer/quickLog/PrayerContextualGateways';
+import { logPrayerStatus, setSunnahRakahs } from '../domain/worshipLogging';
 
 type DashboardTab = 'home' | 'salah' | 'quran' | 'adhkar' | 'qibla' | 'fasting' | 'settings' | 'calendar' | 'widgets' | 'alarms' | 'khushu' | 'moon';
 
@@ -47,10 +48,10 @@ export const PrayerQuickLogModal: React.FC<PrayerQuickLogModalProps> = ({
   const log = todayLogs[selectedPrayerToLog] || { status: 'not_yet', sunnahBefore: 0, sunnahAfter: 0 };
   const status = log.status || 'not_yet';
   const prayerDisplayName = getArabicPrayerName(selectedPrayerToLog, now);
-  
+
   const hasSunnahBefore = selectedPrayerToLog === 'Fajr' || selectedPrayerToLog === 'Dhuhr';
   const hasSunnahAfter = selectedPrayerToLog === 'Dhuhr' || selectedPrayerToLog === 'Maghrib' || selectedPrayerToLog === 'Isha';
-  
+
   const sunnahBeforeMax = selectedPrayerToLog === 'Dhuhr' ? 4 : 2;
   const sunnahAfterMax = 2;
 
@@ -67,46 +68,49 @@ export const PrayerQuickLogModal: React.FC<PrayerQuickLogModalProps> = ({
   const isLoggedDone = status === 'A' || status === 'B';
 
   const handleSelectStatus = (newStatus: PrayerStatus) => {
-    const existingLog = todayLogs[selectedPrayerToLog] || { status: 'not_yet', sunnahBefore: 0, sunnahAfter: 0 };
-    setPrayerLogs(prev => ({
-      ...prev,
-      [todayStr]: {
-        ...todayLogs,
-        [selectedPrayerToLog]: { ...existingLog, status: newStatus }
-      }
-    }));
+    const action = {
+      prayer: selectedPrayerToLog,
+      status: newStatus,
+      gender: settings.gender,
+      hijriOffset: settings.hijriOffset,
+      hijriDateString: hijriFullString,
+      todayStr,
+    };
 
-    if (newStatus === 'D') {
-      const alreadyPending = pendingQadaPrayers.some(
-        q => q.date === todayStr && q.prayerName === selectedPrayerToLog
+    const check = logPrayerStatus(
+      { prayerLogs: { [todayStr]: todayLogs }, pendingQadaPrayers },
+      todayStr,
+      action
+    );
+    if (!check.ok) return;
+
+    setPrayerLogs(prev => {
+      const res = logPrayerStatus({ prayerLogs: prev, pendingQadaPrayers }, todayStr, action);
+      return res.ok ? res.state.prayerLogs : prev;
+    });
+
+    setPendingQadaPrayers(prevQada => {
+      const res = logPrayerStatus(
+        { prayerLogs: { [todayStr]: todayLogs }, pendingQadaPrayers: prevQada },
+        todayStr,
+        action
       );
-      if (!alreadyPending) {
-        const newQada: PendingQadaPrayer = {
-          id: safeUUID(),
-          date: todayStr,
-          hijriDate: hijriFullString,
-          prayerName: selectedPrayerToLog
-        };
-        setPendingQadaPrayers(prev => [...prev, newQada]);
-      }
-    } else {
-      setPendingQadaPrayers(prev => prev.filter(
-        q => !(q.date === todayStr && q.prayerName === selectedPrayerToLog)
-      ));
-    }
+      return res.ok ? res.state.pendingQadaPrayers : prevQada;
+    });
   };
 
   const handleToggleCompleteSunnah = (type: 'before' | 'after', targetAmount: number) => {
-    setPrayerLogs(prev => ({
-      ...prev,
-      [todayStr]: {
-        ...todayLogs,
-        [selectedPrayerToLog]: {
-          ...log,
-          [type === 'before' ? 'sunnahBefore' : 'sunnahAfter']: targetAmount
-        }
-      }
-    }));
+    const enforcedMax = selectedPrayerToLog === 'Dhuhr' && type === 'before' ? 4 : 2;
+    setPrayerLogs(prev => {
+      const res = setSunnahRakahs({ prayerLogs: prev }, todayStr, {
+        prayer: selectedPrayerToLog,
+        sunnahType: type,
+        rakahs: targetAmount,
+        max: enforcedMax,
+        todayStr,
+      });
+      return res.ok ? res.state.prayerLogs : prev;
+    });
   };
 
   const handleNavigateToAdhkar = () => {
@@ -126,21 +130,21 @@ export const PrayerQuickLogModal: React.FC<PrayerQuickLogModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/60 dark:bg-black/80 backdrop-blur-xs flex items-end sm:items-center justify-center p-4 z-50 animate-fade-in" dir="rtl">
+    <div className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-4 z-50" dir="rtl">
       <div
         role="dialog"
         aria-modal="true"
         aria-label={`نافذة تسجيل صلاة ${prayerDisplayName}`}
-        className="bg-white dark:bg-[#161d26] w-full max-w-md rounded-t-3xl sm:rounded-3xl p-6 border border-slate-100 dark:border-slate-800 shadow-2xl space-y-5"
+        className="bg-surface-card w-full max-w-md rounded-t-[var(--radius-card)] sm:rounded-[var(--radius-card)] p-6 border border-line shadow-2xl space-y-5"
       >
         {/* Header */}
         <div className="text-center space-y-1">
-          <div className="w-12 h-1 bg-slate-200 dark:bg-slate-700 rounded-full mx-auto mb-2 sm:hidden" />
-          <h3 className="text-lg font-black text-slate-800 dark:text-white flex items-center justify-center gap-2">
-            <span aria-hidden="true">🕌</span>
-            صلاة {prayerDisplayName}
+          <div className="w-12 h-1 bg-line rounded-full mx-auto mb-2 sm:hidden" />
+          <h3 className="text-lg font-black text-text-primary flex items-center justify-center gap-2">
+            <Landmark className="w-5 h-5 text-accent-text shrink-0" />
+            <span>صلاة {prayerDisplayName}</span>
           </h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-text-muted">
             سجل فريضة وسنن صلاة {prayerDisplayName} في مكان واحد
           </p>
         </div>
@@ -155,7 +159,7 @@ export const PrayerQuickLogModal: React.FC<PrayerQuickLogModalProps> = ({
         {/* 2. Sunnah Prayers Section */}
         {(hasSunnahBefore || hasSunnahAfter) && (
           <div className="space-y-2.5 pt-1">
-            <span className="text-xs font-extrabold text-slate-400 dark:text-slate-500 block">
+            <span className="text-xs font-extrabold text-text-muted block">
               السنن الرواتب المصاحبة
             </span>
             <div className="space-y-2">
@@ -214,7 +218,7 @@ export const PrayerQuickLogModal: React.FC<PrayerQuickLogModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="flex-1 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-2xl text-center transition-all cursor-pointer shadow-md shadow-emerald-200/50 dark:shadow-none hover:scale-[1.01] active:scale-[0.99]"
+            className="flex-1 min-h-11 py-3 bg-accent hover:bg-accent/90 text-white font-black rounded-[var(--radius-row)] text-center transition-colors cursor-pointer"
             aria-label="حفظ وإغلاق نافذة تسجيل الصلاة"
           >
             حفظ وإغلاق
@@ -222,7 +226,7 @@ export const PrayerQuickLogModal: React.FC<PrayerQuickLogModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="px-5 py-3 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold rounded-2xl text-center hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+            className="min-h-11 px-5 py-3 bg-surface-raised border border-line text-text-secondary font-bold rounded-[var(--radius-row)] text-center hover:text-text-primary transition-colors cursor-pointer"
             aria-label="إلغاء نافذة تسجيل الصلاة"
           >
             إلغاء

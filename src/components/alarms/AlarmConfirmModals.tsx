@@ -4,6 +4,7 @@
  */
 
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { Trash2, RotateCcw } from 'lucide-react';
 import { AlarmConfig } from '../../types';
 
@@ -20,25 +21,25 @@ export const AlarmDeleteConfirmModal: React.FC<AlarmDeleteConfirmModalProps> = (
 }) => {
   if (!alarmToDelete) return null;
 
-  return (
-    <div 
-      className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-fade-in"
+  const modalContent = (
+    <div
+      className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
       onClick={onClose}
     >
-      <div 
-        className="w-full max-w-sm bg-white dark:bg-[#151c27] rounded-3xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4 text-center"
+      <div
+        className="w-full max-w-sm bg-surface-card rounded-[var(--radius-card)] p-5 sm:p-6 border border-line shadow-2xl space-y-4 text-center"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="w-12 h-12 rounded-2xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 mx-auto flex items-center justify-center">
+        <div className="w-12 h-12 rounded-[var(--radius-row)] bg-danger/10 border border-danger/25 text-danger mx-auto flex items-center justify-center">
           <Trash2 className="w-6 h-6" />
         </div>
 
         <div className="space-y-1">
-          <h3 className="text-base font-black text-slate-850 dark:text-slate-100">
+          <h3 className="text-base font-black text-text-primary">
             حذف المنبه
           </h3>
-          <p className="text-xs font-bold text-slate-500 dark:text-slate-400">
-            هل أنت متأكد من رغبتك في حذف تنبيه <span className="text-rose-600 dark:text-rose-400 font-black">"{alarmToDelete.title}"</span>؟
+          <p className="text-xs font-medium text-text-secondary">
+            هل أنت متأكد من رغبتك في حذف تنبيه <span className="text-danger font-black">"{alarmToDelete.title}"</span>؟
           </p>
         </div>
 
@@ -46,14 +47,14 @@ export const AlarmDeleteConfirmModal: React.FC<AlarmDeleteConfirmModalProps> = (
           <button
             type="button"
             onClick={onClose}
-            className="py-2.5 px-4 rounded-xl text-xs font-black text-slate-600 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-750 transition-colors cursor-pointer"
+            className="min-h-11 py-2.5 px-4 rounded-[var(--radius-row)] text-xs font-black text-text-secondary bg-surface-raised border border-line hover:text-text-primary transition-colors cursor-pointer"
           >
             إلغاء
           </button>
           <button
             type="button"
             onClick={onConfirm}
-            className="py-2.5 px-4 rounded-xl text-xs font-black text-white bg-rose-600 hover:bg-rose-700 shadow-md transition-all active:scale-98 cursor-pointer"
+            className="min-h-11 py-2.5 px-4 rounded-[var(--radius-row)] text-xs font-black text-white bg-danger hover:bg-danger/90 transition-colors cursor-pointer"
           >
             نعم، احذف
           </button>
@@ -61,6 +62,12 @@ export const AlarmDeleteConfirmModal: React.FC<AlarmDeleteConfirmModalProps> = (
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(modalContent, document.body);
+  }
+
+  return modalContent;
 };
 
 interface AlarmRestoreConfirmModalProps {
@@ -76,25 +83,25 @@ export const AlarmRestoreConfirmModal: React.FC<AlarmRestoreConfirmModalProps> =
 }) => {
   if (!isOpen) return null;
 
-  return (
-    <div 
-      className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-fade-in"
+  const modalContent = (
+    <div
+      className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
       onClick={onClose}
     >
-      <div 
-        className="w-full max-w-sm bg-white dark:bg-[#151c27] rounded-3xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4 text-center"
+      <div
+        className="w-full max-w-sm bg-surface-card rounded-[var(--radius-card)] p-5 sm:p-6 border border-line shadow-2xl space-y-4 text-center"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="w-12 h-12 rounded-2xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 mx-auto flex items-center justify-center">
+        <div className="w-12 h-12 rounded-[var(--radius-row)] bg-gold/10 border border-gold/25 text-gold-text mx-auto flex items-center justify-center">
           <RotateCcw className="w-6 h-6" />
         </div>
 
         <div className="space-y-1">
-          <h3 className="text-base font-black text-slate-850 dark:text-slate-100">
+          <h3 className="text-base font-black text-text-primary">
             استعادة التنبيهات الافتراضية
           </h3>
-          <p className="text-xs font-bold text-slate-500 dark:text-slate-400">
-            هل تريد استعادة قائمة التنبيهات الافتراضية (قبل الصلاة، بعد الصلاة، الضحى، قيام الليل)؟
+          <p className="text-xs font-medium text-text-secondary">
+            هل تريد استعادة قائمة التنبيهات الافتراضية (صلاة الضحى، أذكار الصباح، أذكار المساء، قيام الليل)؟
           </p>
         </div>
 
@@ -102,14 +109,14 @@ export const AlarmRestoreConfirmModal: React.FC<AlarmRestoreConfirmModalProps> =
           <button
             type="button"
             onClick={onClose}
-            className="py-2.5 px-4 rounded-xl text-xs font-black text-slate-600 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-750 transition-colors cursor-pointer"
+            className="min-h-11 py-2.5 px-4 rounded-[var(--radius-row)] text-xs font-black text-text-secondary bg-surface-raised border border-line hover:text-text-primary transition-colors cursor-pointer"
           >
             إلغاء
           </button>
           <button
             type="button"
             onClick={onConfirm}
-            className="py-2.5 px-4 rounded-xl text-xs font-black text-white bg-emerald-600 hover:bg-emerald-700 shadow-md transition-all active:scale-98 cursor-pointer"
+            className="min-h-11 py-2.5 px-4 rounded-[var(--radius-row)] text-xs font-black text-white bg-accent hover:bg-accent/90 transition-colors cursor-pointer"
           >
             استعادة الآن
           </button>
@@ -117,4 +124,10 @@ export const AlarmRestoreConfirmModal: React.FC<AlarmRestoreConfirmModalProps> =
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(modalContent, document.body);
+  }
+
+  return modalContent;
 };

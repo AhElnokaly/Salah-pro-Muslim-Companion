@@ -3,6 +3,9 @@ import { parseTimeToMinutes } from '../utils/prayerCalc';
 import { PrayerTimes, AlarmConfig } from '../types';
 import { prayerCanonicalNames } from '../domain/notifications/prayerCanonicalNames';
 import { KhushuSettings } from '../domain/khushu/khushuTypes';
+import { computeKhushuStartMs, resolveKhushuIqamaOffset } from '../domain/khushu/khushuFlowUtils';
+import { isDiagAlarmId } from '../diagnostics/tests/diagTypes';
+import { safeGetJSON } from '../utils/storage';
 
 export interface PrayerTimeAlarm {
   prayerKey: string;
@@ -15,6 +18,13 @@ export interface PrayerTimeAlarm {
   soundType?: string;
   notifyMode?: string;
   autoKhushu?: boolean;
+  snoozeOf?: string;
+  listOrder?: number;
+}
+
+export interface ScheduleFailureSampleItem {
+  requestCode: number;
+  errorType: string;
 }
 
 export interface ScheduleAthanResult {
@@ -22,6 +32,8 @@ export interface ScheduleAthanResult {
   addedCount?: number;
   removedCount?: number;
   retainedCount?: number;
+  failedCount?: number;
+  failedSample?: ScheduleFailureSampleItem[];
   exactAlarmPermissionMissing?: boolean;
 }
 
@@ -30,7 +42,10 @@ export interface ReconcileAthanResult {
   addedCount: number;
   removedCount: number;
   retainedCount: number;
+  failedCount?: number;
+  failedSample?: ScheduleFailureSampleItem[];
   exactAlarmPermissionMissing?: boolean;
+  pi_missing_before?: string;
 }
 
 export interface ScheduledAlarmItem extends PrayerTimeAlarm {
@@ -73,12 +88,55 @@ export interface AthanAlarmPlugin {
   cancelAllAlarms(): Promise<{ cancelled: boolean }>;
   cancelAlarm(options: { alarmId?: string; requestCode?: number }): Promise<{ cancelled: boolean; requestCode?: number }>;
   updateWidgetData(options: { data: Record<string, any>; cityName: string }): Promise<{ updated: boolean }>;
+  consumeWidgetPrayerLogs?(): Promise<{ logs: Array<{ eventId?: string; dateKey: string; prayerKey: string; status: string; timestamp: number }> }>;
+  ackWidgetPrayerLogs?(options: { eventIds: string[] }): Promise<{ removed: number }>;
+  consumeWidgetTasbeehLogs?(): Promise<{ logs: Array<{ dateKey: string; delta: number; totalCount: number; timestamp: number }> }>;
+  requestPinWidget?(options: { kind: NativeWidgetKind }): Promise<{ supported: boolean; requested: boolean }>;
+  updatePrayerHubPremiumPrefs?(options: {
+    theme?: 'auto' | 'navy' | 'emerald' | 'onyx';
+    showMosqueImage?: boolean;
+    showHijriDate?: boolean;
+    showPrayerTimeline?: boolean;
+    showMoonPhase?: boolean;
+    presentationMode?: 'auto' | 'compact' | 'standard' | 'expanded';
+  }): Promise<{ success: boolean }>;
+  updateRamadanWidgetPrefs?(options: {
+    bgHex?: string;
+    texture?: 'carpet' | 'wool' | 'plain';
+    showBraid?: boolean;
+    sightingOffset?: number;
+    useEasternDigits?: boolean;
+    autoSeasonalColor?: boolean;
+    mode?: 'events' | 'ramadan';
+  }): Promise<{ success: boolean }>;
   checkExactAlarmPermission(): Promise<{ granted: boolean }>;
   requestExactAlarmPermission(): Promise<{ requested: boolean }>;
   checkBatteryOptimization(): Promise<{ isOptimized: boolean; isIgnoringBatteryOptimizations: boolean }>;
   requestIgnoreBatteryOptimization(): Promise<{ requested: boolean }>;
   checkNotificationPermission(): Promise<{ granted: boolean; status: string }>;
   requestNotificationPermission(): Promise<{ granted: boolean; status: string }>;
+  checkOverlayPermission?(): Promise<{ granted: boolean; canUseFullScreenIntent: boolean; sdkInt: number }>;
+  requestOverlayPermission?(): Promise<{ requested: boolean; granted: boolean }>;
+  requestFullScreenIntentPermission?(): Promise<{ requested: boolean; granted: boolean }>;
+  clearAthanLockScreenFlags?(): Promise<{ cleared: boolean }>;
+  triggerAthanOverlayTest?(options?: { prayerName?: string; delaySeconds?: number }): Promise<{
+    triggered: boolean;
+    delaySeconds: number;
+    overlayGranted: boolean;
+  }>;
+  checkLocationPermission?(): Promise<{ granted: boolean; fineGranted?: boolean; coarseGranted?: boolean; status: string }>;
+  requestAndGetLocation?(): Promise<{
+    granted: boolean;
+    available: boolean;
+    latitude?: number;
+    longitude?: number;
+    accuracy?: number;
+    provider?: string;
+    gpsDisabled?: boolean;
+    errorReason?: 'permission_denied' | 'gps_disabled' | 'unavailable';
+    webFallback?: boolean;
+  }>;
+  openLocationSettings?(options?: { appPermissions?: boolean }): Promise<{ opened: boolean }>;
   openNotificationSettings?(): Promise<{ opened: boolean }>;
   sendNotification?(options: { title: string; body: string; soundType?: string }): Promise<{ success: boolean; notificationId?: number }>;
   updateOngoingPrayerNotification?(options: { enabled: boolean; title?: string; body?: string; targetTimestamp?: number }): Promise<{ success: boolean; posted?: boolean; cleared?: boolean }>;
@@ -86,7 +144,15 @@ export interface AthanAlarmPlugin {
   openInstallPermissionSettings?(): Promise<{ opened: boolean }>;
   downloadAndInstallApk?(options: { url: string }): Promise<{ success: boolean; message?: string }>;
   stopAthan?(): Promise<{ stopped: boolean }>;
+  stopCustomAlarm?(options: { alarmId: string; snoozeOf?: string }): Promise<{ stopped: boolean }>;
   isNativeAthanRunning?(): Promise<{ isRunning: boolean }>;
+  updateAthanPreferences?(options: {
+    athan_enabled_Fajr?: boolean;
+    athan_enabled_Dhuhr?: boolean;
+    athan_enabled_Asr?: boolean;
+    athan_enabled_Maghrib?: boolean;
+    athan_enabled_Isha?: boolean;
+  }): Promise<{ success: boolean }>;
   setNativeAthanFiles?(options: {
     paths?: NativeAthanPathsMap;
     generalPath?: string;
@@ -103,7 +169,52 @@ export interface AthanAlarmPlugin {
   listAthanCache?(): Promise<Record<string, { exists: boolean; sizeBytes: number }>>;
   getLastAthanPlay?(): Promise<LastAthanPlayRecord>;
   getAlarmDiagnostics?(): Promise<AlarmDiagnosticsResult>;
+  getNativeEventLog?(options?: { limit?: number }): Promise<NativeEventLogResult>;
+  logRingDiagnosticEvent?(options: RingDiagnosticEvent): Promise<{ logged: boolean }>;
+  getRingDiagnosticLog?(options?: { limit?: number }): Promise<RingDiagnosticLogResult>;
+  setRingCoordinatorEnabled?(options: { enabled: boolean }): Promise<{ enabled: boolean }>;
+  getRingCoordinatorEnabled?(): Promise<{ enabled: boolean }>;
+  enqueueTestAthanForDiagnostics?(options: {
+    testsDevMode: boolean;
+    soundRawName?: string;
+    prayerKey?: string;
+    title?: string;
+    delayMs?: number;
+  }): Promise<{
+    enqueued: boolean;
+    triggerId?: string;
+    requestId?: string;
+    prayerKey?: string;
+    soundRawName?: string;
+    scheduledEnqueueAtMs?: number;
+  }>;
   addListener?(eventName: string, listenerFunc: (data: any) => void): Promise<any>;
+}
+
+export interface RingDiagnosticEvent {
+  timeMs?: number;
+  source: 'JS' | 'NATIVE' | string;
+  alarmType: string;
+  alarmId: string;
+  stage: string;
+  details?: string;
+}
+
+export interface RingDiagnosticLogResult {
+  events: RingDiagnosticEvent[];
+  total: number;
+}
+
+export interface NativeLogEvent {
+  timestampMs: number;
+  event: string;
+  details: string;
+  error?: string;
+}
+
+export interface NativeEventLogResult {
+  events: NativeLogEvent[];
+  total: number;
 }
 
 export interface SavedNativeAlarmItem {
@@ -115,6 +226,10 @@ export interface SavedNativeAlarmItem {
   soundType?: string;
   isFajr?: boolean;
   isCurrentlyScheduled?: boolean;
+  notifyMode?: string;
+  autoKhushu?: boolean;
+  durationMinutes?: number;
+  khushuMode?: string;
 }
 
 export interface AthanFireEventRecord {
@@ -133,6 +248,59 @@ export interface AlarmDiagnosticsResult {
   isIgnoringBatteryOptimizations: boolean;
   canScheduleExactAlarms: boolean;
   standbyBucket: number;
+  nativeEvents?: NativeLogEvent[];
+  lastDeviceBootTimestamp?: number;
+  lastReconcileFailedCount?: number;
+  lastReconcileFailedSample?: ScheduleFailureSampleItem[];
+  lastReconcileAtMs?: number;
+}
+
+export interface ScheduledAlarmCountsByType {
+  athan: number;
+  prealert: number;
+  postalert: number;
+  khushu: number;
+  custom: number;
+  other: number;
+  total: number;
+}
+
+export function groupScheduledAlarmsByType(
+  alarms?: Array<{ alarmType?: string }> | null
+): ScheduledAlarmCountsByType {
+  const counts: ScheduledAlarmCountsByType = {
+    athan: 0,
+    prealert: 0,
+    postalert: 0,
+    khushu: 0,
+    custom: 0,
+    other: 0,
+    total: 0,
+  };
+
+  if (!alarms || !Array.isArray(alarms)) {
+    return counts;
+  }
+
+  for (const alarm of alarms) {
+    counts.total++;
+    const type = (alarm?.alarmType || '').toLowerCase().trim();
+    if (type === 'athan') {
+      counts.athan++;
+    } else if (type === 'prealert') {
+      counts.prealert++;
+    } else if (type === 'postalert') {
+      counts.postalert++;
+    } else if (type === 'khushu') {
+      counts.khushu++;
+    } else if (type === 'custom') {
+      counts.custom++;
+    } else {
+      counts.other++;
+    }
+  }
+
+  return counts;
 }
 
 export interface LastAthanPlayRecord {
@@ -162,11 +330,26 @@ const AthanAlarm = registerPlugin<AthanAlarmPlugin>('AthanAlarm', {
     scheduleAthanAlarms: async (options) => {
       lastScheduledOptions = options;
       console.log('[AthanAlarm Plugin]: Web fallback simulation for scheduling native alarms:', options.times.length);
-      return { scheduledCount: options.times.length, addedCount: options.times.length, removedCount: 0, retainedCount: 0 };
+      return {
+        scheduledCount: options.times.length,
+        addedCount: options.times.length,
+        removedCount: 0,
+        retainedCount: 0,
+        failedCount: 0,
+        failedSample: [],
+      };
     },
     reconcileAthanAlarms: async (options) => {
       console.log('[AthanAlarm Plugin]: Web fallback simulation for reconciling native alarms:', options.times.length);
-      return { scheduledCount: options.times.length, addedCount: options.times.length, removedCount: 0, retainedCount: 0 };
+      return {
+        scheduledCount: options.times.length,
+        addedCount: options.times.length,
+        removedCount: 0,
+        retainedCount: 0,
+        failedCount: 0,
+        failedSample: [],
+        pi_missing_before: '0/0',
+      };
     },
     getScheduledAlarms: async () => {
       console.log('[AthanAlarm Plugin]: Web fallback getScheduledAlarms');
@@ -220,11 +403,48 @@ const AthanAlarm = registerPlugin<AthanAlarmPlugin>('AthanAlarm', {
         isIgnoringBatteryOptimizations: true,
         canScheduleExactAlarms: true,
         standbyBucket: 10,
+        nativeEvents: [],
+        lastReconcileFailedCount: 0,
+        lastReconcileFailedSample: [],
+        lastReconcileAtMs: 0,
       };
+    },
+    getNativeEventLog: async () => {
+      return { events: [], total: 0 };
+    },
+    logRingDiagnosticEvent: async () => {
+      return { logged: false };
+    },
+    getRingDiagnosticLog: async () => {
+      return { events: [], total: 0 };
+    },
+    setRingCoordinatorEnabled: async () => {
+      return { enabled: false };
+    },
+    getRingCoordinatorEnabled: async () => {
+      return { enabled: false };
+    },
+    enqueueTestAthanForDiagnostics: async () => {
+      return { enqueued: false };
+    },
+    stopCustomAlarm: async () => {
+      return { stopped: true };
     },
     updateWidgetData: async (options) => {
       console.log('[AthanAlarm Plugin]: Web fallback for updating widget data:', options);
       return { updated: true };
+    },
+    consumeWidgetPrayerLogs: async () => {
+      return { logs: [] };
+    },
+    ackWidgetPrayerLogs: async () => {
+      return { removed: 0 };
+    },
+    consumeWidgetTasbeehLogs: async () => {
+      return { logs: [] };
+    },
+    requestPinWidget: async () => {
+      return { supported: false, requested: false };
     },
     checkExactAlarmPermission: async () => {
       return { granted: true };
@@ -248,6 +468,34 @@ const AthanAlarm = registerPlugin<AthanAlarmPlugin>('AthanAlarm', {
         return { granted: res === 'granted', status: res };
       }
       return { granted: false, status: 'denied' };
+    },
+    checkOverlayPermission: async () => {
+      return { granted: true, canUseFullScreenIntent: true, sdkInt: 0 };
+    },
+    requestOverlayPermission: async () => {
+      return { requested: false, granted: true };
+    },
+    requestFullScreenIntentPermission: async () => {
+      return { requested: false, granted: true };
+    },
+    clearAthanLockScreenFlags: async () => {
+      return { cleared: true };
+    },
+    triggerAthanOverlayTest: async (options) => {
+      return {
+        triggered: true,
+        delaySeconds: options?.delaySeconds ?? 0,
+        overlayGranted: true,
+      };
+    },
+    checkLocationPermission: async () => {
+      return { granted: false, status: 'prompt' };
+    },
+    requestAndGetLocation: async () => {
+      return { granted: false, available: false, webFallback: true };
+    },
+    openLocationSettings: async () => {
+      return { opened: false };
     },
     openNotificationSettings: async () => {
       return { opened: true };
@@ -313,6 +561,125 @@ export async function openAppNotificationSettings(): Promise<boolean> {
     return false;
   } catch (err) {
     console.warn('[AthanAlarm]: Failed to open notification settings:', err);
+    return false;
+  }
+}
+
+export interface OverlayPermissionStatus {
+  granted: boolean;
+  canUseFullScreenIntent: boolean;
+  sdkInt: number;
+}
+
+export async function checkAthanOverlayPermissions(): Promise<OverlayPermissionStatus> {
+  try {
+    if (Capacitor.isNativePlatform() && AthanAlarm.checkOverlayPermission) {
+      const res = await AthanAlarm.checkOverlayPermission();
+      return {
+        granted: Boolean(res.granted),
+        canUseFullScreenIntent: Boolean(res.canUseFullScreenIntent),
+        sdkInt: Number(res.sdkInt ?? 0),
+      };
+    }
+    return { granted: true, canUseFullScreenIntent: true, sdkInt: 0 };
+  } catch (err) {
+    console.warn('[AthanAlarm]: Failed to check overlay permissions:', err);
+    return { granted: false, canUseFullScreenIntent: false, sdkInt: 0 };
+  }
+}
+
+export async function requestOverlayPermission(): Promise<{ requested: boolean; granted: boolean }> {
+  try {
+    if (Capacitor.isNativePlatform() && AthanAlarm.requestOverlayPermission) {
+      const res = await AthanAlarm.requestOverlayPermission();
+      return { requested: Boolean(res.requested), granted: Boolean(res.granted) };
+    }
+    return { requested: false, granted: true };
+  } catch (err) {
+    console.warn('[AthanAlarm]: Failed to request overlay permission:', err);
+    return { requested: false, granted: false };
+  }
+}
+
+export async function requestFullScreenIntentPermission(): Promise<{ requested: boolean; granted: boolean }> {
+  try {
+    if (Capacitor.isNativePlatform() && AthanAlarm.requestFullScreenIntentPermission) {
+      const res = await AthanAlarm.requestFullScreenIntentPermission();
+      return { requested: Boolean(res.requested), granted: Boolean(res.granted) };
+    }
+    return { requested: false, granted: true };
+  } catch (err) {
+    console.warn('[AthanAlarm]: Failed to request full-screen intent permission:', err);
+    return { requested: false, granted: false };
+  }
+}
+
+export async function clearAthanLockScreenFlags(): Promise<void> {
+  try {
+    if (Capacitor.isNativePlatform() && AthanAlarm.clearAthanLockScreenFlags) {
+      await AthanAlarm.clearAthanLockScreenFlags();
+    }
+  } catch (err) {
+    console.warn('[AthanAlarm]: Failed clearing lock-screen flags:', err);
+  }
+}
+
+export async function triggerAthanOverlayTest(options?: {
+  prayerName?: string;
+  delaySeconds?: number;
+}): Promise<{ triggered: boolean; delaySeconds: number; overlayGranted: boolean }> {
+  const delaySeconds = Math.max(0, Math.min(15, options?.delaySeconds ?? 0));
+  const prayerName = options?.prayerName || 'العصر';
+  try {
+    if (Capacitor.isNativePlatform() && AthanAlarm.triggerAthanOverlayTest) {
+      const res = await AthanAlarm.triggerAthanOverlayTest({ prayerName, delaySeconds });
+      return {
+        triggered: Boolean(res.triggered),
+        delaySeconds: Number(res.delaySeconds ?? delaySeconds),
+        overlayGranted: Boolean(res.overlayGranted),
+      };
+    }
+    if (typeof window !== 'undefined') {
+      window.setTimeout(() => {
+        window.dispatchEvent(new CustomEvent('trigger-athan-simulation', { detail: { isTest: true } }));
+      }, delaySeconds * 1000);
+    }
+    return { triggered: true, delaySeconds, overlayGranted: true };
+  } catch (err) {
+    console.warn('[AthanAlarm]: Failed triggering Athan overlay test:', err);
+    return { triggered: false, delaySeconds, overlayGranted: false };
+  }
+}
+
+export async function getNativeDeviceLocation(): Promise<{
+  granted: boolean;
+  available: boolean;
+  latitude?: number;
+  longitude?: number;
+  gpsDisabled?: boolean;
+  errorReason?: 'permission_denied' | 'gps_disabled' | 'unavailable';
+  webFallback?: boolean;
+} | null> {
+  try {
+    if (Capacitor.isNativePlatform() && AthanAlarm.requestAndGetLocation) {
+      return await AthanAlarm.requestAndGetLocation();
+    }
+    return null;
+  } catch (err) {
+    console.warn('[AthanAlarm]: Failed to get native device location:', err);
+    return null;
+  }
+}
+
+export async function openNativeLocationSettings(appPermissions = false): Promise<boolean> {
+  try {
+    if (Capacitor.isNativePlatform() && AthanAlarm.openLocationSettings) {
+      const res = await AthanAlarm.openLocationSettings({ appPermissions });
+      return res.opened ?? false;
+    }
+    return false;
+  } catch (err) {
+    console.warn('[AthanAlarm]: Failed to open location settings:', err);
     return false;
   }
 }
@@ -399,7 +766,23 @@ export type NativeAlarmCalcParams = {
   khushuSettings?: KhushuSettings;
   customAlarms?: AlarmConfig[];
   athanEnabledMap?: Record<string, boolean>;
+  ringCoordinatorEnabled?: boolean;
 };
+
+export function buildCustomAlarmNativeKey(params: {
+  alarmId: string;
+  timeMs: number;
+  targetPrayer?: string;
+  snoozeOf?: string;
+}): string {
+  if (params.targetPrayer) {
+    return `custom_${params.alarmId}_${params.targetPrayer.toLowerCase()}_${params.timeMs}`;
+  }
+  if (params.snoozeOf) {
+    return `custom_snooze_${params.snoozeOf}_${params.alarmId}_${params.timeMs}`;
+  }
+  return `custom_${params.alarmId}_${params.timeMs}`;
+}
 
 /**
  * Builds list of native prayer time alarms including pre/post alerts, custom alarms, and khushu.
@@ -411,6 +794,7 @@ export function buildNativePrayerTimeAlarms(
 ): PrayerTimeAlarm[] {
   const times: PrayerTimeAlarm[] = [];
   const now = Date.now();
+  const skipCollisionShifts = Boolean(calcParams?.ringCoordinatorEnabled);
 
     const prayerArabicNames: Record<string, string> = {
       fajr: 'الفجر',
@@ -430,11 +814,29 @@ export function buildNativePrayerTimeAlarms(
 
       const dayOfWeek = dayDate.getDay();
 
-      customList.forEach((alarm) => {
+      customList.forEach((alarm, alarmIndex) => {
         if (!alarm.enabled) return;
 
-        // If oneShot is set, it must ONLY be scheduled for its specific fireDate (never weekly via days[])
-        if (alarm.oneShot) {
+        // If oneShot is set or it is a diagnostic alarm, it must ONLY be scheduled for its specific fireDate (never weekly via days[])
+        const isDiag = isDiagAlarmId(alarm.id);
+        if (isDiag) {
+          // F6: Skip diag alarm unless diag_run_state exists, has phase === 'waiting', and alarm.id is in createdAlarmIds
+          const diagState = safeGetJSON<any>('diag_run_state', null);
+          if (
+            !diagState ||
+            diagState.phase !== 'waiting' ||
+            !Array.isArray(diagState.createdAlarmIds) ||
+            !diagState.createdAlarmIds.includes(alarm.id)
+          ) {
+            return;
+          }
+          if (!alarm.fireDate) return;
+          const dayDateYear = dayDate.getFullYear();
+          const dayDateMonth = (dayDate.getMonth() + 1).toString().padStart(2, '0');
+          const dayDateDay = dayDate.getDate().toString().padStart(2, '0');
+          const dayDateStr = `${dayDateYear}-${dayDateMonth}-${dayDateDay}`;
+          if (dayDateStr !== alarm.fireDate) return;
+        } else if (alarm.oneShot) {
           if (!alarm.fireDate) return;
           const dayDateYear = dayDate.getFullYear();
           const dayDateMonth = (dayDate.getMonth() + 1).toString().padStart(2, '0');
@@ -456,7 +858,11 @@ export function buildNativePrayerTimeAlarms(
           const timeMs = targetDate.getTime();
           if (timeMs > now) {
             times.push({
-              prayerKey: `custom_${alarm.id}_${timeMs}`,
+              prayerKey: buildCustomAlarmNativeKey({
+                alarmId: alarm.id,
+                timeMs,
+                snoozeOf: alarm.snoozeOf,
+              }),
               prayerName: alarm.title || 'منبه مخصص',
               timeMs,
               isFajr: false,
@@ -465,6 +871,8 @@ export function buildNativePrayerTimeAlarms(
               notifyMode: alarm.notifyMode || 'both',
               autoKhushu: Boolean(alarm.autoKhushu),
               durationMinutes: alarm.khushuDurationMinutes || 15,
+              snoozeOf: alarm.snoozeOf,
+              listOrder: alarmIndex,
             });
           }
           return;
@@ -494,18 +902,18 @@ export function buildNativePrayerTimeAlarms(
             let timeMs = targetDate.getTime();
 
             // Task 6: Khushu collision check for custom post-prayer alarms
-            if (khushuEnabled && lowerTarget !== 'sunrise' && alarm.relation === 'after') {
+            // When RingCoordinator is enabled, do not shift timestamps in TS; native RingCoordinator handles deferral at ring time.
+            if (!skipCollisionShifts && khushuEnabled && lowerTarget !== 'sunrise' && alarm.relation === 'after') {
               const isFriday = dayDate.getDay() === 5;
-              let iqamaOffset = (ks?.iqamaOffsets as any)?.[lowerTarget] ?? 15;
+              const iqamaOffset = resolveKhushuIqamaOffset(ks, lowerTarget, isFriday);
               let duration = (ks?.prayerDurations as any)?.[lowerTarget] ?? 15;
               if (isFriday && lowerTarget === 'dhuhr' && ks?.enableFridaySpecial) {
-                iqamaOffset = ks.iqamaOffsets.friday || 25;
                 duration = ks.prayerDurations.friday || 45;
               }
               const pBaseDate = new Date(dayDate);
               pBaseDate.setHours(0, 0, 0, 0);
               const prayerTimeMs = pBaseDate.getTime() + basePrayerMins * 60000;
-              const iqamaTimeMs = prayerTimeMs + iqamaOffset * 60000;
+              const iqamaTimeMs = computeKhushuStartMs(prayerTimeMs, iqamaOffset);
               const khushuEndTimeMs = iqamaTimeMs + duration * 60000;
 
               if (timeMs >= iqamaTimeMs && timeMs < khushuEndTimeMs) {
@@ -518,7 +926,11 @@ export function buildNativePrayerTimeAlarms(
             if (timeMs > now) {
               const targetNameArabic = prayerArabicNames[lowerTarget] || prayerTarget;
               times.push({
-                prayerKey: `custom_${alarm.id}_${lowerTarget}_${timeMs}`,
+                prayerKey: buildCustomAlarmNativeKey({
+                  alarmId: alarm.id,
+                  timeMs,
+                  targetPrayer: lowerTarget,
+                }),
                 prayerName: `${alarm.title || 'منبه'} (${targetNameArabic})`,
                 timeMs,
                 isFajr: lowerTarget === 'fajr',
@@ -527,6 +939,7 @@ export function buildNativePrayerTimeAlarms(
                 notifyMode: alarm.notifyMode || 'both',
                 autoKhushu: Boolean(alarm.autoKhushu),
                 durationMinutes: alarm.khushuDurationMinutes || 15,
+                listOrder: alarmIndex,
               });
             }
           });
@@ -574,62 +987,16 @@ export function buildNativePrayerTimeAlarms(
             });
           }
 
-          if (calcParams?.prayerPreAlert && !hasBeforeSalahCustom && lowerKey !== 'sunrise') {
-            const preMins = calcParams.preAlertMinutes || 15;
-            const preTimeMs = timeMs - preMins * 60000;
-            if (preTimeMs > now) {
-              times.push({
-                prayerKey: `${prayerCanonicalNames[lowerKey] || key}_prealert`,
-                prayerName: prayerArabicNames[lowerKey],
-                timeMs: preTimeMs,
-                isFajr: lowerKey === 'fajr',
-                alarmType: 'prealert',
-                soundType: calcParams.preAlertSound || 'reminder',
-              });
-            }
-          }
-
-          if (calcParams?.prayerPostAlert && !hasAfterSalahCustom && lowerKey !== 'sunrise') {
-            const postMins = calcParams.postAlertMinutes || 15;
-            let postTimeMs = timeMs + postMins * 60000;
-
-            if (khushuEnabled) {
-              let iqamaOffset = (ks?.iqamaOffsets as any)?.[lowerKey] ?? 15;
-              let duration = (ks?.prayerDurations as any)?.[lowerKey] ?? 15;
-              if (isFriday && lowerKey === 'dhuhr' && ks?.enableFridaySpecial) {
-                iqamaOffset = ks.iqamaOffsets.friday || 25;
-                duration = ks.prayerDurations.friday || 45;
-              }
-              const iqamaTimeMs = timeMs + iqamaOffset * 60000;
-              const khushuEndTimeMs = iqamaTimeMs + duration * 60000;
-
-              if (postTimeMs >= iqamaTimeMs && postTimeMs < khushuEndTimeMs) {
-                const oldTime = postTimeMs;
-                postTimeMs = khushuEndTimeMs;
-                console.log(`[ALARM] kind=postalert shifted from=${new Date(oldTime).toISOString()} to=${new Date(postTimeMs).toISOString()} reason=khushu_window_collision`);
-              }
-            }
-
-            if (postTimeMs > now) {
-              times.push({
-                prayerKey: `${prayerCanonicalNames[lowerKey] || key}_postalert`,
-                prayerName: prayerArabicNames[lowerKey],
-                timeMs: postTimeMs,
-                isFajr: lowerKey === 'fajr',
-                alarmType: 'postalert',
-                soundType: calcParams.postAlertSound || 'reminder',
-              });
-            }
-          }
+          // System prealert and postalert paths removed in B6.
+          // User-created prayer_relative custom alarms continue to be generated below.
 
           if (khushuEnabled && lowerKey !== 'sunrise') {
-            let iqamaOffset = (ks?.iqamaOffsets as any)?.[lowerKey] ?? 15;
+            const iqamaOffset = resolveKhushuIqamaOffset(ks, lowerKey, isFriday);
             let duration = (ks?.prayerDurations as any)?.[lowerKey] ?? 15;
             if (isFriday && lowerKey === 'dhuhr' && ks?.enableFridaySpecial) {
-              iqamaOffset = ks.iqamaOffsets.friday || 25;
               duration = ks.prayerDurations.friday || 45;
             }
-            const iqamaTimeMs = timeMs + iqamaOffset * 60000;
+            const iqamaTimeMs = computeKhushuStartMs(timeMs, iqamaOffset);
             if (iqamaTimeMs > now) {
               times.push({
                 prayerKey: `${prayerCanonicalNames[lowerKey] || key}_khushu`,
@@ -677,62 +1044,16 @@ export function buildNativePrayerTimeAlarms(
           });
         }
 
-        if (calcParams?.prayerPreAlert && !hasBeforeSalahCustom && lowerKey !== 'sunrise') {
-          const preMins = calcParams.preAlertMinutes || 15;
-          const preTimeMs = timeMs - preMins * 60000;
-          if (preTimeMs > now) {
-            times.push({
-              prayerKey: `${prayerCanonicalNames[lowerKey] || key}_prealert`,
-              prayerName: prayerArabicNames[lowerKey],
-              timeMs: preTimeMs,
-              isFajr: lowerKey === 'fajr',
-              alarmType: 'prealert',
-              soundType: calcParams.preAlertSound || 'reminder',
-            });
-          }
-        }
-
-        if (calcParams?.prayerPostAlert && !hasAfterSalahCustom && lowerKey !== 'sunrise') {
-          const postMins = calcParams.postAlertMinutes || 15;
-          let postTimeMs = timeMs + postMins * 60000;
-
-          if (khushuEnabled) {
-            let iqamaOffset = (ks?.iqamaOffsets as any)?.[lowerKey] ?? 15;
-            let duration = (ks?.prayerDurations as any)?.[lowerKey] ?? 15;
-            if (isTodayFriday && lowerKey === 'dhuhr' && ks?.enableFridaySpecial) {
-              iqamaOffset = ks.iqamaOffsets.friday || 25;
-              duration = ks.prayerDurations.friday || 45;
-            }
-            const iqamaTimeMs = timeMs + iqamaOffset * 60000;
-            const khushuEndTimeMs = iqamaTimeMs + duration * 60000;
-
-            if (postTimeMs >= iqamaTimeMs && postTimeMs < khushuEndTimeMs) {
-              const oldTime = postTimeMs;
-              postTimeMs = khushuEndTimeMs;
-              console.log(`[ALARM] kind=postalert shifted from=${new Date(oldTime).toISOString()} to=${new Date(postTimeMs).toISOString()} reason=khushu_window_collision`);
-            }
-          }
-
-          if (postTimeMs > now) {
-            times.push({
-              prayerKey: `${prayerCanonicalNames[lowerKey] || key}_postalert`,
-              prayerName: prayerArabicNames[lowerKey],
-              timeMs: postTimeMs,
-              isFajr: lowerKey === 'fajr',
-              alarmType: 'postalert',
-              soundType: calcParams.postAlertSound || 'reminder',
-            });
-          }
-        }
+        // System prealert and postalert paths removed in B6.
+        // User-created prayer_relative custom alarms continue to be generated below.
 
         if (khushuEnabled && lowerKey !== 'sunrise') {
-          let iqamaOffset = (ks?.iqamaOffsets as any)?.[lowerKey] ?? 15;
+          const iqamaOffset = resolveKhushuIqamaOffset(ks, lowerKey, isTodayFriday);
           let duration = (ks?.prayerDurations as any)?.[lowerKey] ?? 15;
           if (isTodayFriday && lowerKey === 'dhuhr' && ks?.enableFridaySpecial) {
-            iqamaOffset = ks.iqamaOffsets.friday || 25;
             duration = ks.prayerDurations.friday || 45;
           }
-          const iqamaTimeMs = timeMs + iqamaOffset * 60000;
+          const iqamaTimeMs = computeKhushuStartMs(timeMs, iqamaOffset);
           if (iqamaTimeMs > now) {
             times.push({
               prayerKey: `${prayerCanonicalNames[lowerKey] || key}_khushu`,
@@ -780,62 +1101,16 @@ export function buildNativePrayerTimeAlarms(
             });
           }
 
-          if (calcParams?.prayerPreAlert && !hasBeforeSalahCustom && lowerKey !== 'sunrise') {
-            const preMins = calcParams.preAlertMinutes || 15;
-            const preTimeMs = timeMs - preMins * 60000;
-            if (preTimeMs > now) {
-              times.push({
-                prayerKey: `${prayerCanonicalNames[lowerKey] || key}_prealert`,
-                prayerName: prayerArabicNames[lowerKey],
-                timeMs: preTimeMs,
-                isFajr: lowerKey === 'fajr',
-                alarmType: 'prealert',
-                soundType: calcParams.preAlertSound || 'reminder',
-              });
-            }
-          }
-
-          if (calcParams?.prayerPostAlert && !hasAfterSalahCustom && lowerKey !== 'sunrise') {
-            const postMins = calcParams.postAlertMinutes || 15;
-            let postTimeMs = timeMs + postMins * 60000;
-
-            if (khushuEnabled) {
-              let iqamaOffset = (ks?.iqamaOffsets as any)?.[lowerKey] ?? 15;
-              let duration = (ks?.prayerDurations as any)?.[lowerKey] ?? 15;
-              if (isTomorrowFriday && lowerKey === 'dhuhr' && ks?.enableFridaySpecial) {
-                iqamaOffset = ks.iqamaOffsets.friday || 25;
-                duration = ks.prayerDurations.friday || 45;
-              }
-              const iqamaTimeMs = timeMs + iqamaOffset * 60000;
-              const khushuEndTimeMs = iqamaTimeMs + duration * 60000;
-
-              if (postTimeMs >= iqamaTimeMs && postTimeMs < khushuEndTimeMs) {
-                const oldTime = postTimeMs;
-                postTimeMs = khushuEndTimeMs;
-                console.log(`[ALARM] kind=postalert shifted from=${new Date(oldTime).toISOString()} to=${new Date(postTimeMs).toISOString()} reason=khushu_window_collision`);
-              }
-            }
-
-            if (postTimeMs > now) {
-              times.push({
-                prayerKey: `${prayerCanonicalNames[lowerKey] || key}_postalert`,
-                prayerName: prayerArabicNames[lowerKey],
-                timeMs: postTimeMs,
-                isFajr: lowerKey === 'fajr',
-                alarmType: 'postalert',
-                soundType: calcParams.postAlertSound || 'reminder',
-              });
-            }
-          }
+          // System prealert and postalert paths removed in B6.
+          // User-created prayer_relative custom alarms continue to be generated below.
 
           if (khushuEnabled && lowerKey !== 'sunrise') {
-            let iqamaOffset = (ks?.iqamaOffsets as any)?.[lowerKey] ?? 15;
+            const iqamaOffset = resolveKhushuIqamaOffset(ks, lowerKey, isTomorrowFriday);
             let duration = (ks?.prayerDurations as any)?.[lowerKey] ?? 15;
             if (isTomorrowFriday && lowerKey === 'dhuhr' && ks?.enableFridaySpecial) {
-              iqamaOffset = ks.iqamaOffsets.friday || 25;
               duration = ks.prayerDurations.friday || 45;
             }
-            const iqamaTimeMs = timeMs + iqamaOffset * 60000;
+            const iqamaTimeMs = computeKhushuStartMs(timeMs, iqamaOffset);
             if (iqamaTimeMs > now) {
               times.push({
                 prayerKey: `${prayerCanonicalNames[lowerKey] || key}_khushu`,
@@ -852,40 +1127,42 @@ export function buildNativePrayerTimeAlarms(
       }
     }
 
-  // Same-minute priority resolution: athan > prealert > postalert > khushu > custom
-  const ALARM_PRIORITY: Record<string, number> = {
-    athan: 1,
-    prealert: 2,
-    postalert: 3,
-    khushu: 4,
-    custom: 5,
-  };
-  const getPrio = (item: PrayerTimeAlarm) => ALARM_PRIORITY[item.alarmType || ''] || 5;
+  if (!skipCollisionShifts) {
+    // Same-minute priority resolution: athan > prealert > postalert > khushu > custom
+    const ALARM_PRIORITY: Record<string, number> = {
+      athan: 1,
+      prealert: 2,
+      postalert: 3,
+      khushu: 4,
+      custom: 5,
+    };
+    const getPrio = (item: PrayerTimeAlarm) => ALARM_PRIORITY[item.alarmType || ''] || 5;
 
-  let hasCollision = true;
-  let iterations = 0;
-  while (hasCollision && iterations < 500) {
-    hasCollision = false;
-    iterations++;
+    let hasCollision = true;
+    let iterations = 0;
+    while (hasCollision && iterations < 500) {
+      hasCollision = false;
+      iterations++;
 
-    times.sort((a, b) => {
-      const minA = Math.floor(a.timeMs / 60000);
-      const minB = Math.floor(b.timeMs / 60000);
-      if (minA !== minB) return minA - minB;
-      const prioDiff = getPrio(a) - getPrio(b);
-      if (prioDiff !== 0) return prioDiff;
-      return a.timeMs - b.timeMs;
-    });
+      times.sort((a, b) => {
+        const minA = Math.floor(a.timeMs / 60000);
+        const minB = Math.floor(b.timeMs / 60000);
+        if (minA !== minB) return minA - minB;
+        const prioDiff = getPrio(a) - getPrio(b);
+        if (prioDiff !== 0) return prioDiff;
+        return a.timeMs - b.timeMs;
+      });
 
-    for (let i = 1; i < times.length; i++) {
-      const prev = times[i - 1];
-      const curr = times[i];
-      if (Math.floor(prev.timeMs / 60000) === Math.floor(curr.timeMs / 60000)) {
-        const oldTime = curr.timeMs;
-        curr.timeMs = (Math.floor(curr.timeMs / 60000) + 1) * 60000 + (curr.timeMs % 60000);
-        console.log(`[ALARM] kind=${curr.alarmType || 'custom'} shifted from=${new Date(oldTime).toISOString()} to=${new Date(curr.timeMs).toISOString()} reason=same_minute_priority`);
-        hasCollision = true;
-        break;
+      for (let i = 1; i < times.length; i++) {
+        const prev = times[i - 1];
+        const curr = times[i];
+        if (Math.floor(prev.timeMs / 60000) === Math.floor(curr.timeMs / 60000)) {
+          const oldTime = curr.timeMs;
+          curr.timeMs = (Math.floor(curr.timeMs / 60000) + 1) * 60000 + (curr.timeMs % 60000);
+          console.log(`[ALARM] kind=${curr.alarmType || 'custom'} shifted from=${new Date(oldTime).toISOString()} to=${new Date(curr.timeMs).toISOString()} reason=same_minute_priority`);
+          hasCollision = true;
+          break;
+        }
       }
     }
   }
@@ -905,7 +1182,21 @@ export async function scheduleNativeAthanAlarms(
   calcParams?: NativeAlarmCalcParams
 ): Promise<number> {
   try {
-    const times = buildNativePrayerTimeAlarms(daysListOrTodayMap, tomorrowPrayerTimesMap, calcParams);
+    let ringCoordinatorEnabled = false;
+    if (typeof calcParams?.ringCoordinatorEnabled === 'boolean') {
+      ringCoordinatorEnabled = calcParams.ringCoordinatorEnabled;
+    } else {
+      try {
+        ringCoordinatorEnabled = await getRingCoordinatorEnabled();
+      } catch {
+        ringCoordinatorEnabled = false;
+      }
+    }
+    const effectiveCalcParams: NativeAlarmCalcParams = {
+      ...calcParams,
+      ringCoordinatorEnabled,
+    };
+    const times = buildNativePrayerTimeAlarms(daysListOrTodayMap, tomorrowPrayerTimesMap, effectiveCalcParams);
     if (times.length === 0) {
       console.log('[AthanAlarm]: No upcoming prayer times to schedule on native alarm.');
       return 0;
@@ -927,14 +1218,14 @@ export async function scheduleNativeAthanAlarms(
       asrOffset: calcParams?.asrOffset,
       maghribOffset: calcParams?.maghribOffset,
       ishaOffset: calcParams?.ishaOffset,
-      prayerPreAlert: calcParams?.prayerPreAlert,
-      preAlertMinutes: calcParams?.preAlertMinutes,
+      prayerPreAlert: false,
+      preAlertMinutes: calcParams?.preAlertMinutes || 15,
       preAlertSound: calcParams?.preAlertSound || 'reminder',
-      hasBeforeSalahCustom,
-      prayerPostAlert: calcParams?.prayerPostAlert,
-      postAlertMinutes: calcParams?.postAlertMinutes,
+      hasBeforeSalahCustom: false,
+      prayerPostAlert: false,
+      postAlertMinutes: calcParams?.postAlertMinutes || 15,
       postAlertSound: calcParams?.postAlertSound || 'reminder',
-      hasAfterSalahCustom,
+      hasAfterSalahCustom: false,
       khushuAutoWithIqama: calcParams?.khushuAutoWithIqama,
       khushuMode: calcParams?.khushuSettings?.preferredMode || 'silent',
       athan_enabled_Fajr: athanMap['Fajr'] ?? true,
@@ -955,6 +1246,19 @@ export async function scheduleNativeAthanAlarms(
   } catch (err) {
     console.warn('[AthanAlarm]: Error scheduling native athan alarms:', err);
     return 0;
+  }
+}
+
+export async function reconcileNativeAthanAlarms(options: {
+  times: PrayerTimeAlarm[];
+}): Promise<ReconcileAthanResult | null> {
+  const plugin = athanPluginBridgeForTesting || AthanAlarm;
+  if (!plugin.reconcileAthanAlarms) return null;
+  try {
+    return await plugin.reconcileAthanAlarms(options);
+  } catch (err) {
+    console.warn('[ATHAN] SOURCE=RECONCILE [AthanAlarmPlugin] reconcileAthanAlarms error:', err);
+    return null;
   }
 }
 
@@ -985,9 +1289,133 @@ export interface NativeWidgetPayload {
   showDhikr?: boolean;
   showSubhaBtn?: boolean;
   showKhushuBtn?: boolean;
+  showMarkPrayedBtn?: boolean;
+  showLiveChronometer?: boolean;
   showProgressBar?: boolean;
+  showDailyCompletion?: boolean;
+  showContextBadge?: boolean;
   cardSize?: string;
+  timeZone?: string;
+  prayedToday?: Record<string, boolean>;
+  prayedDateKey?: string;
+  prayedYesterdayDateKey?: string;
+  prayedYesterdayIsha?: boolean;
   pinnedWidget?: any;
+}
+
+export interface WidgetPrayerLogEvent {
+  eventId?: string;
+  dateKey: string;
+  prayerKey: string;
+  status: string;
+  timestamp: number;
+}
+
+export interface WidgetTasbeehLogEvent {
+  dateKey: string;
+  delta: number;
+  totalCount: number;
+  timestamp: number;
+}
+
+export type NativeWidgetKind = 'main' | 'compact' | 'strip' | 'dhikr' | 'prayer_hub_premium' | 'ramadan' | 'quran_wird' | 'next_prayer_progress';
+
+export interface PrayerHubPremiumPrefsInput {
+  theme?: 'auto' | 'navy' | 'emerald' | 'onyx';
+  showMosqueImage?: boolean;
+  showHijriDate?: boolean;
+  showPrayerTimeline?: boolean;
+  showMoonPhase?: boolean;
+  presentationMode?: 'auto' | 'compact' | 'standard' | 'expanded';
+}
+
+export async function syncPrayerHubPremiumPrefs(prefs: PrayerHubPremiumPrefsInput): Promise<boolean> {
+  try {
+    if (!Capacitor.isNativePlatform() || !AthanAlarm.updatePrayerHubPremiumPrefs) {
+      return false;
+    }
+    const res = await AthanAlarm.updatePrayerHubPremiumPrefs(prefs);
+    return Boolean(res?.success);
+  } catch (e) {
+    console.warn('[AthanAlarm]: Failed to sync Prayer Hub Premium prefs:', e);
+    return false;
+  }
+}
+
+export interface RamadanWidgetPrefsInput {
+  bgHex?: string;
+  texture?: 'carpet' | 'wool' | 'plain';
+  showBraid?: boolean;
+  sightingOffset?: number;
+  useEasternDigits?: boolean;
+  autoSeasonalColor?: boolean;
+  mode?: 'events' | 'ramadan';
+}
+
+export async function syncRamadanWidgetPrefs(prefs: RamadanWidgetPrefsInput): Promise<boolean> {
+  try {
+    if (!Capacitor.isNativePlatform() || !AthanAlarm.updateRamadanWidgetPrefs) {
+      return false;
+    }
+    const res = await AthanAlarm.updateRamadanWidgetPrefs(prefs);
+    return Boolean(res?.success);
+  } catch (e) {
+    console.warn('[AthanAlarm]: Failed to sync Ramadan widget prefs:', e);
+    return false;
+  }
+}
+
+export async function consumeWidgetPrayerLogs(): Promise<WidgetPrayerLogEvent[]> {
+  try {
+    if (!Capacitor.isNativePlatform() || !AthanAlarm.consumeWidgetPrayerLogs) return [];
+    const res = await AthanAlarm.consumeWidgetPrayerLogs();
+    return Array.isArray(res?.logs) ? res.logs : [];
+  } catch (e) {
+    console.warn('[AthanAlarm]: Failed to consume widget prayer logs:', e);
+    return [];
+  }
+}
+
+export async function ackWidgetPrayerLogs(eventIds: string[]): Promise<number> {
+  try {
+    const cleanIds = eventIds.filter((id) => typeof id === 'string' && id.trim().length > 0);
+    if (cleanIds.length === 0) return 0;
+    if (!Capacitor.isNativePlatform() || !AthanAlarm.ackWidgetPrayerLogs) return 0;
+    const res = await AthanAlarm.ackWidgetPrayerLogs({ eventIds: cleanIds });
+    return typeof res?.removed === 'number' ? res.removed : 0;
+  } catch (e) {
+    console.warn('[AthanAlarm]: Failed to acknowledge widget prayer logs:', e);
+    return 0;
+  }
+}
+
+export async function consumeWidgetTasbeehLogs(): Promise<WidgetTasbeehLogEvent[]> {
+  try {
+    if (!Capacitor.isNativePlatform() || !AthanAlarm.consumeWidgetTasbeehLogs) return [];
+    const res = await AthanAlarm.consumeWidgetTasbeehLogs();
+    return Array.isArray(res?.logs) ? res.logs : [];
+  } catch (e) {
+    console.warn('[AthanAlarm]: Failed to consume widget tasbeeh logs:', e);
+    return [];
+  }
+}
+
+export async function requestPinNativeWidget(
+  kind: NativeWidgetKind
+): Promise<{ supported: boolean; requested: boolean }> {
+  try {
+    if (!Capacitor.isNativePlatform() || !AthanAlarm.requestPinWidget) {
+      return { supported: false, requested: false };
+    }
+    const res = await AthanAlarm.requestPinWidget({ kind });
+    return {
+      supported: Boolean(res?.supported),
+      requested: Boolean(res?.requested),
+    };
+  } catch (e) {
+    console.warn('[AthanAlarm]: Failed to request pinning widget:', e);
+    return { supported: false, requested: false };
+  }
 }
 
 export async function updateNativeWidgetData(
@@ -1059,15 +1487,41 @@ export async function downloadAndInstallAppUpdate(
 }
 
 export async function stopNativeAthan(): Promise<boolean> {
-  if (!Capacitor.isNativePlatform()) return true;
+  if (!Capacitor.isNativePlatform() && !athanPluginBridgeForTesting?.stopAthan) return true;
   try {
-    if (AthanAlarm.stopAthan) {
-      const res = await AthanAlarm.stopAthan();
+    const plugin = athanPluginBridgeForTesting || AthanAlarm;
+    if (plugin.stopAthan) {
+      const res = await plugin.stopAthan();
       return res?.stopped ?? true;
     }
     return true;
   } catch (err) {
     console.warn('[AthanAlarmPlugin] stopNativeAthan error:', err);
+    return false;
+  }
+}
+
+export async function stopNativeCustomAlarm(options: {
+  alarmId: string;
+  snoozeOf?: string;
+}): Promise<boolean> {
+  if (!Capacitor.isNativePlatform()) return true;
+  const cleanId = (options.alarmId || '').trim();
+  if (!cleanId) return true;
+  try {
+    const enabled = await getRingCoordinatorEnabled();
+    if (!enabled) return true;
+    const plugin = athanPluginBridgeForTesting || AthanAlarm;
+    if (plugin.stopCustomAlarm) {
+      const res = await plugin.stopCustomAlarm({
+        alarmId: cleanId,
+        snoozeOf: options.snoozeOf,
+      });
+      return res?.stopped ?? true;
+    }
+    return true;
+  } catch (err) {
+    console.warn('[AthanAlarmPlugin] stopNativeCustomAlarm error:', err);
     return false;
   }
 }
@@ -1093,14 +1547,104 @@ export async function isNativeAthanRunning(): Promise<boolean> {
 }
 
 export async function cancelNativeAlarm(options: { alarmId?: string; requestCode?: number }): Promise<boolean> {
-  if (!Capacitor.isNativePlatform() || !AthanAlarm.cancelAlarm) return true;
+  if (!Capacitor.isNativePlatform() && !athanPluginBridgeForTesting?.cancelAlarm) return true;
   try {
-    const res = await AthanAlarm.cancelAlarm(options);
-    return res?.cancelled ?? false;
+    const plugin = athanPluginBridgeForTesting || AthanAlarm;
+    if (plugin.cancelAlarm) {
+      const res = await plugin.cancelAlarm(options);
+      return res?.cancelled ?? false;
+    }
+    return true;
   } catch (err) {
     console.warn('[AthanAlarmPlugin] cancelAlarm error:', err);
     return false;
   }
+}
+
+/**
+ * Writes the per-prayer athan_enabled_<Prayer> flags to native SharedPreferences (synchronous commit() on the native side).
+ * Returns false when the native method is missing or fails; true on web (no-op).
+ */
+export async function syncAthanPreferencesToNative(
+  enabledMap: Partial<Record<'Fajr' | 'Dhuhr' | 'Asr' | 'Maghrib' | 'Isha', boolean>>
+): Promise<boolean> {
+  if (!Capacitor.isNativePlatform()) return true;
+  try {
+    const plugin = athanPluginBridgeForTesting || AthanAlarm;
+    if (plugin.updateAthanPreferences) {
+      const res = await plugin.updateAthanPreferences({
+        athan_enabled_Fajr: enabledMap.Fajr,
+        athan_enabled_Dhuhr: enabledMap.Dhuhr,
+        athan_enabled_Asr: enabledMap.Asr,
+        athan_enabled_Maghrib: enabledMap.Maghrib,
+        athan_enabled_Isha: enabledMap.Isha,
+      });
+      return res?.success ?? false;
+    }
+    console.warn('[AthanAlarmPlugin] updateAthanPreferences method not available on plugin');
+    return false;
+  } catch (err) {
+    console.warn('[AthanAlarmPlugin] syncAthanPreferencesToNative error:', err);
+    return false;
+  }
+}
+
+/**
+ * Master athan toggle -> native. Order matters:
+ * 1) write the 5 prefs (so a firing alarm's guard sees the new value),
+ * 2) when turning OFF: cancel scheduled athan alarms, then stop any playing athan.
+ */
+export interface MasterAthanSyncResult {
+  /** The 5 athan_enabled_<Prayer> flags were committed natively. */
+  prefsSaved: boolean;
+  /** Scheduled athan alarms cancelled (true when ON or when cancel was skipped). */
+  alarmsCancelled: boolean;
+  /** Playing native athan stopped (true when ON or when stop was skipped). */
+  audioStopped: boolean;
+  /** Full success: every step required for this direction succeeded. */
+  ok: boolean;
+}
+
+export async function syncMasterAthanToggleDetailed(
+  enabled: boolean,
+  options?: { stopNativeAudio?: boolean; cancelAlarms?: boolean }
+): Promise<MasterAthanSyncResult> {
+  const prefsSaved = await syncAthanPreferencesToNative({
+    Fajr: enabled,
+    Dhuhr: enabled,
+    Asr: enabled,
+    Maghrib: enabled,
+    Isha: enabled,
+  });
+
+  let alarmsCancelled = true;
+  let audioStopped = true;
+
+  if (!enabled) {
+    if (options?.cancelAlarms !== false) {
+      // cancelNativeAlarm reports failure via its boolean result (it rarely throws).
+      alarmsCancelled = await cancelNativeAlarm({ alarmId: 'athan' }).catch(err => {
+        console.warn('[AthanAlarmPlugin] cancelNativeAlarm failed during toggle OFF:', err);
+        return false;
+      });
+    }
+    if (options?.stopNativeAudio !== false) {
+      audioStopped = await stopNativeAthan().catch(err => {
+        console.warn('[AthanAlarmPlugin] stopNativeAthan failed during toggle OFF:', err);
+        return false;
+      });
+    }
+  }
+
+  return { prefsSaved, alarmsCancelled, audioStopped, ok: prefsSaved && alarmsCancelled && audioStopped };
+}
+
+/** Boolean wrapper: true only when EVERY required step succeeded (see syncMasterAthanToggleDetailed). */
+export async function syncMasterAthanToggle(
+  enabled: boolean,
+  options?: { stopNativeAudio?: boolean; cancelAlarms?: boolean }
+): Promise<boolean> {
+  return (await syncMasterAthanToggleDetailed(enabled, options)).ok;
 }
 
 export async function cancelAllNativeAlarms(): Promise<boolean> {
@@ -1204,6 +1748,104 @@ export async function getAlarmDiagnostics(): Promise<AlarmDiagnosticsResult | nu
   }
 }
 
+export async function getNativeEventLog(limit: number = 100): Promise<NativeLogEvent[]> {
+  const plugin = athanPluginBridgeForTesting || AthanAlarm;
+  if (!Capacitor.isNativePlatform() && !athanPluginBridgeForTesting) return [];
+  if (!plugin.getNativeEventLog) return [];
+  try {
+    const res = await plugin.getNativeEventLog({ limit });
+    return res?.events || [];
+  } catch (err) {
+    console.warn('[ATHAN] SOURCE=DIAGNOSTICS [AthanAlarmPlugin] getNativeEventLog error:', err);
+    return [];
+  }
+}
+
+/**
+ * Commit 0b telemetry-only helper: strictly non-blocking fire-and-forget, never awaits or throws.
+ */
+export function logRingDiagnosticEvent(event: RingDiagnosticEvent): void {
+  try {
+    const plugin = athanPluginBridgeForTesting || AthanAlarm;
+    if (!Capacitor.isNativePlatform() && !athanPluginBridgeForTesting?.logRingDiagnosticEvent) return;
+    if (!plugin.logRingDiagnosticEvent) return;
+    const payload: RingDiagnosticEvent = {
+      ...event,
+      timeMs: event.timeMs ?? Date.now(),
+    };
+    void plugin.logRingDiagnosticEvent(payload).catch(() => {});
+  } catch (_err) {
+    // Telemetry-only: ignore errors so caller flow is never disrupted
+  }
+}
+
+export async function getRingDiagnosticLog(limit: number = 200): Promise<RingDiagnosticEvent[]> {
+  const plugin = athanPluginBridgeForTesting || AthanAlarm;
+  if (!Capacitor.isNativePlatform() && !athanPluginBridgeForTesting) return [];
+  if (!plugin.getRingDiagnosticLog) return [];
+  try {
+    const res = await plugin.getRingDiagnosticLog({ limit });
+    return res?.events || [];
+  } catch (err) {
+    console.warn('[ATHAN] SOURCE=DIAGNOSTICS [AthanAlarmPlugin] getRingDiagnosticLog error:', err);
+    return [];
+  }
+}
+
+export async function getRingCoordinatorEnabled(): Promise<boolean> {
+  const plugin = athanPluginBridgeForTesting || AthanAlarm;
+  if (!Capacitor.isNativePlatform() && !athanPluginBridgeForTesting) return false;
+  if (!plugin.getRingCoordinatorEnabled) return false;
+  try {
+    const res = await plugin.getRingCoordinatorEnabled();
+    return Boolean(res?.enabled);
+  } catch (err) {
+    console.warn('[AthanAlarmPlugin] getRingCoordinatorEnabled error:', err);
+    return false;
+  }
+}
+
+export async function setRingCoordinatorEnabled(enabled: boolean): Promise<boolean> {
+  const plugin = athanPluginBridgeForTesting || AthanAlarm;
+  if (!Capacitor.isNativePlatform() && !athanPluginBridgeForTesting) return false;
+  if (!plugin.setRingCoordinatorEnabled) return false;
+  try {
+    const res = await plugin.setRingCoordinatorEnabled({ enabled });
+    return Boolean(res?.enabled);
+  } catch (err) {
+    console.warn('[AthanAlarmPlugin] setRingCoordinatorEnabled error:', err);
+    return false;
+  }
+}
+
+export async function enqueueTestAthanForDiagnostics(options: {
+  testsDevMode: boolean;
+  soundRawName?: string;
+  prayerKey?: string;
+  title?: string;
+  delayMs?: number;
+}): Promise<{
+  enqueued: boolean;
+  triggerId?: string;
+  requestId?: string;
+  prayerKey?: string;
+  soundRawName?: string;
+  scheduledEnqueueAtMs?: number;
+}> {
+  if (!options.testsDevMode) return { enqueued: false };
+  const plugin = athanPluginBridgeForTesting || AthanAlarm;
+  if (!Capacitor.isNativePlatform() && !athanPluginBridgeForTesting?.enqueueTestAthanForDiagnostics) {
+    return { enqueued: false };
+  }
+  if (!plugin.enqueueTestAthanForDiagnostics) return { enqueued: false };
+  try {
+    return await plugin.enqueueTestAthanForDiagnostics(options);
+  } catch (err) {
+    console.warn('[AthanAlarmPlugin] enqueueTestAthanForDiagnostics error:', err);
+    return { enqueued: false };
+  }
+}
+
 export async function saveAthanFileChunk(options: {
   muezzinId: string;
   chunkBase64: string;
@@ -1283,7 +1925,7 @@ async function executeSyncPrayerMuezzins(): Promise<SyncPrayerMuezzinsResult> {
       return { paths: pathsMap, failed };
     }
 
-    const { resolveMuezzinId } = await import('../utils/muezzinResolver');
+    const { resolveMuezzinId, DEFAULT_MUEZZIN_GENERAL } = await import('../utils/muezzinResolver');
     const { defaultMuezzins, archiveMuezzins, getCustomAudios, getAudioUrl } = await import('../utils/audioStorage');
     const { safeGetItem, safeSetItem } = await import('../utils/storage');
 
@@ -1304,7 +1946,7 @@ async function executeSyncPrayerMuezzins(): Promise<SyncPrayerMuezzinsResult> {
       maghrib: { muezzinId: resolveMuezzinId('Maghrib'), isFajr: false },
       isha: { muezzinId: resolveMuezzinId('Isha'), isFajr: false },
       general: {
-        muezzinId: safeGetItem('salah_general_muezzin') || resolveMuezzinId('Dhuhr') || 'prayer_default',
+        muezzinId: safeGetItem('salah_general_muezzin') || resolveMuezzinId('Dhuhr') || DEFAULT_MUEZZIN_GENERAL,
         isFajr: false,
       },
     };

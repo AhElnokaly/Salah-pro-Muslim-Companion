@@ -49,7 +49,7 @@ export const KhatmaMainTab: React.FC<KhatmaMainTabProps> = ({
   setCelebrationKhatma,
 }) => {
   return (
-    <div className="space-y-5 animate-fadeIn">
+    <div className="space-y-5">
       {/* 1. ANNUAL GOAL CARD ("ختمات ١٤٤٧هـ") */}
       <AnnualGoalCard
         currentHijriYear={currentHijriYear}
@@ -75,16 +75,16 @@ export const KhatmaMainTab: React.FC<KhatmaMainTabProps> = ({
         setCelebrationKhatma={setCelebrationKhatma}
       />
 
-      {/* Floating Action Button at bottom for New Khatma */}
+      {/* Action Button at bottom for New Khatma */}
       {activeKhatma && (
         <div className="flex justify-center pt-2">
           <button
             type="button"
             onClick={onOpenAddKhatma}
-            className="py-2.5 px-4 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 font-bold rounded-2xl text-xs flex items-center gap-1.5 border border-slate-200 dark:border-slate-700 cursor-pointer transition-all"
+            className="py-2.5 px-4 bg-surface-raised hover:bg-surface-card text-text-primary font-bold rounded-[var(--radius-row)] text-xs flex items-center gap-1.5 border border-line cursor-pointer transition-all"
           >
-            <Plus className="w-4 h-4 text-emerald-600" />
-            <span>+ ختمة جديدة</span>
+            <Plus className="w-4 h-4 text-accent-text" />
+            <span>ختمة جديدة</span>
           </button>
         </div>
       )}

@@ -13,9 +13,8 @@ import SevenSegmentProgressBar from './adhkar/SevenSegmentProgressBar';
 import ElectronicTasbeeh from './adhkar/ElectronicTasbeeh';
 import AdhkarFocusModal from './adhkar/AdhkarFocusModal';
 import DhikrCategoryDetailView from './adhkar/DhikrCategoryDetailView';
-import DhikrFavoritesView from './adhkar/DhikrFavoritesView';
 import AdhkarHubView from './adhkar/AdhkarHubView';
-import AdhkarNavigationTabs from './adhkar/AdhkarNavigationTabs';
+import AdhkarNavigationTabs, { AdhkarMainTab } from './adhkar/AdhkarNavigationTabs';
 import PrayerAdhkarBanner from './adhkar/PrayerAdhkarBanner';
 import AdhkarTimingModal from './adhkar/AdhkarTimingModal';
 import { useAdhkarTasbeeh } from '../hooks/useAdhkarTasbeeh';
@@ -31,16 +30,15 @@ interface AdhkarTrackerProps {
   onNavigateTab?: (tab: string) => void;
   onOpenNotificationsModal?: () => void;
   targetPrayerKey?: PrayerKey | null;
+  targetCategoryId?: { id: string; seq: number } | null;
 }
 
-
-
 export const PRAYER_SWITCHER: Array<{ key: PrayerKey; name: string; icon: string }> = [
-  { key: 'fajr', name: 'الفجر', icon: '🌅' },
-  { key: 'dhuhr', name: 'الظهر', icon: '☀️' },
-  { key: 'asr', name: 'العصر', icon: '🌤️' },
-  { key: 'maghrib', name: 'المغرب', icon: '🌆' },
-  { key: 'isha', name: 'العشاء', icon: '🌌' },
+  { key: 'fajr', name: 'الفجر', icon: 'fajr' },
+  { key: 'dhuhr', name: 'الظهر', icon: 'dhuhr' },
+  { key: 'asr', name: 'العصر', icon: 'asr' },
+  { key: 'maghrib', name: 'المغرب', icon: 'maghrib' },
+  { key: 'isha', name: 'العشاء', icon: 'isha' },
 ];
 
 export default function AdhkarTracker({
@@ -50,19 +48,17 @@ export default function AdhkarTracker({
   onNavigateTab,
   onOpenNotificationsModal,
   targetPrayerKey,
+  targetCategoryId,
 }: AdhkarTrackerProps) {
-  const [activeTab, setActiveTab] = useState<'categories' | 'favorites' | 'smart_suggestions' | 'tasbeeh'>('categories');
-  const [hubSection, setHubSection] = useState<'main' | 'adhkar' | 'duas' | 'ruqyah' | 'hisn'>('main');
+  const [activeTab, setActiveTab] = useState<AdhkarMainTab>('categories');
   const [selectedCategory, setSelectedCategory] = useState<DhikrCategory | null>(null);
   const [viewMode, setViewMode] = useState<'cards' | 'list'>('cards');
   const [isFocusMode, setIsFocusMode] = useState(false);
 
-  // Search & Font states
   const [searchQuery, setSearchQuery] = useState('');
   const [fontSize, setFontSize] = useState<'md' | 'lg' | 'xl'>('lg');
   const [copiedItemId, setCopiedItemId] = useState<string | null>(null);
 
-  // Timing Modal states (التحكم بمواعيد أذكار الصباح والمساء)
   const [isTimingModalOpen, setIsTimingModalOpen] = useState(false);
   const [timingModalInitialTab, setTimingModalInitialTab] = useState<'morning' | 'evening'>('morning');
 
@@ -71,7 +67,6 @@ export default function AdhkarTracker({
     setIsTimingModalOpen(true);
   };
 
-  // Persistent Favorite Dhikr Category Pages list
   const [favoriteCategoryIds, setFavoriteCategoryIds] = useState<string[]>(() => {
     return safeGetJSON<string[]>('mc_favorite_dhikr_categories', ['morning', 'evening', 'after_prayer']);
   });
@@ -82,15 +77,12 @@ export default function AdhkarTracker({
 
   const toggleFavoriteCategory = (catId: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
-    setFavoriteCategoryIds(prev =>
-      prev.includes(catId)
-        ? prev.filter(id => id !== catId)
-        : [...prev, catId]
+    setFavoriteCategoryIds((prev) =>
+      prev.includes(catId) ? prev.filter((id) => id !== catId) : [...prev, catId]
     );
     triggerFeedback('tap');
   };
 
-  // Persistent Favorite Dhikrs list
   const [favoriteDhikrIds, setFavoriteDhikrIds] = useState<string[]>(() => {
     return safeGetJSON<string[]>('mc_favorite_dhikrs', []);
   });
@@ -101,10 +93,8 @@ export default function AdhkarTracker({
 
   const toggleFavoriteDhikr = (dhikrId: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
-    setFavoriteDhikrIds(prev =>
-      prev.includes(dhikrId)
-        ? prev.filter(id => id !== dhikrId)
-        : [...prev, dhikrId]
+    setFavoriteDhikrIds((prev) =>
+      prev.includes(dhikrId) ? prev.filter((id) => id !== dhikrId) : [...prev, dhikrId]
     );
     triggerFeedback('tap');
   };
@@ -112,8 +102,8 @@ export default function AdhkarTracker({
   const allFavoriteDhikrObjects = useMemo(() => {
     if (favoriteDhikrIds.length === 0) return [];
     const result: Array<{ category: DhikrCategory; item: DhikrItem }> = [];
-    ADHKAR_DATA.forEach(cat => {
-      cat.items.forEach(item => {
+    ADHKAR_DATA.forEach((cat) => {
+      cat.items.forEach((item) => {
         if (favoriteDhikrIds.includes(item.id)) {
           result.push({ category: cat, item });
         }
@@ -130,7 +120,6 @@ export default function AdhkarTracker({
     }
   };
 
-  // Map string currentPrayer ('Fajr' | 'Dhuhr' | 'Asr' | 'Maghrib' | 'Isha') to PrayerKey
   const activePrayerKey: PrayerKey = useMemo(() => {
     const p = (currentPrayer || '').toLowerCase();
     if (p.includes('dhuhr') || p.includes('zuhr')) return 'dhuhr';
@@ -140,38 +129,50 @@ export default function AdhkarTracker({
     return 'fajr';
   }, [currentPrayer]);
 
-  // Selected Prayer for Post-Prayer Adhkar (أذكار بعد الصلاة)
+  const activePrayerArabicName = useMemo(() => {
+    return PRAYER_SWITCHER.find((p) => p.key === activePrayerKey)?.name || 'الفجر';
+  }, [activePrayerKey]);
+
   const [selectedPrayerForPostAdhkar, setSelectedPrayerForPostAdhkar] = useState<PrayerKey>(activePrayerKey);
 
-  // Keep post-prayer selection aligned when targetPrayerKey or current active prayer changes
   useEffect(() => {
     if (targetPrayerKey) {
       setSelectedPrayerForPostAdhkar(targetPrayerKey);
-      const afterPrayerCat = ADHKAR_DATA.find(c => c.id === 'after_prayer');
+      const afterPrayerCat = ADHKAR_DATA.find((c) => c.id === 'after_prayer');
       if (afterPrayerCat) {
         setSelectedCategory(afterPrayerCat);
         setActiveTab('categories');
         setViewMode('cards');
         setCurrentDhikrIdx(0);
+        setShowCelebration(false);
       }
     } else {
       setSelectedPrayerForPostAdhkar(activePrayerKey);
     }
   }, [targetPrayerKey, activePrayerKey]);
 
-  // States for Category Sequence Reader
+  useEffect(() => {
+    if (!targetCategoryId?.id) return;
+    const matched = ADHKAR_DATA.find((c) => c.id === targetCategoryId.id);
+    if (matched) {
+      setSelectedCategory(matched);
+      setActiveTab('categories');
+      setViewMode('cards');
+      setCurrentDhikrIdx(0);
+      setShowCelebration(false);
+    }
+  }, [targetCategoryId]);
+
   const [currentDhikrIdx, setCurrentDhikrIdx] = useState(0);
-  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [soundEnabled, setSoundEnabled] = useState(false);
   const [showCelebration, setShowCelebration] = useState(false);
 
-
-  // Computed global search results
   const searchResults = useMemo(() => {
     if (!searchQuery.trim()) return [];
     const query = searchQuery.trim().toLowerCase();
     const results: Array<{ category: DhikrCategory; item: DhikrItem; itemIndex: number }> = [];
 
-    ADHKAR_DATA.forEach(cat => {
+    ADHKAR_DATA.forEach((cat) => {
       cat.items.forEach((item, idx) => {
         if (
           (item.title && item.title.toLowerCase().includes(query)) ||
@@ -187,12 +188,10 @@ export default function AdhkarTracker({
     return results;
   }, [searchQuery]);
 
-  // States for interactive particles
   const [particles, setParticles] = useState<Array<{ id: number; x: number; y: number; text: string }>>([]);
 
   const todayStr = formatDateKey(new Date());
 
-  // Audio and Haptic Feedback Hook
   const { triggerFeedback } = useAdhkarFeedback(soundEnabled);
 
   const spawnParticle = (text: string) => {
@@ -200,14 +199,14 @@ export default function AdhkarTracker({
     const x = Math.random() * 80 - 40;
     const y = -40 - Math.random() * 30;
     const newParticle = { id, x, y, text };
-    setParticles(prev => [...prev, newParticle]);
+    setParticles((prev) => [...prev, newParticle]);
     setTimeout(() => {
-      setParticles(prev => prev.filter(p => p.id !== id));
+      setParticles((prev) => prev.filter((p) => p.id !== id));
     }, 900);
   };
 
   const handleSpawnTapParticles = () => {
-    const sparks = ['+١', '✨', '🤍', '📿', 'أجر', 'نور'];
+    const sparks = ['+١', 'أجر', 'نور', 'ذكر', 'تسبيح', 'بركة'];
     const randomSpark = sparks[Math.floor(Math.random() * sparks.length)];
     spawnParticle(randomSpark);
   };
@@ -221,7 +220,6 @@ export default function AdhkarTracker({
     dayLogs,
     getCategoryVisibleItems,
     getItemTargetCount,
-    getItemStorageKey,
     getItemCurrentCount,
     updateItemCount,
     handleIncrementCategoryItem,
@@ -241,9 +239,8 @@ export default function AdhkarTracker({
     handleSpawnTapParticles,
   });
 
-  // Select station from 7-Segment Bar
   const handleStationSelect = (station: AdhkarStation) => {
-    const cat = ADHKAR_DATA.find(c => c.id === station.categoryType);
+    const cat = ADHKAR_DATA.find((c) => c.id === station.categoryType);
     if (cat) {
       if (station.prayerKey) {
         setSelectedPrayerForPostAdhkar(station.prayerKey);
@@ -255,176 +252,142 @@ export default function AdhkarTracker({
     }
   };
 
+  const activeViewKey = selectedCategory ? `cat-${selectedCategory.id}` : `tab-${activeTab}`;
+
   return (
-    <div id="adhkar-tracker-root" className="space-y-6 text-right" dir="rtl">
-      
-      {/* Header Navigation Tabs */}
+    <div id="adhkar-tracker-root" className="space-y-4 text-right" dir="rtl">
       {!selectedCategory && (
-        <AdhkarNavigationTabs
-          activeTab={activeTab}
-          setActiveTab={setActiveTab}
-          favoritesCount={favoriteCategoryIds.length + favoriteDhikrIds.length}
-        />
+        <AdhkarNavigationTabs activeTab={activeTab} setActiveTab={setActiveTab} />
       )}
 
-      {/* VIEW: Favorite Dhikrs & Categories Tab */}
-      {activeTab === 'favorites' && !selectedCategory && (
-        <DhikrFavoritesView
-          favoriteCategoryIds={favoriteCategoryIds}
-          favoriteDhikrIds={favoriteDhikrIds}
-          allFavoriteDhikrObjects={allFavoriteDhikrObjects}
-          fontSize={fontSize}
-          copiedItemId={copiedItemId}
-          activePrayerKey={activePrayerKey}
-          selectedPrayerForPostAdhkar={selectedPrayerForPostAdhkar}
-          getItemCurrentCount={getItemCurrentCount}
-          getItemTargetCount={getItemTargetCount}
-          getCategoryVisibleItems={getCategoryVisibleItems}
-          toggleFavoriteCategory={toggleFavoriteCategory}
-          toggleFavoriteDhikr={toggleFavoriteDhikr}
-          onOpenCategoryCards={(cat) => {
-            setSelectedCategory(cat);
-            setViewMode('cards');
-            setCurrentDhikrIdx(0);
-            setShowCelebration(false);
-          }}
-          onOpenCategoryList={(cat) => {
-            setSelectedCategory(cat);
-            setViewMode('list');
-            setShowCelebration(false);
-          }}
-          onIncrementItem={(cat, item) => updateItemCount(cat, item, 1)}
-          onCopyText={handleCopyText}
-          onMarkItemDone={handleMarkItemDone}
-        />
-      )}
-
-      {/* VIEW: Main Categories List with 7-Segment Progress Bar */}
-      {activeTab === 'categories' && !selectedCategory && (
-        <div className="space-y-6">
-          
-          {/* THE 7-SEGMENT DAILY PROGRESS BAR */}
-          <SevenSegmentProgressBar 
-            dayLogs={dayLogs}
-            activePrayerKey={activePrayerKey}
-            onStationSelect={handleStationSelect}
-          />
-
-          {/* Contextual Smart Suggestion Banner */}
-          <PrayerAdhkarBanner
-            activePrayerKey={activePrayerKey}
-            onStartPrayerAdhkar={() => {
-              const targetStation = SEVEN_STATIONS.find(s => s.prayerKey === activePrayerKey) || SEVEN_STATIONS[0];
-              handleStationSelect(targetStation);
-            }}
-          />
-
-          {/* Adhkar Hub: Search, 5 Main Sections & Level-2 Circular Categories */}
-          <AdhkarHubView
-            soundEnabled={soundEnabled}
-            onToggleSound={() => setSoundEnabled(prev => !prev)}
-            searchQuery={searchQuery}
-            onSearchQueryChange={setSearchQuery}
-            searchResults={searchResults}
-            hubSection={hubSection}
-            onSelectHubSection={setHubSection}
-            onSelectCategory={(cat, itemIndex) => {
-              setSelectedCategory(cat);
-              if (itemIndex !== undefined) {
-                setViewMode('cards');
-                setCurrentDhikrIdx(itemIndex);
-              } else {
-                setViewMode('cards');
+      <div key={activeViewKey} className="hemmaty-page-enter-up">
+          {selectedCategory ? (
+            <DhikrCategoryDetailView
+              category={selectedCategory}
+              viewMode={viewMode}
+              onChangeViewMode={setViewMode}
+              fontSize={fontSize}
+              onChangeFontSize={setFontSize}
+              selectedPrayerForPostAdhkar={selectedPrayerForPostAdhkar}
+              activePrayerKey={activePrayerKey}
+              prayerSwitcher={PRAYER_SWITCHER}
+              onBack={() => setSelectedCategory(null)}
+              onMarkAllDone={() => handleMarkAllCategoryItemsDone(selectedCategory)}
+              onOpenFocusMode={() => setIsFocusMode(true)}
+              onResetCategory={() => handleResetCategory(selectedCategory)}
+              onSelectPostPrayer={(prayerKey) => {
+                setSelectedPrayerForPostAdhkar(prayerKey);
                 setCurrentDhikrIdx(0);
+                setShowCelebration(false);
+              }}
+              getItemCurrentCount={getItemCurrentCount}
+              getItemTargetCount={getItemTargetCount}
+              getCategoryVisibleItems={getCategoryVisibleItems}
+              showCelebration={showCelebration}
+              onReturnFromCelebration={() => setSelectedCategory(null)}
+              currentDhikrIdx={currentDhikrIdx}
+              setCurrentDhikrIdx={setCurrentDhikrIdx}
+              favoriteDhikrIds={favoriteDhikrIds}
+              onToggleFavoriteDhikr={toggleFavoriteDhikr}
+              copiedItemId={copiedItemId}
+              onCopyText={handleCopyText}
+              particles={particles}
+              onIncrementItem={handleIncrementCategoryItem}
+              onMarkItemDone={handleMarkItemDone}
+              onOpenTimingModal={handleOpenTimingModal}
+            />
+          ) : activeTab === 'categories' ? (
+            <div className="space-y-4">
+              <SevenSegmentProgressBar
+                dayLogs={dayLogs}
+                activePrayerKey={activePrayerKey}
+                onStationSelect={handleStationSelect}
+              />
+
+              <PrayerAdhkarBanner
+                activePrayerKey={activePrayerKey}
+                onStartPrayerAdhkar={() => {
+                  const targetStation = SEVEN_STATIONS.find((s) => s.prayerKey === activePrayerKey) || SEVEN_STATIONS[0];
+                  handleStationSelect(targetStation);
+                }}
+              />
+
+              <AdhkarHubView
+                soundEnabled={soundEnabled}
+                onToggleSound={() => setSoundEnabled((prev) => !prev)}
+                searchQuery={searchQuery}
+                onSearchQueryChange={setSearchQuery}
+                searchResults={searchResults}
+                onSelectCategory={(cat, itemIndex) => {
+                  setSelectedCategory(cat);
+                  if (itemIndex !== undefined) {
+                    setViewMode('cards');
+                    setCurrentDhikrIdx(itemIndex);
+                  } else {
+                    setViewMode('cards');
+                    setCurrentDhikrIdx(0);
+                  }
+                  setShowCelebration(false);
+                }}
+                favoriteDhikrIds={favoriteDhikrIds}
+                favoriteCategoryIds={favoriteCategoryIds}
+                allFavoriteDhikrObjects={allFavoriteDhikrObjects}
+                copiedItemId={copiedItemId}
+                activePrayerKey={activePrayerKey}
+                selectedPrayerForPostAdhkar={selectedPrayerForPostAdhkar}
+                getItemCurrentCount={getItemCurrentCount}
+                getItemTargetCount={getItemTargetCount}
+                getCategoryVisibleItems={getCategoryVisibleItems}
+                onToggleFavoriteDhikr={toggleFavoriteDhikr}
+                onToggleFavoriteCategory={toggleFavoriteCategory}
+                onIncrementItem={(cat, item) => {
+                  triggerFeedback('tap');
+                  handleSpawnTapParticles();
+                  updateItemCount(cat, item, 1);
+                }}
+                onMarkItemDone={handleMarkItemDone}
+                onMarkAllCategoryDone={handleMarkAllCategoryItemsDone}
+                onCopyText={handleCopyText}
+                onOpenTimingModal={handleOpenTimingModal}
+              />
+            </div>
+          ) : activeTab === 'smart_suggestions' ? (
+            <SmartAdhkarSuggestions
+              onAddToCustomTasbeeh={(text) => {
+                tasbeeh.addCustomTasbeeh(text);
+                setActiveTab('tasbeeh');
+              }}
+              onNavigateTab={(tab) => {
+                if (tab === 'adhkar' || tab === 'categories' || tab === 'stations') {
+                  setActiveTab('categories');
+                } else if (tab === 'tasbeeh') {
+                  setActiveTab('tasbeeh');
+                } else if (onNavigateTab) {
+                  onNavigateTab(tab);
+                }
+              }}
+              onOpenNotificationsModal={() => {
+                if (onOpenNotificationsModal) {
+                  onOpenNotificationsModal();
+                } else {
+                  window.dispatchEvent(
+                    new CustomEvent('change-settings-subtab', {
+                      detail: { subTab: 'smartNotifications' },
+                    })
+                  );
+                }
+              }}
+              completedStationsCount={
+                getSevenStationsProgress(dayLogs, activePrayerKey).completedStationsCount
               }
-              setShowCelebration(false);
-            }}
-            onSelectTasbeehTab={() => setActiveTab('tasbeeh')}
-            favoriteDhikrIds={favoriteDhikrIds}
-            favoriteCategoryIds={favoriteCategoryIds}
-            onToggleFavoriteDhikr={toggleFavoriteDhikr}
-            getCategoryVisibleItems={getCategoryVisibleItems}
-            activePrayerKey={activePrayerKey}
-            onOpenTimingModal={handleOpenTimingModal}
-          />
-        </div>
-      )}
+              activePrayerName={activePrayerArabicName}
+              isPushGranted={typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted'}
+            />
+          ) : (
+            <ElectronicTasbeeh tasbeeh={tasbeeh} />
+          )}
+      </div>
 
-      {/* VIEW: Selected Category Details */}
-      {selectedCategory && (
-        <DhikrCategoryDetailView
-          category={selectedCategory}
-          viewMode={viewMode}
-          onChangeViewMode={setViewMode}
-          fontSize={fontSize}
-          onChangeFontSize={setFontSize}
-          selectedPrayerForPostAdhkar={selectedPrayerForPostAdhkar}
-          activePrayerKey={activePrayerKey}
-          prayerSwitcher={PRAYER_SWITCHER}
-          onBack={() => setSelectedCategory(null)}
-          onMarkAllDone={() => handleMarkAllCategoryItemsDone(selectedCategory)}
-          onOpenFocusMode={() => setIsFocusMode(true)}
-          onResetCategory={() => handleResetCategory(selectedCategory)}
-          onSelectPostPrayer={(prayerKey) => {
-            setSelectedPrayerForPostAdhkar(prayerKey);
-            setCurrentDhikrIdx(0);
-            setShowCelebration(false);
-          }}
-          getItemCurrentCount={getItemCurrentCount}
-          getItemTargetCount={getItemTargetCount}
-          getCategoryVisibleItems={getCategoryVisibleItems}
-          showCelebration={showCelebration}
-          onReturnFromCelebration={() => setSelectedCategory(null)}
-          currentDhikrIdx={currentDhikrIdx}
-          setCurrentDhikrIdx={setCurrentDhikrIdx}
-          favoriteDhikrIds={favoriteDhikrIds}
-          onToggleFavoriteDhikr={toggleFavoriteDhikr}
-          copiedItemId={copiedItemId}
-          onCopyText={handleCopyText}
-          particles={particles}
-          onIncrementItem={handleIncrementCategoryItem}
-          onMarkItemDone={handleMarkItemDone}
-          onOpenTimingModal={handleOpenTimingModal}
-        />
-      )}
-
-      {/* VIEW: Smart Suggestions & AI Assistant */}
-      {activeTab === 'smart_suggestions' && (
-        <SmartAdhkarSuggestions
-          onAddToCustomTasbeeh={(text) => {
-            tasbeeh.addCustomTasbeeh(text);
-            setActiveTab('tasbeeh');
-          }}
-          onNavigateTab={(tab) => {
-            if (tab === 'adhkar' || tab === 'categories' || tab === 'stations') {
-              setActiveTab('categories');
-            } else if (tab === 'tasbeeh') {
-              setActiveTab('tasbeeh');
-            } else if (onNavigateTab) {
-              onNavigateTab(tab);
-            }
-          }}
-          onOpenNotificationsModal={() => {
-            if (onOpenNotificationsModal) {
-              onOpenNotificationsModal();
-            } else {
-              window.dispatchEvent(new CustomEvent('open-spiritual-notifications'));
-            }
-          }}
-          completedStationsCount={
-            getSevenStationsProgress(dayLogs, activePrayerKey).completedStationsCount
-          }
-          activePrayerName={activePrayerKey}
-          isPushGranted={'Notification' in window && Notification.permission === 'granted'}
-        />
-      )}
-
-      {/* VIEW: Electronic Tasbeeh (المسبحة الإلكترونية) */}
-      {activeTab === 'tasbeeh' && (
-        <ElectronicTasbeeh tasbeeh={tasbeeh} />
-      )}
-
-      {/* Fullscreen Focus Mode Modal */}
       <AdhkarFocusModal
         isOpen={isFocusMode}
         selectedCategory={selectedCategory}
@@ -444,13 +407,11 @@ export default function AdhkarTracker({
         getCategoryVisibleItems={getCategoryVisibleItems}
       />
 
-      {/* Morning & Evening Adhkar Timing Controller Modal */}
       <AdhkarTimingModal
         isOpen={isTimingModalOpen}
         onClose={() => setIsTimingModalOpen(false)}
         initialTab={timingModalInitialTab}
       />
-
     </div>
   );
 }

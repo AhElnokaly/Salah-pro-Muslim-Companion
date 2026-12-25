@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Asymmetric warm-friendly horizontal fade: lets mosque light breathe on the left while keeping text high-contrast on the right -->
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="20dp" />
+            <gradient
+                android:angle="0"
+                android:startColor="#38071827"
+                android:centerColor="#A6061A2B"
+                android:endColor="#DE05121F"
+                android:type="linear" />
+        </shape>
+    </item>
+    <!-- Soft vertical grounding gradient for crisp bottom buttons & cells -->
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="20dp" />
+            <gradient
+                android:angle="270"
+                android:startColor="#48071827"
+                android:centerColor="#14071827"
+                android:endColor="#CC050E19"
+                android:type="linear" />
+        </shape>
+    </item>
+    <!-- Subtle inner top glass highlight -->
+    <item
+        android:bottom="2dp"
+        android:left="1dp"
+        android:right="1dp"
+        android:top="1dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="19dp" />
+            <gradient
+                android:angle="270"
+                android:startColor="#1EFFFFFF"
+                android:centerColor="#00FFFFFF"
+                android:endColor="#00FFFFFF"
+                android:type="linear" />
+        </shape>
+    </item>
+</layer-list>

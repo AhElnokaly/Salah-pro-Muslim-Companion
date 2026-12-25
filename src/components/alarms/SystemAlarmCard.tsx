@@ -6,6 +6,7 @@
 import React from 'react';
 import { ChevronLeft, Bell, Clock, Moon, BookOpen, Headphones, Sparkles } from 'lucide-react';
 import { SystemAlarmItemKey } from './SystemAlarmEditModal';
+import ToggleSwitch from '../ui/ToggleSwitch';
 
 export interface SystemAlarmCardProps {
   alarmKey: SystemAlarmItemKey;
@@ -31,7 +32,6 @@ export const SystemAlarmCard: React.FC<SystemAlarmCardProps> = ({
       case 'prayerAthan':
       case 'ongoingPrayerBar':
         return Bell;
-      case 'prayerPreAlert':
       case 'adhkarMorning':
       case 'adhkarEvening':
         return Clock;
@@ -54,36 +54,38 @@ export const SystemAlarmCard: React.FC<SystemAlarmCardProps> = ({
     <div
       id={`system-alarm-card-${alarmKey}`}
       onClick={() => onEdit(alarmKey)}
-      className={`group relative flex items-center justify-between p-4 rounded-2xl border transition-all duration-200 cursor-pointer select-none gap-3 ${
+      className={`group relative flex items-center justify-between p-3 sm:p-3.5 rounded-[var(--radius-card)] border transition-colors cursor-pointer select-none gap-3 ${
         enabled
-          ? 'bg-white dark:bg-[#151c27] border-slate-200/90 dark:border-slate-800 shadow-xs hover:border-emerald-500/50 dark:hover:border-emerald-500/40 hover:shadow-md'
-          : 'bg-slate-50/80 dark:bg-[#111620]/70 border-slate-200/50 dark:border-slate-850/50 opacity-75 hover:opacity-95'
+          ? 'bg-surface-card border-line hover:border-accent/50'
+          : 'bg-surface-raised border-line opacity-75 hover:opacity-95'
       }`}
     >
       {/* Info Area */}
       <div className="flex-1 min-w-0 text-right space-y-1">
-        <div className="flex items-center justify-end gap-1.5 flex-wrap">
-          {isDefault && enabled && (
-            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
-              مفعّل تلقائياً
-            </span>
-          )}
+        <div className="flex items-center gap-2 min-w-0 flex-wrap">
+          <div className={`w-8 h-8 rounded-[var(--radius-row)] border flex items-center justify-center shrink-0 ${
+            enabled
+              ? 'bg-accent/10 border-accent/25 text-accent-text'
+              : 'bg-surface-card border-line text-text-muted'
+          }`}>
+            <IconComp className="w-4 h-4" />
+          </div>
           <h3
             className={`text-sm sm:text-base font-black truncate transition-colors ${
               enabled
-                ? 'text-slate-800 dark:text-slate-100 group-hover:text-emerald-700 dark:group-hover:text-emerald-300'
-                : 'text-slate-500 dark:text-slate-400'
+                ? 'text-text-primary group-hover:text-accent-text'
+                : 'text-text-secondary'
             }`}
           >
             {title}
           </h3>
-          <IconComp
-            className={`w-3.5 h-3.5 shrink-0 ${
-              enabled ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'
-            }`}
-          />
+          {isDefault && enabled && (
+            <span className="text-[11px] font-bold px-2 py-0.5 rounded-[var(--radius-row)] bg-gold/10 text-gold-text border border-gold/25 whitespace-nowrap">
+              مفعّل تلقائياً
+            </span>
+          )}
         </div>
-        <p className="text-[11px] sm:text-xs font-bold text-slate-400 dark:text-slate-500 truncate">
+        <p className="text-[11px] sm:text-xs font-bold text-text-muted truncate pr-10 tabular-nums">
           {timingDesc}
         </p>
       </div>
@@ -93,31 +95,17 @@ export const SystemAlarmCard: React.FC<SystemAlarmCardProps> = ({
         className="flex items-center gap-2 shrink-0"
         onClick={(e) => e.stopPropagation()}
       >
-        <button
+        <ToggleSwitch
           id={`toggle-system-alarm-${alarmKey}`}
-          type="button"
-          role="switch"
-          dir="ltr"
-          aria-checked={enabled}
-          onClick={(e) => {
-            e.stopPropagation();
-            onToggle(alarmKey, !enabled);
-          }}
-          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 cursor-pointer ${
-            enabled ? 'bg-emerald-600' : 'bg-slate-300 dark:bg-slate-700'
-          }`}
-        >
-          <span
-            className={`inline-block h-5 w-5 rounded-full bg-white shadow-md transform transition-transform duration-200 ${
-              enabled ? 'translate-x-5' : 'translate-x-0'
-            }`}
-          />
-        </button>
+          checked={enabled}
+          onChange={(checked) => onToggle(alarmKey, checked)}
+          ariaLabel={title}
+        />
       </div>
 
       <ChevronLeft
         onClick={() => onEdit(alarmKey)}
-        className="w-4 h-4 text-slate-300 dark:text-slate-600 shrink-0 cursor-pointer"
+        className="w-4 h-4 text-text-muted shrink-0 cursor-pointer"
       />
     </div>
   );

@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
-import { Moon } from 'lucide-react';
+import React, { useState } from 'react';
+import { Moon, SlidersHorizontal, Check, X } from 'lucide-react';
 import { RamadanQadaTracker } from '../../types';
 import { toArabicNumbers, HijriDateInfo } from '../../utils/hijri';
 
@@ -28,85 +28,124 @@ export default function FastingHeroBanner({
   const daysOwed = ramadanQada?.daysOwed ?? 0;
   const daysCompleted = ramadanQada?.daysCompleted ?? 0;
   const remainingOwed = Math.max(0, daysOwed - daysCompleted);
-  const progressPercent = daysOwed > 0 ? (daysCompleted / daysOwed) * 100 : 0;
+  const progressPercent = daysOwed > 0 ? Math.min(100, (daysCompleted / daysOwed) * 100) : 0;
 
-  const handleEditDaysOwed = () => {
-    const val = prompt('كم عدد الأيام المطلوبة منك لقضائها؟', daysOwed.toString());
-    if (val !== null) {
-      const parsed = parseInt(val, 10);
-      if (!isNaN(parsed) && parsed >= 0) {
-        setRamadanQada(prev => ({ ...prev, daysOwed: parsed }));
-      }
+  const [isEditingDaysOwed, setIsEditingDaysOwed] = useState(false);
+  const [daysInput, setDaysInput] = useState(daysOwed.toString());
+
+  const handleOpenEdit = () => {
+    setDaysInput(daysOwed.toString());
+    setIsEditingDaysOwed(true);
+  };
+
+  const handleSaveDaysOwed = (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsed = parseInt(daysInput, 10);
+    if (!isNaN(parsed) && parsed >= 0 && parsed <= 365) {
+      setRamadanQada(prev => ({ ...prev, daysOwed: parsed }));
+      setIsEditingDaysOwed(false);
     }
   };
 
   return (
-    <div className="bg-gradient-to-br from-indigo-950 via-slate-900 to-indigo-900 text-white rounded-3xl p-5 border border-indigo-500/20 shadow-xl relative overflow-hidden">
-      {/* Dynamic stars backdrop */}
-      <div className="absolute inset-0 opacity-20 pointer-events-none bg-[radial-gradient(#ffffff_1px,transparent_1px)] [background-size:16px_16px]" />
-      
-      <div className="relative z-10 space-y-4">
-        <div className="flex justify-between items-center">
-          <div className="space-y-1">
-            <span className="text-[10px] text-indigo-300 font-bold tracking-widest block uppercase">سجل الصيام المبارك</span>
-            <h2 className="text-xl font-black flex items-center gap-2">
-              <Moon className="w-5 h-5 text-amber-300 animate-pulse" />
-              تتبع وقضاء الصيام
+    <div className="bg-surface-card rounded-[var(--radius-card)] p-4 border border-line shadow-xs relative overflow-hidden">
+      <div className="space-y-3.5">
+        <div className="flex justify-between items-start gap-3">
+          <div className="space-y-1 min-w-0">
+            <span className="text-[11px] text-text-muted font-bold block">سجل الصيام المبارك</span>
+            <h2 className="text-lg sm:text-xl font-black text-text-primary flex items-center gap-2">
+              <div className="w-8 h-8 rounded-[var(--radius-row)] bg-gold/15 text-gold-text flex items-center justify-center shrink-0">
+                <Moon className="w-4.5 h-4.5" />
+              </div>
+              <span>تتبع وقضاء الصيام</span>
             </h2>
           </div>
-          <div className="bg-white/10 backdrop-blur-md px-3 py-1 rounded-full text-xs font-bold border border-white/10">
-            {hijriToday.day} {hijriToday.monthName} {hijriToday.year} هـ
-          </div>
+          <span className="text-xs font-bold text-text-muted whitespace-nowrap pt-1">
+            {toArabicNumbers(hijriToday.day)} {hijriToday.monthName} {toArabicNumbers(hijriToday.year)} هـ
+          </span>
         </div>
 
         {/* Quick Stats Grid */}
-        <div className="grid grid-cols-4 gap-2 text-center pt-2">
-          <div className="bg-white/5 backdrop-blur-xs rounded-2xl p-2.5 border border-white/5">
-            <span className="text-[10px] text-indigo-200 block font-semibold">إجمالي الأيام</span>
-            <span className="text-lg font-black text-amber-300 font-mono block mt-0.5">{toArabicNumbers(totalFastedDays)}</span>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+          <div className="bg-surface-raised rounded-[var(--radius-row)] p-2.5 border border-line">
+            <span className="text-[11px] text-text-muted block font-semibold">إجمالي الأيام</span>
+            <span className="text-lg font-black text-gold-text font-mono tabular-nums block mt-0.5">{toArabicNumbers(totalFastedDays)}</span>
           </div>
-          <div className="bg-white/5 backdrop-blur-xs rounded-2xl p-2.5 border border-white/5">
-            <span className="text-[10px] text-indigo-200 block font-semibold">صيام النوافل</span>
-            <span className="text-lg font-black text-amber-300 font-mono block mt-0.5">{toArabicNumbers(sunnahFasted)}</span>
+          <div className="bg-surface-raised rounded-[var(--radius-row)] p-2.5 border border-line">
+            <span className="text-[11px] text-text-muted block font-semibold">صيام النوافل</span>
+            <span className="text-lg font-black text-gold-text font-mono tabular-nums block mt-0.5">{toArabicNumbers(sunnahFasted)}</span>
           </div>
-          <div className="bg-white/5 backdrop-blur-xs rounded-2xl p-2.5 border border-white/5">
-            <span className="text-[10px] text-indigo-200 block font-semibold">القضاء المنجز</span>
-            <span className="text-lg font-black text-emerald-400 font-mono block mt-0.5">{toArabicNumbers(qadaFasted)}</span>
+          <div className="bg-surface-raised rounded-[var(--radius-row)] p-2.5 border border-line">
+            <span className="text-[11px] text-text-muted block font-semibold">القضاء المنجز</span>
+            <span className="text-lg font-black text-accent-text font-mono tabular-nums block mt-0.5">{toArabicNumbers(qadaFasted)}</span>
           </div>
-          <div className="bg-white/5 backdrop-blur-xs rounded-2xl p-2.5 border border-white/5">
-            <span className="text-[10px] text-indigo-200 block font-semibold">المتبقي عليا</span>
-            <span className="text-lg font-black text-rose-400 font-mono block mt-0.5">
+          <div className="bg-surface-raised rounded-[var(--radius-row)] p-2.5 border border-line">
+            <span className="text-[11px] text-text-muted block font-semibold">المتبقي عليّ</span>
+            <span className={`text-lg font-black font-mono tabular-nums block mt-0.5 ${remainingOwed > 0 ? 'text-danger' : 'text-accent-text'}`}>
               {toArabicNumbers(remainingOwed)}
             </span>
           </div>
         </div>
 
-        {/* Ramadan Qada Progress Slider */}
-        <div className="bg-black/30 rounded-2xl p-3.5 border border-white/5 space-y-2">
+        {/* Ramadan Qada Progress Section */}
+        <div className="bg-surface-raised rounded-[var(--radius-row)] p-3.5 border border-line space-y-2.5">
           <div className="flex justify-between items-center text-xs">
-            <span className="font-extrabold text-indigo-200">تقدم قضاء أيام رمضان الفائتة:</span>
-            <span className="font-mono font-black text-amber-300">
+            <span className="font-extrabold text-text-secondary">تقدم قضاء أيام رمضان الفائتة:</span>
+            <span className="font-mono tabular-nums font-black text-gold-text">
               {toArabicNumbers(daysCompleted)} / {toArabicNumbers(daysOwed)} أيام
             </span>
           </div>
           
-          <div className="w-full bg-white/10 h-2 rounded-full overflow-hidden">
+          <div className="w-full bg-surface-page h-2 rounded-full overflow-hidden border border-line/50">
             <div 
-              className="bg-gradient-to-r from-amber-400 to-amber-300 h-full rounded-full transition-all duration-700"
+              className="bg-gold h-full rounded-full transition-all duration-500"
               style={{ width: `${progressPercent}%` }}
             />
           </div>
 
-          <div className="flex items-center gap-2 pt-1 justify-between">
-            <span className="text-[10px] text-white/50">تحتاج لتعديل الأيام المطلوبة منك؟</span>
-            <button
-              type="button"
-              onClick={handleEditDaysOwed}
-              className="text-[10px] text-amber-300 hover:underline font-bold cursor-pointer"
-            >
-              تعديل الأيام المطلوبة ⚙️
-            </button>
-          </div>
+          {!isEditingDaysOwed ? (
+            <div className="flex items-center gap-2 pt-0.5 justify-between">
+              <span className="text-[11px] text-text-muted">تحتاج لتعديل الأيام المطلوبة منك؟</span>
+              <button
+                type="button"
+                onClick={handleOpenEdit}
+                className="min-h-9 px-2 text-xs text-gold-text hover:underline font-bold cursor-pointer flex items-center gap-1 whitespace-nowrap rounded-lg"
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+                <span>تعديل الأيام المطلوبة</span>
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={handleSaveDaysOwed} className="pt-1 flex items-center gap-2 flex-wrap">
+              <label className="text-[11px] text-text-secondary font-bold shrink-0">الأيام المطلوبة:</label>
+              <input
+                type="number"
+                min={0}
+                max={365}
+                value={daysInput}
+                onChange={(e) => setDaysInput(e.target.value)}
+                aria-label="عدد أيام القضاء المطلوبة"
+                className="w-20 min-h-9 py-1.5 px-2.5 bg-surface-card border border-line rounded-lg text-xs font-mono font-black text-text-primary focus:outline-none focus:ring-1 focus:ring-gold"
+              />
+              <div className="flex items-center gap-1.5 ms-auto">
+                <button
+                  type="submit"
+                  className="min-h-9 py-1.5 px-3 bg-accent hover:opacity-90 text-white rounded-lg text-xs font-black cursor-pointer flex items-center gap-1 whitespace-nowrap"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  <span>حفظ</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsEditingDaysOwed(false)}
+                  className="min-h-9 py-1.5 px-2.5 bg-surface-card hover:bg-surface-page border border-line text-text-muted hover:text-text-primary rounded-lg text-xs font-bold cursor-pointer flex items-center gap-1 whitespace-nowrap"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>إلغاء</span>
+                </button>
+              </div>
+            </form>
+          )}
         </div>
       </div>
     </div>

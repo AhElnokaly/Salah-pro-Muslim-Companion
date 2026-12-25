@@ -57,7 +57,7 @@ export function useAppSync({
       if (!settings.theme || settings.theme === 'system') {
         if (e.matches) {
           document.documentElement.classList.add('dark');
-          document.body.style.backgroundColor = '#0e1217';
+          document.body.style.backgroundColor = '#0b0f10';
         } else {
           document.documentElement.classList.remove('dark');
           document.body.style.backgroundColor = '#faf7f0';
@@ -73,7 +73,7 @@ export function useAppSync({
        
     if (isDark) {
       document.documentElement.classList.add('dark');
-      document.body.style.backgroundColor = '#0e1217';
+      document.body.style.backgroundColor = '#0b0f10';
     } else {
       document.documentElement.classList.remove('dark');
       document.body.style.backgroundColor = '#faf7f0';

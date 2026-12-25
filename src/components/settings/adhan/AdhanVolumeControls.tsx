@@ -24,19 +24,19 @@ export const AdhanVolumeControls: React.FC<AdhanVolumeControlsProps> = ({
   return (
     <>
       {/* General Volume Control */}
-      <div className="space-y-2 p-3 bg-slate-50 dark:bg-[#111720] rounded-2xl border border-slate-100 dark:border-slate-800/40">
+      <div className="space-y-2.5 p-3.5 bg-surface-raised rounded-[var(--radius-row)] border border-line">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-black text-slate-600 dark:text-slate-400 flex items-center gap-1">
+          <span className="text-xs font-black text-text-primary flex items-center gap-1.5">
             {audioVolume === 0 ? (
-              <VolumeX className="w-4 h-4 text-rose-400" />
+              <VolumeX className="w-4 h-4 text-danger shrink-0" />
             ) : audioVolume < 0.5 ? (
-              <Volume1 className="w-4 h-4 text-slate-400" />
+              <Volume1 className="w-4 h-4 text-text-muted shrink-0" />
             ) : (
-              <Volume2 className="w-4 h-4 text-indigo-500" />
+              <Volume2 className="w-4 h-4 text-accent-text shrink-0" />
             )}
-            شدة ومستوى صوت الأذان
+            <span>شدة ومستوى صوت الأذان</span>
           </span>
-          <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400 font-mono">
+          <span className="text-xs font-black text-accent-text font-mono tabular-nums">
             {toArabicNumbers(Math.round(audioVolume * 100))}%
           </span>
         </div>
@@ -47,24 +47,24 @@ export const AdhanVolumeControls: React.FC<AdhanVolumeControlsProps> = ({
           step="0.05"
           value={audioVolume}
           onChange={(e) => setAudioVolume(parseFloat(e.target.value))}
-          className="w-full accent-indigo-600 cursor-pointer"
+          className="w-full accent-accent cursor-pointer h-2 bg-surface-card rounded-lg"
         />
       </div>
 
       {/* Auto Play Toggle */}
-      <div className="flex items-center justify-between p-3.5 bg-slate-50 dark:bg-[#111720] rounded-2xl border border-slate-100 dark:border-slate-800/45 gap-3">
-        <div className="space-y-0.5">
-          <span className="text-xs font-black text-slate-700 dark:text-slate-200 block">
+      <div className="flex items-center justify-between p-3.5 bg-surface-raised rounded-[var(--radius-row)] border border-line gap-3">
+        <div className="space-y-0.5 flex-1 min-w-0">
+          <span className="text-xs font-black text-text-primary block">
             الأذان التلقائي فور دخول الوقت
           </span>
-          <span className="text-[10px] text-slate-400 dark:text-slate-500 font-medium block">
+          <span className="text-[11px] text-text-muted font-medium block">
             تشغيل صوت الأذان كاملاً في المتصفح فور حلول وقت الفريضة.
           </span>
         </div>
         <ToggleSwitch
           checked={autoPlayAthan}
           onChange={(checked) => setAutoPlayAthan(checked)}
-          activeColor="bg-indigo-600"
+          ariaLabel="الأذان التلقائي فور دخول الوقت"
         />
       </div>
     </>

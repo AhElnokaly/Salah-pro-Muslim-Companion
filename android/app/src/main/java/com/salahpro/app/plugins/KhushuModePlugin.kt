@@ -7,6 +7,10 @@ import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
 import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.ResultReceiver
 import android.provider.Settings
 import android.util.Log
 import com.getcapacitor.JSObject
@@ -15,12 +19,14 @@ import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.salahpro.app.widget.SalahWidgetProvider
+import java.util.concurrent.atomic.AtomicBoolean
 
 @CapacitorPlugin(name = "KhushuMode")
 class KhushuModePlugin : Plugin() {
 
     companion object {
         const val TAG = "KhushuModePlugin"
+        private const val RESTORE_RESULT_TIMEOUT_MS = 5_000L
     }
 
     private val prefs by lazy {
@@ -76,33 +82,107 @@ class KhushuModePlugin : Plugin() {
     fun activate(call: PluginCall) {
         val mode = call.getString("mode") ?: "silent" // "silent" | "dnd"
         val durationMinutes = call.getInt("durationMinutes") ?: 30
+        val origin = call.getString("origin") ?: "manual_ui"
 
         try {
-            KhushuRestoreReceiver.activateKhushuDirectly(context, mode, durationMinutes)
+            val result = KhushuRestoreReceiver.activateKhushuDirectly(context, mode, durationMinutes, sourceKey = "", origin = origin)
 
-            val ret = JSObject()
-            ret.put("active", true)
-            ret.put("mode", mode)
-            ret.put("durationMinutes", durationMinutes)
-            call.resolve(ret)
+            when (result) {
+                KhushuActivationResult.ACTIVATED,
+                KhushuActivationResult.ALREADY_ACTIVE -> {
+                    val ret = JSObject()
+                    ret.put("active", true)
+                    ret.put("mode", mode)
+                    ret.put("durationMinutes", durationMinutes)
+                    ret.put("alreadyActive", result == KhushuActivationResult.ALREADY_ACTIVE)
+                    call.resolve(ret)
+                }
+                KhushuActivationResult.SCHEDULE_FAILED -> {
+                    Log.e(TAG, "Failed to activate Khushu mode: SCHEDULE_FAILED")
+                    call.reject("Failed to activate Khushu mode: Restore schedule failed", "SCHEDULE_FAILED")
+                }
+                KhushuActivationResult.MUTING_FAILED -> {
+                    Log.e(TAG, "Failed to activate Khushu mode: MUTING_FAILED")
+                    call.reject("Failed to activate Khushu mode: Muting application failed", "MUTING_FAILED")
+                }
+            }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to activate Khushu mode", e)
             call.reject("Failed to activate Khushu mode: ${e.message}")
         }
     }
 
-    // 4. استعادة يدوية فورية (لو المستخدم قفل الوضع بنفسه قبل انتهاء المدة)
+    // 4. استعادة يدوية فورية (تمر عبر KhushuAudioService وتُرجع نتيجة التحقق الفعلية)
     @PluginMethod
     fun deactivate(call: PluginCall) {
-        try {
-            KhushuRestoreReceiver.restoreOriginalState(context)
+        val answered = AtomicBoolean(false)
+        val mainHandler = Handler(Looper.getMainLooper())
 
-            val ret = JSObject()
-            ret.put("active", false)
-            call.resolve(ret)
+        val timeoutRunnable = Runnable {
+            if (answered.compareAndSet(false, true)) {
+                val activeNow = prefs.getBoolean(KhushuRestoreReceiver.KEY_IS_ACTIVE, false)
+                val actualRinger = try { audioManager?.ringerMode ?: -1 } catch (_: Exception) { -1 }
+                val actualFilter = try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        notificationManager?.currentInterruptionFilter ?: -1
+                    } else -1
+                } catch (_: Exception) { -1 }
+                val ret = JSObject().apply {
+                    put("active", activeNow)
+                    put("executed", false)
+                    put("verified", false)
+                    put("ringerMode", actualRinger)
+                    put("interruptionFilter", actualFilter)
+                    put("pendingManualRestore", prefs.getBoolean(KhushuRestoreReceiver.KEY_PENDING_MANUAL_RESTORE, false))
+                    put("reason", "service_timeout")
+                }
+                call.resolve(ret)
+            }
+        }
+
+        val receiver = object : ResultReceiver(mainHandler) {
+            override fun onReceiveResult(resultCode: Int, resultData: Bundle?) {
+                mainHandler.removeCallbacks(timeoutRunnable)
+                if (!answered.compareAndSet(false, true)) return
+                val activeNow = prefs.getBoolean(KhushuRestoreReceiver.KEY_IS_ACTIVE, false)
+                val verified = resultData?.getBoolean(KhushuAudioService.RESULT_KEY_VERIFIED, resultCode == KhushuAudioService.RESULT_CODE_VERIFIED)
+                    ?: (resultCode == KhushuAudioService.RESULT_CODE_VERIFIED)
+                val ret = JSObject().apply {
+                    put("active", activeNow)
+                    put("executed", resultData?.getBoolean(KhushuAudioService.RESULT_KEY_EXECUTED, false) ?: false)
+                    put("verified", verified)
+                    if (resultData != null) {
+                        put("ringerMode", resultData.getInt(KhushuAudioService.RESULT_KEY_ACTUAL_RINGER, -1))
+                        put("interruptionFilter", resultData.getInt(KhushuAudioService.RESULT_KEY_ACTUAL_FILTER, -1))
+                        put("requestedRinger", resultData.getInt(KhushuAudioService.RESULT_KEY_REQUESTED_RINGER, -1))
+                        put("requestedFilter", resultData.getInt(KhushuAudioService.RESULT_KEY_REQUESTED_FILTER, -1))
+                        put("pendingManualRestore", resultData.getBoolean(KhushuAudioService.RESULT_KEY_PENDING_MANUAL_RESTORE, false))
+                        val ringerStatus = resultData.getString(KhushuAudioService.RESULT_KEY_RINGER_STATUS)
+                        val filterStatus = resultData.getString(KhushuAudioService.RESULT_KEY_FILTER_STATUS)
+                        val reason = resultData.getString(KhushuAudioService.RESULT_KEY_REASON)
+                        if (!ringerStatus.isNullOrEmpty()) put("ringerStatus", ringerStatus)
+                        if (!filterStatus.isNullOrEmpty()) put("filterStatus", filterStatus)
+                        if (!reason.isNullOrEmpty()) put("reason", reason)
+                    }
+                }
+                call.resolve(ret)
+            }
+        }
+
+        try {
+            mainHandler.postDelayed(timeoutRunnable, RESTORE_RESULT_TIMEOUT_MS)
+            KhushuAudioService.startRestore(
+                context = context,
+                source = "manual",
+                allowPendingRestore = false,
+                resultReceiver = receiver
+            )
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to deactivate Khushu mode", e)
-            call.reject("Failed to deactivate Khushu mode: ${e.message}")
+            mainHandler.removeCallbacks(timeoutRunnable)
+            if (answered.compareAndSet(false, true)) {
+                Log.e(TAG, "Failed to deactivate Khushu mode", e)
+                call.reject("Failed to deactivate Khushu mode: ${e.message}")
+            }
         }
     }
 
@@ -127,9 +207,17 @@ class KhushuModePlugin : Plugin() {
             val leftMs = totalMs - elapsedMs
             remainingSeconds = if (leftMs > 0L) (leftMs / 1000L).toInt() else 0
             if (leftMs <= 0L) {
-                KhushuRestoreReceiver.restoreOriginalState(context)
+                KhushuAudioService.startRestore(context, source = "expired_heal")
             }
         }
+
+        val ringerMode = audioManager?.ringerMode ?: -1
+        val interruptionFilter = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            notificationManager?.currentInterruptionFilter ?: -1
+        } else {
+            -1
+        }
+        val hasPendingRestoreAlarm = KhushuRestoreReceiver.hasPendingRestoreAlarm(context)
 
         val ret = JSObject()
         ret.put("active", isActive && remainingSeconds > 0)
@@ -137,6 +225,65 @@ class KhushuModePlugin : Plugin() {
         ret.put("durationMinutes", durationMinutes)
         ret.put("remainingSeconds", remainingSeconds)
         ret.put("hasPermission", hasPermission)
+        ret.put("activatedAt", activatedAt)
+        ret.put("hasPendingRestoreAlarm", hasPendingRestoreAlarm)
+        ret.put("ringerMode", ringerMode)
+        ret.put("interruptionFilter", interruptionFilter)
         call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun startOverlapSuite(call: PluginCall) {
+        try {
+            val commitHash = call.getString("commitHash") ?: "unknown"
+            val result = KhushuOverlapSuiteReceiver.startSuite(context, commitHash)
+            call.resolve(JSObject.fromJSONObject(result))
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to start overlap suite", e)
+            call.reject("Failed to start overlap suite: ${e.message}")
+        }
+    }
+
+    @PluginMethod
+    fun cancelOverlapSuite(call: PluginCall) {
+        try {
+            val reason = call.getString("reason") ?: "cancelled_by_user"
+            val result = KhushuOverlapSuiteReceiver.cancelSuite(context, reason)
+            call.resolve(JSObject.fromJSONObject(result))
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to cancel overlap suite", e)
+            call.reject("Failed to cancel overlap suite: ${e.message}")
+        }
+    }
+
+    @PluginMethod
+    fun getOverlapSuiteStatus(call: PluginCall) {
+        try {
+            val result = KhushuOverlapSuiteReceiver.getStatus(context)
+            call.resolve(JSObject.fromJSONObject(result))
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to get overlap suite status", e)
+            call.reject("Failed to get overlap suite status: ${e.message}")
+        }
+    }
+
+    @PluginMethod
+    fun clearOverlapSuiteResults(call: PluginCall) {
+        try {
+            if (KhushuOverlapSuiteStore.isRunning(context)) {
+                val ret = JSObject()
+                ret.put("cleared", false)
+                ret.put("error", "Cannot clear results while overlap suite is running")
+                call.resolve(ret)
+                return
+            }
+            KhushuOverlapSuiteStore.clearResults(context)
+            val ret = JSObject()
+            ret.put("cleared", true)
+            call.resolve(ret)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to clear overlap suite results", e)
+            call.reject("Failed to clear overlap suite results: ${e.message}")
+        }
     }
 }

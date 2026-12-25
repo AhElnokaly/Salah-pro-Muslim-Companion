@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/quran_wird_widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@android:color/transparent">
+
+    <ImageView
+        android:id="@+id/quran_wird_widget_canvas"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:adjustViewBounds="true"
+        android:contentDescription="@string/widget_label_quran_wird"
+        android:scaleType="fitCenter" />
+
+    <!-- Top-left hit zone: Complete today's Quran Wird -->
+    <ImageView
+        android:id="@+id/quran_wird_complete_hit"
+        android:layout_width="116dp"
+        android:layout_height="52dp"
+        android:layout_gravity="top|left"
+        android:background="@android:color/transparent"
+        android:contentDescription="أتممت ورد اليوم"
+        android:src="@android:color/transparent" />
+
+    <!-- Top-right hit zone: Cycle stitched fabric color -->
+    <ImageView
+        android:id="@+id/quran_wird_color_hit"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:layout_gravity="top|right"
+        android:background="@android:color/transparent"
+        android:contentDescription="تغيير لون نسيج الويدجيت"
+        android:src="@android:color/transparent" />
+
+    <!-- Bottom-left hit zone: Friday Surah Al-Kahf status cycle -->
+    <ImageView
+        android:id="@+id/quran_wird_kahf_hit"
+        android:layout_width="108dp"
+        android:layout_height="44dp"
+        android:layout_gravity="bottom|left"
+        android:background="@android:color/transparent"
+        android:contentDescription="تحديث حالة قراءة سورة الكهف"
+        android:src="@android:color/transparent" />
+
+    <!-- Bottom-right hit zone: Cycle calm period-matched Quran verse -->
+    <ImageView
+        android:id="@+id/quran_wird_verse_hit"
+        android:layout_width="180dp"
+        android:layout_height="44dp"
+        android:layout_gravity="bottom|right"
+        android:background="@android:color/transparent"
+        android:contentDescription="عرض آية أخرى"
+        android:src="@android:color/transparent" />
+
+</FrameLayout>

@@ -142,7 +142,7 @@ export const QuranModalsContainer: React.FC<QuranModalsContainerProps> = ({
       {/* STANDALONE VERSE CARD MAKER MODAL */}
       {showVerseCardMaker && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 overflow-y-auto">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl w-full max-w-lg p-5 shadow-xl my-auto animate-fadeIn">
+          <div className="bg-surface-card border border-line rounded-[var(--radius-card)] w-full max-w-lg p-5 shadow-xl my-auto">
             <VerseCardMaker
               onClose={onCloseVerseCardMaker}
               isModal={true}

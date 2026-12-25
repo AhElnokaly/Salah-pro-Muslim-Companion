@@ -37,50 +37,49 @@ export const KhushuDailyLogCard: React.FC<KhushuDailyLogCardProps> = ({
   onSaveQiyam,
 }) => {
   return (
-    <div className="bg-white dark:bg-[#161d26] rounded-3xl p-5 border border-slate-200/80 dark:border-slate-800/80 shadow-xs space-y-4">
-      <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800/60 pb-3">
-        <div className="flex items-center gap-2">
-          <Flame className="w-5 h-5 text-amber-500" />
-          <div>
-            <h3 className="text-sm font-black text-slate-800 dark:text-white">
+    <div className="bg-surface-card rounded-[var(--radius-card)] p-4 sm:p-5 border border-line space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-10 h-10 rounded-[var(--radius-row)] bg-gold/10 text-gold-text border border-gold/25 flex items-center justify-center shrink-0">
+            <Flame className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <h3 className="text-sm font-black text-text-primary">
               تسجيل صلاة القيام والتهجد لليوم
             </h3>
-            <p className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">
+            <p className="text-[11px] text-text-muted font-semibold">
               وثق ركعاتك، مستوى الخشوع، والآيات التي تلوتها في خلوة الليل
             </p>
           </div>
         </div>
 
-        <div className="text-start">
-          <span className="text-[10px] text-amber-600 dark:text-amber-400 font-black bg-amber-50 dark:bg-amber-950/50 px-2 py-1 rounded-xl border border-amber-200 dark:border-amber-800">
-            {toArabicNumbers(qiyamDaysCount)} ليلة في الشهر 🌙
-          </span>
-        </div>
+        <span className="text-xs text-gold-text font-black tabular-nums whitespace-nowrap shrink-0">
+          {toArabicNumbers(qiyamDaysCount)} ليلة في الشهر
+        </span>
       </div>
 
       {/* Qiyam & Witr Rakahs Counter Controls */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        {/* Qiyam Rakahs */}
-        <div className="p-3.5 bg-gradient-to-br from-indigo-50/80 to-purple-50/40 dark:from-indigo-950/30 dark:to-purple-950/20 rounded-2xl border border-indigo-100 dark:border-indigo-900/40 space-y-2">
+        <div className="p-3.5 bg-surface-raised rounded-[var(--radius-row)] border border-line space-y-2.5">
           <div className="flex justify-between items-center">
-            <span className="text-xs font-black text-indigo-900 dark:text-indigo-200">
-              عدد ركعات القيام والتهجد:
+            <span className="text-xs font-black text-text-primary">
+              عدد ركعات القيام والتهجد
             </span>
-            <span className="text-xs font-black text-indigo-600 dark:text-indigo-400 font-mono">
+            <span className="text-xs font-black text-info tabular-nums">
               {toArabicNumbers(qiyamRakahs)} ركعة
             </span>
           </div>
 
-          <div className="grid grid-cols-5 gap-1 pt-1">
-            {[2, 4, 6, 8, 10].map(r => (
+          <div className="grid grid-cols-5 gap-1.5 pt-1">
+            {[2, 4, 6, 8, 10].map((r) => (
               <button
                 key={r}
                 type="button"
                 onClick={() => setQiyamRakahs(r)}
-                className={`py-1.5 text-xs font-black rounded-xl border transition-all cursor-pointer ${
+                className={`min-h-10 py-1.5 text-xs font-black rounded-[var(--radius-row)] border transition-colors cursor-pointer tabular-nums ${
                   qiyamRakahs === r
-                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                    : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-indigo-100 dark:border-indigo-900/50'
+                    ? 'bg-info text-white border-info'
+                    : 'bg-surface-card text-text-secondary border-line hover:text-text-primary'
                 }`}
               >
                 {toArabicNumbers(r)}
@@ -89,27 +88,24 @@ export const KhushuDailyLogCard: React.FC<KhushuDailyLogCardProps> = ({
           </div>
         </div>
 
-        {/* Witr Rakahs */}
-        <div className="p-3.5 bg-gradient-to-br from-amber-50/80 to-orange-50/40 dark:from-amber-950/30 dark:to-orange-950/20 rounded-2xl border border-amber-100 dark:border-amber-900/40 space-y-2">
+        <div className="p-3.5 bg-surface-raised rounded-[var(--radius-row)] border border-line space-y-2.5">
           <div className="flex justify-between items-center">
-            <span className="text-xs font-black text-amber-900 dark:text-amber-200">
-              صلاة الشفع والوتر:
-            </span>
-            <span className="text-xs font-black text-amber-600 dark:text-amber-400 font-mono">
+            <span className="text-xs font-black text-text-primary">صلاة الشفع والوتر</span>
+            <span className="text-xs font-black text-gold-text tabular-nums">
               {toArabicNumbers(witrRakahs)} ركعات
             </span>
           </div>
 
           <div className="grid grid-cols-3 gap-1.5 pt-1">
-            {[1, 3, 5].map(r => (
+            {[1, 3, 5].map((r) => (
               <button
                 key={r}
                 type="button"
                 onClick={() => setWitrRakahs(r)}
-                className={`py-1.5 text-xs font-black rounded-xl border transition-all cursor-pointer ${
+                className={`min-h-10 py-1.5 text-xs font-black rounded-[var(--radius-row)] border transition-colors cursor-pointer tabular-nums ${
                   witrRakahs === r
-                    ? 'bg-amber-500 text-white border-amber-500 shadow-xs'
-                    : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-amber-100 dark:border-amber-900/50'
+                    ? 'bg-gold text-white border-gold'
+                    : 'bg-surface-card text-text-secondary border-line hover:text-text-primary'
                 }`}
               >
                 {toArabicNumbers(r)} {r === 1 ? 'وتر' : 'ركعات'}
@@ -120,28 +116,32 @@ export const KhushuDailyLogCard: React.FC<KhushuDailyLogCardProps> = ({
       </div>
 
       {/* Khushu Rating Stars Selector */}
-      <div className="p-3.5 bg-slate-50 dark:bg-slate-900/40 rounded-2xl border border-slate-100 dark:border-slate-800 space-y-2">
+      <div className="p-3.5 bg-surface-raised rounded-[var(--radius-row)] border border-line space-y-2">
         <div className="flex justify-between items-center">
-          <span className="text-xs font-black text-slate-700 dark:text-slate-300 flex items-center gap-1">
-            <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
-            <span>تقييم الخشوع وحضور القلب في الصلاة:</span>
+          <span className="text-xs font-black text-text-primary flex items-center gap-1.5">
+            <Star className="w-4 h-4 text-gold fill-gold shrink-0" />
+            <span>تقييم الخشوع وحضور القلب في الصلاة</span>
           </span>
-          <span className="text-xs font-extrabold text-amber-600 dark:text-amber-400 font-mono">
+          <span className="text-xs font-extrabold text-gold-text tabular-nums">
             {toArabicNumbers(khushuRating)} / ٥
           </span>
         </div>
 
-        <div className="flex items-center justify-center gap-3 py-1">
-          {[1, 2, 3, 4, 5].map(star => (
+        <div className="flex items-center justify-center gap-2 py-1">
+          {[1, 2, 3, 4, 5].map((star) => (
             <button
               key={star}
               type="button"
               onClick={() => setKhushuRating(star)}
               aria-label={`تقييم مستوى الخشوع ${star} من 5 نجوم`}
-              className="p-1 text-2xl transition-all transform hover:scale-125 cursor-pointer active:scale-95"
-              title={`مستوى خشوع ${star}`}
+              className="min-h-11 min-w-11 p-2 rounded-[var(--radius-row)] hover:bg-surface-card transition-transform hover:scale-110 cursor-pointer flex items-center justify-center"
+              title={`مستوى خشوع ${toArabicNumbers(star)}`}
             >
-              {star <= khushuRating ? '⭐' : '☆'}
+              <Star
+                className={`w-6 h-6 ${
+                  star <= khushuRating ? 'fill-gold text-gold' : 'text-text-muted'
+                }`}
+              />
             </button>
           ))}
         </div>
@@ -149,25 +149,29 @@ export const KhushuDailyLogCard: React.FC<KhushuDailyLogCardProps> = ({
 
       {/* Surahs & Notes Input */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div className="space-y-1">
-          <label className="text-[10px] text-slate-500 dark:text-slate-400 font-black block">السور والآيات التي تلوتها:</label>
+        <div className="space-y-1.5">
+          <label className="text-[11px] text-text-secondary font-black block">
+            السور والآيات التي تلوتها
+          </label>
           <input
             type="text"
             value={surahsRead}
-            onChange={e => setSurahsRead(e.target.value)}
+            onChange={(e) => setSurahsRead(e.target.value)}
             placeholder="مثال: سورة البقرة، يٰس، الملك..."
-            className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl py-2 px-3 text-xs font-bold text-slate-800 dark:text-slate-200 focus:outline-hidden focus:ring-1 focus:ring-indigo-500"
+            className="w-full min-h-11 bg-surface-raised border border-line rounded-[var(--radius-row)] py-2 px-3 text-xs font-bold text-text-primary placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-accent"
           />
         </div>
 
-        <div className="space-y-1">
-          <label className="text-[10px] text-slate-500 dark:text-slate-400 font-black block">خواطر ومناجاة خلوة الليل:</label>
+        <div className="space-y-1.5">
+          <label className="text-[11px] text-text-secondary font-black block">
+            خواطر ومناجاة خلوة الليل
+          </label>
           <input
             type="text"
             value={personalNotes}
-            onChange={e => setPersonalNotes(e.target.value)}
+            onChange={(e) => setPersonalNotes(e.target.value)}
             placeholder="دعوات خاصة، استغفار، شكر..."
-            className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl py-2 px-3 text-xs font-bold text-slate-800 dark:text-slate-200 focus:outline-hidden focus:ring-1 focus:ring-indigo-500"
+            className="w-full min-h-11 bg-surface-raised border border-line rounded-[var(--radius-row)] py-2 px-3 text-xs font-bold text-text-primary placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-accent"
           />
         </div>
       </div>
@@ -176,9 +180,9 @@ export const KhushuDailyLogCard: React.FC<KhushuDailyLogCardProps> = ({
       <button
         type="button"
         onClick={() => onSaveQiyam(qiyamRakahs, witrRakahs)}
-        className="w-full py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs rounded-xl shadow-md transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-2"
+        className="w-full min-h-11 py-3 px-4 bg-accent hover:bg-accent/90 text-white font-black text-xs rounded-[var(--radius-row)] transition-colors cursor-pointer flex items-center justify-center gap-2"
       >
-        <CheckCircle2 className="w-4 h-4" />
+        <CheckCircle2 className="w-4 h-4 shrink-0" />
         <span>حفظ سجل القيام والخشوع لليوم</span>
       </button>
     </div>

@@ -26,12 +26,12 @@ export const SearchHeaderInput: React.FC<SearchHeaderInputProps> = ({
   onClose,
 }) => {
   return (
-    <div className="p-4 border-b border-slate-100 dark:border-slate-800/80 bg-slate-50/50 dark:bg-slate-900/40 space-y-3">
-      <div className="flex items-center gap-3">
+    <div className="p-4 border-b border-line bg-surface-raised space-y-3">
+      <div className="flex items-center gap-2.5">
         <div className="relative flex-1 flex items-center">
-          <Search 
-            className="w-5 h-5 text-emerald-600 dark:text-emerald-400 absolute start-3.5 pointer-events-none" 
-            aria-hidden="true" 
+          <Search
+            className="w-5 h-5 text-accent-text absolute start-3.5 pointer-events-none"
+            aria-hidden="true"
           />
           <input
             type="text"
@@ -40,16 +40,16 @@ export const SearchHeaderInput: React.FC<SearchHeaderInputProps> = ({
             placeholder="ابحث عن آية، سورة، ذكر، دعاء، أو صلاة..."
             autoFocus
             aria-label="حقل البحث الروحي الشامل"
-            className="w-full bg-white dark:bg-[#18212e] text-slate-800 dark:text-slate-100 text-sm font-extrabold ps-11 pe-10 py-3 rounded-2xl border border-slate-200 dark:border-slate-700/60 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 placeholder:text-slate-400 dark:placeholder:text-slate-500 shadow-inner"
+            className="w-full min-h-11 bg-surface-card text-text-primary text-sm font-bold ps-11 pe-10 py-2.5 rounded-[var(--radius-row)] border border-line focus:outline-none focus:ring-2 focus:ring-accent/50 placeholder:text-text-muted"
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery('')}
-              className="absolute end-3 p-1 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+              className="absolute end-2 w-8 h-8 rounded-[var(--radius-row)] text-text-muted hover:text-text-primary flex items-center justify-center cursor-pointer"
               aria-label="مسح نص البحث"
             >
-              <X className="w-4 h-4" />
+              <X className="w-4 h-4" aria-hidden="true" />
             </button>
           )}
         </div>
@@ -57,7 +57,7 @@ export const SearchHeaderInput: React.FC<SearchHeaderInputProps> = ({
         <button
           type="button"
           onClick={onClose}
-          className="p-2.5 rounded-2xl bg-slate-200/60 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-700 transition-all cursor-pointer font-bold text-xs"
+          className="min-h-11 px-3.5 rounded-[var(--radius-row)] bg-surface-card border border-line text-text-secondary hover:text-text-primary transition-colors cursor-pointer font-bold text-xs whitespace-nowrap shrink-0"
           aria-label="إغلاق نافذة البحث"
         >
           إلغاء
@@ -65,8 +65,8 @@ export const SearchHeaderInput: React.FC<SearchHeaderInputProps> = ({
       </div>
 
       {/* Filter Tabs */}
-      <div 
-        className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none text-xs font-bold"
+      <div
+        className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar text-xs font-bold"
         role="tablist"
         aria-label="تصنيفات البحث"
       >
@@ -79,10 +79,10 @@ export const SearchHeaderInput: React.FC<SearchHeaderInputProps> = ({
               role="tab"
               aria-selected={isSelected}
               onClick={() => setActiveCategory(cat.id)}
-              className={`px-3 py-1.5 rounded-xl whitespace-nowrap transition-all cursor-pointer ${
+              className={`min-h-9 px-3 py-1.5 rounded-[var(--radius-row)] whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
                 isSelected
-                  ? 'bg-emerald-600 text-white font-black shadow-xs'
-                  : 'bg-white/80 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200/60 dark:border-slate-700/40'
+                  ? 'bg-accent text-white font-black'
+                  : 'bg-surface-card text-text-secondary hover:text-text-primary border border-line'
               }`}
             >
               {cat.label}

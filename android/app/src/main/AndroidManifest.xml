@@ -2,17 +2,24 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 
     <application
         android:allowBackup="true"
@@ -64,6 +71,10 @@
         </receiver>
 
         <receiver
+            android:name=".plugins.KhushuOverlapSuiteReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".plugins.ApkDownloadReceiver"
             android:exported="true">
             <intent-filter>
@@ -73,15 +84,139 @@
 
         <receiver
             android:name=".widget.SalahWidgetProvider"
+            android:label="@string/widget_label_main"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.salahpro.app.widget.ACTION_TOGGLE_KHUSHU" />
                 <action android:name="com.salahpro.app.widget.ACTION_INCREMENT_TASBEEH" />
+                <action android:name="com.salahpro.app.widget.ACTION_RESET_TASBEEH" />
+                <action android:name="com.salahpro.app.widget.ACTION_CYCLE_DHIKR" />
+                <action android:name="com.salahpro.app.widget.ACTION_REFRESH_WIDGET" />
+                <action android:name="com.salahpro.app.widget.ACTION_TOGGLE_MARK_PRAYED" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/salah_widget_info" />
+        </receiver>
+
+        <activity
+            android:name=".widget.SalahWidgetConfigActivity"
+            android:exported="true"
+            android:label="@string/widget_config_title"
+            android:theme="@style/AppTheme.NoActionBar">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <receiver
+            android:name=".widget.CompactCountdownWidgetProvider"
+            android:label="@string/widget_label_compact"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.salahpro.app.widget.ACTION_COMPACT_REFRESH" />
+                <action android:name="com.salahpro.app.widget.ACTION_COMPACT_MARK_PRAYED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/salah_compact_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.StripWidgetProvider"
+            android:label="@string/widget_label_strip"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.salahpro.app.widget.ACTION_STRIP_TOGGLE_KHUSHU" />
+                <action android:name="com.salahpro.app.widget.ACTION_STRIP_MARK_PRAYED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/salah_strip_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.DhikrWidgetProvider"
+            android:label="@string/widget_label_dhikr"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.salahpro.app.widget.ACTION_DHIKR_TASBEEH" />
+                <action android:name="com.salahpro.app.widget.ACTION_DHIKR_RESET" />
+                <action android:name="com.salahpro.app.widget.ACTION_DHIKR_CYCLE" />
+                <action android:name="com.salahpro.app.widget.ACTION_DHIKR_TOGGLE_CONTENT" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/salah_dhikr_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.PrayerHubPremiumWidgetProvider"
+            android:label="@string/widget_label_prayer_hub_premium"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.salahpro.app.widget.ACTION_PHP_REFRESH" />
+                <action android:name="com.salahpro.app.widget.ACTION_PHP_MARK_PRAYED" />
+                <action android:name="com.salahpro.app.widget.ACTION_PHP_TOGGLE_PRAYER_CELL" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/prayer_hub_premium_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.RamadanCountdownWidgetProvider"
+            android:label="@string/widget_label_ramadan"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.salahpro.app.widget.ACTION_RAMADAN_REFRESH" />
+                <action android:name="com.salahpro.app.widget.ACTION_RAMADAN_CYCLE_COLOR" />
+                <action android:name="com.salahpro.app.widget.ACTION_RAMADAN_MIDNIGHT_TICK" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/ramadan_countdown_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.QuranWirdWidgetProvider"
+            android:label="@string/widget_label_quran_wird"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.salahpro.app.widget.ACTION_QURAN_COMPLETE_WIRD" />
+                <action android:name="com.salahpro.app.widget.ACTION_QURAN_CYCLE_KAHF" />
+                <action android:name="com.salahpro.app.widget.ACTION_QURAN_CYCLE_COLOR" />
+                <action android:name="com.salahpro.app.widget.ACTION_QURAN_CYCLE_VERSE" />
+                <action android:name="com.salahpro.app.widget.ACTION_QURAN_REFRESH" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/quran_wird_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.NextPrayerProgressWidgetProvider"
+            android:label="@string/widget_label_next_prayer_progress"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.salahpro.app.widget.ACTION_NPP_REFRESH" />
+                <action android:name="com.salahpro.app.widget.ACTION_NPP_TICK" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/next_prayer_progress_widget_info" />
         </receiver>
 
         <service
@@ -89,6 +224,22 @@
             android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+
+        <service
+            android:name=".ring.RingPlaybackService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
+        <service
+            android:name=".plugins.KhushuAudioService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Short-lived ringer mode and DND update for scheduled Khushu prayer quiet periods and user widget or notification toggles without playing media audio." />
+        </service>
 
         <provider
             android:name="androidx.core.content.FileProvider"

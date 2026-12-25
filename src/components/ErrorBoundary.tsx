@@ -1,4 +1,5 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
+import { AlertTriangle, RotateCcw } from 'lucide-react';
 
 interface Props {
   children?: ReactNode;
@@ -10,7 +11,6 @@ interface State {
 }
 
 export class ErrorBoundary extends Component<Props, State> {
-  // Declare props and state explicitly for ambient Component type compatibility
   props: Props;
   state: State;
 
@@ -34,21 +34,23 @@ export class ErrorBoundary extends Component<Props, State> {
   public render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-[#faf7f0] dark:bg-[#0e1217] flex flex-col items-center justify-center p-6 text-center space-y-4" dir="rtl">
-          <div className="w-16 h-16 bg-red-100 dark:bg-red-950/60 text-red-600 dark:text-red-400 rounded-2xl flex items-center justify-center text-3xl shadow-sm border border-red-200 dark:border-red-900/50">
-            ⚠️
+        <div className="min-h-screen bg-surface-page flex flex-col items-center justify-center p-6 text-center space-y-4" dir="rtl">
+          <div className="w-16 h-16 bg-danger/12 text-danger rounded-2xl flex items-center justify-center border border-danger/30">
+            <AlertTriangle className="w-8 h-8" />
           </div>
           <div className="space-y-1.5 max-w-sm">
-            <h2 className="text-xl font-black text-slate-800 dark:text-white">حدث خطأ غير متوقع</h2>
-            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+            <h2 className="text-xl font-black text-text-primary">حدث خطأ غير متوقع</h2>
+            <p className="text-xs text-text-secondary leading-relaxed">
               نأسف لحدوث هذا الخطأ. يمكنك إعادة تحميل التطبيق لاستئناف عرض مواقيت الصلاة والأذكار.
             </p>
           </div>
           <button
+            type="button"
             onClick={() => window.location.reload()}
-            className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-sm transition-colors cursor-pointer shadow-sm"
+            className="min-h-11 px-5 py-2.5 bg-accent hover:bg-accent/90 text-white font-bold rounded-[var(--radius-row)] text-sm transition-colors cursor-pointer flex items-center gap-2"
           >
-            إعادة تحميل التطبيق
+            <RotateCcw className="w-4 h-4 shrink-0" />
+            <span>إعادة تحميل التطبيق</span>
           </button>
         </div>
       );

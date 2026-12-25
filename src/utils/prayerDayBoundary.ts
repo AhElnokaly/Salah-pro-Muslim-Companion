@@ -62,3 +62,93 @@ export function addDays(date: Date, days: number): Date {
   result.setDate(result.getDate() + days);
   return result;
 }
+
+/**
+ * Formats a Date as YYYY-MM-DD in the given IANA timeZone (falls back to device local timezone).
+ */
+export function formatDateKeyInTimeZone(date: Date, timeZone?: string): string {
+  const safeDate = !date || isNaN(date.getTime()) ? new Date() : date;
+  if (!timeZone || !timeZone.trim()) {
+    return formatDateKey(safeDate);
+  }
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: timeZone.trim(),
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(safeDate);
+    const y = parts.find((p) => p.type === 'year')?.value;
+    const m = parts.find((p) => p.type === 'month')?.value;
+    const d = parts.find((p) => p.type === 'day')?.value;
+    if (y && m && d) {
+      return `${y}-${m}-${d}`;
+    }
+  } catch {
+    // Invalid IANA timezone; fall back to local date key
+  }
+  return formatDateKey(safeDate);
+}
+
+/**
+ * Returns minutes since local midnight [0..1439] for the given Date in timeZone.
+ */
+export function getMinutesInTimeZone(date: Date, timeZone?: string): number {
+  const safeDate = !date || isNaN(date.getTime()) ? new Date() : date;
+  if (timeZone && timeZone.trim()) {
+    try {
+      const parts = new Intl.DateTimeFormat('en-US', {
+        timeZone: timeZone.trim(),
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      }).formatToParts(safeDate);
+      const rawHour = Number(parts.find((p) => p.type === 'hour')?.value);
+      const rawMin = Number(parts.find((p) => p.type === 'minute')?.value);
+      if (Number.isFinite(rawHour) && Number.isFinite(rawMin)) {
+        const hour = rawHour === 24 ? 0 : rawHour;
+        return hour * 60 + rawMin;
+      }
+    } catch {
+      // Fall back to local clock
+    }
+  }
+  return safeDate.getHours() * 60 + safeDate.getMinutes();
+}
+
+/**
+ * Shifts a YYYY-MM-DD calendar date key by deltaDays without local-timezone drift.
+ */
+export function shiftDateKey(dateKey: string, deltaDays: number): string {
+  const parts = dateKey.split('-').map(Number);
+  if (parts.length !== 3 || parts.some((p) => !Number.isFinite(p))) {
+    return dateKey;
+  }
+  const utc = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2] + deltaDays, 12, 0, 0));
+  const y = utc.getUTCFullYear();
+  const m = String(utc.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(utc.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * Resolves the target YYYY-MM-DD date key for a prayer in the given timezone.
+ * Between 00:00 and Fajr, Isha belongs to yesterday's calendar date.
+ */
+export function resolvePrayerTargetDateKey(
+  prayerKey: string,
+  now: Date,
+  fajrTime: string,
+  timeZone?: string
+): string {
+  const todayKey = formatDateKeyInTimeZone(now, timeZone);
+  if (prayerKey.toLowerCase() !== 'isha') {
+    return todayKey;
+  }
+  const fajrMin = parseTimeToMinutes(fajrTime);
+  if (!Number.isFinite(fajrMin) || fajrMin < 0 || !fajrTime) {
+    return todayKey;
+  }
+  const nowMin = getMinutesInTimeZone(now, timeZone);
+  return nowMin < fajrMin ? shiftDateKey(todayKey, -1) : todayKey;
+}

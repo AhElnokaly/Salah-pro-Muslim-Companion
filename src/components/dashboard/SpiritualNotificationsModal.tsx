@@ -1,9 +1,20 @@
 import React from 'react';
-import { ChevronLeft } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import {
+  Bell,
+  BookOpen,
+  ChevronLeft,
+  Clock,
+  Moon,
+  ShieldCheck,
+  Sparkles,
+  Sun,
+  X,
+} from 'lucide-react';
 
 export interface SpiritualNotification {
   id: string;
-  type: 'qada' | 'fasting_make_up' | 'sunnah_fast' | 'spiritual_advice' | 'friday';
+  type: 'qada' | 'fasting_make_up' | 'sunnah_fast' | 'spiritual_advice' | 'friday' | 'backup';
   title: string;
   description: string;
   icon: string;
@@ -18,104 +29,174 @@ interface SpiritualNotificationsModalProps {
   onOpenPushSettings: () => void;
 }
 
+function getNotificationIcon(notif: SpiritualNotification) {
+  if (notif.type === 'backup') {
+    return {
+      Icon: ShieldCheck,
+      toneClass: 'text-accent-text bg-accent/10 border-accent/25',
+    };
+  }
+  if (notif.type === 'qada') {
+    return {
+      Icon: Clock,
+      toneClass: 'text-gold-text bg-gold/10 border-gold/25',
+    };
+  }
+  if (notif.type === 'fasting_make_up') {
+    return {
+      Icon: Moon,
+      toneClass: 'text-gold-text bg-gold/10 border-gold/25',
+    };
+  }
+  if (notif.type === 'sunnah_fast' || notif.type === 'friday') {
+    return {
+      Icon: Sparkles,
+      toneClass: 'text-accent-text bg-accent/10 border-accent/25',
+    };
+  }
+  if (notif.id === 'general-quran-rem') {
+    return {
+      Icon: BookOpen,
+      toneClass: 'text-worship-quran bg-gold/10 border-gold/25',
+    };
+  }
+  if (notif.id === 'duha-prayer-advice') {
+    return {
+      Icon: Sun,
+      toneClass: 'text-gold-text bg-gold/10 border-gold/25',
+    };
+  }
+  return {
+    Icon: Sparkles,
+    toneClass: 'text-accent-text bg-accent/10 border-accent/25',
+  };
+}
+
 export const SpiritualNotificationsModal: React.FC<SpiritualNotificationsModalProps> = ({
   isOpen,
   onClose,
   notifications,
-  onOpenPushSettings
+  onOpenPushSettings,
 }) => {
   if (!isOpen) return null;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fade-in">
+  const modalContent = (
+    <div
+      className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs"
+      dir="rtl"
+    >
       {/* Backdrop */}
-      <div 
-        className="absolute inset-0 cursor-pointer" 
-        onClick={onClose}
-      />
+      <div className="absolute inset-0 cursor-pointer" onClick={onClose} />
 
       {/* Modal Container */}
-      <div 
+      <div
         role="dialog"
         aria-modal="true"
         aria-label="نافذة النفحات والإشعارات الإيمانية"
-        className="bg-white dark:bg-[#161d26] w-full max-w-sm rounded-3xl border border-slate-100 dark:border-slate-800/80 shadow-2xl p-5 flex flex-col gap-4 relative z-10 animate-scale-up text-right"
+        className="bg-surface-card w-full max-w-sm rounded-[var(--radius-card)] border border-line shadow-2xl p-4 sm:p-5 flex flex-col gap-3.5 relative z-10 text-right"
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800/60 pb-3">
-          <div className="flex items-center gap-2">
-            <span className="text-xl">🔔</span>
-            <div className="space-y-0.5">
-              <h3 className="text-sm font-black text-slate-850 dark:text-white">النفحات والإشعارات الإيمانية</h3>
-              <p className="text-[10px] text-slate-400 dark:text-slate-500 font-bold">توجيهات روحية تناسب يومك وعبادتك</p>
+        <div className="flex items-center justify-between gap-2 border-b border-line pb-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-9 h-9 rounded-[var(--radius-row)] bg-surface-raised border border-line text-accent-text flex items-center justify-center shrink-0">
+              <Bell className="w-4.5 h-4.5" aria-hidden="true" />
+            </span>
+            <div className="space-y-0.5 min-w-0">
+              <h3 className="text-sm font-bold text-text-primary truncate">
+                النفحات والإشعارات الإيمانية
+              </h3>
+              <p className="text-[11px] text-text-secondary font-medium truncate">
+                توجيهات روحية تناسب يومك وعبادتك
+              </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="py-1 px-3 rounded-lg bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/60 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-white text-xs font-black transition-all cursor-pointer"
+            aria-label="إغلاق نافذة الإشعارات"
+            className="min-h-10 min-w-10 rounded-[var(--radius-row)] bg-surface-raised border border-line text-text-secondary hover:text-text-primary flex items-center justify-center transition-colors cursor-pointer shrink-0"
           >
-            إغلاق
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
         {/* List */}
-        <div className="space-y-3.5 max-h-[350px] overflow-y-auto pe-1">
-          {notifications.map((notif, idx) => (
-            <div 
-              key={notif.id || idx}
-              className="bg-slate-50 dark:bg-slate-800/30 rounded-2xl p-3.5 border border-slate-100 dark:border-slate-800/50 flex items-start gap-3 transition-all hover:bg-slate-100 dark:hover:bg-slate-800/40"
-            >
-              <span className="text-2xl shrink-0 p-2 bg-white dark:bg-[#161d26] rounded-xl shadow-xs border border-slate-100 dark:border-slate-800/50">
-                {notif.icon}
-              </span>
-              <div className="space-y-2 flex-1">
-                <h4 className="text-xs font-black text-indigo-700 dark:text-indigo-300">
-                  {notif.title}
-                </h4>
-                <p className="text-[11px] text-slate-600 dark:text-slate-300 font-medium leading-relaxed">
-                  {notif.description}
-                </p>
-                {notif.actionLabel && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (notif.action) {
-                        notif.action();
-                      }
-                      if (notif.id.includes('rem') || notif.id.includes('advice')) {
-                        onClose();
-                      }
-                    }}
-                    className="py-1 px-3 bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold rounded-lg text-[10px] shadow-xs cursor-pointer transition-all active:scale-95"
+        <div className="space-y-2.5 max-h-[360px] overflow-y-auto pe-1">
+          {notifications.map((notif, idx) => {
+            const { Icon, toneClass } = getNotificationIcon(notif);
+            const isBackup = notif.type === 'backup';
+            return (
+              <div
+                key={notif.id || idx}
+                className="bg-surface-raised rounded-[var(--radius-row)] p-3 border border-line flex items-start gap-2.5 transition-colors"
+              >
+                <span
+                  className={`w-9 h-9 rounded-[var(--radius-row)] border flex items-center justify-center shrink-0 ${toneClass}`}
+                >
+                  <Icon className="w-4 h-4" aria-hidden="true" />
+                </span>
+                <div className="space-y-1.5 flex-1 min-w-0">
+                  <h4
+                    className={`text-xs font-bold leading-snug ${
+                      isBackup ? 'text-accent-text' : 'text-text-primary'
+                    }`}
                   >
-                    {notif.actionLabel}
-                  </button>
-                )}
+                    {notif.title}
+                  </h4>
+                  <p className="text-[11px] text-text-secondary font-medium leading-relaxed">
+                    {notif.description}
+                  </p>
+                  {notif.actionLabel && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (notif.action) {
+                          notif.action();
+                        }
+                        if (
+                          notif.id.includes('rem') ||
+                          notif.id.includes('advice') ||
+                          notif.id === 'backup-reminder'
+                        ) {
+                          onClose();
+                        }
+                      }}
+                      className="mt-1 py-1.5 px-3 bg-accent hover:opacity-95 text-white font-bold rounded-[var(--radius-row)] text-[11px] cursor-pointer transition-opacity active:scale-95 whitespace-nowrap"
+                    >
+                      {notif.actionLabel}
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
 
         {/* Footer wisdom & Push Notifications link */}
-        <div className="border-t border-slate-100 dark:border-slate-800/60 pt-3 space-y-2 text-center">
+        <div className="border-t border-line pt-3 space-y-2 text-center">
           <button
             type="button"
             onClick={() => {
               onClose();
               onOpenPushSettings();
             }}
-            className="w-full py-2 px-3 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 font-black rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+            className="w-full min-h-11 py-2 px-3 bg-surface-raised hover:border-text-muted border border-line text-accent-text font-bold rounded-[var(--radius-row)] text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
           >
             <span>إعداد خيارات الإشعارات الفورية (Push)</span>
-            <ChevronLeft className="w-4 h-4" />
+            <ChevronLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
           </button>
 
-          <p className="text-[10px] text-slate-400 dark:text-slate-500 font-bold leading-normal">
-            "إنَّ الصَّلَاةَ كَانَتْ عَلَى الْمُؤْمِنِينَ كِتَابًا مَّوْقُوتًا" 🤍
+          <p className="text-[11px] text-text-muted font-medium leading-normal">
+            «إِنَّ الصَّلَاةَ كَانَتْ عَلَى الْمُؤْمِنِينَ كِتَابًا مَّوْقُوتًا»
           </p>
         </div>
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(modalContent, document.body);
+  }
+
+  return modalContent;
 };

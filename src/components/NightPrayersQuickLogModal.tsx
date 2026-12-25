@@ -4,13 +4,13 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { Check, X } from 'lucide-react';
+import { Check, X, Moon, Plane, Sparkles } from 'lucide-react';
 import { PrayerLog, VoluntaryPrayerLog } from '../types';
 import { toArabicNumbers, getHijriDate } from '../utils/hijri';
 import { formatDateKey } from '../utils/prayerDayBoundary';
 import { calculatePrayerTimes, parseTimeToMinutes, getTimezoneOffsetForLocation } from '../utils/prayerCalc';
 import { safeGetJSON } from '../utils/storage';
-import { safeUUID } from '../utils/uuid';
+import { updateNafilah } from '../domain/worshipLogging';
 
 export interface NightPrayersQuickLogModalProps {
   isOpen: boolean;
@@ -94,21 +94,21 @@ export const NightPrayersQuickLogModal: React.FC<NightPrayersQuickLogModalProps>
 
   if (isBeforeIsha && !allowTravelOverride) {
     return (
-      <div className="fixed inset-0 bg-black/60 dark:bg-black/80 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in" dir="rtl">
+      <div className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 z-50" dir="rtl">
         <div
           role="dialog"
           aria-modal="true"
           aria-label="تنبيه وقت صلاة العشاء والصلوات الليلية"
-          className="bg-white dark:bg-[#161d26] w-full max-w-sm rounded-3xl p-6 border border-slate-100 dark:border-slate-800 shadow-2xl text-center space-y-4"
+          className="bg-surface-card w-full max-w-sm rounded-[var(--radius-card)] p-6 border border-line shadow-2xl text-center space-y-4"
         >
-          <div className="w-14 h-14 bg-amber-500/10 text-amber-500 rounded-full flex items-center justify-center mx-auto text-2xl">
-            ✈️
+          <div className="w-14 h-14 bg-gold/15 text-gold-text border border-gold/25 rounded-full flex items-center justify-center mx-auto">
+            <Plane className="w-6 h-6" />
           </div>
-          <div className="space-y-1">
-            <h3 className="text-base font-black text-slate-800 dark:text-white">
+          <div className="space-y-1.5">
+            <h3 className="text-base font-black text-text-primary">
               لم يحن وقت صلاة العشاء بعد
             </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-semibold">
+            <p className="text-xs text-text-secondary leading-relaxed font-semibold">
               مواقيت الصلاة محددة شرعاً بمواعيد فلكية دقيقة لموقعك الحالي. لا يصح شرعاً أداء الصلاة أو تسجيلها قبل دخول وقتها إلا في حالات السفر (الجمع والقصر).
             </p>
           </div>
@@ -117,14 +117,14 @@ export const NightPrayersQuickLogModal: React.FC<NightPrayersQuickLogModalProps>
             <button
               type="button"
               onClick={onClose}
-              className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-extrabold rounded-xl text-xs transition-all cursor-pointer"
+              className="w-full py-2.5 min-h-[40px] bg-surface-raised hover:bg-surface-page border border-line text-text-primary font-extrabold rounded-[var(--radius-row)] text-xs transition-all cursor-pointer"
             >
               حسناً، سأسجلها في وقتها
             </button>
             <button
               type="button"
               onClick={() => setAllowTravelOverride(true)}
-              className="w-full py-2 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/20 dark:hover:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 font-bold rounded-xl text-[11px] transition-all cursor-pointer border border-indigo-100/30 dark:border-indigo-950/50"
+              className="w-full py-2.5 min-h-[40px] bg-info/10 hover:bg-info/20 text-info font-bold rounded-[var(--radius-row)] text-xs transition-all cursor-pointer border border-info/30"
             >
               أنا في سفر (رخصة الجمع والقصر)
             </button>
@@ -135,129 +135,93 @@ export const NightPrayersQuickLogModal: React.FC<NightPrayersQuickLogModalProps>
   }
 
   const handleSave = () => {
-    const newLogs: VoluntaryPrayerLog[] = [];
-    const dayLogs = prayerLogs[dateStr] || {};
+    const todayStr = formatDateKey(new Date());
+    const actions: Array<{ type: 'Qiyam' | 'shafi' | 'Witr' | 'taraweeh'; rakahs: number }> = [
+      { type: 'Qiyam', rakahs: qiyamEnabled ? qiyamRakaat : 0 },
+      { type: 'shafi', rakahs: shafiEnabled ? 2 : 0 },
+      { type: 'Witr', rakahs: witrEnabled ? witrRakaat : 0 },
+      { type: 'taraweeh', rakahs: taraweehEnabled && hijri.month === 9 ? taraweehRakaat : 0 },
+    ];
 
-    let qiyamR = 0;
-    if (qiyamEnabled) {
-      qiyamR = qiyamRakaat;
-      newLogs.push({
-        id: safeUUID(),
-        appPrayerDay: dateStr,
-        type: 'qiyam',
-        rakaat: qiyamRakaat,
-        loggedAt: Date.now()
-      });
-    }
+    const applyAll = (initialState: {
+      prayerLogs: Record<string, Record<string, PrayerLog>>;
+      voluntaryPrayerLogs: VoluntaryPrayerLog[];
+    }) => {
+      let state = initialState;
+      for (const act of actions) {
+        const res = updateNafilah(state, dateStr, {
+          type: act.type,
+          rakahs: act.rakahs,
+          todayStr,
+        });
+        if (!res.ok) return null;
+        state = {
+          prayerLogs: res.state.prayerLogs,
+          voluntaryPrayerLogs: res.state.voluntaryPrayerLogs ?? state.voluntaryPrayerLogs,
+        };
+      }
+      return state;
+    };
 
-    if (shafiEnabled) {
-      newLogs.push({
-        id: safeUUID(),
-        appPrayerDay: dateStr,
-        type: 'shafi',
-        rakaat: 2,
-        loggedAt: Date.now()
-      });
-    }
+    const check = applyAll({ prayerLogs, voluntaryPrayerLogs });
+    if (!check) return;
 
-    let witrR = 0;
-    if (witrEnabled) {
-      witrR = witrRakaat;
-      newLogs.push({
-        id: safeUUID(),
-        appPrayerDay: dateStr,
-        type: 'witr',
-        rakaat: witrRakaat,
-        loggedAt: Date.now()
-      });
-    }
-
-    if (taraweehEnabled && hijri.month === 9) {
-      newLogs.push({
-        id: safeUUID(),
-        appPrayerDay: dateStr,
-        type: 'taraweeh',
-        rakaat: taraweehRakaat,
-        loggedAt: Date.now()
-      });
-    }
+    setPrayerLogs(prev => applyAll({ prayerLogs: prev, voluntaryPrayerLogs })?.prayerLogs ?? prev);
 
     if (setVoluntaryPrayerLogs) {
-      setVoluntaryPrayerLogs(prev => [
-        ...prev.filter(l => !(l.appPrayerDay === dateStr && ['qiyam', 'shafi', 'witr', 'taraweeh'].includes(l.type))),
-        ...newLogs
-      ]);
+      setVoluntaryPrayerLogs(
+        prevVol => applyAll({ prayerLogs, voluntaryPrayerLogs: prevVol })?.voluntaryPrayerLogs ?? prevVol
+      );
     }
 
-    setPrayerLogs(prev => {
-      const existingQiyam = dayLogs['Qiyam'] || { status: 'not_yet', sunnahBefore: 0, sunnahAfter: 0, extraRakahs: 0 };
-      const existingWitr = dayLogs['Witr'] || { status: 'not_yet', sunnahBefore: 0, sunnahAfter: 0, extraRakahs: 0 };
-      return {
-        ...prev,
-        [dateStr]: {
-          ...dayLogs,
-          'Qiyam': {
-            ...existingQiyam,
-            status: qiyamR > 0 ? 'A' : 'not_yet',
-            extraRakahs: qiyamR
-          },
-          'Witr': {
-            ...existingWitr,
-            status: witrR > 0 ? 'A' : 'not_yet',
-            extraRakahs: witrR
-          }
-        }
-      };
-    });
-
-    const msg = 'تم حفظ صلوات الليل بنجاح ✓';
+    const msg = 'تم حفظ صلوات الليل بنجاح.';
     if (onSuccess) onSuccess(msg);
     onClose();
   };
 
   return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in" dir="rtl">
+    <div className="fixed inset-0 bg-black/70 backdrop-blur-xs z-50 flex items-end sm:items-center justify-center p-0 sm:p-4" dir="rtl">
       <div
         role="dialog"
         aria-modal="true"
         aria-label="نافذة تسجيل صلوات الليل والتهجد"
-        className="bg-white dark:bg-[#161d26] w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto"
+        className="bg-surface-card w-full max-w-md rounded-t-[var(--radius-card)] sm:rounded-[var(--radius-card)] p-5 border border-line shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto"
       >
-        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center text-base">
-              🌃
+        <div className="flex items-center justify-between border-b border-line pb-3 gap-2">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-[var(--radius-row)] bg-info/15 text-info flex items-center justify-center shrink-0">
+              <Moon className="w-4.5 h-4.5" />
             </div>
             <div>
-              <h3 className="text-sm font-black text-slate-800 dark:text-white">صلوات الليل والتهجد</h3>
-              <span className="text-[10px] text-slate-400 font-bold block">تُنسب لليوم الصلاتي الحالي (حتى الفجر)</span>
+              <h3 className="text-sm font-black text-text-primary">صلوات الليل والتهجد</h3>
+              <span className="text-[10px] text-text-muted font-bold block">تُنسب لليوم الصلاتي الحالي (حتى الفجر)</span>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-white transition-all cursor-pointer"
+            className="w-9 h-9 rounded-[var(--radius-row)] bg-surface-raised border border-line text-text-muted hover:text-text-primary transition-all cursor-pointer flex items-center justify-center shrink-0"
             aria-label="إغلاق نافذة تسجيل صلوات الليل والتهجد"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="space-y-3.5">
+        <div className="space-y-3">
           {/* 1. Qiyam al-Layl */}
-          <div className="p-3 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-100 dark:border-slate-700/50 space-y-2">
+          <div className="p-3 bg-surface-raised rounded-[var(--radius-row)] border border-line space-y-2.5">
             <div className="flex items-center justify-between">
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={qiyamEnabled}
                   onChange={(e) => setQiyamEnabled(e.target.checked)}
-                  className="w-4 h-4 text-indigo-600 rounded-md focus:ring-indigo-500 border-slate-300 cursor-pointer"
+                  className="w-4 h-4 accent-sky-400 rounded-md cursor-pointer"
                 />
-                <span className="text-xs font-black text-slate-800 dark:text-white">قيام الليل والتهجد</span>
+                <span className="text-xs font-black text-text-primary">قيام الليل والتهجد</span>
               </label>
               {qiyamEnabled && (
-                <span className="text-[10px] font-mono font-black text-indigo-600 dark:text-indigo-400">
+                <span className="text-[11px] font-mono font-black text-info">
                   {toArabicNumbers(qiyamRakaat)} ركعة
                 </span>
               )}
@@ -271,10 +235,10 @@ export const NightPrayersQuickLogModal: React.FC<NightPrayersQuickLogModalProps>
                     type="button"
                     onClick={() => setQiyamRakaat(r)}
                     aria-label={`تحديد ${r} ركعات لقيام الليل`}
-                    className={`py-1.5 text-[10px] font-black rounded-xl border transition-all cursor-pointer ${
+                    className={`py-2 min-h-[36px] text-[10px] font-black rounded-lg border transition-all cursor-pointer whitespace-nowrap ${
                       qiyamRakaat === r
-                        ? 'bg-indigo-600 text-white border-indigo-600 font-black'
-                        : 'bg-white dark:bg-slate-700 border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-300'
+                        ? 'bg-info text-surface-page border-info'
+                        : 'bg-surface-card border-line text-text-secondary hover:text-text-primary'
                     }`}
                   >
                     {toArabicNumbers(r)} ركعات
@@ -285,33 +249,33 @@ export const NightPrayersQuickLogModal: React.FC<NightPrayersQuickLogModalProps>
           </div>
 
           {/* 2. Shafi */}
-          <div className="p-3 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-100 dark:border-slate-700/50 flex items-center justify-between">
+          <div className="p-3 bg-surface-raised rounded-[var(--radius-row)] border border-line flex items-center justify-between">
             <label className="flex items-center gap-2 cursor-pointer">
               <input
                 type="checkbox"
                 checked={shafiEnabled}
                 onChange={(e) => setShafiEnabled(e.target.checked)}
-                className="w-4 h-4 text-purple-600 rounded-md focus:ring-purple-500 border-slate-300 cursor-pointer"
+                className="w-4 h-4 accent-emerald-500 rounded-md cursor-pointer"
               />
-              <span className="text-xs font-black text-slate-800 dark:text-white">صلاة الشفع (ركعتان)</span>
+              <span className="text-xs font-black text-text-primary">صلاة الشفع (ركعتان)</span>
             </label>
-            <span className="text-[10px] font-bold text-slate-400">سنة مؤكدة</span>
+            <span className="text-[10px] font-bold text-text-muted">سنة مؤكدة</span>
           </div>
 
           {/* 3. Witr */}
-          <div className="p-3 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-100 dark:border-slate-700/50 space-y-2">
+          <div className="p-3 bg-surface-raised rounded-[var(--radius-row)] border border-line space-y-2.5">
             <div className="flex items-center justify-between">
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={witrEnabled}
                   onChange={(e) => setWitrEnabled(e.target.checked)}
-                  className="w-4 h-4 text-purple-600 rounded-md focus:ring-purple-500 border-slate-300 cursor-pointer"
+                  className="w-4 h-4 accent-emerald-500 rounded-md cursor-pointer"
                 />
-                <span className="text-xs font-black text-slate-800 dark:text-white">صلاة الوتر</span>
+                <span className="text-xs font-black text-text-primary">صلاة الوتر</span>
               </label>
               {witrEnabled && (
-                <span className="text-[10px] font-mono font-black text-purple-600 dark:text-purple-400">
+                <span className="text-[11px] font-mono font-black text-accent-text">
                   {toArabicNumbers(witrRakaat)} ركعة
                 </span>
               )}
@@ -325,10 +289,10 @@ export const NightPrayersQuickLogModal: React.FC<NightPrayersQuickLogModalProps>
                     type="button"
                     onClick={() => setWitrRakaat(r)}
                     aria-label={`تحديد ${r} ركعة لصلاة الوتر`}
-                    className={`py-1.5 text-[10px] font-black rounded-xl border transition-all cursor-pointer ${
+                    className={`py-2 min-h-[36px] text-[10px] font-black rounded-lg border transition-all cursor-pointer whitespace-nowrap ${
                       witrRakaat === r
-                        ? 'bg-purple-600 text-white border-purple-600 font-black'
-                        : 'bg-white dark:bg-slate-700 border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-300'
+                        ? 'bg-accent text-white border-accent'
+                        : 'bg-surface-card border-line text-text-secondary hover:text-text-primary'
                     }`}
                   >
                     {toArabicNumbers(r)} {r === 1 ? 'ركعة' : 'ركعات'}
@@ -340,19 +304,22 @@ export const NightPrayersQuickLogModal: React.FC<NightPrayersQuickLogModalProps>
 
           {/* 4. Taraweeh (Ramadan Only) */}
           {hijri.month === 9 && (
-            <div className="p-3 bg-emerald-50/60 dark:bg-emerald-950/30 rounded-2xl border border-emerald-200/50 dark:border-emerald-800/50 space-y-2">
+            <div className="p-3 bg-accent/10 rounded-[var(--radius-row)] border border-accent/25 space-y-2.5">
               <div className="flex items-center justify-between">
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={taraweehEnabled}
                     onChange={(e) => setTaraweehEnabled(e.target.checked)}
-                    className="w-4 h-4 text-emerald-600 rounded-md focus:ring-emerald-500 border-slate-300 cursor-pointer"
+                    className="w-4 h-4 accent-emerald-500 rounded-md cursor-pointer"
                   />
-                  <span className="text-xs font-black text-emerald-900 dark:text-emerald-300">صلاة التراويح (شهر رمضان المبارك 🌙)</span>
+                  <span className="text-xs font-black text-accent-text flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                    <span>صلاة التراويح (شهر رمضان المبارك)</span>
+                  </span>
                 </label>
                 {taraweehEnabled && (
-                  <span className="text-[10px] font-mono font-black text-emerald-600 dark:text-emerald-400">
+                  <span className="text-[11px] font-mono font-black text-accent-text">
                     {toArabicNumbers(taraweehRakaat)} ركعة
                   </span>
                 )}
@@ -366,10 +333,10 @@ export const NightPrayersQuickLogModal: React.FC<NightPrayersQuickLogModalProps>
                       type="button"
                       onClick={() => setTaraweehRakaat(r)}
                       aria-label={`تحديد ${r} ركعة لصلاة التراويح`}
-                      className={`py-1.5 text-[10px] font-black rounded-xl border transition-all cursor-pointer ${
+                      className={`py-2 min-h-[36px] text-[10px] font-black rounded-lg border transition-all cursor-pointer whitespace-nowrap ${
                         taraweehRakaat === r
-                          ? 'bg-emerald-600 text-white border-emerald-600 font-black'
-                          : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                          ? 'bg-accent text-white border-accent'
+                          : 'bg-surface-card border-line text-text-secondary hover:text-text-primary'
                       }`}
                     >
                       {toArabicNumbers(r)} ركعة
@@ -381,14 +348,14 @@ export const NightPrayersQuickLogModal: React.FC<NightPrayersQuickLogModalProps>
           )}
         </div>
 
-        <div className="pt-2">
+        <div className="pt-1">
           <button
             type="button"
             onClick={handleSave}
-            className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs rounded-2xl cursor-pointer transition-all flex items-center justify-center gap-2 shadow-sm"
+            className="w-full py-3 min-h-[44px] bg-accent hover:opacity-90 text-white font-black text-xs sm:text-sm rounded-[var(--radius-row)] cursor-pointer transition-opacity flex items-center justify-center gap-2 shadow-sm"
           >
-            <Check className="w-4 h-4" />
-            <span>حفظ صلوات الليل ✓</span>
+            <Check className="w-4 h-4 shrink-0" />
+            <span>حفظ صلوات الليل</span>
           </button>
         </div>
       </div>

@@ -4,7 +4,7 @@
  */
 
 import React, { useState } from 'react';
-import { Calendar, Filter, BookOpen, Share2, Trash2 } from 'lucide-react';
+import { Calendar, BookOpen, BookmarkCheck, RotateCw, Share2, Trash2 } from 'lucide-react';
 import ExpandableCard from './ExpandableCard';
 import VerseCardMaker from './VerseCardMaker';
 import { QuranSession } from '../../types';
@@ -22,7 +22,6 @@ export default function QuranHistoryTab({
   const [filterType, setFilterType] = useState<'all' | 'read' | 'memorize' | 'review'>('all');
   const [showVerseCardMaker, setShowVerseCardMaker] = useState(false);
 
-  // Group sessions by date
   const filteredSessions = quranSessions.filter(s => {
     if (filterType === 'all') return true;
     return s.sessionType === filterType;
@@ -41,16 +40,16 @@ export default function QuranHistoryTab({
   };
 
   return (
-    <div className="space-y-4 animate-fadeIn" dir="rtl">
+    <div className="space-y-4" dir="rtl">
       {/* FILTER BAR */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+      <div className="grid grid-cols-4 gap-1.5 bg-surface-raised p-1 rounded-[var(--radius-row)] border border-line">
         <button
           type="button"
           onClick={() => setFilterType('all')}
-          className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer border ${
+          className={`py-2 px-2 rounded-[var(--radius-row)] text-xs font-bold transition-all cursor-pointer flex items-center justify-center ${
             filterType === 'all'
-              ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-              : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-50'
+              ? 'bg-accent text-white shadow-xs'
+              : 'text-text-secondary hover:text-text-primary'
           }`}
         >
           الكل
@@ -59,44 +58,47 @@ export default function QuranHistoryTab({
         <button
           type="button"
           onClick={() => setFilterType('read')}
-          className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer border ${
+          className={`py-2 px-2 rounded-[var(--radius-row)] text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1 ${
             filterType === 'read'
-              ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-              : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-50'
+              ? 'bg-accent text-white shadow-xs'
+              : 'text-text-secondary hover:text-text-primary'
           }`}
         >
-          📗 قراءة
+          <BookOpen className="w-3.5 h-3.5 shrink-0" />
+          <span>قراءة</span>
         </button>
 
         <button
           type="button"
           onClick={() => setFilterType('memorize')}
-          className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer border ${
+          className={`py-2 px-2 rounded-[var(--radius-row)] text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1 ${
             filterType === 'memorize'
-              ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-              : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-50'
+              ? 'bg-accent text-white shadow-xs'
+              : 'text-text-secondary hover:text-text-primary'
           }`}
         >
-          📖 حفظ
+          <BookmarkCheck className="w-3.5 h-3.5 shrink-0" />
+          <span>حفظ</span>
         </button>
 
         <button
           type="button"
           onClick={() => setFilterType('review')}
-          className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer border ${
+          className={`py-2 px-2 rounded-[var(--radius-row)] text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1 ${
             filterType === 'review'
-              ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-              : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-50'
+              ? 'bg-accent text-white shadow-xs'
+              : 'text-text-secondary hover:text-text-primary'
           }`}
         >
-          📘 مراجعة
+          <RotateCw className="w-3.5 h-3.5 shrink-0" />
+          <span>مراجعة</span>
         </button>
       </div>
 
       {/* DAILY LOG CARDS */}
       {sortedDates.length === 0 ? (
-        <div className="p-8 text-center bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl text-slate-500 dark:text-slate-400 text-xs">
-          لا توجد جلسات مسجلة في السجل لهذا الفلتر بعد.
+        <div className="p-8 text-center bg-surface-card border border-line rounded-[var(--radius-card)] text-text-muted text-xs">
+          لا توجد جلسات مسجلة في السجل لهذا التصنيف بعد.
         </div>
       ) : (
         sortedDates.map((dateStr, idx) => {
@@ -104,15 +106,20 @@ export default function QuranHistoryTab({
           const dateObj = new Date(dateStr);
           const hijri = getHijriDate(dateObj);
 
-          // Summarize day
-          const readCount = sessions.filter(s => s.sessionType === 'read').reduce((a, b) => a + Math.max(0, b.unitValue), 0);
-          const memoCount = sessions.filter(s => s.sessionType === 'memorize').reduce((a, b) => a + Math.max(0, b.unitValue), 0);
-          const reviewCount = sessions.filter(s => s.sessionType === 'review').reduce((a, b) => a + Math.max(0, b.unitValue), 0);
+          const readCount = sessions
+            .filter(s => s.sessionType === 'read')
+            .reduce((a, b) => a + Math.max(0, b.unitValue), 0);
+          const memoCount = sessions
+            .filter(s => s.sessionType === 'memorize')
+            .reduce((a, b) => a + Math.max(0, b.unitValue), 0);
+          const reviewCount = sessions
+            .filter(s => s.sessionType === 'review')
+            .reduce((a, b) => a + Math.max(0, b.unitValue), 0);
 
           const summaryParts: string[] = [];
-          if (readCount > 0) summaryParts.push(`📗 قراءة: ${toArabicNumbers(readCount)} صفحة`);
-          if (memoCount > 0) summaryParts.push(`📖 حفظ: ${toArabicNumbers(memoCount)} unit`);
-          if (reviewCount > 0) summaryParts.push(`📘 مراجعة: ${toArabicNumbers(reviewCount)} unit`);
+          if (readCount > 0) summaryParts.push(`قراءة: ${toArabicNumbers(readCount)} صفحة`);
+          if (memoCount > 0) summaryParts.push(`حفظ: ${toArabicNumbers(memoCount)} وحدة`);
+          if (reviewCount > 0) summaryParts.push(`مراجعة: ${toArabicNumbers(reviewCount)} وحدة`);
 
           return (
             <ExpandableCard
@@ -120,27 +127,43 @@ export default function QuranHistoryTab({
               defaultExpanded={idx === 0}
               title={hijri.fullString}
               subtitle={summaryParts.join(' · ') || 'نشاط قرآني'}
-              icon={<Calendar className="w-4 h-4 text-emerald-600" />}
+              icon={<Calendar className="w-4 h-4 text-accent-text" />}
             >
-              <div className="space-y-2 pt-1 divide-y divide-slate-100 dark:divide-slate-800">
+              <div className="space-y-2 pt-1 divide-y divide-line">
                 {sessions.map(s => (
-                  <div key={s.id} className="pt-2 flex items-center justify-between text-xs text-slate-700 dark:text-slate-200">
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold">
-                        {s.sessionType === 'read' ? '📗 قراءة' : s.sessionType === 'memorize' ? '📖 حفظ جديد' : '📘 مراجعة'}:
+                  <div
+                    key={s.id}
+                    className="pt-2 flex items-center justify-between gap-2 text-xs text-text-primary"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      {s.sessionType === 'read' ? (
+                        <BookOpen className="w-3.5 h-3.5 text-accent-text shrink-0" />
+                      ) : s.sessionType === 'memorize' ? (
+                        <BookmarkCheck className="w-3.5 h-3.5 text-info shrink-0" />
+                      ) : (
+                        <RotateCw className="w-3.5 h-3.5 text-gold-text shrink-0" />
+                      )}
+                      <span className="font-bold shrink-0">
+                        {s.sessionType === 'read'
+                          ? 'قراءة'
+                          : s.sessionType === 'memorize'
+                          ? 'حفظ جديد'
+                          : 'مراجعة'}
+                        :
                       </span>
-                      <span>
-                        {toArabicNumbers(s.unitValue)} {s.unitType === 'pages' ? 'صفحة' : s.unitType === 'verses' ? 'آية' : 'جزء'}
+                      <span className="text-text-secondary truncate">
+                        {toArabicNumbers(s.unitValue)}{' '}
+                        {s.unitType === 'pages' ? 'صفحة' : s.unitType === 'verses' ? 'آية' : 'جزء'}
                         {s.surahOrJuzName ? ` (${s.surahOrJuzName})` : ''}
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 shrink-0">
                       {(s.sessionType === 'memorize' || s.sessionType === 'review') && (
                         <button
                           type="button"
                           onClick={() => setShowVerseCardMaker(true)}
-                          className="text-emerald-600 dark:text-emerald-400 hover:underline font-bold flex items-center gap-1 cursor-pointer"
+                          className="text-accent-text hover:underline font-bold flex items-center gap-1 cursor-pointer"
                         >
                           <Share2 className="w-3.5 h-3.5" />
                           <span>بطاقة</span>
@@ -150,8 +173,14 @@ export default function QuranHistoryTab({
                       <button
                         type="button"
                         onClick={() => handleDeleteSession(s.id)}
-                        aria-label={`حذف جلسة ${s.sessionType === 'read' ? 'القراءة' : s.sessionType === 'memorize' ? 'الحفظ' : 'المراجعة'}${s.surahOrJuzName ? ` لـ ${s.surahOrJuzName}` : ''}`}
-                        className="text-slate-400 hover:text-red-500 p-1 cursor-pointer transition-colors"
+                        aria-label={`حذف جلسة ${
+                          s.sessionType === 'read'
+                            ? 'القراءة'
+                            : s.sessionType === 'memorize'
+                            ? 'الحفظ'
+                            : 'المراجعة'
+                        }${s.surahOrJuzName ? ` لـ ${s.surahOrJuzName}` : ''}`}
+                        className="text-text-muted hover:text-danger p-1 cursor-pointer transition-colors"
                         title="حذف الجلسة"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -168,11 +197,8 @@ export default function QuranHistoryTab({
       {/* VERSE CARD MAKER MODAL */}
       {showVerseCardMaker && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 overflow-y-auto">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl w-full max-w-lg p-5 shadow-xl my-auto animate-fadeIn">
-            <VerseCardMaker
-              onClose={() => setShowVerseCardMaker(false)}
-              isModal={true}
-            />
+          <div className="bg-surface-card border border-line rounded-[var(--radius-card)] w-full max-w-lg p-5 shadow-xl my-auto">
+            <VerseCardMaker onClose={() => setShowVerseCardMaker(false)} isModal={true} />
           </div>
         </div>
       )}

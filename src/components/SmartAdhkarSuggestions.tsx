@@ -4,24 +4,35 @@
  */
 
 import React, { useState } from 'react';
-import { 
-  Sparkles, 
-  Bot, 
-  Send, 
-  Plus, 
-  Clock, 
-  Compass, 
-  Zap, 
+import {
+  Sparkles,
+  Bot,
+  Send,
+  Plus,
+  Clock,
+  Compass,
+  Zap,
   BookmarkCheck,
-  ChevronLeft
+  ChevronLeft,
+  Bell,
+  BookOpen,
+  Landmark,
+  Shield,
+  Heart,
+  Leaf,
+  Moon,
+  Home,
+  Award,
+  Check,
+  Stethoscope,
 } from 'lucide-react';
-import { 
-  SITUATIONAL_CATEGORIES, 
-  getSmartAdhkarSuggestions, 
-  generateLocalCustomSuggestion, 
+import {
+  SITUATIONAL_CATEGORIES,
+  getSmartAdhkarSuggestions,
+  generateLocalCustomSuggestion,
   SmartDhikrRecommendation,
   getSmartAppRecommendations,
-  SmartAppRecommendation
+  SmartAppRecommendation,
 } from '../utils/smartAdhkarEngine';
 import { toArabicNumbers } from '../utils/hijri';
 
@@ -34,24 +45,63 @@ interface SmartAdhkarSuggestionsProps {
   isPushGranted?: boolean;
 }
 
+const renderCategoryIcon = (key: string, className = 'w-4 h-4 shrink-0') => {
+  switch (key) {
+    case 'tranquility':
+      return <Heart className={className} />;
+    case 'rizq':
+      return <Leaf className={className} />;
+    case 'relief':
+      return <Zap className={className} />;
+    case 'forgiveness':
+      return <Sparkles className={className} />;
+    case 'protection':
+      return <Shield className={className} />;
+    case 'healing':
+      return <Stethoscope className={className} />;
+    case 'friday':
+      return <Landmark className={className} />;
+    case 'sleep':
+      return <Moon className={className} />;
+    case 'family':
+      return <Home className={className} />;
+    case 'gratitude':
+      return <Award className={className} />;
+    default:
+      return <Sparkles className={className} />;
+  }
+};
+
+const renderRecIcon = (rec: SmartAppRecommendation) => {
+  switch (rec.category) {
+    case 'notification':
+      return <Bell className="w-5 h-5 text-gold-text" />;
+    case 'quran':
+      return <BookOpen className="w-5 h-5 text-worship-quran" />;
+    case 'prayer':
+      return <Landmark className="w-5 h-5 text-accent-text" />;
+    default:
+      return <Sparkles className="w-5 h-5 text-info" />;
+  }
+};
+
 export default function SmartAdhkarSuggestions({
   onAddToCustomTasbeeh,
   onNavigateTab,
   onOpenNotificationsModal,
   completedStationsCount = 0,
   activePrayerName = 'الظهر',
-  isPushGranted = false
+  isPushGranted = false,
 }: SmartAdhkarSuggestionsProps) {
   const [selectedCategory, setSelectedCategory] = useState<string>('tranquility');
   const [customInput, setCustomInput] = useState<string>('');
-  const [suggestionsList, setSuggestionsList] = useState<SmartDhikrRecommendation[]>(() => 
+  const [suggestionsList, setSuggestionsList] = useState<SmartDhikrRecommendation[]>(() =>
     getSmartAdhkarSuggestions('tranquility')
   );
 
   const [counterState, setCounterState] = useState<Record<string, number>>({});
   const [savedItems, setSavedItems] = useState<Set<string>>(new Set());
 
-  // App recommendations
   const appRecommendations = getSmartAppRecommendations(
     completedStationsCount,
     activePrayerName,
@@ -66,17 +116,15 @@ export default function SmartAdhkarSuggestions({
   const handleGenerateLocalSuggestions = (e: React.FormEvent) => {
     e.preventDefault();
     if (!customInput.trim()) return;
-
     const results = generateLocalCustomSuggestion(customInput);
     setSuggestionsList(results);
   };
 
   const handleIncrementCount = (id: string, goal: number) => {
-    setCounterState(prev => {
+    setCounterState((prev) => {
       const curr = prev[id] || 0;
       const next = curr + 1;
-      
-      // Feedback sound & vibration
+
       if (navigator.vibrate) navigator.vibrate(20);
 
       try {
@@ -94,7 +142,7 @@ export default function SmartAdhkarSuggestions({
           osc.start();
           osc.stop(ctx.currentTime + 0.1);
         }
-      } catch (e) {}
+      } catch {}
 
       return { ...prev, [id]: next >= goal ? goal : next };
     });
@@ -104,7 +152,7 @@ export default function SmartAdhkarSuggestions({
     if (onAddToCustomTasbeeh) {
       onAddToCustomTasbeeh(item.text);
     }
-    setSavedItems(prev => new Set(prev).add(item.id));
+    setSavedItems((prev) => new Set(prev).add(item.id));
   };
 
   const handleAppRecommendationClick = (rec: SmartAppRecommendation) => {
@@ -112,82 +160,78 @@ export default function SmartAdhkarSuggestions({
       if (onOpenNotificationsModal) {
         onOpenNotificationsModal();
       } else {
-        window.dispatchEvent(new CustomEvent('open-spiritual-notifications'));
+        window.dispatchEvent(
+          new CustomEvent('change-settings-subtab', {
+            detail: { subTab: 'smartNotifications' },
+          })
+        );
       }
     } else if (rec.targetAction === 'open_prayer_settings') {
-      if (onNavigateTab) {
-        onNavigateTab('prayer');
-      } else {
-        window.dispatchEvent(new CustomEvent('open-prayer-settings'));
-      }
-    } else if (rec.targetTab) {
-      if (onNavigateTab) {
-        onNavigateTab(rec.targetTab);
-      }
+      window.dispatchEvent(new CustomEvent('open-prayer-settings'));
+    } else if (rec.targetTab && onNavigateTab) {
+      onNavigateTab(rec.targetTab);
     }
   };
 
   return (
-    <div className="space-y-6 text-right" dir="rtl">
-      
-      {/* HEADER BANNER */}
-      <div className="p-6 bg-gradient-to-r from-indigo-900 via-indigo-800 to-[#111720] text-white rounded-3xl shadow-lg border border-indigo-700/50 relative overflow-hidden">
-        <div className="absolute -start-10 -bottom-10 w-40 h-40 bg-indigo-500/10 rounded-full blur-2xl pointer-events-none" />
-        
-        <div className="relative z-10 space-y-3">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/20 text-amber-300 border border-amber-300/30 text-xs font-bold">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>المستشار الإيماني الذكي المباشر (يعمل بدون إنترنت)</span>
-          </div>
-
-          <h2 className="text-xl md:text-2xl font-black tracking-tight text-white">
-            اقتراحات ذكية وتوصيات مخصصة لحالتك الإيمانية
-          </h2>
-
-          <p className="text-xs md:text-sm text-indigo-100/90 leading-relaxed max-w-2xl">
-            اختر غايتك أو اكتب شعورك وحالتك الحالية لترشيح الأذكار والأدعية المأثورة المناسبة بفضلها الصحيح من السُنّة والتنزيل المباشر فورياً بدون أي اتصالات خارجية.
-          </p>
+    <div className="space-y-5 text-right" dir="rtl">
+      {/* HEADER CARD */}
+      <div className="p-5 sm:p-6 bg-surface-card rounded-[var(--radius-card)] border border-line space-y-2.5">
+        <div className="flex items-center gap-2 text-xs font-bold text-gold-text">
+          <Sparkles className="w-4 h-4 shrink-0" />
+          <span>المستشار الإيماني المباشر • يعمل بدون إنترنت</span>
         </div>
+
+        <h2 className="text-lg sm:text-xl font-black text-text-primary">
+          اقتراحات وتوصيات مخصصة لحالتك الإيمانية
+        </h2>
+
+        <p className="text-xs sm:text-sm text-text-secondary leading-relaxed max-w-2xl">
+          اختر غايتك أو اكتب شعورك وحالتك الحالية لترشيح الأذكار والأدعية المأثورة المناسبة بفضلها الصحيح من السُنّة فوراً.
+        </p>
       </div>
 
-      {/* SECTION 1: SMART APP FEATURE RECOMMENDATIONS */}
-      <div className="bg-white dark:bg-[#161d26] rounded-3xl p-5 border border-slate-200/90 dark:border-slate-800/80 shadow-xs space-y-4">
-        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800/60 pb-3">
+      {/* SECTION 1: SMART APP RECOMMENDATIONS */}
+      <div className="bg-surface-card rounded-[var(--radius-card)] p-4 sm:p-5 border border-line space-y-4">
+        <div className="flex items-center justify-between border-b border-line pb-3 gap-2">
           <div className="flex items-center gap-2">
-            <Zap className="w-5 h-5 text-amber-500" />
-            <h3 className="text-base font-black text-slate-800 dark:text-white">
-              توصيات واقتراحات تطبيقك الإيماني اليوم
+            <Zap className="w-5 h-5 text-gold-text shrink-0" />
+            <h3 className="text-sm sm:text-base font-black text-text-primary">
+              توصيات واقتراحات يومك الإيماني
             </h3>
           </div>
-          <span className="text-xs text-slate-400 font-bold">تحليل تلقائي متجدد</span>
+          <span className="text-[11px] text-text-muted font-bold whitespace-nowrap shrink-0">
+            تحديث تلقائي
+          </span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {appRecommendations.map((rec) => (
-            <div 
+            <div
               key={rec.id}
-              className="p-4 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-200/60 dark:border-slate-700/60 flex flex-col justify-between gap-3 hover:border-indigo-300 dark:hover:border-indigo-800 transition-all"
+              className="p-4 bg-surface-raised rounded-[var(--radius-row)] border border-line flex flex-col justify-between gap-3"
             >
               <div className="flex items-start gap-3">
-                <span className="text-2xl p-2 bg-white dark:bg-slate-700/80 rounded-xl shadow-xs shrink-0">
-                  {rec.icon}
-                </span>
-                <div className="space-y-1">
-                  <h4 className="text-xs font-black text-slate-800 dark:text-slate-100 leading-snug">
+                <div className="w-10 h-10 rounded-[var(--radius-row)] bg-surface-card border border-line flex items-center justify-center shrink-0">
+                  {renderRecIcon(rec)}
+                </div>
+                <div className="space-y-1 min-w-0">
+                  <h4 className="text-xs font-black text-text-primary leading-snug">
                     {rec.title}
                   </h4>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                  <p className="text-[11px] text-text-secondary leading-relaxed">
                     {rec.description}
                   </p>
                 </div>
               </div>
 
               <button
+                type="button"
                 onClick={() => handleAppRecommendationClick(rec)}
-                className="w-full py-2 px-3 bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs rounded-xl shadow-xs transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
+                className="w-full min-h-11 py-2.5 px-3 bg-accent hover:bg-accent/90 text-white font-black text-xs rounded-[var(--radius-row)] transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap"
               >
                 <span>{rec.actionText}</span>
-                <ChevronLeft className="w-3.5 h-3.5" />
+                <ChevronLeft className="w-3.5 h-3.5 shrink-0" />
               </button>
             </div>
           ))}
@@ -195,37 +239,35 @@ export default function SmartAdhkarSuggestions({
       </div>
 
       {/* SECTION 2: SMART ADHKAR SEARCH & SITUATIONAL SELECTOR */}
-      <div className="bg-white dark:bg-[#161d26] rounded-3xl p-5 border border-slate-200/90 dark:border-slate-800/80 shadow-xs space-y-5">
-        
-        {/* Custom Local Search / Analysis Form */}
-        <form onSubmit={handleGenerateLocalSuggestions} className="space-y-2">
-          <label className="text-xs font-black text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-            <Bot className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-            <span>اكتب شعورك أو غايتك الآن لتحليل الأذكار المناسبة لك (تحليل ذكي محلي):</span>
+      <div className="bg-surface-card rounded-[var(--radius-card)] p-4 sm:p-5 border border-line space-y-5">
+        <form onSubmit={handleGenerateLocalSuggestions} className="space-y-2.5">
+          <label className="text-xs font-black text-text-primary flex items-center gap-1.5">
+            <Bot className="w-4 h-4 text-accent-text shrink-0" />
+            <span>اكتب شعورك أو غايتك الآن لاقتراح الأذكار المناسبة:</span>
           </label>
 
-          <div className="flex gap-2">
+          <div className="flex flex-col sm:flex-row gap-2">
             <input
               type="text"
               value={customInput}
               onChange={(e) => setCustomInput(e.target.value)}
               placeholder="مثال: أشعر بضيق أو قلق، امتحان ومذاكرة، طلب رزق وبركة، شفاء مريض..."
-              className="flex-1 px-4 py-3 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs text-slate-800 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="flex-1 min-h-11 px-4 py-2.5 rounded-[var(--radius-row)] bg-surface-raised border border-line text-xs font-bold text-text-primary placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-accent"
             />
             <button
               type="submit"
               disabled={!customInput.trim()}
-              className="px-5 py-3 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-black rounded-2xl text-xs flex items-center gap-1.5 cursor-pointer shadow-md transition-all shrink-0 active:scale-95"
+              className="min-h-11 px-5 py-2.5 bg-accent hover:bg-accent/90 disabled:opacity-50 text-white font-black rounded-[var(--radius-row)] text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors shrink-0 whitespace-nowrap"
             >
-              <Send className="w-4 h-4" />
+              <Send className="w-4 h-4 shrink-0" />
               <span>تحليل واقتراح</span>
             </button>
           </div>
         </form>
 
-        {/* Situational Categories Pills */}
-        <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800/60">
-          <span className="text-xs font-extrabold text-slate-500 dark:text-slate-400 block">
+        {/* Situational Categories */}
+        <div className="space-y-2.5 pt-3 border-t border-line">
+          <span className="text-xs font-bold text-text-secondary block">
             أو اختر الفئة أو الغاية الإيمانية المباشرة:
           </span>
 
@@ -235,14 +277,15 @@ export default function SmartAdhkarSuggestions({
               return (
                 <button
                   key={cat.id}
+                  type="button"
                   onClick={() => handleSelectCategory(cat.id)}
-                  className={`py-2 px-3.5 rounded-2xl text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer border ${
+                  className={`min-h-10 py-2 px-3.5 rounded-[var(--radius-row)] text-xs font-black transition-colors flex items-center gap-1.5 cursor-pointer border whitespace-nowrap shrink-0 ${
                     isSelected
-                      ? 'bg-indigo-600 text-white border-indigo-700 shadow-md scale-105'
-                      : 'bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+                      ? 'bg-accent text-white border-accent'
+                      : 'bg-surface-raised text-text-secondary border-line hover:text-text-primary hover:bg-surface-page'
                   }`}
                 >
-                  <span>{cat.icon}</span>
+                  {renderCategoryIcon(cat.id)}
                   <span>{cat.name}</span>
                 </button>
               );
@@ -251,11 +294,11 @@ export default function SmartAdhkarSuggestions({
         </div>
 
         {/* RECOMMENDED ADHKAR CARDS */}
-        <div className="space-y-4 pt-3">
+        <div className="space-y-4 pt-3 border-t border-line">
           <div className="flex items-center justify-between">
-            <h4 className="text-sm font-black text-slate-800 dark:text-white flex items-center gap-2">
-              <Compass className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-              <span>الأذكار المقترحة المناسبة ({toArabicNumbers(suggestionsList.length)} أذكار):</span>
+            <h4 className="text-sm font-black text-text-primary flex items-center gap-2">
+              <Compass className="w-4 h-4 text-accent-text shrink-0" />
+              <span>الأذكار المقترحة المناسبة ({toArabicNumbers(suggestionsList.length)} أذكار)</span>
             </h4>
           </div>
 
@@ -268,63 +311,74 @@ export default function SmartAdhkarSuggestions({
               return (
                 <div
                   key={item.id}
-                  className={`p-5 rounded-3xl border transition-all space-y-4 text-right shadow-xs ${
+                  className={`p-4 sm:p-5 rounded-[var(--radius-card)] border transition-colors space-y-4 text-right ${
                     isDone
-                      ? 'bg-emerald-50/50 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800'
-                      : 'bg-slate-50/80 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700'
+                      ? 'bg-accent/10 border-accent/30'
+                      : 'bg-surface-raised border-line'
                   }`}
                 >
-                  {/* Category & Time Tag Header */}
-                  <div className="flex items-center justify-between gap-2 border-b border-slate-200/60 dark:border-slate-700/60 pb-2.5">
-                    <span className="text-xs font-black text-indigo-700 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/50 px-3 py-1 rounded-full border border-indigo-100 dark:border-indigo-900/40 flex items-center gap-1">
-                      <span>{item.categoryIcon}</span>
+                  {/* Category & Time Header */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
+                    <span className="text-xs font-black text-info flex items-center gap-1.5">
+                      {renderCategoryIcon(item.categoryIcon || 'tranquility', 'w-3.5 h-3.5 shrink-0')}
                       <span>{item.categoryName}</span>
                     </span>
 
-                    <span className="text-[11px] font-bold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-2.5 py-0.5 rounded-lg border border-amber-100 dark:border-amber-900/30 flex items-center gap-1">
-                      <Clock className="w-3 h-3" />
+                    <span className="text-[11px] font-bold text-gold-text flex items-center gap-1">
+                      <Clock className="w-3.5 h-3.5 shrink-0" />
                       <span>{item.bestTime}</span>
                     </span>
                   </div>
 
                   {/* Dhikr Arabic Text */}
-                  <p className="text-base md:text-lg font-black text-slate-800 dark:text-white leading-relaxed text-center py-2 select-text">
+                  <p className="text-base md:text-lg font-black text-text-primary leading-relaxed text-center py-2 select-text">
                     {item.text}
                   </p>
 
-                  {/* Reward / Hadith Virtue Box */}
-                  <div className="p-3.5 bg-white dark:bg-slate-900/60 rounded-2xl border border-slate-200/80 dark:border-slate-800 text-xs text-slate-700 dark:text-slate-300 leading-relaxed flex items-start gap-2">
-                    <Sparkles className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                  {/* Virtue Box */}
+                  <div className="p-3.5 bg-surface-card rounded-[var(--radius-row)] border border-line text-xs text-text-secondary leading-relaxed flex items-start gap-2">
+                    <Sparkles className="w-4 h-4 text-gold-text shrink-0 mt-0.5" />
                     <div>
-                      <span className="font-black text-amber-600 dark:text-amber-400 block mb-0.5">الفضل والحديث الأصيل:</span>
+                      <span className="font-black text-gold-text block mb-0.5">الفضل والحديث الأصيل:</span>
                       <span>{item.reward}</span>
                     </div>
                   </div>
 
-                  {/* Actions & Practice Counter */}
-                  <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                  {/* Actions & Counter */}
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                     <button
+                      type="button"
                       onClick={() => handleSaveToTasbeeh(item)}
                       disabled={isSaved}
-                      className={`py-2 px-3.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                      className={`min-h-10 py-2 px-3.5 rounded-[var(--radius-row)] text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer border whitespace-nowrap shrink-0 ${
                         isSaved
-                          ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400'
-                          : 'bg-white dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-600 border border-slate-200 dark:border-slate-600'
+                          ? 'bg-accent/10 text-accent-text border-accent/25'
+                          : 'bg-surface-card text-text-primary hover:bg-surface-page border-line'
                       }`}
                     >
-                      {isSaved ? <BookmarkCheck className="w-4 h-4 text-emerald-600" /> : <Plus className="w-4 h-4" />}
-                      <span>{isSaved ? 'تمت الإضافة للمسبحة ✓' : 'أضف لمسبحتي المخصصة'}</span>
+                      {isSaved ? (
+                        <BookmarkCheck className="w-4 h-4 text-accent-text shrink-0" />
+                      ) : (
+                        <Plus className="w-4 h-4 shrink-0" />
+                      )}
+                      <span>{isSaved ? 'تمت الإضافة للمسبحة' : 'أضف لمسبحتي المخصصة'}</span>
                     </button>
 
                     <button
+                      type="button"
                       onClick={() => handleIncrementCount(item.id, item.recommendedCount)}
-                      className={`py-2.5 px-5 rounded-2xl font-black text-xs transition-all shadow-md cursor-pointer flex items-center gap-2 active:scale-95 ${
+                      className={`min-h-11 py-2.5 px-5 rounded-[var(--radius-row)] font-black text-xs transition-colors cursor-pointer flex items-center gap-2 whitespace-nowrap shrink-0 tabular-nums ${
                         isDone
-                          ? 'bg-emerald-600 text-white'
-                          : 'bg-indigo-600 hover:bg-indigo-700 text-white'
+                          ? 'bg-accent text-white'
+                          : 'bg-info hover:bg-info/90 text-white'
                       }`}
                     >
-                      <span>{isDone ? 'مكتمل بنجاح ✓' : `تسبيح مباشر (${toArabicNumbers(currentCount)} / ${toArabicNumbers(item.recommendedCount)})`}</span>
+                      {isDone && <Check className="w-4 h-4 shrink-0" />}
+                      <span>
+                        {isDone
+                          ? 'مكتمل بنجاح'
+                          : `تسبيح مباشر (${toArabicNumbers(currentCount)} / ${toArabicNumbers(item.recommendedCount)})`}
+                      </span>
                     </button>
                   </div>
                 </div>
@@ -332,9 +386,7 @@ export default function SmartAdhkarSuggestions({
             })}
           </div>
         </div>
-
       </div>
-
     </div>
   );
 }

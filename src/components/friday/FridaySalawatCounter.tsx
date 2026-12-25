@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
-import { Flame, RotateCcw } from 'lucide-react';
+import React, { useState } from 'react';
+import { HeartHandshake, RotateCcw } from 'lucide-react';
 import { toArabicNumbers } from '../../utils/hijri';
 
 interface FridaySalawatCounterProps {
@@ -14,7 +14,7 @@ interface FridaySalawatCounterProps {
   onIncrementSalawat: () => void;
   onResetSalawat: () => void;
   encouragementText: string;
-  currentStyle: 'glass-dark' | 'faith-bright';
+  currentStyle?: 'glass-dark' | 'faith-bright';
 }
 
 export function FridaySalawatCounter({
@@ -24,31 +24,33 @@ export function FridaySalawatCounter({
   onIncrementSalawat,
   onResetSalawat,
   encouragementText,
-  currentStyle
 }: FridaySalawatCounterProps) {
+  const [confirmReset, setConfirmReset] = useState(false);
+
+  const handleConfirmReset = () => {
+    onResetSalawat();
+    setConfirmReset(false);
+  };
+
   return (
-    <div className={`p-5 rounded-3xl border text-center relative overflow-hidden transition-all ${
-      currentStyle === 'glass-dark'
-        ? 'bg-slate-950/40 border-white/5'
-        : 'bg-emerald-500/5 border-emerald-500/10'
-    }`}>
+    <div className="p-5 rounded-[var(--radius-card)] border border-line bg-surface-raised/70 text-center relative overflow-hidden">
       <div className="flex flex-col items-center justify-center space-y-3">
-        <div className="flex items-center justify-between w-full border-b border-emerald-500/10 pb-2">
-          <span className="text-xs text-slate-500 dark:text-slate-400 font-bold">
+        <div className="flex items-center justify-between gap-2 w-full border-b border-line pb-2.5 flex-wrap">
+          <span className="text-xs text-text-secondary font-bold">
             عداد الصلاة على النبي ﷺ
           </span>
 
           {/* Goal selector */}
-          <div className="flex gap-1">
+          <div className="flex items-center gap-1">
             {[100, 300, 500, 1000].map((goal) => (
               <button
                 key={goal}
                 type="button"
                 onClick={() => setSalawatGoal(goal)}
-                className={`px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold transition-all cursor-pointer ${
+                className={`min-h-8 px-2.5 py-1 rounded-lg text-xs font-bold tabular-nums transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   salawatGoal === goal
-                    ? 'bg-emerald-600 text-white'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                    ? 'bg-accent text-white'
+                    : 'bg-surface-card border border-line text-text-secondary hover:text-text-primary'
                 }`}
               >
                 {toArabicNumbers(goal)}
@@ -56,48 +58,67 @@ export function FridaySalawatCounter({
             ))}
           </div>
         </div>
-        
-        <div className="text-4xl md:text-5xl font-black text-amber-500 dark:text-amber-400 font-mono tracking-widest py-1">
+
+        <div className="text-4xl sm:text-5xl font-black text-gold-text tabular-nums py-1">
           {toArabicNumbers(salawatCount)}
         </div>
 
-        <p className="text-xs text-emerald-800 dark:text-emerald-300 font-bold leading-relaxed">
+        <p className="text-xs text-accent-text font-bold leading-relaxed">
           {encouragementText}
         </p>
 
         {/* Goal progress bar */}
-        <div className="w-full h-2 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
-          <div 
-            className="h-full bg-amber-500 transition-all duration-300 rounded-full"
+        <div className="w-full h-2 bg-surface-card border border-line/60 rounded-full overflow-hidden">
+          <div
+            className="h-full bg-gold transition-all duration-300 rounded-full"
             style={{ width: `${Math.min(100, (salawatCount / salawatGoal) * 100)}%` }}
           />
         </div>
 
-        <div className="flex gap-2.5 w-full pt-1.5">
-          <button
-            type="button"
-            onClick={onIncrementSalawat}
-            className="flex-1 py-3.5 bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white font-black text-sm rounded-2xl transition-all shadow-md active:scale-95 text-center cursor-pointer flex items-center justify-center gap-1.5"
-          >
-            <Flame className="w-4 h-4 animate-bounce text-amber-300" />
-            <span>صلّ على محمد ﷺ (+١)</span>
-          </button>
-
-          {salawatCount > 0 && (
+        {confirmReset ? (
+          <div className="w-full flex items-center justify-between gap-2 p-2.5 rounded-[var(--radius-row)] bg-danger/10 border border-danger/30">
+            <span className="text-xs font-bold text-text-primary">تصفير عداد الصلاة على النبي؟</span>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleConfirmReset}
+                className="min-h-9 px-3 rounded-lg bg-danger text-white text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
+              >
+                تأكيد التصفير
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmReset(false)}
+                className="min-h-9 px-3 rounded-lg bg-surface-card border border-line text-text-secondary text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
+              >
+                إلغاء
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex gap-2.5 w-full pt-1.5">
             <button
               type="button"
-              onClick={onResetSalawat}
-              className={`py-3 px-3.5 rounded-2xl border transition-colors cursor-pointer ${
-                currentStyle === 'glass-dark'
-                  ? 'bg-white/5 border-white/5 text-rose-400 hover:bg-white/10'
-                  : 'bg-white border-slate-200 text-rose-600 hover:bg-rose-50'
-              }`}
-              title="تصفير العداد"
+              onClick={onIncrementSalawat}
+              className="flex-1 min-h-11 py-3 px-4 bg-accent hover:opacity-95 text-white font-extrabold text-sm rounded-[var(--radius-row)] transition-transform active:scale-[0.98] text-center cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap"
             >
-              <RotateCcw className="w-4 h-4" />
+              <HeartHandshake className="w-4 h-4 shrink-0" />
+              <span>صلّ على محمد ﷺ (+١)</span>
             </button>
-          )}
-        </div>
+
+            {salawatCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setConfirmReset(true)}
+                aria-label="تصفير العداد"
+                title="تصفير العداد"
+                className="min-h-11 px-3.5 rounded-[var(--radius-row)] border border-line bg-surface-card text-danger hover:bg-danger/10 transition-colors cursor-pointer flex items-center justify-center shrink-0"
+              >
+                <RotateCcw className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

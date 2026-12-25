@@ -4,6 +4,7 @@
  */
 
 import type { PrayerLog, PrayerName } from '../../../types';
+import { formatDateKey, getDateFromPrayerDay } from '../../../utils/prayerDayBoundary';
 
 export const DAYS_RTL_LABELS = ['ج', 'خ', 'ر', 'ث', 'ن', 'ح', 'س']; // Friday to Saturday RTL
 
@@ -31,13 +32,31 @@ export function computeIntensity(ratio: number): 0 | 1 | 2 | 3 | 4 | 5 {
   return 5;                    // All 5 prayers
 }
 
-export function calculateStreaks(prayerLogs: Record<string, Record<string, PrayerLog>>) {
-  const dailyPrayers: PrayerName[] = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
-  const today = new Date();
-  const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+const ISO_DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-  // Get all dates present in logs or generated chronologically
-  const dates = Object.keys(prayerLogs).sort();
+function isDayPrayerComplete(dayLog: Record<string, PrayerLog> | undefined, dailyPrayers: PrayerName[]): boolean {
+  if (!dayLog) return false;
+  let performedCount = 0;
+  for (const p of dailyPrayers) {
+    const status = dayLog[p]?.status;
+    if (status === 'A' || status === 'B' || status === 'E' || status === 'done') {
+      performedCount++;
+    }
+  }
+  return performedCount === 5;
+}
+
+export function calculateStreaks(
+  prayerLogs: Record<string, Record<string, PrayerLog>>,
+  referenceDate: Date = new Date()
+) {
+  const dailyPrayers: PrayerName[] = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
+  const todayStr = formatDateKey(referenceDate);
+
+  // Filter valid YYYY-MM-DD keys up to today so future/malformed keys cannot skew startDate
+  const dates = Object.keys(prayerLogs || {})
+    .filter((k) => ISO_DATE_KEY_RE.test(k) && k <= todayStr)
+    .sort();
   if (dates.length === 0) {
     return { current: 0, best: 0 };
   }
@@ -46,34 +65,30 @@ export function calculateStreaks(prayerLogs: Record<string, Record<string, Praye
   let bestStreak = 0;
   let runningStreak = 0;
 
-  // Find start date from earliest log or 30 days ago
-  const startDate = new Date(dates[0]);
-  const endDate = new Date(today);
+  // Use local noon via getDateFromPrayerDay to avoid UTC midnight day-shift bugs
+  const startDate = getDateFromPrayerDay(dates[0]);
+  const endDate = getDateFromPrayerDay(todayStr);
 
-  for (let d = new Date(startDate); d <= endDate; d.setDate(d.getDate() + 1)) {
-    const dStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    const dayLog = prayerLogs[dStr] || {};
+  for (let d = new Date(startDate.getTime()); d <= endDate; d.setDate(d.getDate() + 1)) {
+    const dStr = formatDateKey(d);
+    const dayComplete = isDayPrayerComplete(prayerLogs[dStr], dailyPrayers);
 
-    let performedCount = 0;
-    for (const p of dailyPrayers) {
-      const status = dayLog[p]?.status;
-      if (status === 'A' || status === 'B' || status === 'E') {
-        performedCount++;
+    if (dStr === todayStr) {
+      if (dayComplete) {
+        runningStreak++;
+        if (runningStreak > bestStreak) {
+          bestStreak = runningStreak;
+        }
       }
-    }
-
-    if (performedCount === 5) {
+      // If today is still in progress (< 5 prayers), keep yesterday's runningStreak intact
+      currentStreak = runningStreak;
+    } else if (dayComplete) {
       runningStreak++;
       if (runningStreak > bestStreak) {
         bestStreak = runningStreak;
       }
     } else {
-      // Streak breaks
       runningStreak = 0;
-    }
-
-    if (dStr === todayStr) {
-      currentStreak = runningStreak;
     }
   }
 

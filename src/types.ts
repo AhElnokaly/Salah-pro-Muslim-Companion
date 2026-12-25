@@ -183,6 +183,7 @@ export interface AppSettings {
   clockStyle?: 'digital' | 'analog';
   cardCompactMode?: boolean;
   gender?: 'male' | 'female';
+  userName?: string;
   isWomenExcuse?: boolean;
   annualKhatmaGoal?: number;
   persistentNotificationEnabled?: boolean;
@@ -202,6 +203,10 @@ export interface AppSettings {
     showProgressBar?: boolean;
     cardSize?: 'compact' | 'medium' | 'large';
     showKhushuBtn?: boolean;
+    showMarkPrayedBtn?: boolean;
+    showLiveChronometer?: boolean;
+    showDailyCompletion?: boolean;
+    showContextBadge?: boolean;
   };
   mainCardLayout?: MainCardLayout;
   notifyHijriMonthStart?: boolean;
@@ -251,7 +256,29 @@ export const DEFAULT_CARD_LAYOUT: MainCardLayout = {
   ],
 };
 
-export type AlarmSoundType = 'adhan' | 'speech' | 'duaa' | 'hayya' | 'takbeer' | 'alsalatu_khayr' | 'salawat' | 'istighfar' | 'ayat_kursi' | 'beep' | 'reminder' | 'vibrate' | 'silent';
+export type AlarmSoundType =
+  | 'adhan'
+  | 'speech'
+  | 'duaa'
+  | 'hayya'
+  | 'takbeer'
+  | 'alsalatu_khayr'
+  | 'salawat'
+  | 'istighfar'
+  | 'ayat_kursi'
+  | 'tasbeeh'
+  | 'tasbeeh_adad'
+  | 'baqiyat'
+  | 'hawqala'
+  | 'tahlil'
+  | 'sayyid_istighfar'
+  | 'hasbiyallah'
+  | 'dhun_nun'
+  | 'radeetu'
+  | 'beep'
+  | 'reminder'
+  | 'vibrate'
+  | 'silent';
 
 export type AlarmNotifyMode = 'sound' | 'vibrate' | 'both' | 'silent';
 
@@ -321,9 +348,24 @@ export interface MuezzinOption {
 
 export type TabId = 'home' | 'salah' | 'quran' | 'adhkar' | 'qibla' | 'fasting' | 'settings' | 'calendar' | 'widgets' | 'alarms' | 'khushu' | 'analytics' | 'moon' | 'diagnostics';
 
-export type SettingsSubTabId = 'qada' | 'prayer' | 'adhan' | 'calendar' | 'theme' | 'location' | 'backup' | 'duas' | 'dashboard' | 'smartNotifications';
+export type SettingsSubTabId =
+  | 'hub'
+  | 'worship'
+  | 'notifications'
+  | 'appearance'
+  | 'data'
+  | 'qada'
+  | 'prayer'
+  | 'adhan'
+  | 'calendar'
+  | 'theme'
+  | 'location'
+  | 'backup'
+  | 'duas'
+  | 'dashboard'
+  | 'smartNotifications';
 
-export type ClockFace = 'classic' | 'islamic' | 'minimal' | 'hybrid';
+export type ClockFace = 'classic' | 'islamic' | 'minimal' | 'salatuk' | 'cyber' | 'hybrid';
 
 export interface PrayerTimes {
   Fajr: string;

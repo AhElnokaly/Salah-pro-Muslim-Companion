@@ -3,7 +3,7 @@ import React from 'react';
 interface ToggleSwitchProps {
   checked: boolean;
   onChange: (checked: boolean) => void;
-  activeColor?: string; // e.g. 'bg-indigo-600', 'bg-emerald-600', 'bg-amber-600'
+  activeColor?: string;
   size?: 'md' | 'sm';
   disabled?: boolean;
   id?: string;
@@ -13,19 +13,23 @@ interface ToggleSwitchProps {
 export function ToggleSwitch({
   checked,
   onChange,
-  activeColor = 'bg-indigo-600',
+  activeColor = 'bg-accent',
   size = 'md',
   disabled = false,
   id,
-  ariaLabel
+  ariaLabel,
 }: ToggleSwitchProps) {
   const isSm = size === 'sm';
 
   const containerClasses = isSm ? 'w-9 h-5' : 'w-11 h-6';
   const knobClasses = isSm ? 'w-4 h-4' : 'w-5 h-5';
   const translatePos = isSm
-    ? (checked ? 'translate-x-[18px]' : 'translate-x-[2px]')
-    : (checked ? 'translate-x-[22px]' : 'translate-x-[2px]');
+    ? checked
+      ? 'translate-x-[18px]'
+      : 'translate-x-[2px]'
+    : checked
+    ? 'translate-x-[22px]'
+    : 'translate-x-[2px]';
 
   return (
     <button
@@ -41,8 +45,8 @@ export function ToggleSwitch({
       }}
       dir="ltr"
       className={`relative inline-flex items-center shrink-0 ${containerClasses} rounded-full transition-colors duration-200 ease-in-out cursor-pointer select-none ${
-        checked ? activeColor : 'bg-slate-300 dark:bg-slate-700'
-      } ${disabled ? 'opacity-50 cursor-not-allowed' : 'focus:outline-none focus:ring-2 focus:ring-indigo-500/40'}`}
+        checked ? activeColor : 'bg-line'
+      } ${disabled ? 'opacity-50 cursor-not-allowed' : 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50'}`}
     >
       <span
         className={`inline-block ${knobClasses} bg-white rounded-full shadow-md transform transition-transform duration-200 ease-in-out ${translatePos}`}
