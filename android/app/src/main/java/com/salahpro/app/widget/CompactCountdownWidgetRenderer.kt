@@ -32,8 +32,8 @@ object CompactCountdownWidgetRenderer {
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.salah_compact_widget_layout)
         val s = WidgetRenderHelper.loadSnapshot(context)
-        val explicitMode = WidgetAppearancePrefs.loadThemeMode(context, appWidgetId)
-        val p = SalahWidgetLookRenderer.paletteFor(explicitMode == WidgetThemeMode.NIGHT)
+        val explicitMode = WidgetAppearancePrefs.resolveEffectiveThemeMode(context, appWidgetId, s)
+        val p = SalahWidgetLookRenderer.paletteFor(explicitMode == WidgetThemeMode.NIGHT || explicitMode == WidgetThemeMode.PERIOD)
         val controlFill = if (p.isDark) 0xFF103338.toInt() else 0xFFE2F0EB.toInt()
         val doneSoftFill = if (p.isDark) 0xFF0E3C35.toInt() else 0xFFD9F0E8.toInt()
 

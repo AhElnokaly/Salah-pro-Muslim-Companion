@@ -19,7 +19,8 @@ import kotlin.math.pow
 enum class WidgetThemeMode(val storageKey: String, val labelAr: String) {
     DAY("day", "نهاري"),
     NIGHT("night", "مسائي"),
-    AUTO("auto", "تلقائي");
+    AUTO("auto", "تلقائي"),
+    PERIOD("period", "ألوان الأوقات");
 
     companion object {
         fun fromKey(key: String?): WidgetThemeMode {
@@ -291,6 +292,7 @@ object WidgetAppearanceResolver {
         return when (mode) {
             WidgetThemeMode.DAY -> WidgetThemeMode.DAY
             WidgetThemeMode.NIGHT -> WidgetThemeMode.NIGHT
+            WidgetThemeMode.PERIOD -> WidgetThemeMode.PERIOD
             WidgetThemeMode.AUTO -> if (isSystemDarkMode(context)) WidgetThemeMode.NIGHT else WidgetThemeMode.DAY
         }
     }
@@ -399,7 +401,7 @@ object WidgetAppearanceResolver {
     fun resolveIsDark(context: Context, themeMode: WidgetThemeMode): Boolean {
         return when (themeMode) {
             WidgetThemeMode.DAY -> false
-            WidgetThemeMode.NIGHT -> true
+            WidgetThemeMode.NIGHT, WidgetThemeMode.PERIOD -> true
             WidgetThemeMode.AUTO -> isSystemDarkMode(context)
         }
     }

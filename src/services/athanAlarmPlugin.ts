@@ -226,6 +226,10 @@ export interface SavedNativeAlarmItem {
   soundType?: string;
   isFajr?: boolean;
   isCurrentlyScheduled?: boolean;
+  notifyMode?: string;
+  autoKhushu?: boolean;
+  durationMinutes?: number;
+  khushuMode?: string;
 }
 
 export interface AthanFireEventRecord {
@@ -1314,7 +1318,7 @@ export interface WidgetTasbeehLogEvent {
   timestamp: number;
 }
 
-export type NativeWidgetKind = 'main' | 'compact' | 'strip' | 'dhikr' | 'prayer_hub_premium' | 'ramadan' | 'next_prayer_progress';
+export type NativeWidgetKind = 'main' | 'compact' | 'strip' | 'dhikr' | 'prayer_hub_premium' | 'ramadan' | 'quran_wird' | 'next_prayer_progress';
 
 export interface PrayerHubPremiumPrefsInput {
   theme?: 'auto' | 'navy' | 'emerald' | 'onyx';

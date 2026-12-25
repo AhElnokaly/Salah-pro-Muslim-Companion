@@ -489,6 +489,25 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
             val activateVerified = ringerMutedMatched && filterAppliedMatched
 
             try {
+                if (KhushuOverlapSuiteStore.isRunning(context)) {
+                    val savedOrigRinger = if (result == KhushuActivationResult.ACTIVATED) initialRinger else null
+                    val savedOrigFilter = if (result == KhushuActivationResult.ACTIVATED) initialFilter else null
+                    val obsSource = if (sourceKey.isNotEmpty()) "$origin:$sourceKey" else origin
+                    KhushuOverlapSuiteStore.recordActivation(
+                        context = context,
+                        source = obsSource,
+                        mode = mode,
+                        durationMinutes = durationMinutes,
+                        savedOriginalRinger = savedOrigRinger,
+                        savedOriginalFilter = savedOrigFilter,
+                        result = result.name,
+                        ringerAfter = appliedRinger,
+                        filterAfter = appliedFilter
+                    )
+                }
+            } catch (_: Exception) {}
+
+            try {
                 if (result == KhushuActivationResult.ACTIVATED) {
                     val statusLabel = if (activateVerified) "success" else "mismatch"
                     if (ringerError != null) {
@@ -688,6 +707,17 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
 
             // Capture full audio state BEFORE restore calls
             val beforeState = captureAudioStateLog(audioManager, nm)
+            val obsSuiteRunning = KhushuOverlapSuiteStore.isRunning(context)
+            val obsBeforeRinger = if (obsSuiteRunning) {
+                try { audioManager?.ringerMode ?: -1 } catch (_: Exception) { -1 }
+            } else -1
+            val obsBeforeFilter = if (obsSuiteRunning) {
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        nm?.currentInterruptionFilter ?: -1
+                    } else -1
+                } catch (_: Exception) { -1 }
+            } else -1
             try {
                 AthanAlarmPlugin.logNativeEvent(
                     context,
@@ -756,6 +786,21 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
                 actualFilter = actualFilter,
                 dndAccess = dndAccess
             )
+
+            try {
+                if (obsSuiteRunning) {
+                    KhushuOverlapSuiteStore.recordRestore(
+                        context = context,
+                        source = source,
+                        beforeRinger = obsBeforeRinger,
+                        beforeFilter = obsBeforeFilter,
+                        afterRinger = actualRinger,
+                        afterFilter = actualFilter,
+                        verified = verified,
+                        executed = true
+                    )
+                }
+            } catch (_: Exception) {}
 
             // 3. Mark session inactive in prefs; keep KEY_PENDING_MANUAL_RESTORE=true only when read-back differs
             prefs.edit()

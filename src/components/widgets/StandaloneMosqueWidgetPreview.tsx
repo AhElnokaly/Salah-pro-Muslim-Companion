@@ -23,6 +23,7 @@ import { toArabicNumbers } from '../../utils/hijri';
 import type { PrayerName, PrayerTimes } from '../../types';
 import { isPrayerTimeArrived } from './widgetContentHelpers';
 import {
+  applyPeriodTintToPalette,
   getHemmatyLookPalette,
   resolveWidgetBackdropScene,
   WIDGET_SCENE_OPTIONS,
@@ -76,8 +77,9 @@ export interface StandaloneMosqueWidgetPreviewProps {
   dailyPrayedCount?: number;
   isPreAthanSoon?: boolean;
   smartHint?: string | null;
-  themePreference?: 'auto' | 'day' | 'night';
-  onSelectThemePreference?: (pref: 'auto' | 'day' | 'night') => void;
+  themePreference?: 'auto' | 'period' | 'day' | 'night';
+  onSelectThemePreference?: (pref: 'auto' | 'period' | 'day' | 'night') => void;
+  periodColorsOverride?: { elapsed: string; remaining: string; crest: string } | null;
   smartActionLabel?: string;
   smartActionHint?: string;
   onSmartAction?: () => void;
@@ -148,6 +150,7 @@ export const StandaloneMosqueWidgetPreview: React.FC<StandaloneMosqueWidgetPrevi
   smartHint,
   themePreference,
   onSelectThemePreference,
+  periodColorsOverride,
   smartActionLabel,
   smartActionHint,
   onSmartAction,
@@ -156,7 +159,11 @@ export const StandaloneMosqueWidgetPreview: React.FC<StandaloneMosqueWidgetPrevi
   onAcceptCityChange,
 }) => {
   const [failedSrcs, setFailedSrcs] = useState<Record<string, boolean>>({});
-  const p = getHemmatyLookPalette(isDay);
+  const basePalette = getHemmatyLookPalette(isDay);
+  const p =
+    themePreference === 'period' && periodColorsOverride
+      ? applyPeriodTintToPalette(basePalette, periodColorsOverride)
+      : basePalette;
   const scene = resolveWidgetBackdropScene(sceneId, internalTime, !isDay, hijriOffset);
   const imgFailed = Boolean(failedSrcs[scene.src]);
   const isLookA = variant === 'look_a';
@@ -198,7 +205,15 @@ export const StandaloneMosqueWidgetPreview: React.FC<StandaloneMosqueWidgetPrevi
               {title}
             </span>
             <span className={`text-[10.5px] font-bold ${labelSubClass}`}>
-              · {themePreference === 'auto' ? `تلقائي (${isDay ? 'نهاري' : 'مسائي'})` : isDay ? 'نهاري' : 'مسائي'} · {showPhoto ? scene.label : 'بدون صورة'}
+              ·{' '}
+              {themePreference === 'period'
+                ? 'ألوان الأوقات'
+                : themePreference === 'auto'
+                ? `تلقائي (${isDay ? 'نهاري' : 'مسائي'})`
+                : isDay
+                ? 'نهاري'
+                : 'مسائي'}{' '}
+              · {showPhoto ? scene.label : 'بدون صورة'}
             </span>
           </div>
           {subtitle && (
@@ -218,20 +233,41 @@ export const StandaloneMosqueWidgetPreview: React.FC<StandaloneMosqueWidgetPrevi
               }`}
             >
               {onSelectThemePreference && (
-                <button
-                  type="button"
-                  onClick={() => onSelectThemePreference('auto')}
-                  title="يتبدّل تلقائياً مع الشروق والمغرب"
-                  className={`min-h-7 px-2 py-0.5 rounded-md text-[11px] font-bold cursor-pointer whitespace-nowrap transition-colors ${
-                    themePreference === 'auto'
-                      ? 'bg-amber-500 text-slate-950'
-                      : isLightWallpaper
-                      ? 'text-slate-700 hover:text-slate-900'
-                      : 'text-white/75 hover:text-white'
-                  }`}
-                >
-                  تلقائي
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onSelectThemePreference('auto')}
+                    title="يتبدّل تلقائياً مع الشروق والمغرب"
+                    className={`min-h-7 px-2 py-0.5 rounded-md text-[11px] font-bold cursor-pointer whitespace-nowrap transition-colors ${
+                      themePreference === 'auto'
+                        ? 'bg-amber-500 text-slate-950'
+                        : isLightWallpaper
+                        ? 'text-slate-700 hover:text-slate-900'
+                        : 'text-white/75 hover:text-white'
+                    }`}
+                  >
+                    تلقائي
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSelectThemePreference('period')}
+                    title="يتلوّن تلقائياً بلون وقت الصلاة الحالي مثل شريط التقدم"
+                    className={`min-h-7 px-2 py-0.5 rounded-md text-[11px] font-bold cursor-pointer whitespace-nowrap transition-colors ${
+                      themePreference === 'period'
+                        ? 'text-white'
+                        : isLightWallpaper
+                        ? 'text-slate-700 hover:text-slate-900'
+                        : 'text-white/75 hover:text-white'
+                    }`}
+                    style={
+                      themePreference === 'period' && periodColorsOverride
+                        ? { backgroundColor: periodColorsOverride.elapsed }
+                        : undefined
+                    }
+                  >
+                    الأوقات
+                  </button>
+                </>
               )}
               <button
                 type="button"

@@ -21,4 +21,6 @@
     <string name="widget_config_cancel">إغلاق</string>
     <string name="widget_label_next_prayer_progress">هِمَّتي • شريط الصلاة المتدرّج (٤×١)</string>
     <string name="widget_desc_next_prayer_progress">ويدجيت يعمل سطحه بالكامل كشريط تقدّم متدرج من اليمين إلى اليسار بألوان الصلاة الحالية والقادمة</string>
+    <string name="widget_label_quran_wird">هِمَّتي • الورد والختمة (٤×٢ مطرز)</string>
+    <string name="widget_desc_quran_wird">ويدجيت مطرز يعرض صفحتك والجزء وتقدم الختمة ووتيرة القراءة وآية هادئة مع متابعة سورة الكهف</string>
 </resources>

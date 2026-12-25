@@ -121,7 +121,9 @@ object WidgetRenderHelper {
         val currentPrayerElapsedMs: Long = 0L,
         val countUpRemainingMs: Long = 0L,
         val prayerStreakDays: Int = 0,
-        val suggestedCityName: String = ""
+        val suggestedCityName: String = "",
+        val quranWirdLabel: String = "",
+        val quranWirdCompleted: Boolean = false
     )
 
     data class SmartDailyAction(
@@ -139,12 +141,18 @@ object WidgetRenderHelper {
         val iMin = parseTimeStringToMinutes(snapshot.isha) ?: 1170
         val isFriday = snapshot.isJumuah || cal.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
 
+        val wirdLabel = if (snapshot.quranWirdLabel.isNotBlank() && !snapshot.quranWirdCompleted) {
+            snapshot.quranWirdLabel
+        } else {
+            "ورد القرآن"
+        }
+
         return when {
             isFriday && nowMin < mMin -> SmartDailyAction("kahf", "سورة الكهف", "hemmaty://app/quran")
             nowMin in fMin until dMin -> SmartDailyAction("morning_adhkar", "أذكار الصباح", "hemmaty://app/adhkar?tab=morning")
+            nowMin in dMin until aMin -> SmartDailyAction("quran_wird", wirdLabel, "hemmaty://app/quran")
             nowMin in aMin until iMin -> SmartDailyAction("evening_adhkar", "أذكار المساء", "hemmaty://app/adhkar?tab=evening")
-            nowMin >= iMin || nowMin < fMin -> SmartDailyAction("witr", "صلاة الوتر", "hemmaty://app/adhkar?tab=witr")
-            else -> SmartDailyAction("istighfar", "الاستغفار", "hemmaty://app/adhkar")
+            else -> SmartDailyAction("mulk", "سورة الملك", "hemmaty://app/quran")
         }
     }
 
@@ -973,6 +981,21 @@ object WidgetRenderHelper {
             ""
         }
         val prayerStreakDays = computePrayerStreakDays(prefs, cal, dailyPrayedCount)
+        var quranWirdLabel = ""
+        var quranWirdCompleted = false
+        if (widgetDataJson != null) {
+            try {
+                val qw = JSONObject(widgetDataJson).optJSONObject("quranWird")
+                if (qw != null) {
+                    val page = qw.optInt("currentPage", 0)
+                    quranWirdCompleted = qw.optBoolean("completedToday", false)
+                    if (page > 0) {
+                        quranWirdLabel = if (quranWirdCompleted) "أتممت الورد" else "ورد ص ${toArabicDigits(page)}"
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
 
         return WidgetSnapshot(
             hijriDate = hijriDate,
@@ -1031,8 +1054,201 @@ object WidgetRenderHelper {
             currentPrayerElapsedMs = currentPrayerElapsedMs,
             countUpRemainingMs = countUpRemainingMs,
             prayerStreakDays = prayerStreakDays,
-            suggestedCityName = suggestedCityName
+            suggestedCityName = suggestedCityName,
+            quranWirdLabel = quranWirdLabel,
+            quranWirdCompleted = quranWirdCompleted
         )
+    }
+
+    data class PeriodQuranVerse(
+        val period: String,
+        val periodLabel: String,
+        val text: String,
+        val reference: String
+    )
+
+    private val FRIDAY_VERSES = listOf(
+        PeriodQuranVerse(
+            "friday",
+            "آية الجمعة",
+            "﴿إِنَّ اللَّهَ وَمَلَائِكَتَهُ يُصَلُّونَ عَلَى النَّبِيِّ يَا أَيُّهَا الَّذِينَ آمَنُوا صَلُّوا عَلَيْهِ وَسَلِّمُوا تَسْلِيمًا﴾",
+            "الأحزاب: ٥٦"
+        ),
+        PeriodQuranVerse(
+            "friday",
+            "آية الجمعة",
+            "﴿فَاسْعَوْا إِلَىٰ ذِكْرِ اللَّهِ وَذَرُوا الْبَيْعَ ۚ ذَٰلِكُمْ خَيْرٌ لَّكُمْ﴾",
+            "الجمعة: ٩"
+        )
+    )
+
+    private val MORNING_VERSES = listOf(
+        PeriodQuranVerse(
+            "morning",
+            "آية الصباح",
+            "﴿وَقُرْآنَ الْفَجْرِ ۖ إِنَّ قُرْآنَ الْفَجْرِ كَانَ مَشْهُودًا﴾",
+            "الإسراء: ٧٨"
+        ),
+        PeriodQuranVerse(
+            "morning",
+            "آية الصباح",
+            "﴿فَسُبْحَانَ اللَّهِ حِينَ تُمْسُونَ وَحِينَ تُصْبِحُونَ﴾",
+            "الروم: ١٧"
+        )
+    )
+
+    private val MIDDAY_VERSES = listOf(
+        PeriodQuranVerse(
+            "midday",
+            "آية الظهيرة",
+            "﴿أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ﴾",
+            "الرعد: ٢٨"
+        ),
+        PeriodQuranVerse(
+            "midday",
+            "آية الظهيرة",
+            "﴿وَاسْتَعِينُوا بِالصَّبْرِ وَالصَّلَاةِ﴾",
+            "البقرة: ٤٥"
+        )
+    )
+
+    private val EVENING_VERSES = listOf(
+        PeriodQuranVerse(
+            "evening",
+            "آية المساء",
+            "﴿وَسَبِّحْ بِحَمْدِ رَبِّكَ بِالْعَشِيِّ وَالْإِبْكَارِ﴾",
+            "غافر: ٥٥"
+        ),
+        PeriodQuranVerse(
+            "evening",
+            "آية المساء",
+            "﴿وَاذْكُر رَّبَّكَ فِي نَفْسِكَ تَضَرُّعًا وَخِيفَةً﴾",
+            "الأعراف: ٢٠٥"
+        )
+    )
+
+    private val NIGHT_VERSES = listOf(
+        PeriodQuranVerse(
+            "night",
+            "آية السكينة",
+            "﴿إِنَّ نَاشِئَةَ اللَّيْلِ هِيَ أَشَدُّ وَطْئًا وَأَقْوَمُ قِيلًا﴾",
+            "المزمل: ٦"
+        ),
+        PeriodQuranVerse(
+            "night",
+            "آية السكينة",
+            "﴿فَإِنَّ مَعَ الْعُسْرِ يُسْرًا﴾",
+            "الشرح: ٥"
+        ),
+        PeriodQuranVerse(
+            "night",
+            "آية السكينة",
+            "﴿وَتَوَكَّلْ عَلَى الْحَيِّ الَّذِي لَا يَمُوتُ﴾",
+            "الفرقان: ٥٨"
+        )
+    )
+
+    private val MADANI_JUZ_START_PAGES = intArrayOf(
+        1, 22, 42, 62, 82, 102, 121, 142, 162, 182,
+        201, 222, 242, 262, 282, 302, 322, 342, 362, 382,
+        402, 422, 442, 462, 482, 502, 522, 542, 562, 582
+    )
+
+    fun getJuzForPage(page: Int): Int {
+        val safe = page.coerceIn(1, 604)
+        var juz = 1
+        for (i in MADANI_JUZ_START_PAGES.indices) {
+            if (safe >= MADANI_JUZ_START_PAGES[i]) {
+                juz = i + 1
+            } else {
+                break
+            }
+        }
+        return juz
+    }
+
+    fun resolvePeriodVerse(
+        cal: Calendar = Calendar.getInstance(),
+        snapshot: WidgetSnapshot? = null,
+        rotationOffset: Int = 0
+    ): PeriodQuranVerse {
+        val nowMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+        val fMin = snapshot?.fajr?.let { parseTimeStringToMinutes(it) } ?: 300
+        val dMin = snapshot?.dhuhr?.let { parseTimeStringToMinutes(it) } ?: 720
+        val aMin = snapshot?.asr?.let { parseTimeStringToMinutes(it) } ?: 930
+        val mMin = snapshot?.maghrib?.let { parseTimeStringToMinutes(it) } ?: 1080
+        val iMin = snapshot?.isha?.let { parseTimeStringToMinutes(it) } ?: 1170
+
+        val list = when {
+            cal.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY && nowMin < mMin -> FRIDAY_VERSES
+            nowMin in fMin until dMin -> MORNING_VERSES
+            nowMin in dMin until aMin -> MIDDAY_VERSES
+            nowMin in aMin until iMin -> EVENING_VERSES
+            else -> NIGHT_VERSES
+        }
+        val dayOfYear = cal.get(Calendar.DAY_OF_YEAR)
+        val idx = kotlin.math.abs(dayOfYear + rotationOffset) % list.size
+        return list[idx]
+    }
+
+    fun formatArabicDaysWord(days: Int): String {
+        val n = days.coerceAtLeast(1)
+        if (n == 1) return "يوم واحد"
+        if (n == 2) return "يومين"
+        val mod = n % 100
+        return when (mod) {
+            in 3..10 -> "${toArabicDigits(n)} أيام"
+            in 11..99 -> "${toArabicDigits(n)} يوماً"
+            else -> "${toArabicDigits(n)} يوم"
+        }
+    }
+
+    fun formatArabicPagesWord(pages: Int): String {
+        val n = pages.coerceAtLeast(1)
+        if (n == 1) return "صفحة واحدة"
+        if (n == 2) return "صفحتان"
+        val mod = n % 100
+        return if (mod in 3..10) "${toArabicDigits(n)} صفحات" else "${toArabicDigits(n)} صفحة"
+    }
+
+    fun computeKhatmaPaceLabel(
+        currentPage: Int,
+        dailyPagesGoal: Int = 4,
+        targetDaysLeft: Int? = null
+    ): String {
+        val safePage = currentPage.coerceIn(0, 604)
+        val remaining = (604 - safePage).coerceAtLeast(0)
+        if (remaining <= 0) return "ما شاء الله · ختمة مكتملة!"
+        if (targetDaysLeft != null && targetDaysLeft > 0) {
+            val needed = ((remaining + targetDaysLeft - 1) / targetDaysLeft).coerceAtLeast(1)
+            return "باقٍ ${formatArabicPagesWord(needed)}/يوم"
+        }
+        val safeGoal = dailyPagesGoal.coerceAtLeast(1)
+        val days = ((remaining + safeGoal - 1) / safeGoal).coerceAtLeast(1)
+        return "على وتيرتك: الختمة خلال ${formatArabicDaysWord(days)}"
+    }
+
+    /**
+     * Applies one unified theme mode (AUTO / PERIOD / DAY / NIGHT) across every active
+     * Hemmaty widget instance on the home screen, then immediately refreshes all widgets.
+     */
+    fun applyGlobalThemeModeToAllWidgets(context: Context, mode: WidgetThemeMode) {
+        val manager = android.appwidget.AppWidgetManager.getInstance(context)
+        val providers = listOf(
+            SalahWidgetProvider::class.java,
+            PrayerHubPremiumWidgetProvider::class.java,
+            CompactCountdownWidgetProvider::class.java,
+            StripWidgetProvider::class.java,
+            DhikrWidgetProvider::class.java,
+            NextPrayerProgressWidgetProvider::class.java
+        )
+        for (cls in providers) {
+            val ids = manager.getAppWidgetIds(android.content.ComponentName(context, cls))
+            for (id in ids) {
+                WidgetAppearancePrefs.saveThemeMode(context, id, mode)
+            }
+        }
+        updateAllHemmatyWidgets(context)
     }
 
     fun updateAllHemmatyWidgets(context: Context) {
@@ -1043,5 +1259,6 @@ object WidgetRenderHelper {
         PrayerHubPremiumWidgetProvider.updateAllWidgets(context)
         RamadanCountdownWidgetProvider.updateAllWidgets(context)
         NextPrayerProgressWidgetProvider.updateAllWidgets(context)
+        QuranWirdWidgetProvider.updateAllWidgets(context)
     }
 }

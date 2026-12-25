@@ -231,4 +231,59 @@ class KhushuModePlugin : Plugin() {
         ret.put("interruptionFilter", interruptionFilter)
         call.resolve(ret)
     }
+
+    @PluginMethod
+    fun startOverlapSuite(call: PluginCall) {
+        try {
+            val commitHash = call.getString("commitHash") ?: "unknown"
+            val result = KhushuOverlapSuiteReceiver.startSuite(context, commitHash)
+            call.resolve(JSObject.fromJSONObject(result))
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to start overlap suite", e)
+            call.reject("Failed to start overlap suite: ${e.message}")
+        }
+    }
+
+    @PluginMethod
+    fun cancelOverlapSuite(call: PluginCall) {
+        try {
+            val reason = call.getString("reason") ?: "cancelled_by_user"
+            val result = KhushuOverlapSuiteReceiver.cancelSuite(context, reason)
+            call.resolve(JSObject.fromJSONObject(result))
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to cancel overlap suite", e)
+            call.reject("Failed to cancel overlap suite: ${e.message}")
+        }
+    }
+
+    @PluginMethod
+    fun getOverlapSuiteStatus(call: PluginCall) {
+        try {
+            val result = KhushuOverlapSuiteReceiver.getStatus(context)
+            call.resolve(JSObject.fromJSONObject(result))
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to get overlap suite status", e)
+            call.reject("Failed to get overlap suite status: ${e.message}")
+        }
+    }
+
+    @PluginMethod
+    fun clearOverlapSuiteResults(call: PluginCall) {
+        try {
+            if (KhushuOverlapSuiteStore.isRunning(context)) {
+                val ret = JSObject()
+                ret.put("cleared", false)
+                ret.put("error", "Cannot clear results while overlap suite is running")
+                call.resolve(ret)
+                return
+            }
+            KhushuOverlapSuiteStore.clearResults(context)
+            val ret = JSObject()
+            ret.put("cleared", true)
+            call.resolve(ret)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to clear overlap suite results", e)
+            call.reject("Failed to clear overlap suite results: ${e.message}")
+        }
+    }
 }

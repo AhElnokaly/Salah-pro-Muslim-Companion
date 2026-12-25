@@ -153,7 +153,11 @@ class PrayerHubPremiumWidgetProvider : AppWidgetProvider() {
                 if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
                     val snapshot = WidgetRenderHelper.loadSnapshot(context)
                     val current = WidgetAppearancePrefs.resolveEffectiveThemeMode(context, widgetId, snapshot)
-                    val next = if (current == WidgetThemeMode.DAY) WidgetThemeMode.NIGHT else WidgetThemeMode.DAY
+                    val next = when (current) {
+                        WidgetThemeMode.DAY -> WidgetThemeMode.NIGHT
+                        WidgetThemeMode.NIGHT -> WidgetThemeMode.PERIOD
+                        else -> WidgetThemeMode.DAY
+                    }
                     WidgetAppearancePrefs.saveThemeMode(context, widgetId, next)
                     updateSingleWidget(context, widgetId)
                 }

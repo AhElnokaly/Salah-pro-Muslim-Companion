@@ -427,6 +427,18 @@ export class DiagRunner {
 
     this.isStartingRun = true;
     try {
+      try {
+        const overlapStatus = await KhushuMode.getOverlapSuiteStatus?.();
+        if (overlapStatus?.running) {
+          return {
+            success: false,
+            error: 'مجموعة اختبارات تداخل الخشوع (Overlap Suite) قيد التشغيل حالياً؛ يرجى إلغاؤها أو انتظار اكتمالها أولاً.',
+          };
+        }
+      } catch {
+        // Non-fatal in web/test environments without native overlap status bridge
+      }
+
       const now = options?.now ?? Date.now();
       if (!this.getSpec(spec.id)) {
         this.registerSpec(spec);

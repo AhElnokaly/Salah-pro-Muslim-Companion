@@ -48,10 +48,16 @@ import {
 import { StandaloneMosqueWidgetPreview } from './StandaloneMosqueWidgetPreview';
 import { getHemmatyLookPalette, type WidgetBackdropSceneId } from './hemmatyLookPalette';
 import { RamadanCountdownWidget } from './RamadanCountdownWidget';
+import { QuranWirdWidget } from './QuranWirdWidget';
 import { CompactStripWidgetPreview } from './CompactStripWidgetPreview';
 import { NextPrayerProgressWidgetPreview } from './NextPrayerProgressWidgetPreview';
 import {
+  computeNextPrayerInterval,
+  PROGRESS_PERIOD_NIGHT_COLORS,
+} from './nextPrayerProgressLogic';
+import {
   computeRealPrayerStreak,
+  resolvePeriodQuranVerse,
   resolveSmartDailyAction,
   resolveSolarIsDay,
   type WidgetThemePreference,
@@ -435,6 +441,23 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
   const [wideBWidgetMode, setWideBWidgetMode] = useState<WidgetThemePreference>('auto');
   const [wideBShowPhoto, setWideBShowPhoto] = useState(true);
   const [wideBSceneId, setWideBSceneId] = useState<WidgetBackdropSceneId>('auto');
+  // Unified global theme sync across all widgets (individual toggles remain independent overrides)
+  const [globalThemeMode, setGlobalThemeMode] = useState<WidgetThemePreference | null>(null);
+  const applyGlobalThemeMode = (mode: WidgetThemePreference) => {
+    setGlobalThemeMode(mode);
+    setMainWidgetMode(mode);
+    setWideBWidgetMode(mode);
+    const labelMap: Record<WidgetThemePreference, string> = {
+      auto: 'تلقائي حسب الشروق والغروب',
+      period: 'ألوان الأوقات',
+      day: 'النهاري',
+      night: 'المسائي',
+    };
+    showInfo(`تم توحيد مظهر جميع الويدجيت على الوضع: ${labelMap[mode]}`);
+  };
+  // Dhikr <-> calm period-matched Quran verse toggle
+  const [dhikrContentMode, setDhikrContentMode] = useState<'dhikr' | 'verse'>('dhikr');
+  const [dhikrVerseOffset, setDhikrVerseOffset] = useState(0);
   const [suggestedCity, setSuggestedCity] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
     try {
@@ -845,6 +868,44 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
             </span>
           </div>
         </div>
+
+        {/* Unified Theme Sync Bar across ALL Widgets */}
+        <div className="pt-2 border-t border-line/60 flex items-center justify-between gap-2 flex-wrap">
+          <span className="text-[11px] font-bold text-text-secondary flex items-center gap-1.5">
+            <Palette className="w-3.5 h-3.5 text-accent-text shrink-0" aria-hidden="true" />
+            <span>توحيد مظهر الويدجيت</span>
+          </span>
+          <div className="flex items-center gap-1 flex-wrap" role="group" aria-label="توحيد مظهر جميع الويدجيت">
+            {(
+              [
+                { id: 'auto', label: 'تلقائي' },
+                { id: 'period', label: 'ألوان الأوقات' },
+                { id: 'day', label: 'نهاري' },
+                { id: 'night', label: 'مسائي' },
+              ] as const
+            ).map((opt) => {
+              const isSynced =
+                globalThemeMode === opt.id &&
+                mainWidgetMode === opt.id &&
+                wideBWidgetMode === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => applyGlobalThemeMode(opt.id)}
+                  aria-pressed={isSynced}
+                  className={`min-h-7 px-2.5 rounded-lg text-[10.5px] font-bold cursor-pointer border transition-colors whitespace-nowrap ${
+                    isSynced
+                      ? 'bg-accent text-white border-accent'
+                      : 'bg-surface-raised/70 border-line text-text-secondary hover:text-text-primary'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </div>
 
       {/* Simulated Launcher Wallpaper (with optional realistic phone chassis) */}
@@ -929,7 +990,13 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
         {/* 1. MAIN SALAH WIDGET (LOOK A 4×3) — Exact 1:1 Replica of Android Home-Screen Widget */}
         {(() => {
           const isMainDay = resolveSolarIsDay(internalTime, prayerTimes, mainWidgetMode);
-          const smartAction = resolveSmartDailyAction(internalTime, prayerTimes);
+          const intervalState = computeNextPrayerInterval(internalTime, prayerTimes);
+          const activePeriodColors =
+            PROGRESS_PERIOD_NIGHT_COLORS[intervalState.currentKey] || PROGRESS_PERIOD_NIGHT_COLORS.isha;
+          const smartAction = resolveSmartDailyAction(internalTime, prayerTimes, {
+            currentPage: readingInfo.startPage,
+            completedToday: isReadingDoneToday,
+          });
           const prayerStreakDays = computeRealPrayerStreak(internalTime, dailyPrayedCount);
           const activeSuggestedCity =
             suggestedCity && suggestedCity !== cityLabel ? suggestedCity : null;
@@ -1014,6 +1081,7 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
               isDay={isMainDay}
               themePreference={mainWidgetMode}
               onSelectThemePreference={setMainWidgetMode}
+              periodColorsOverride={activePeriodColors}
               onToggleDay={(day) => setMainWidgetMode(day ? 'day' : 'night')}
               showPhoto={mainShowPhoto}
               onTogglePhoto={setMainShowPhoto}
@@ -1348,13 +1416,23 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
           {(() => {
             const dp = getHemmatyLookPalette(resolveSolarIsDay(internalTime, prayerTimes, mainWidgetMode));
             const isDhikrMilestone = subhaCount > 0 && (subhaCount % 33 === 0 || subhaCount % 100 === 0);
+            const activeVerse = resolvePeriodQuranVerse(internalTime, prayerTimes, dhikrVerseOffset);
+            const isVerseView = dhikrContentMode === 'verse';
             return (
               <div className="space-y-1.5 flex flex-col">
                 <div className="flex items-center justify-between gap-2 px-1">
                   <span className={`text-xs font-extrabold truncate ${labelHeadingClass}`}>
-                    ٣. الذكر والسبحة (٤×٢)
+                    ٣. الذكر والآية والسبحة (٤×٢)
                   </span>
                   <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setDhikrContentMode((m) => (m === 'dhikr' ? 'verse' : 'dhikr'))}
+                      className={`min-h-7 px-2 py-0.5 rounded-lg border text-[10px] font-bold cursor-pointer whitespace-nowrap ${labelBtnClass}`}
+                      title="التبديل بين الذكر وآية هادئة تناسب هذا الوقت"
+                    >
+                      {isVerseView ? 'آية ⇆ ذكر' : 'ذكر ⇆ آية'}
+                    </button>
                     <button
                       type="button"
                       onClick={() => onRequestPinWidget('dhikr')}
@@ -1384,28 +1462,32 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                   <div className="flex items-start justify-between gap-3">
                     <button
                       type="button"
-                      onClick={onCycleDhikr}
+                      onClick={() => (isVerseView ? setDhikrVerseOffset((o) => o + 1) : onCycleDhikr())}
                       className="flex-1 min-w-0 text-right cursor-pointer hover:opacity-85"
-                      title="اضغط لتبديل الذكر"
+                      title={isVerseView ? 'اضغط لعرض آية أخرى' : 'اضغط لتبديل الذكر'}
                     >
                       <span
                         className="text-[11px] font-bold flex items-center gap-1 truncate"
                         style={{ color: dp.accentText }}
                       >
                         <Leaf className="w-3 h-3 shrink-0" aria-hidden="true" />
-                        <span>{adhkarPeriodLabel}</span>
+                        <span>{isVerseView ? `${activeVerse.periodLabel} · ${activeVerse.reference}` : adhkarPeriodLabel}</span>
                       </span>
                       <p
                         className="text-[14px] sm:text-[15px] font-black leading-snug line-clamp-2 mt-1"
                         style={{ color: dp.primaryText }}
                       >
-                        {showDhikr ? currentDhikrText : '«سبحان الله وبحمده»'}
+                        {isVerseView
+                          ? activeVerse.text
+                          : showDhikr
+                          ? currentDhikrText
+                          : '«سبحان الله وبحمده»'}
                       </p>
                       <span
                         className="text-[11px] font-semibold mt-1 block truncate"
                         style={{ color: dp.secondaryText }}
                       >
-                        الصلاة القادمة: {nextPrayerArabic} · {nextPrayerTime}
+                        ورد ص {toArabicNumbers(readingInfo.startPage)} · {nextPrayerArabic} {nextPrayerTime}
                       </span>
                     </button>
 
@@ -1482,7 +1564,7 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
 
                     <button
                       type="button"
-                      onClick={onCycleDhikr}
+                      onClick={() => (dhikrContentMode === 'verse' ? setDhikrVerseOffset((o) => o + 1) : onCycleDhikr())}
                       className="min-h-10 px-3.5 rounded-full border text-[11.5px] font-bold cursor-pointer shrink-0 whitespace-nowrap hover:opacity-85"
                       style={{
                         backgroundColor: dp.btnSecondaryBg,
@@ -1490,7 +1572,7 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                         color: dp.btnSecondaryText,
                       }}
                     >
-                      تبديل
+                      {dhikrContentMode === 'verse' ? 'آية أخرى' : 'تبديل'}
                     </button>
                   </div>
                 </div>
@@ -1871,6 +1953,22 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
           />
         </div>
 
+        {/* 4.6. DEDICATED TACTILE STITCHED QURAN & KHATMA WIDGET (4×2) */}
+        <div className={`pt-4 border-t ${rowDividerClass}`}>
+          <QuranWirdWidget
+            internalTime={internalTime}
+            prayerTimes={prayerTimes}
+            currentPage={readingInfo.startPage}
+            dailyPagesGoal={smartSettings.readingPortion.dailyPagesGoal || 4}
+            streakDays={smartSettings.readingPortion.streakDays || 0}
+            isCompletedToday={isReadingDoneToday}
+            hijriOffset={settings.hijriOffset}
+            onCompleteWird={handleCompleteReadingPortion}
+            onPinWidget={() => onRequestPinWidget('quran_wird')}
+            isLightWallpaper={isLightWallpaper}
+          />
+        </div>
+
         {/* 4.75. ISOLATED NEXT PRAYER FULL-SURFACE PROGRESS WIDGET (4x1) */}
         <div className={`pt-3 border-t ${rowDividerClass}`}>
           <NextPrayerProgressWidgetPreview
@@ -1919,6 +2017,10 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                 isDay={resolveSolarIsDay(internalTime, prayerTimes, wideBWidgetMode)}
                 themePreference={wideBWidgetMode}
                 onSelectThemePreference={setWideBWidgetMode}
+                periodColorsOverride={
+                  PROGRESS_PERIOD_NIGHT_COLORS[computeNextPrayerInterval(internalTime, prayerTimes).currentKey] ||
+                  PROGRESS_PERIOD_NIGHT_COLORS.isha
+                }
                 onToggleDay={(day) => setWideBWidgetMode(day ? 'day' : 'night')}
                 showPhoto={wideBShowPhoto}
                 onTogglePhoto={setWideBShowPhoto}

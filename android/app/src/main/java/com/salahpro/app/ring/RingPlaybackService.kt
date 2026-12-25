@@ -340,6 +340,15 @@ class RingPlaybackService : Service() {
                                 requestId = requestId
                             )
                         )
+                        if (alarmType == "athan") {
+                            com.salahpro.app.plugins.KhushuOverlapSuiteStore.recordAthanStage(
+                                context = applicationContext,
+                                alarmId = alarmId,
+                                prayerKey = prayerLogKey,
+                                stage = "native_mp_complete",
+                                timeMs = nowMs
+                            )
+                        }
                     } catch (_: Exception) {}
                     val endedAthanSource = activeAthanSource
                     val endedAthanTrack = activeAthanTrack
@@ -450,6 +459,15 @@ class RingPlaybackService : Service() {
                         requestId = requestId
                     )
                 )
+                if (alarmType == "athan") {
+                    com.salahpro.app.plugins.KhushuOverlapSuiteStore.recordAthanStage(
+                        context = applicationContext,
+                        alarmId = alarmId,
+                        prayerKey = prayerLogKey,
+                        stage = "native_mp_start",
+                        timeMs = activeStartedAtMs
+                    )
+                }
             } catch (_: Exception) {}
 
             Log.d(TAG, "Playback started: req=$requestId playId=$playId track=$resolvedTrack fadeInMs=$fadeInMs title=$title")

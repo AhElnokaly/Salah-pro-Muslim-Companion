@@ -257,3 +257,31 @@ export const HEMMATY_LOOK_DAY: HemmatyLookPalette = {
 export function getHemmatyLookPalette(isDay: boolean): HemmatyLookPalette {
   return isDay ? HEMMATY_LOOK_DAY : HEMMATY_LOOK_NIGHT;
 }
+
+/**
+ * Dynamically tints the Look A / Look B palette using the active prayer period's
+ * signature color (matching the Progress Bar widget's 7-period palette).
+ */
+export function applyPeriodTintToPalette(
+  base: HemmatyLookPalette,
+  periodColors: { elapsed: string; remaining: string; crest: string }
+): HemmatyLookPalette {
+  return {
+    ...base,
+    panel: periodColors.remaining,
+    panelSoft: periodColors.elapsed,
+    accentFill: periodColors.elapsed,
+    accentGlow: periodColors.crest,
+    accentText: periodColors.crest,
+    activeCellTitle: periodColors.crest,
+    btnPrimaryBg: periodColors.elapsed,
+    btnPrimaryBorder: periodColors.crest,
+    btnPrimaryText: '#FFFFFF',
+    onAccentFg: '#FFFFFF',
+    noPhotoGradFrom: periodColors.elapsed,
+    noPhotoGradVia: periodColors.remaining,
+    noPhotoGradTo: periodColors.remaining,
+    scrimTop: `linear-gradient(to bottom, ${periodColors.remaining}B3 0%, ${periodColors.remaining}52 55%, transparent 100%)`,
+    scrimBottom: `linear-gradient(to top, ${periodColors.remaining} 0%, ${periodColors.remaining}94 30%, transparent 62%)`,
+  };
+}

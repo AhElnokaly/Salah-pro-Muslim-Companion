@@ -346,80 +346,116 @@ object NextPrayerProgressWidgetRenderer {
         canvas.save()
         canvas.clipPath(clipPath)
 
-        // Base unfilled surface (remaining part — solid saturated companion shade)
-        val basePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            color = unfilledColor
-        }
-        canvas.drawRect(rect, basePaint)
-
-        // Subtle atmospheric period photograph painted gently above the base color
-        // (keeps >= 4.5:1 contrast while giving each prayer period real visual soul)
+        // 1. Draw the full-bleed aspect-cropped period photograph FIRST at full clarity
+        // so one continuous, crisp mosque scene breathes across BOTH elapsed and remaining sides.
         val photo = if (context != null) loadSmallPeriodPhoto(context, sceneResForPeriod(currentKey)) else null
         if (photo != null) {
-            val cropRatio = w.toFloat() / h.toFloat()
-            val srcW = photo.width
-            val srcH = (srcW / cropRatio).toInt().coerceIn(1, photo.height)
-            val srcTop = ((photo.height - srcH) * 0.48f).toInt().coerceIn(0, photo.height - srcH)
-            val photoPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                alpha = if (palette.isDark) 58 else 48
+            val srcRatio = photo.width.toFloat() / photo.height.toFloat().coerceAtLeast(1f)
+            val dstRatio = w.toFloat() / h.toFloat().coerceAtLeast(1f)
+            val srcRect = if (srcRatio > dstRatio) {
+                val cropW = (photo.height * dstRatio).toInt().coerceIn(1, photo.width)
+                val left = ((photo.width - cropW) * 0.5f).toInt().coerceIn(0, photo.width - cropW)
+                Rect(left, 0, left + cropW, photo.height)
+            } else {
+                val cropH = (photo.width / dstRatio).toInt().coerceIn(1, photo.height)
+                val top = ((photo.height - cropH) * 0.45f).toInt().coerceIn(0, photo.height - cropH)
+                Rect(0, top, photo.width, top + cropH)
             }
-            canvas.drawBitmap(photo, Rect(0, srcTop, srcW, srcTop + srcH), rect, photoPaint)
+            val photoPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            canvas.drawBitmap(photo, srcRect, rect, photoPaint)
+        } else {
+            val basePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.FILL
+                color = unfilledColor
+            }
+            canvas.drawRect(rect, basePaint)
         }
 
-        // Filled region growing from RIGHT to LEFT (RTL) (elapsed part — solid saturated period color)
-        if (p > 0.001f) {
+        // 2. Balanced translucent washes: remaining side is deeper twilight, elapsed side is vibrant period glow.
+        // Photo stays unmistakably visible on BOTH sides (never hidden under 85% flat orange!).
+        val elapsedAlpha = if (photo != null) (if (palette.isDark) 136 else 128) else 255
+        val remainingAlpha = if (photo != null) (if (palette.isDark) 172 else 162) else 255
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+
+        if (p <= 0.001f) {
+            if (photo != null) {
+                fillPaint.color = WidgetAppearanceResolver.withAlpha(unfilledColor, remainingAlpha)
+                canvas.drawRect(rect, fillPaint)
+            }
+        } else if (p >= 0.999f) {
+            fillPaint.color = WidgetAppearanceResolver.withAlpha(filledColor, elapsedAlpha)
+            canvas.drawRect(rect, fillPaint)
+        } else {
             val fillWidth = w * p
             val boundaryX = (w - fillWidth).coerceIn(0f, w.toFloat())
             val featherHalf = 10f
 
-            if (p >= 0.999f) {
-                basePaint.color = WidgetAppearanceResolver.withAlpha(filledColor, if (photo != null) 216 else 255)
-                canvas.drawRect(rect, basePaint)
-            } else {
-                // Solid filled area to the right of the feather zone (lightly translucent over photo)
-                val solidLeft = (boundaryX + featherHalf).coerceAtMost(w.toFloat())
-                if (solidLeft < w) {
-                    basePaint.color = WidgetAppearanceResolver.withAlpha(filledColor, if (photo != null) 216 else 255)
-                    canvas.drawRect(solidLeft, 0f, w.toFloat(), h.toFloat(), basePaint)
-                }
-
-                // Smooth tight gradient across the RTL transition edge
-                val gradLeft = (boundaryX - featherHalf).coerceAtLeast(0f)
-                val gradRight = (boundaryX + featherHalf).coerceAtMost(w.toFloat())
-                if (gradRight > gradLeft) {
-                    val featherPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        shader = LinearGradient(
-                            gradLeft,
-                            0f,
-                            gradRight,
-                            0f,
-                            WidgetAppearanceResolver.withAlpha(unfilledColor, if (photo != null) 180 else 255),
-                            WidgetAppearanceResolver.withAlpha(filledColor, if (photo != null) 216 else 255),
-                            Shader.TileMode.CLAMP
-                        )
-                    }
-                    canvas.drawRect(gradLeft, 0f, gradRight, h.toFloat(), featherPaint)
-                }
-
-                // Crisp luminous divider line + glowing circular tip dot at leading edge
-                val crestPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    strokeWidth = 2.6f
-                    color = WidgetAppearanceResolver.withAlpha(accentEdgeColor, 195)
-                }
-                canvas.drawLine(boundaryX, 0f, boundaryX, h.toFloat(), crestPaint)
-
-                // Signature glowing crest knob anchored subtly near the lower edge so center text stays unobstructed
-                val dotY = h - 14f
-                val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = WidgetAppearanceResolver.withAlpha(accentEdgeColor, 95)
-                }
-                canvas.drawCircle(boundaryX, dotY, 13f, haloPaint)
-                val corePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = accentEdgeColor
-                }
-                canvas.drawCircle(boundaryX, dotY, 7f, corePaint)
+            // Remaining (left) side translucent twilight veil
+            val remRight = (boundaryX - featherHalf).coerceAtLeast(0f)
+            if (remRight > 0f && photo != null) {
+                fillPaint.color = WidgetAppearanceResolver.withAlpha(unfilledColor, remainingAlpha)
+                canvas.drawRect(0f, 0f, remRight, h.toFloat(), fillPaint)
             }
+
+            // Elapsed (right) side vibrant translucent period wash
+            val solidLeft = (boundaryX + featherHalf).coerceAtMost(w.toFloat())
+            if (solidLeft < w) {
+                fillPaint.color = WidgetAppearanceResolver.withAlpha(filledColor, elapsedAlpha)
+                canvas.drawRect(solidLeft, 0f, w.toFloat(), h.toFloat(), fillPaint)
+            }
+
+            // Smooth tight gradient across the RTL transition edge
+            val gradLeft = (boundaryX - featherHalf).coerceAtLeast(0f)
+            val gradRight = (boundaryX + featherHalf).coerceAtMost(w.toFloat())
+            if (gradRight > gradLeft) {
+                val featherPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(
+                        gradLeft,
+                        0f,
+                        gradRight,
+                        0f,
+                        WidgetAppearanceResolver.withAlpha(unfilledColor, remainingAlpha),
+                        WidgetAppearanceResolver.withAlpha(filledColor, elapsedAlpha),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+                canvas.drawRect(gradLeft, 0f, gradRight, h.toFloat(), featherPaint)
+            }
+
+            // Subtle readability scrim strictly behind the middle text row so white Arabic ink pops crisply
+            if (photo != null) {
+                val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(
+                        0f, 0f, 0f, h.toFloat(),
+                        intArrayOf(
+                            0x24000000,
+                            0x42000000,
+                            0x24000000
+                        ),
+                        floatArrayOf(0f, 0.5f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+                canvas.drawRect(rect, scrimPaint)
+            }
+
+            // Crisp luminous divider line + glowing circular tip dot at leading edge
+            val crestPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                strokeWidth = 2.6f
+                color = WidgetAppearanceResolver.withAlpha(accentEdgeColor, 220)
+            }
+            canvas.drawLine(boundaryX, 0f, boundaryX, h.toFloat(), crestPaint)
+
+            // Signature glowing crest knob anchored subtly near the lower edge so center text stays unobstructed
+            val dotY = h - 14f
+            val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = WidgetAppearanceResolver.withAlpha(accentEdgeColor, 95)
+            }
+            canvas.drawCircle(boundaryX, dotY, 13f, haloPaint)
+            val corePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = accentEdgeColor
+            }
+            canvas.drawCircle(boundaryX, dotY, 7f, corePaint)
         }
 
         canvas.restore()

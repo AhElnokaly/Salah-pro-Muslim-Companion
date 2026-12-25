@@ -1514,6 +1514,7 @@ class AthanAlarmPlugin : Plugin() {
                 "dhikr" -> com.salahpro.app.widget.DhikrWidgetProvider::class.java
                 "prayer_hub_premium" -> com.salahpro.app.widget.PrayerHubPremiumWidgetProvider::class.java
                 "ramadan" -> com.salahpro.app.widget.RamadanCountdownWidgetProvider::class.java
+                "quran_wird" -> com.salahpro.app.widget.QuranWirdWidgetProvider::class.java
                 "next_prayer_progress" -> com.salahpro.app.widget.NextPrayerProgressWidgetProvider::class.java
                 else -> com.salahpro.app.widget.SalahWidgetProvider::class.java
             }
@@ -2363,6 +2364,10 @@ class AthanAlarmPlugin : Plugin() {
                 jsItem.put("isFajr", item.optBoolean("isFajr", false))
                 jsItem.put("alarmType", item.optString("alarmType", "athan"))
                 jsItem.put("soundType", item.optString("soundType", "reminder"))
+                jsItem.put("notifyMode", item.optString("notifyMode", "both"))
+                jsItem.put("autoKhushu", item.optBoolean("autoKhushu", false))
+                jsItem.put("durationMinutes", item.optInt("durationMinutes", 15))
+                jsItem.put("khushuMode", item.optString("khushuMode", "silent"))
                 jsItem.put("isCurrentlyScheduled", scheduledIds.contains(reqCode.toString()))
                 alarmsArray.put(jsItem)
             }

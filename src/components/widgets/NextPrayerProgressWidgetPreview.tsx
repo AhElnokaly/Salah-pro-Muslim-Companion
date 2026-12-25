@@ -131,7 +131,7 @@ export const NextPrayerProgressWidgetPreview: React.FC<NextPrayerProgressWidgetP
           borderColor,
         }}
       >
-        {/* Subtle period-matched photograph giving the progress strip real daily atmosphere */}
+        {/* Full-bleed period-matched photograph clearly visible across BOTH elapsed & remaining sides */}
         {showPhoto && (
           <img
             src={periodPhoto}
@@ -140,19 +140,33 @@ export const NextPrayerProgressWidgetPreview: React.FC<NextPrayerProgressWidgetP
             referrerPolicy="no-referrer"
             onError={() => setFailedSrcs((prev) => ({ ...prev, [periodPhoto]: true }))}
             className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none transition-opacity duration-700"
-            style={{ opacity: isLightMode ? 0.24 : 0.28 }}
+            style={{ opacity: 0.94 }}
           />
         )}
 
-        {/* Translucent RTL period color tint preserving >= 4.5:1 text contrast */}
+        {/* Balanced translucent RTL period wash keeping arches visible AND white text crisp */}
         <div
           aria-hidden="true"
           className="absolute inset-0 pointer-events-none transition-all duration-700"
           style={{
-            background: backgroundStyle,
-            opacity: showPhoto ? 0.84 : 1,
+            background: showPhoto
+              ? pct <= 0.1
+                ? `${unfilledColor}A6`
+                : pct >= 99.9
+                  ? `${filledColor}85`
+                  : `linear-gradient(to left, ${filledColor}85 0%, ${filledColor}85 ${featherStart.toFixed(1)}%, ${unfilledColor}A6 ${featherEnd.toFixed(1)}%, ${unfilledColor}A6 100%)`
+              : backgroundStyle,
           }}
         />
+        {showPhoto && (
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 pointer-events-none"
+            style={{
+              background: 'linear-gradient(to bottom, rgba(0,0,0,0.14) 0%, rgba(0,0,0,0.28) 50%, rgba(0,0,0,0.14) 100%)',
+            }}
+          />
+        )}
         {/* Crisp luminous divider line + glowing crest dot at RTL progress boundary */}
         {pct > 0.5 && pct < 99.5 && (
           <>

@@ -82,6 +82,7 @@ object WidgetAppearancePrefs {
         return when {
             raw.equals(WidgetThemeMode.DAY.storageKey, ignoreCase = true) -> WidgetThemeMode.DAY
             raw.equals(WidgetThemeMode.NIGHT.storageKey, ignoreCase = true) -> WidgetThemeMode.NIGHT
+            raw.equals(WidgetThemeMode.PERIOD.storageKey, ignoreCase = true) -> WidgetThemeMode.PERIOD
             else -> {
                 if (snapshot != null) {
                     val tz = if (snapshot.widgetTimeZone.isNotBlank()) {
@@ -110,6 +111,7 @@ object WidgetAppearancePrefs {
         val explicit = when (mode) {
             WidgetThemeMode.DAY -> WidgetThemeMode.DAY
             WidgetThemeMode.NIGHT -> WidgetThemeMode.NIGHT
+            WidgetThemeMode.PERIOD -> WidgetThemeMode.PERIOD
             WidgetThemeMode.AUTO -> WidgetThemeMode.AUTO
         }
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

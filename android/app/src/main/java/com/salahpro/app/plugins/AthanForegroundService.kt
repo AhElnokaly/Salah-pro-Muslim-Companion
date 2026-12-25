@@ -187,6 +187,13 @@ class AthanForegroundService : Service() {
                                     timeMs = nowMs,
                                     details = "track=$ringTrack, prayer=$prayerLogKey, reason=completed, elapsedMs=$elapsedMs, playId=$playId"
                                 )
+                                KhushuOverlapSuiteStore.recordAthanStage(
+                                    context = applicationContext,
+                                    alarmId = ringAlarmId,
+                                    prayerKey = prayerLogKey,
+                                    stage = "native_mp_complete",
+                                    timeMs = nowMs
+                                )
                             }
                         } catch (_: Exception) {}
                         stopAthanAndSelf("completed")
@@ -225,6 +232,13 @@ class AthanForegroundService : Service() {
                             stage = "native_mp_start",
                             timeMs = playId,
                             details = "track=$ringTrack, prayer=$prayerLogKey, playId=$playId"
+                        )
+                        KhushuOverlapSuiteStore.recordAthanStage(
+                            context = applicationContext,
+                            alarmId = ringAlarmId,
+                            prayerKey = prayerLogKey,
+                            stage = "native_mp_start",
+                            timeMs = playId
                         )
                     } catch (_: Exception) {}
 
@@ -325,6 +339,13 @@ class AthanForegroundService : Service() {
                                     timeMs = nowMs,
                                     details = "track=$ringTrack, prayer=$prayerLogKey, reason=completed, elapsedMs=$elapsedMs, playId=$playId"
                                 )
+                                KhushuOverlapSuiteStore.recordAthanStage(
+                                    context = applicationContext,
+                                    alarmId = ringAlarmId,
+                                    prayerKey = prayerLogKey,
+                                    stage = "native_mp_complete",
+                                    timeMs = nowMs
+                                )
                             }
                         } catch (_: Exception) {}
                         stopAthanAndSelf("completed")
@@ -360,6 +381,13 @@ class AthanForegroundService : Service() {
                             stage = "native_mp_start",
                             timeMs = playId,
                             details = "track=$ringTrack, prayer=$prayerLogKey, playId=$playId"
+                        )
+                        KhushuOverlapSuiteStore.recordAthanStage(
+                            context = applicationContext,
+                            alarmId = ringAlarmId,
+                            prayerKey = prayerLogKey,
+                            stage = "native_mp_start",
+                            timeMs = playId
                         )
                     } catch (_: Exception) {}
                 }

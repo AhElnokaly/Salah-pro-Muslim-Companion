@@ -71,6 +71,10 @@
         </receiver>
 
         <receiver
+            android:name=".plugins.KhushuOverlapSuiteReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".plugins.ApkDownloadReceiver"
             android:exported="true">
             <intent-filter>
@@ -143,6 +147,7 @@
                 <action android:name="com.salahpro.app.widget.ACTION_DHIKR_TASBEEH" />
                 <action android:name="com.salahpro.app.widget.ACTION_DHIKR_RESET" />
                 <action android:name="com.salahpro.app.widget.ACTION_DHIKR_CYCLE" />
+                <action android:name="com.salahpro.app.widget.ACTION_DHIKR_TOGGLE_CONTENT" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -177,6 +182,23 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/ramadan_countdown_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.QuranWirdWidgetProvider"
+            android:label="@string/widget_label_quran_wird"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.salahpro.app.widget.ACTION_QURAN_COMPLETE_WIRD" />
+                <action android:name="com.salahpro.app.widget.ACTION_QURAN_CYCLE_KAHF" />
+                <action android:name="com.salahpro.app.widget.ACTION_QURAN_CYCLE_COLOR" />
+                <action android:name="com.salahpro.app.widget.ACTION_QURAN_CYCLE_VERSE" />
+                <action android:name="com.salahpro.app.widget.ACTION_QURAN_REFRESH" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/quran_wird_widget_info" />
         </receiver>
 
         <receiver

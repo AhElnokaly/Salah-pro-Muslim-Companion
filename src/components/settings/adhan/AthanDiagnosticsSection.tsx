@@ -79,7 +79,15 @@ import {
 import { DiagRunState, DiagResult } from '../../../diagnostics/tests/diagTypes';
 import { safeGetJSON } from '../../../utils/storage';
 import { AlarmConfig, AppSettings } from '../../../types';
-import { KhushuMode } from '../../../services/khushuModePlugin';
+import { KhushuMode, OverlapSuiteStatusResult } from '../../../services/khushuModePlugin';
+import {
+  formatOverlapNotificationSummary,
+  formatOverlapSuiteReport,
+  OVERLAP_SUITE_LABELS,
+  previewOverlapSuiteSlots,
+  T2_COVERAGE_NOTE,
+  T4_DND_LABEL,
+} from '../../../diagnostics/tests/specs/overlapSuite';
 import { StorageFacade } from '../../../domain/storage/StorageFacade';
 import { resolveAthanTimes } from '../../../diagnostics/resolveAthanTimes';
 import {
@@ -184,7 +192,7 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
   const [nativeLogs, setNativeLogs] = useState<NativeLogEvent[]>([]);
   const [ringDiagLogs, setRingDiagLogs] = useState<RingDiagnosticEvent[]>([]);
   const [isDndGranted, setIsDndGranted] = useState<boolean | null>(null);
-  const [copiedType, setCopiedType] = useState<'none' | 'all' | 'events' | 'nativeLogs' | 'ringDiag' | 'doubleRing' | 'task10Result' | 'task10Batch'>('none');
+  const [copiedType, setCopiedType] = useState<'none' | 'all' | 'events' | 'nativeLogs' | 'ringDiag' | 'doubleRing' | 'task10Result' | 'task10Batch' | 'overlapSuite'>('none');
   const [ringCoordinatorEnabled, setRingCoordinatorEnabledState] = useState<boolean>(false);
   const [ringCoordinatorBusy, setRingCoordinatorBusy] = useState<boolean>(false);
   const [latestTask10Result, setLatestTask10Result] = useState<Task10ShortResultRecord | null>(() => loadTask10LatestResult());
@@ -193,11 +201,14 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
   const [batchProgress, setBatchProgress] = useState<Task10BatchProgress | null>(null);
   const [batchError, setBatchError] = useState<string | null>(null);
   const [batchResults, setBatchResults] = useState<Task10ShortResultRecord[]>(() => loadTask10BatchResults());
+  const [overlapStatus, setOverlapStatus] = useState<OverlapSuiteStatusResult | null>(null);
+  const [overlapBusy, setOverlapBusy] = useState<boolean>(false);
+  const [overlapError, setOverlapError] = useState<string | null>(null);
 
   const fetchDiagnostics = useCallback(async () => {
     setLoading(true);
     try {
-      const [files, playRecord, diag, logs, ringLogs, dndPerm, coordinatorEnabled] = await Promise.all([
+      const [files, playRecord, diag, logs, ringLogs, dndPerm, coordinatorEnabled, overlapRes] = await Promise.all([
         getNativeAthanFiles(),
         getLastAthanPlay(),
         getAlarmDiagnostics(),
@@ -205,6 +216,7 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
         getRingDiagnosticLog(RING_DIAG_LOG_FETCH_LIMIT),
         KhushuMode.checkPermission().catch(() => null),
         getRingCoordinatorEnabled(),
+        KhushuMode.getOverlapSuiteStatus().catch(() => null),
       ]);
 
       const dndStatus = (dndPerm && typeof dndPerm.granted === 'boolean') ? dndPerm.granted : null;
@@ -215,6 +227,9 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
       setLastPlay(playRecord);
       setIsDndGranted(dndStatus);
       setRingCoordinatorEnabledState(Boolean(coordinatorEnabled));
+      if (overlapRes) {
+        setOverlapStatus(overlapRes);
+      }
       if (ringLogs) {
         setRingDiagLogs(ringLogs);
       }
@@ -238,6 +253,76 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
   useEffect(() => {
     fetchDiagnostics();
   }, [fetchDiagnostics]);
+
+  useEffect(() => {
+    if (!overlapStatus?.running) return;
+    const id = setInterval(() => {
+      KhushuMode.getOverlapSuiteStatus()
+        .then((res) => {
+          if (isMountedRef.current && res) {
+            setOverlapStatus(res);
+          }
+        })
+        .catch(() => {});
+    }, 10_000);
+    return () => clearInterval(id);
+  }, [overlapStatus?.running]);
+
+  const overlapSlotPreviews = useMemo(
+    () => previewOverlapSuiteSlots(diagnostics?.savedAlarms || []),
+    [diagnostics?.savedAlarms]
+  );
+
+  const handleStartOverlapSuite = async () => {
+    setOverlapError(null);
+    setOverlapBusy(true);
+    try {
+      const res = await KhushuMode.startOverlapSuite({ commitHash: APP_VERSION.commitHash });
+      if (!res.started) {
+        setOverlapError(res.error || 'تعذر بدء مجموعة اختبارات تداخل الخشوع.');
+      } else {
+        setToastMessage?.('بدأت مجموعة اختبارات تداخل الخشوع (T1–T4).');
+      }
+      const nextStatus = await KhushuMode.getOverlapSuiteStatus().catch(() => null);
+      if (nextStatus) setOverlapStatus(nextStatus);
+    } catch (err: any) {
+      setOverlapError(err?.message || 'تعذر بدء مجموعة اختبارات تداخل الخشوع.');
+    } finally {
+      setOverlapBusy(false);
+    }
+  };
+
+  const handleCancelOverlapSuite = async () => {
+    setOverlapError(null);
+    setOverlapBusy(true);
+    try {
+      await KhushuMode.cancelOverlapSuite({ reason: 'cancelled_by_user' });
+      const nextStatus = await KhushuMode.getOverlapSuiteStatus().catch(() => null);
+      if (nextStatus) setOverlapStatus(nextStatus);
+      setToastMessage?.('تم إيقاف مجموعة التداخل واستعادة الحالة الأصلية.');
+    } catch (err: any) {
+      setOverlapError(err?.message || 'تعذر إلغاء مجموعة التداخل.');
+    } finally {
+      setOverlapBusy(false);
+    }
+  };
+
+  const handleClearOverlapResults = async () => {
+    setOverlapError(null);
+    setOverlapBusy(true);
+    try {
+      const res = await KhushuMode.clearOverlapSuiteResults();
+      if (!res.cleared) {
+        setOverlapError(res.error || 'لا يمكن مسح النتائج أثناء تشغيل المجموعة.');
+      }
+      const nextStatus = await KhushuMode.getOverlapSuiteStatus().catch(() => null);
+      if (nextStatus) setOverlapStatus(nextStatus);
+    } catch (err: any) {
+      setOverlapError(err?.message || 'تعذر مسح نتائج مجموعة التداخل.');
+    } finally {
+      setOverlapBusy(false);
+    }
+  };
 
   const [testsDevMode, setTestsDevMode] = useState<boolean>(() => {
     try {
@@ -783,7 +868,7 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
     (!diagnostics.isIgnoringBatteryOptimizations || !diagnostics.canScheduleExactAlarms)
   );
 
-  const copyToClipboard = async (text: string, type: 'all' | 'events' | 'nativeLogs' | 'ringDiag' | 'doubleRing' | 'task10Result' | 'task10Batch') => {
+  const copyToClipboard = async (text: string, type: 'all' | 'events' | 'nativeLogs' | 'ringDiag' | 'doubleRing' | 'task10Result' | 'task10Batch' | 'overlapSuite') => {
     let success = false;
     try {
       if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
@@ -1052,6 +1137,9 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
     }
 
     lines.push(
+      ``,
+      `[8] نتائج مجموعة اختبارات تداخل الخشوع (Overlap Suite T1–T4):`,
+      formatOverlapSuiteReport(overlapStatus?.results || [], overlapStatus?.state || null),
       ``,
       `==================================================`
     );
@@ -1597,6 +1685,185 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
                     )}
                   </div>
                 </div>
+              </div>
+            )}
+
+            {/* Khushu Overlap Suite (T1-T4) - visible only in testsDevMode */}
+            {testsDevMode && (
+              <div className="p-3 rounded-[var(--radius-row)] border border-line bg-surface-card space-y-3 md:col-span-2">
+                <div className="flex items-center justify-between flex-wrap gap-2 border-b border-line pb-2">
+                  <div>
+                    <h5 className="text-xs font-black text-text-primary">
+                      مجموعة اختبارات تداخل الخشوع (Overlap Suite: T1–T4)
+                    </h5>
+                    <p className="text-[11px] text-text-muted leading-relaxed">
+                      تعمل على مواقيت الأذان الحقيقية ومنبهات الخشوع التلقائي الموجودة (1–30 دقيقة بعد الأذان) دون تعديل منبهاتك. تُحفظ الحالة والنتائج في تخزين أصلي مستقل وتعمل حتى عند إغلاق التطبيق أو قفل الشاشة.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <button
+                      type="button"
+                      disabled={overlapBusy}
+                      onClick={() =>
+                        copyToClipboard(
+                          formatOverlapSuiteReport(overlapStatus?.results || [], overlapStatus?.state || null),
+                          'overlapSuite'
+                        )
+                      }
+                      className="min-h-9 flex items-center gap-1.5 px-3 py-1.5 bg-surface-raised hover:bg-line/40 border border-line text-text-primary font-bold text-xs rounded-[var(--radius-row)] transition cursor-pointer whitespace-nowrap disabled:opacity-40"
+                    >
+                      {copiedType === 'overlapSuite' ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-accent-text" />
+                          <span>تم النسخ</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>نسخ تقرير التداخل</span>
+                        </>
+                      )}
+                    </button>
+                    {!overlapStatus?.running && (overlapStatus?.results?.length || 0) > 0 && (
+                      <button
+                        type="button"
+                        disabled={overlapBusy}
+                        onClick={handleClearOverlapResults}
+                        className="min-h-9 px-3 py-1.5 bg-surface-raised hover:bg-line/40 border border-line text-text-secondary font-bold text-xs rounded-[var(--radius-row)] transition cursor-pointer whitespace-nowrap disabled:opacity-40"
+                      >
+                        مسح النتائج
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="text-[11px] text-text-secondary bg-surface-raised/60 border border-line rounded-[var(--radius-row)] p-2.5 space-y-1">
+                  <div>
+                    <span className="font-bold">T4:</span> يفعّل التطبيق DND بنفسه (<span className="font-mono">{T4_DND_LABEL}</span>) ويحتفظ بلقطتين (قبل الاختبار للتنظيف، وقبل أول تفعيل للحكم).
+                  </div>
+                  <div>
+                    <span className="font-bold">T2:</span> {T2_COVERAGE_NOTE}
+                  </div>
+                </div>
+
+                {overlapError && (
+                  <div className="text-[11px] text-danger bg-danger/10 border border-danger/30 rounded-[var(--radius-row)] p-2">
+                    {overlapError}
+                  </div>
+                )}
+
+                {/* Read-only slot preview before starting */}
+                {!overlapStatus?.running && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {overlapSlotPreviews.map((p) => (
+                      <div
+                        key={p.testId}
+                        className="p-2 rounded-[var(--radius-row)] border border-line bg-surface-raised/40 text-[11px] space-y-0.5"
+                      >
+                        <div className="font-bold text-text-primary">
+                          {OVERLAP_SUITE_LABELS[p.testId].title}
+                        </div>
+                        {p.blockedReason ? (
+                          <div className="text-gold-text">BLOCKED: {p.blockedReason}</div>
+                        ) : (
+                          <div className="text-text-secondary">
+                            {p.prayerName} ← {p.alarmName} ({p.alarmDurationMinutes}د)
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Live status when running or summary when finished */}
+                {overlapStatus?.state && (
+                  <div className="p-2.5 rounded-[var(--radius-row)] border border-line bg-surface-raised/60 text-[11px] space-y-1">
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                      <span className="font-bold text-text-primary">
+                        الحالة: <span className="font-mono">{overlapStatus.state.status}</span>
+                      </span>
+                      {overlapStatus.state.verdicts?.length > 0 && (
+                        <span className="font-bold text-accent-text">
+                          {formatOverlapNotificationSummary(overlapStatus.state.verdicts)}
+                        </span>
+                      )}
+                    </div>
+                    {overlapStatus.state.activeTest && (
+                      <div className="text-text-secondary">
+                        قيد التنفيذ: <span className="font-mono font-bold">{overlapStatus.state.activeTest.testId}</span> ({overlapStatus.state.activeTest.phase})
+                        {overlapStatus.state.activeTest.slot ? ` — ${overlapStatus.state.activeTest.slot.prayerName} ← ${overlapStatus.state.activeTest.slot.alarmName}` : ''}
+                      </div>
+                    )}
+                    {overlapStatus.state.stopReason && (
+                      <div className="text-danger">سبب التوقف: {overlapStatus.state.stopReason}</div>
+                    )}
+                  </div>
+                )}
+
+                {/* Action button */}
+                <div className="flex items-center gap-2">
+                  {!overlapStatus?.running ? (
+                    <button
+                      type="button"
+                      disabled={overlapBusy || batchRunning || (!!runnerState && runnerState.phase !== 'reported' && runnerState.phase !== 'cancelled')}
+                      onClick={handleStartOverlapSuite}
+                      className="flex-1 min-h-9 py-1.5 px-3 bg-accent hover:bg-accent/90 disabled:opacity-40 text-white font-bold text-xs rounded-[var(--radius-row)] transition flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Play className="w-3.5 h-3.5" />
+                      <span>بدء مجموعة اختبارات تداخل الخشوع (T1–T4)</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={overlapBusy}
+                      onClick={handleCancelOverlapSuite}
+                      className="flex-1 min-h-9 py-1.5 px-3 bg-danger hover:bg-danger/90 disabled:opacity-40 text-white font-bold text-xs rounded-[var(--radius-row)] transition flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Square className="w-3.5 h-3.5" />
+                      <span>إلغاء المجموعة واستعادة الحالة الأصلية</span>
+                    </button>
+                  )}
+                </div>
+
+                {/* Recorded results (dedicated native storage) */}
+                {overlapStatus?.results && overlapStatus.results.length > 0 && (
+                  <div className="space-y-1.5 pt-1 border-t border-line">
+                    <div className="text-[11px] font-bold text-text-secondary">
+                      النتائج المحفوظة ({toArabicNumbers(overlapStatus.results.length)}):
+                    </div>
+                    <div className="space-y-1.5 max-h-60 overflow-y-auto">
+                      {overlapStatus.results.map((rec, idx) => {
+                        const badgeClass =
+                          rec.verdict === 'PASS'
+                            ? 'text-accent-text bg-accent/10 border-accent/30'
+                            : rec.verdict === 'FAIL'
+                            ? 'text-danger bg-danger/10 border-danger/30'
+                            : 'text-gold-text bg-gold/10 border-gold/30';
+                        return (
+                          <div
+                            key={`${rec.suiteId}_${rec.testId}_${idx}`}
+                            className="p-2 rounded-[var(--radius-row)] border border-line bg-surface-raised/40 text-[11px] space-y-1"
+                          >
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                              <span className="font-bold font-mono text-text-primary">{rec.testId}</span>
+                              <span className={`px-2 py-0.5 rounded border font-mono font-bold text-[10px] ${badgeClass}`}>
+                                {rec.verdict}
+                              </span>
+                            </div>
+                            {rec.brokenConditions && rec.brokenConditions.length > 0 && (
+                              <div className="text-danger font-mono text-[10px] break-all">
+                                {rec.brokenConditions.join(' | ')}
+                              </div>
+                            )}
+                            {rec.summary && (
+                              <div className="text-text-secondary text-[10px]">{rec.summary}</div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>

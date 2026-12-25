@@ -242,7 +242,21 @@ object SalahWidgetLookRenderer {
         val isLookA = look == WidgetLook.LOOK_A
         val layoutRes = if (isLookA) R.layout.salah_widget_look_a_layout else R.layout.salah_widget_look_b_layout
         val views = RemoteViews(context.packageName, layoutRes)
-        val p = paletteFor(resolvedTheme == WidgetThemeMode.NIGHT)
+        val isPeriodMode = resolvedTheme == WidgetThemeMode.PERIOD
+        val basePalette = paletteFor(resolvedTheme != WidgetThemeMode.DAY)
+        val p = if (isPeriodMode) {
+            val interval = NextPrayerProgressWidgetRenderer.resolveIntervalState(snapshot)
+            val pc = NextPrayerProgressWidgetRenderer.periodColorsFor(interval.currentKey, isDark = true)
+            basePalette.copy(
+                panelColor = pc.remaining,
+                accentFill = pc.elapsed,
+                accentGlow = pc.crest,
+                accentText = pc.crest,
+                activeCellTitle = pc.crest
+            )
+        } else {
+            basePalette
+        }
 
         val minWidthDp = options?.getInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) ?: 0
         val minHeightDp = options?.getInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) ?: 0
@@ -258,8 +272,13 @@ object SalahWidgetLookRenderer {
         }
 
         // Root & lower seamless panel surfaces (zero Binder bitmap memory)
-        views.setInt(R.id.widget_root, "setBackgroundResource", p.surfaceBgRes)
-        views.setInt(R.id.widget_bottom_panel, "setBackgroundResource", p.bottomPanelBgRes)
+        if (isPeriodMode) {
+            views.setInt(R.id.widget_root, "setBackgroundColor", p.panelColor)
+            views.setInt(R.id.widget_bottom_panel, "setBackgroundColor", p.panelColor)
+        } else {
+            views.setInt(R.id.widget_root, "setBackgroundResource", p.surfaceBgRes)
+            views.setInt(R.id.widget_bottom_panel, "setBackgroundResource", p.bottomPanelBgRes)
+        }
 
         // Wire intentional tap actions ONLY (no blanket root/hero tap hijack so accidental touches never launch the app)
         val flags = WidgetRenderHelper.pendingIntentFlags()
@@ -378,12 +397,24 @@ object SalahWidgetLookRenderer {
         views.setInt(R.id.widget_theme_toggle_bg, "setBackgroundResource", p.skyCtrlBgRes)
         views.setImageViewResource(
             R.id.widget_theme_toggle_icon,
-            if (p.isDark) R.drawable.ic_widget_prayer_sun else R.drawable.ic_widget_prayer_moon
+            when (resolvedTheme) {
+                WidgetThemeMode.DAY -> R.drawable.ic_widget_prayer_moon
+                WidgetThemeMode.PERIOD -> R.drawable.ic_widget_dot
+                else -> R.drawable.ic_widget_prayer_sun
+            }
         )
-        views.setInt(R.id.widget_theme_toggle_icon, "setColorFilter", if (p.isDark) p.goldText else p.skyPrimaryText)
+        views.setInt(
+            R.id.widget_theme_toggle_icon,
+            "setColorFilter",
+            if (isPeriodMode) p.accentGlow else if (p.isDark) p.goldText else p.skyPrimaryText
+        )
         views.setContentDescription(
             R.id.widget_theme_toggle_btn,
-            if (p.isDark) "التبديل للوضع النهاري" else "التبديل للوضع المسائي"
+            when (resolvedTheme) {
+                WidgetThemeMode.DAY -> "التبديل للوضع المسائي"
+                WidgetThemeMode.NIGHT -> "التبديل لألوان الأوقات"
+                else -> "التبديل للوضع النهاري"
+            }
         )
         views.setInt(R.id.widget_refresh_bg, "setBackgroundResource", p.skyCtrlBgRes)
         views.setInt(R.id.widget_settings_bg, "setBackgroundResource", p.skyCtrlBgRes)
