@@ -7,9 +7,13 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.Shader
 import android.net.Uri
 import android.os.Bundle
@@ -24,17 +28,19 @@ import java.util.TimeZone
 
 /**
  * Shared renderer for the two optional mosque-art looks of `SalahWidgetProvider`:
- * - [WidgetLook.LOOK_B] (wide): faded mosque photo beside the next-prayer countdown + daily progress.
- * - [WidgetLook.LOOK_A] (tall): faded mosque photo behind the centered next-prayer hero + rounded prayer cards.
+ * - [WidgetLook.LOOK_B] (wide): full-bleed twilight mosque scene with sky header,
+ *   open-sky countdown pill, glowing emerald progress seam, and connected prayer timeline.
+ * - [WidgetLook.LOOK_A] (tall): full-bleed editorial mosque sanctuary hero with
+ *   progress caption, connected prayer timeline, dhikr quote, and action pills.
  *
- * Uses XML shape drawables for card surfaces, buttons, and cells (0 bytes Binder bitmap IPC)
- * and keeps the downsampled mosque backdrop small (< 220 KB ARGB_8888) for RemoteViews safety.
+ * Uses XML shape/layer-list drawables for all pills, badges, and buttons (0 bytes Binder IPC)
+ * and keeps the rounded-top scenic hero bitmap compact (< 310 KB ARGB_8888) for RemoteViews safety.
  */
 object SalahWidgetLookRenderer {
 
     private const val TAG = "SalahWidgetLookRenderer"
 
-    private val mosqueCache = object : LruCache<String, Bitmap>(1024) {
+    private val artCache = object : LruCache<String, Bitmap>(1536) {
         override fun sizeOf(key: String, value: Bitmap): Int {
             return (value.byteCount / 1024).coerceAtLeast(1)
         }
@@ -42,29 +48,41 @@ object SalahWidgetLookRenderer {
 
     internal data class LookPalette(
         val isDark: Boolean,
-        val surfaceColor: Int,
+        val panelColor: Int,
+        val skyPrimaryText: Int,
+        val skySecondaryText: Int,
+        val skyIconTint: Int,
+        val skyCtrlBgRes: Int,
+        val pillBgRes: Int,
+        val pillTextColor: Int,
+        val pillIconTint: Int,
+        val kickerBgRes: Int,
+        val surfaceBgRes: Int,
+        val bottomPanelBgRes: Int,
         val primaryText: Int,
         val secondaryText: Int,
         val mutedText: Int,
         val accentFill: Int,
+        val accentGlow: Int,
         val onAccentFg: Int,
         val accentText: Int,
         val activeCellTitle: Int,
-        val activeCellTime: Int,
         val goldText: Int,
         val warningText: Int,
         val dividerColor: Int,
         val progressTrack: Int,
         val secondaryBtnText: Int,
-        val headerIconTint: Int,
-        val surfaceBgRes: Int,
-        val ctrlBgRes: Int,
-        val cellActiveBgRes: Int,
-        val cellIdleBgRes: Int,
-        val kickerBgRes: Int,
+        val badgePrayedBgRes: Int,
+        val badgeActiveBgRes: Int,
+        val badgeArrivedBgRes: Int,
+        val badgeFutureBgRes: Int,
+        val checkIconTint: Int,
+        val sunriseIconTint: Int,
         val btnPrimaryBgRes: Int,
         val btnDoneBgRes: Int,
         val btnSecondaryBgRes: Int,
+        val ctrlBgRes: Int,
+        val cellActiveBgRes: Int,
         val mosqueResId: Int
     )
 
@@ -72,72 +90,109 @@ object SalahWidgetLookRenderer {
         return if (isDark) {
             LookPalette(
                 isDark = true,
-                surfaceColor = 0xFF081C20.toInt(),
-                primaryText = 0xFFF2F7F6.toInt(),
-                secondaryText = 0xFFAEC7C6.toInt(),
-                mutedText = 0xFF87A4A5.toInt(),
+                panelColor = 0xFF052024.toInt(),
+                skyPrimaryText = 0xFFFFFFFF.toInt(),
+                skySecondaryText = 0xFFE6F2F0.toInt(),
+                skyIconTint = 0xFFF2F7F6.toInt(),
+                skyCtrlBgRes = R.drawable.widget_look_sky_ctrl_night,
+                pillBgRes = R.drawable.widget_look_pill_countdown_night,
+                pillTextColor = 0xFF052024.toInt(),
+                pillIconTint = 0xFF0B6E5C.toInt(),
+                kickerBgRes = R.drawable.widget_look_kicker_night,
+                surfaceBgRes = R.drawable.widget_look_surface_night,
+                bottomPanelBgRes = R.drawable.widget_look_bottom_night,
+                primaryText = 0xFFFFFFFF.toInt(),
+                secondaryText = 0xFFB8D2D0.toInt(),
+                mutedText = 0xFF8FB0B0.toInt(),
                 accentFill = 0xFF18C794.toInt(),
+                accentGlow = 0xFF7AF2C9.toInt(),
                 onAccentFg = 0xFF04211B.toInt(),
                 accentText = 0xFF2AE3AA.toInt(),
                 activeCellTitle = 0xFF7AF2C9.toInt(),
-                activeCellTime = 0xFFFFFFFF.toInt(),
                 goldText = 0xFFF0C674.toInt(),
                 warningText = 0xFFFCA5A5.toInt(),
-                dividerColor = 0xFF1A3A40.toInt(),
-                progressTrack = 0xFF1D3B41.toInt(),
+                dividerColor = 0xFF234B50.toInt(),
+                progressTrack = 0xFF163A3F.toInt(),
                 secondaryBtnText = 0xFFE8F3F1.toInt(),
-                headerIconTint = 0xFFCBE0DF.toInt(),
-                surfaceBgRes = R.drawable.widget_look_surface_night,
-                ctrlBgRes = R.drawable.widget_look_ctrl_night,
-                cellActiveBgRes = R.drawable.widget_look_cell_active_night,
-                cellIdleBgRes = R.drawable.widget_look_cell_idle_night,
-                kickerBgRes = R.drawable.widget_look_kicker_night,
+                badgePrayedBgRes = R.drawable.widget_look_badge_prayed_night,
+                badgeActiveBgRes = R.drawable.widget_look_badge_active_night,
+                badgeArrivedBgRes = R.drawable.widget_look_badge_arrived_night,
+                badgeFutureBgRes = R.drawable.widget_look_badge_future_night,
+                checkIconTint = 0xFFFFFFFF.toInt(),
+                sunriseIconTint = 0xFFF0C674.toInt(),
                 btnPrimaryBgRes = R.drawable.widget_look_btn_primary_night,
                 btnDoneBgRes = R.drawable.widget_look_btn_done_night,
                 btnSecondaryBgRes = R.drawable.widget_look_btn_secondary_night,
-                mosqueResId = R.drawable.widget_backdrop_hero
+                ctrlBgRes = R.drawable.widget_look_ctrl_night,
+                cellActiveBgRes = R.drawable.widget_look_cell_active_night,
+                mosqueResId = R.drawable.widget_look_mosque_scene
             )
         } else {
             LookPalette(
                 isDark = false,
-                surfaceColor = 0xFFF6F7F5.toInt(),
-                primaryText = 0xFF0F2A28.toInt(),
-                secondaryText = 0xFF3A5451.toInt(),
-                mutedText = 0xFF4F6865.toInt(),
+                panelColor = 0xFFEFF6F3.toInt(),
+                skyPrimaryText = 0xFF0A2C29.toInt(),
+                skySecondaryText = 0xFF1F4742.toInt(),
+                skyIconTint = 0xFF0B6E5C.toInt(),
+                skyCtrlBgRes = R.drawable.widget_look_sky_ctrl_day,
+                pillBgRes = R.drawable.widget_look_pill_countdown_day,
+                pillTextColor = 0xFF0A2C29.toInt(),
+                pillIconTint = 0xFF0B6E5C.toInt(),
+                kickerBgRes = R.drawable.widget_look_kicker_day,
+                surfaceBgRes = R.drawable.widget_look_surface_day,
+                bottomPanelBgRes = R.drawable.widget_look_bottom_day,
+                primaryText = 0xFF0B2C29.toInt(),
+                secondaryText = 0xFF355854.toInt(),
+                mutedText = 0xFF4D6E6A.toInt(),
                 accentFill = 0xFF0B6E5C.toInt(),
+                accentGlow = 0xFF28B591.toInt(),
                 onAccentFg = 0xFFFFFFFF.toInt(),
                 accentText = 0xFF0B6E5C.toInt(),
-                activeCellTitle = 0xFF095C4C.toInt(),
-                activeCellTime = 0xFF0F2A28.toInt(),
-                goldText = 0xFF92400E.toInt(),
+                activeCellTitle = 0xFF07594A.toInt(),
+                goldText = 0xFFB45309.toInt(),
                 warningText = 0xFFB91C1C.toInt(),
-                dividerColor = 0xFFD7E0DC.toInt(),
-                progressTrack = 0xFFDCE4E1.toInt(),
+                dividerColor = 0xFFC5DBD3.toInt(),
+                progressTrack = 0xFFD0E3DC.toInt(),
                 secondaryBtnText = 0xFF0F2A28.toInt(),
-                headerIconTint = 0xFF23403D.toInt(),
-                surfaceBgRes = R.drawable.widget_look_surface_day,
-                ctrlBgRes = R.drawable.widget_look_ctrl_day,
-                cellActiveBgRes = R.drawable.widget_look_cell_active_day,
-                cellIdleBgRes = R.drawable.widget_look_cell_idle_day,
-                kickerBgRes = R.drawable.widget_look_kicker_day,
+                badgePrayedBgRes = R.drawable.widget_look_badge_prayed_day,
+                badgeActiveBgRes = R.drawable.widget_look_badge_active_day,
+                badgeArrivedBgRes = R.drawable.widget_look_badge_arrived_day,
+                badgeFutureBgRes = R.drawable.widget_look_badge_future_day,
+                checkIconTint = 0xFFFFFFFF.toInt(),
+                sunriseIconTint = 0xFFB45309.toInt(),
                 btnPrimaryBgRes = R.drawable.widget_look_btn_primary_day,
                 btnDoneBgRes = R.drawable.widget_look_btn_done_day,
                 btnSecondaryBgRes = R.drawable.widget_look_btn_secondary_day,
-                mosqueResId = R.drawable.widget_backdrop_light
+                ctrlBgRes = R.drawable.widget_look_ctrl_day,
+                cellActiveBgRes = R.drawable.widget_look_cell_active_day,
+                mosqueResId = R.drawable.widget_look_mosque_scene
             )
         }
     }
 
-    private data class LookCellSpec(
+    internal data class TimelineCellSpec(
         val key: String,
         val canonicalKey: String,
         val label: String,
         val timeRaw: String,
         val containerId: Int,
+        val badgeId: Int,
+        val checkId: Int,
         val nameId: Int,
         val timeId: Int,
-        val stateId: Int,
         val requestOffset: Int
+    )
+
+    internal fun buildTimelineCells(
+        snapshot: WidgetRenderHelper.WidgetSnapshot,
+        isFriday: Boolean
+    ): List<TimelineCellSpec> = listOf(
+        TimelineCellSpec("fajr", "Fajr", "الفجر", snapshot.fajr, R.id.cell_fajr, R.id.badge_fajr, R.id.check_fajr, R.id.text_fajr_name, R.id.widget_time_fajr, 1),
+        TimelineCellSpec("sunrise", "Sunrise", "الشروق", snapshot.sunrise, R.id.cell_sunrise, R.id.badge_sunrise, R.id.check_sunrise, R.id.text_sunrise_name, R.id.widget_time_sunrise, 2),
+        TimelineCellSpec("dhuhr", "Dhuhr", if (isFriday) "الجمعة" else "الظهر", snapshot.dhuhr, R.id.cell_dhuhr, R.id.badge_dhuhr, R.id.check_dhuhr, R.id.text_dhuhr_name, R.id.widget_time_dhuhr, 3),
+        TimelineCellSpec("asr", "Asr", "العصر", snapshot.asr, R.id.cell_asr, R.id.badge_asr, R.id.check_asr, R.id.text_asr_name, R.id.widget_time_asr, 4),
+        TimelineCellSpec("maghrib", "Maghrib", "المغرب", snapshot.maghrib, R.id.cell_maghrib, R.id.badge_maghrib, R.id.check_maghrib, R.id.text_maghrib_name, R.id.widget_time_maghrib, 5),
+        TimelineCellSpec("isha", "Isha", "العشاء", snapshot.isha, R.id.cell_isha, R.id.badge_isha, R.id.check_isha, R.id.text_isha_name, R.id.widget_time_isha, 6)
     )
 
     internal fun buildLookRemoteViews(
@@ -158,17 +213,18 @@ object SalahWidgetLookRenderer {
         val minHeightDp = options?.getInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) ?: 0
         val isWidthNarrow = minWidthDp in 1..219
         val isWidthWide = minWidthDp == 0 || minWidthDp >= 250
-        val showDhikrRoom = if (isLookA) {
-            minHeightDp == 0 || minHeightDp >= 280
-        } else {
-            minHeightDp == 0 || minHeightDp >= 200
-        }
-        val showScheduleHeadingRoom = isLookA && (minHeightDp == 0 || minHeightDp >= 260)
+        val showDhikrRoom = isLookA && (minHeightDp == 0 || minHeightDp >= 290)
         val showPrayersRoom = minHeightDp == 0 || minHeightDp >= 145
-        val showBottomRoom = minHeightDp == 0 || minHeightDp >= 165
+        // Keep Look B calm & faithful to the mockup at 4x2; reveal quick action bar when resized taller.
+        val showBottomRoom = if (isLookA) {
+            minHeightDp == 0 || minHeightDp >= 215
+        } else {
+            minHeightDp >= 220
+        }
 
-        // Root card surface (zero Binder IPC bitmap memory)
+        // Root & lower seamless panel surfaces (zero Binder bitmap memory)
         views.setInt(R.id.widget_root, "setBackgroundResource", p.surfaceBgRes)
+        views.setInt(R.id.widget_bottom_panel, "setBackgroundResource", p.bottomPanelBgRes)
 
         // Wire exact same tap actions as SalahWidgetProvider (skipped during live config preview)
         val flags = WidgetRenderHelper.pendingIntentFlags()
@@ -247,46 +303,48 @@ object SalahWidgetLookRenderer {
                     flags
                 )
             )
-            views.setOnClickPendingIntent(
-                R.id.widget_dhikr_text,
-                PendingIntent.getBroadcast(
-                    context,
-                    1004,
-                    Intent(context, SalahWidgetProvider::class.java).apply {
-                        action = SalahWidgetProvider.ACTION_CYCLE_DHIKR
-                    },
-                    flags
+            if (isLookA) {
+                views.setOnClickPendingIntent(
+                    R.id.widget_dhikr_text,
+                    PendingIntent.getBroadcast(
+                        context,
+                        1004,
+                        Intent(context, SalahWidgetProvider::class.java).apply {
+                            action = SalahWidgetProvider.ACTION_CYCLE_DHIKR
+                        },
+                        flags
+                    )
                 )
-            )
+            }
         }
 
-        // A. Header
+        // A. Floating Sky Header
         val tz = if (snapshot.widgetTimeZone.isNotBlank()) TimeZone.getTimeZone(snapshot.widgetTimeZone) else TimeZone.getDefault()
         val cal = Calendar.getInstance(tz)
         val isFriday = snapshot.isJumuah || cal.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
         val nowMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
         val hijriDay = WidgetRenderHelper.extractHijriDay(snapshot.hijriDate) ?: 1
 
-        views.setViewVisibility(R.id.widget_moon_icon, if (snapshot.showMoonPhase) View.VISIBLE else View.GONE)
-        if (snapshot.showMoonPhase) {
-            views.setImageViewBitmap(
-                R.id.widget_moon_icon,
-                WidgetSurfaceRenderer.moonPhaseBitmap(hijriDay = hijriDay, sizePx = 56, isDarkSurface = p.isDark)
-            )
+        views.setTextColor(R.id.widget_look_clock, p.skyPrimaryText)
+        views.setInt(R.id.widget_refresh_btn, "setBackgroundResource", p.skyCtrlBgRes)
+        views.setInt(R.id.widget_settings_btn, "setBackgroundResource", p.skyCtrlBgRes)
+        views.setInt(R.id.widget_refresh_icon, "setColorFilter", p.skyPrimaryText)
+        views.setInt(R.id.widget_settings_icon, "setColorFilter", p.skyPrimaryText)
+
+        if (isLookA) {
+            views.setViewVisibility(R.id.widget_moon_icon, if (snapshot.showMoonPhase) View.VISIBLE else View.GONE)
+            if (snapshot.showMoonPhase) {
+                views.setImageViewBitmap(
+                    R.id.widget_moon_icon,
+                    WidgetSurfaceRenderer.moonPhaseBitmap(hijriDay = hijriDay, sizePx = 56, isDarkSurface = p.isDark)
+                )
+            }
         }
 
-        val showCity = snapshot.cityName.isNotEmpty() && snapshot.cityName != "مواقيت الصلاة" && isWidthWide
-        views.setViewVisibility(R.id.widget_city_group, if (showCity) View.VISIBLE else View.GONE)
-        views.setTextViewText(R.id.widget_city_text, snapshot.cityName)
-        views.setTextColor(R.id.widget_city_text, p.secondaryText)
-        views.setInt(R.id.widget_city_icon, "setColorFilter", p.accentText)
-
-        views.setViewVisibility(R.id.widget_header_sep_city, if (showCity && snapshot.showDate) View.VISIBLE else View.GONE)
-        views.setInt(R.id.widget_header_sep_city, "setBackgroundColor", p.dividerColor)
-
-        views.setViewVisibility(R.id.widget_date_text, if (snapshot.showDate) View.VISIBLE else View.GONE)
+        views.setViewVisibility(R.id.widget_date_group, if (snapshot.showDate) View.VISIBLE else View.GONE)
         views.setTextViewText(R.id.widget_date_text, snapshot.shortHijriDate.ifBlank { snapshot.hijriDate })
-        views.setTextColor(R.id.widget_date_text, p.secondaryText)
+        views.setTextColor(R.id.widget_date_text, p.skyPrimaryText)
+        views.setInt(R.id.widget_date_icon, "setColorFilter", p.skyIconTint)
 
         val isWhiteDays = hijriDay in listOf(13, 14, 15)
         val showOccasionDot = snapshot.showDate && (isFriday || isWhiteDays)
@@ -296,29 +354,30 @@ object SalahWidgetLookRenderer {
             views.setContentDescription(R.id.widget_header_occasion_dot, if (isFriday) "يوم الجمعة" else "الأيام البيض")
         }
 
-        views.setInt(R.id.widget_refresh_btn, "setBackgroundResource", p.ctrlBgRes)
-        views.setInt(R.id.widget_settings_btn, "setBackgroundResource", p.ctrlBgRes)
-        views.setInt(R.id.widget_refresh_icon, "setColorFilter", p.headerIconTint)
-        views.setInt(R.id.widget_settings_icon, "setColorFilter", p.headerIconTint)
-        views.setInt(R.id.widget_header_divider, "setBackgroundColor", p.dividerColor)
+        val showCity = snapshot.cityName.isNotEmpty() && snapshot.cityName != "مواقيت الصلاة" && isWidthWide
+        views.setViewVisibility(R.id.widget_city_group, if (showCity) View.VISIBLE else View.GONE)
+        views.setTextViewText(R.id.widget_city_text, snapshot.cityName)
+        views.setTextColor(R.id.widget_city_text, p.skySecondaryText)
+        views.setInt(R.id.widget_city_icon, "setColorFilter", p.skyIconTint)
 
-        // B. Hero Mosque Art (downsampled & smoothly faded into card surface)
-        val mosqueBmp = if (isLookA) {
-            mosqueHeroBitmap(context, p.mosqueResId, p.surfaceColor, p.isDark, isWideSide = false, targetW = 320, targetH = 160)
-        } else {
-            mosqueHeroBitmap(context, p.mosqueResId, p.surfaceColor, p.isDark, isWideSide = true, targetW = 240, targetH = 150)
-        }
-        if (mosqueBmp != null) {
+        // B. Full-Bleed Bespoke Scenic Mosque Hero (rounded top corners baked in for all Android versions)
+        val heroBmp = buildScenicHeroBitmap(
+            context = context,
+            resId = p.mosqueResId,
+            panelColor = p.panelColor,
+            isDark = p.isDark,
+            isLookA = isLookA,
+            targetW = 384,
+            targetH = if (isLookA) 196 else 168
+        )
+        if (heroBmp != null) {
             views.setViewVisibility(R.id.widget_look_mosque_img, View.VISIBLE)
-            views.setImageViewBitmap(R.id.widget_look_mosque_img, mosqueBmp)
+            views.setImageViewBitmap(R.id.widget_look_mosque_img, heroBmp)
         } else {
             views.setViewVisibility(R.id.widget_look_mosque_img, View.GONE)
         }
 
-        if (!isLookA) {
-            views.setInt(R.id.widget_hero_side_divider, "setBackgroundColor", p.dividerColor)
-        }
-
+        // Hero prayer text + floating frosted countdown pill
         val nextPrayerLabel = snapshot.nextPrayerShortTitle
             .removePrefix("صلاة ")
             .trim()
@@ -329,11 +388,9 @@ object SalahWidgetLookRenderer {
             else -> "الصلاة القادمة"
         }
         views.setTextViewText(R.id.widget_next_prayer_kicker, kickerLabel)
+        views.setTextColor(R.id.widget_next_prayer_kicker, p.skyPrimaryText)
         if (isLookA) {
             views.setInt(R.id.widget_next_prayer_kicker, "setBackgroundResource", p.kickerBgRes)
-            views.setTextColor(R.id.widget_next_prayer_kicker, if (snapshot.isCountUp) p.accentText else p.secondaryBtnText)
-        } else {
-            views.setTextColor(R.id.widget_next_prayer_kicker, if (snapshot.isCountUp) p.accentText else p.secondaryText)
         }
 
         val heroPrayerName = if (snapshot.isCountUp && snapshot.currentPrayerDisplayLabel.isNotBlank()) {
@@ -342,12 +399,12 @@ object SalahWidgetLookRenderer {
             nextPrayerLabel
         }
         views.setTextViewText(R.id.widget_next_prayer_title, heroPrayerName)
-        views.setTextColor(R.id.widget_next_prayer_title, p.primaryText)
+        views.setTextColor(R.id.widget_next_prayer_title, p.skyPrimaryText)
 
-        val timerColor = if (snapshot.isCountUp) p.accentText else p.primaryText
-        views.setInt(R.id.widget_clock_icon, "setColorFilter", p.accentText)
-        views.setTextColor(R.id.widget_chronometer, timerColor)
-        views.setTextColor(R.id.widget_remaining_text, timerColor)
+        views.setInt(R.id.widget_countdown_pill, "setBackgroundResource", p.pillBgRes)
+        views.setInt(R.id.widget_clock_icon, "setColorFilter", p.pillIconTint)
+        views.setTextColor(R.id.widget_chronometer, p.pillTextColor)
+        views.setTextColor(R.id.widget_remaining_text, p.pillTextColor)
         SalahWidgetProvider.bindCountdown(views, snapshot)
         if (!forPreview) {
             SalahWidgetProvider.scheduleCountUpTransition(context, snapshot)
@@ -359,7 +416,7 @@ object SalahWidgetLookRenderer {
             snapshot.nextPrayerTime
         }
         views.setTextViewText(R.id.widget_next_prayer_time_badge, metaTimeText)
-        views.setTextColor(R.id.widget_next_prayer_time_badge, p.secondaryText)
+        views.setTextColor(R.id.widget_next_prayer_time_badge, p.skySecondaryText)
 
         val contextText = snapshot.prohibitedWindowBadge
         val showContext = snapshot.showContextBadge && contextText.isNotEmpty() && isWidthWide
@@ -369,55 +426,40 @@ object SalahWidgetLookRenderer {
             views.setTextColor(R.id.widget_context_badge, p.warningText)
         }
 
-        // C. Daily Progress ("X من 5 صلوات" + emerald rounded bar)
-        val showProgress = snapshot.showProgressBar
-        views.setViewVisibility(R.id.widget_progress_bar, if (showProgress) View.VISIBLE else View.GONE)
-        if (showProgress) {
-            val doneCount = snapshot.dailyPrayedCount.coerceIn(0, 5)
-            val pct = (doneCount * 100) / 5
-            views.setTextColor(R.id.widget_progress_title, p.secondaryText)
-            views.setTextViewText(
-                R.id.widget_progress_percent,
-                "${WidgetRenderHelper.toArabicDigits(doneCount)} من ٥ صلوات"
-            )
-            views.setTextColor(R.id.widget_progress_percent, p.accentText)
-            views.setImageViewBitmap(
-                R.id.widget_progress_bar_img,
-                WidgetSurfaceRenderer.progressBar(
-                    widthPx = if (isLookA) 360 else 200,
-                    heightPx = 16,
-                    progressPercent = pct,
-                    trackColor = p.progressTrack,
-                    fillColor = p.accentFill,
-                    isRtl = true
-                )
-            )
-        }
-
-        // Diamond divider
-        val showPrayers = showPrayersRoom && snapshot.prayerDisplay.equals("all_prayers", ignoreCase = true)
-        views.setViewVisibility(R.id.widget_schedule_divider_row, if (showPrayers) View.VISIBLE else View.GONE)
-        views.setInt(R.id.widget_schedule_divider_right, "setBackgroundColor", p.dividerColor)
-        views.setInt(R.id.widget_schedule_divider_left, "setBackgroundColor", p.dividerColor)
-        views.setInt(R.id.widget_schedule_diamond, "setColorFilter", p.accentText)
+        // C. Edge-to-Edge Glowing Emerald Progress Seam
+        val doneCount = snapshot.dailyPrayedCount.coerceIn(0, 5)
+        val pct = (doneCount * 100) / 5
+        views.setInt(R.id.widget_progress_bar_img, "setBackgroundColor", p.panelColor)
+        val seamBmp = buildProgressSeamBitmap(
+            widthPx = 360,
+            heightPx = 16,
+            progressPercent = pct,
+            panelColor = p.panelColor,
+            trackColor = p.progressTrack,
+            fillColor = p.accentFill,
+            glowColor = p.accentGlow,
+            isRtl = true
+        )
+        views.setImageViewBitmap(R.id.widget_progress_bar_img, seamBmp)
 
         if (isLookA) {
-            views.setViewVisibility(
-                R.id.widget_schedule_heading_row,
-                if (showPrayers && showScheduleHeadingRoom) View.VISIBLE else View.GONE
-            )
-            views.setInt(R.id.widget_schedule_heading_icon, "setColorFilter", p.accentText)
-            views.setTextColor(R.id.widget_schedule_heading_text, p.secondaryText)
+            val showProgress = snapshot.showProgressBar
+            views.setViewVisibility(R.id.widget_progress_bar, if (showProgress) View.VISIBLE else View.GONE)
+            if (showProgress) {
+                views.setTextColor(R.id.widget_progress_title, p.secondaryText)
+                views.setTextViewText(
+                    R.id.widget_progress_percent,
+                    "${WidgetRenderHelper.toArabicDigits(doneCount)} من ٥ صلوات"
+                )
+                views.setTextColor(R.id.widget_progress_percent, p.accentText)
+            }
         }
 
-        // D. 6-Prayer Row (same status marks ✓ / • and tap actions as current widget)
+        // D. Connected Timeline Prayer Strip
+        val showPrayers = showPrayersRoom && snapshot.prayerDisplay.equals("all_prayers", ignoreCase = true)
         views.setViewVisibility(R.id.widget_prayers_grid, if (showPrayers) View.VISIBLE else View.GONE)
         if (showPrayers) {
-            if (!isLookA) {
-                for (divId in intArrayOf(R.id.cell_div_1, R.id.cell_div_2, R.id.cell_div_3, R.id.cell_div_4, R.id.cell_div_5)) {
-                    views.setInt(divId, "setBackgroundColor", p.dividerColor)
-                }
-            }
+            views.setInt(R.id.widget_timeline_line, "setBackgroundColor", p.dividerColor)
 
             val highlightedKey = if (snapshot.isCountUp) {
                 snapshot.currentObligatoryPrayer.lowercase()
@@ -425,15 +467,7 @@ object SalahWidgetLookRenderer {
                 snapshot.activePrayer.lowercase()
             }
 
-            val cells = listOf(
-                LookCellSpec("fajr", "Fajr", "الفجر", snapshot.fajr, R.id.cell_fajr, R.id.text_fajr_name, R.id.widget_time_fajr, R.id.state_fajr, 1),
-                LookCellSpec("sunrise", "Sunrise", "الشروق", snapshot.sunrise, R.id.cell_sunrise, R.id.text_sunrise_name, R.id.widget_time_sunrise, R.id.state_sunrise, 2),
-                LookCellSpec("dhuhr", "Dhuhr", if (isFriday) "الجمعة" else "الظهر", snapshot.dhuhr, R.id.cell_dhuhr, R.id.text_dhuhr_name, R.id.widget_time_dhuhr, R.id.state_dhuhr, 3),
-                LookCellSpec("asr", "Asr", "العصر", snapshot.asr, R.id.cell_asr, R.id.text_asr_name, R.id.widget_time_asr, R.id.state_asr, 4),
-                LookCellSpec("maghrib", "Maghrib", "المغرب", snapshot.maghrib, R.id.cell_maghrib, R.id.text_maghrib_name, R.id.widget_time_maghrib, R.id.state_maghrib, 5),
-                LookCellSpec("isha", "Isha", "العشاء", snapshot.isha, R.id.cell_isha, R.id.text_isha_name, R.id.widget_time_isha, R.id.state_isha, 6)
-            )
-
+            val cells = buildTimelineCells(snapshot, isFriday)
             for (cell in cells) {
                 val isActive = cell.key.equals(highlightedKey, ignoreCase = true)
                 val isSunrise = cell.key == "sunrise"
@@ -463,59 +497,60 @@ object SalahWidgetLookRenderer {
                 }
 
                 when {
-                    isActive -> {
-                        views.setInt(cell.containerId, "setBackgroundResource", p.cellActiveBgRes)
-                        views.setTextColor(cell.nameId, p.activeCellTitle)
-                        views.setTextColor(cell.timeId, p.activeCellTime)
-                        views.setViewVisibility(cell.stateId, View.VISIBLE)
-                        views.setTextViewText(cell.stateId, if (isPrayed) "✓" else "•")
-                        views.setTextColor(cell.stateId, p.activeCellTitle)
-                    }
                     isPrayed -> {
-                        views.setInt(cell.containerId, "setBackgroundResource", p.cellActiveBgRes)
+                        views.setInt(cell.badgeId, "setBackgroundResource", p.badgePrayedBgRes)
+                        views.setViewVisibility(cell.checkId, View.VISIBLE)
+                        views.setInt(cell.checkId, "setColorFilter", p.checkIconTint)
                         views.setTextColor(cell.nameId, p.activeCellTitle)
-                        views.setTextColor(cell.timeId, p.activeCellTime)
-                        views.setViewVisibility(cell.stateId, View.VISIBLE)
-                        views.setTextViewText(cell.stateId, "✓")
-                        views.setTextColor(cell.stateId, p.activeCellTitle)
+                        views.setTextColor(cell.timeId, p.primaryText)
+                    }
+                    isActive -> {
+                        views.setInt(cell.badgeId, "setBackgroundResource", p.badgeActiveBgRes)
+                        views.setViewVisibility(cell.checkId, if (isSunrise) View.VISIBLE else View.GONE)
+                        if (isSunrise) {
+                            views.setInt(cell.checkId, "setColorFilter", p.sunriseIconTint)
+                        }
+                        views.setTextColor(cell.nameId, p.primaryText)
+                        views.setTextColor(cell.timeId, p.accentText)
                     }
                     isSunrise -> {
-                        views.setInt(cell.containerId, "setBackgroundResource", if (isLookA) p.cellIdleBgRes else 0)
+                        views.setInt(cell.badgeId, "setBackgroundResource", p.badgeFutureBgRes)
+                        views.setViewVisibility(cell.checkId, View.VISIBLE)
+                        views.setInt(cell.checkId, "setColorFilter", p.sunriseIconTint)
                         views.setTextColor(cell.nameId, p.mutedText)
-                        views.setTextColor(cell.timeId, p.secondaryText)
-                        views.setViewVisibility(cell.stateId, View.INVISIBLE)
+                        views.setTextColor(cell.timeId, p.mutedText)
                     }
                     isArrived -> {
-                        views.setInt(cell.containerId, "setBackgroundResource", if (isLookA) p.cellIdleBgRes else 0)
+                        views.setInt(cell.badgeId, "setBackgroundResource", p.badgeArrivedBgRes)
+                        views.setViewVisibility(cell.checkId, View.GONE)
                         views.setTextColor(cell.nameId, p.goldText)
                         views.setTextColor(cell.timeId, p.primaryText)
-                        views.setViewVisibility(cell.stateId, View.VISIBLE)
-                        views.setTextViewText(cell.stateId, "•")
-                        views.setTextColor(cell.stateId, p.goldText)
                     }
                     else -> {
-                        views.setInt(cell.containerId, "setBackgroundResource", if (isLookA) p.cellIdleBgRes else 0)
-                        views.setTextColor(cell.nameId, p.mutedText)
-                        views.setTextColor(cell.timeId, p.secondaryText)
-                        views.setViewVisibility(cell.stateId, View.INVISIBLE)
+                        views.setInt(cell.badgeId, "setBackgroundResource", p.badgeFutureBgRes)
+                        views.setViewVisibility(cell.checkId, View.GONE)
+                        views.setTextColor(cell.nameId, p.secondaryText)
+                        views.setTextColor(cell.timeId, p.mutedText)
                     }
                 }
             }
         }
 
-        // E. Dhikr section
-        val showDhikr = snapshot.showDhikr && snapshot.dhikrText.isNotBlank() && showDhikrRoom && !isWidthNarrow
-        views.setViewVisibility(R.id.widget_dhikr_section, if (showDhikr) View.VISIBLE else View.GONE)
-        if (showDhikr) {
-            views.setInt(R.id.widget_dhikr_line_right, "setBackgroundColor", p.dividerColor)
-            views.setInt(R.id.widget_dhikr_line_left, "setBackgroundColor", p.dividerColor)
-            views.setInt(R.id.widget_dhikr_icon, "setColorFilter", p.accentText)
-            views.setTextColor(R.id.widget_dhikr_label, p.secondaryText)
-            views.setTextViewText(R.id.widget_dhikr_text, snapshot.dhikrText)
-            views.setTextColor(R.id.widget_dhikr_text, p.primaryText)
+        // E. Dhikr section (Look A tall card)
+        if (isLookA) {
+            val showDhikr = snapshot.showDhikr && snapshot.dhikrText.isNotBlank() && showDhikrRoom && !isWidthNarrow
+            views.setViewVisibility(R.id.widget_dhikr_section, if (showDhikr) View.VISIBLE else View.GONE)
+            if (showDhikr) {
+                views.setInt(R.id.widget_dhikr_line_right, "setBackgroundColor", p.dividerColor)
+                views.setInt(R.id.widget_dhikr_line_left, "setBackgroundColor", p.dividerColor)
+                views.setInt(R.id.widget_dhikr_icon, "setColorFilter", p.accentText)
+                views.setTextColor(R.id.widget_dhikr_label, p.secondaryText)
+                views.setTextViewText(R.id.widget_dhikr_text, snapshot.dhikrText)
+                views.setTextColor(R.id.widget_dhikr_text, p.primaryText)
+            }
         }
 
-        // F. Bottom Action Bar
+        // F. Bottom Action Bar (Look A default, Look B only when resized tall >= 220dp)
         val showMarkPrayed = snapshot.showMarkPrayedBtn && showBottomRoom
         val showTasbeeh = snapshot.showSubhaBtn && showBottomRoom
         val showKhushu = snapshot.showKhushuBtn && showBottomRoom && !isWidthNarrow
@@ -595,22 +630,25 @@ object SalahWidgetLookRenderer {
     }
 
     /**
-     * Decodes an existing mosque JPEG with `inSampleSize` downsampling, center-crops it to
-     * a small RemoteViews-safe bitmap, and feathers it seamlessly into [surfaceColor].
+     * Renders the bespoke full-bleed twilight mosque scene with:
+     * - Rounded top corners baked directly into the bitmap (clean on pre-API 31 AND API 31+).
+     * - Night mode: moody deep-teal dusk glaze preserving golden arched lanterns + high-contrast top/left scrim.
+     * - Day mode: luminous airy mint-morning lift keeping mosque silhouette crisp under dark emerald ink.
+     * - Smooth bottom dissolve directly into [panelColor] so there is zero rectangular seam.
      */
-    internal fun mosqueHeroBitmap(
+    internal fun buildScenicHeroBitmap(
         context: Context,
         resId: Int,
-        surfaceColor: Int,
+        panelColor: Int,
         isDark: Boolean,
-        isWideSide: Boolean,
+        isLookA: Boolean,
         targetW: Int,
         targetH: Int
     ): Bitmap? {
-        val w = targetW.coerceIn(120, 360)
-        val h = targetH.coerceIn(80, 200)
-        val key = "m|$resId|$surfaceColor|$isDark|$isWideSide|$w|$h"
-        mosqueCache.get(key)?.let { if (!it.isRecycled) return it }
+        val w = targetW.coerceIn(240, 420)
+        val h = targetH.coerceIn(120, 220)
+        val key = "scenic|$resId|$panelColor|$isDark|$isLookA|$w|$h"
+        artCache.get(key)?.let { if (!it.isRecycled) return it }
 
         return try {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -624,91 +662,186 @@ object SalahWidgetLookRenderer {
 
             val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(out)
-            canvas.drawColor(surfaceColor)
 
-            // Center-crop source rect to avoid distortion
+            // Clip rounded top corners directly so pre-API 31 devices render cleanly without clipToOutline
+            val radius = (21f * (w / 320f)).coerceIn(16f, 32f)
+            val clipPath = Path().apply {
+                addRoundRect(
+                    RectF(0f, 0f, w.toFloat(), h.toFloat()),
+                    floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f),
+                    Path.Direction.CW
+                )
+            }
+            canvas.save()
+            canvas.clipPath(clipPath)
+            canvas.drawColor(panelColor)
+
+            // Center-crop favoring slightly right-anchored mosque and lower shoreline
             val srcRatio = raw.width.toFloat() / raw.height.toFloat().coerceAtLeast(1f)
             val dstRatio = w.toFloat() / h.toFloat()
             val srcRect = if (srcRatio > dstRatio) {
                 val cropW = (raw.height * dstRatio).toInt().coerceIn(1, raw.width)
-                val left = (raw.width - cropW) / 2
+                val biasRight = if (isLookA) 0.72f else 0.85f
+                val left = ((raw.width - cropW) * biasRight).toInt().coerceIn(0, raw.width - cropW)
                 Rect(left, 0, left + cropW, raw.height)
             } else {
                 val cropH = (raw.width / dstRatio).toInt().coerceIn(1, raw.height)
-                val top = (raw.height - cropH) / 2
+                val top = ((raw.height - cropH) * 0.45f).toInt().coerceIn(0, raw.height - cropH)
                 Rect(0, top, raw.width, top + cropH)
             }
 
+            // Day/Night harmonized tonal grading (zero muddy wash)
+            val cm = if (isDark) {
+                ColorMatrix(
+                    floatArrayOf(
+                        0.86f, 0f, 0f, 0f, -6f,
+                        0f, 0.96f, 0f, 0f, 2f,
+                        0f, 0f, 0.98f, 0f, 4f,
+                        0f, 0f, 0f, 1f, 0f
+                    )
+                )
+            } else {
+                // Bright, airy mint-morning lift so dark emerald ink reads sharply over the sky
+                ColorMatrix(
+                    floatArrayOf(
+                        0.72f, 0.08f, 0.06f, 0f, 62f,
+                        0.06f, 0.78f, 0.08f, 0f, 68f,
+                        0.05f, 0.09f, 0.74f, 0f, 66f,
+                        0f, 0f, 0f, 1f, 0f
+                    )
+                )
+            }
             val imgPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                alpha = if (isDark) {
-                    if (isWideSide) 168 else 120
-                } else {
-                    if (isWideSide) 140 else 95
-                }
+                colorFilter = ColorMatrixColorFilter(cm)
             }
             canvas.drawBitmap(raw, srcRect, Rect(0, 0, w, h), imgPaint)
             if (raw != out) {
                 raw.recycle()
             }
 
-            val fadePaint = Paint(Paint.ANTI_ALIAS_FLAG)
-            if (isWideSide) {
-                // Fade heavily from RIGHT (toward countdown text) to clear mosque on LEFT
-                fadePaint.shader = LinearGradient(
-                    0f, 0f, w.toFloat(), 0f,
-                    intArrayOf(
-                        withAlpha(surfaceColor, 40),
-                        withAlpha(surfaceColor, 90),
-                        withAlpha(surfaceColor, 225),
-                        surfaceColor
-                    ),
-                    floatArrayOf(0f, 0.42f, 0.80f, 1f),
-                    Shader.TileMode.CLAMP
-                )
-                canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), fadePaint)
-            } else {
-                // Look A: wash center behind centered text for high readability, show silhouette on sides
-                fadePaint.shader = LinearGradient(
-                    0f, 0f, w.toFloat(), 0f,
-                    intArrayOf(
-                        withAlpha(surfaceColor, 60),
-                        withAlpha(surfaceColor, 185),
-                        withAlpha(surfaceColor, 200),
-                        withAlpha(surfaceColor, 110)
-                    ),
-                    floatArrayOf(0f, 0.30f, 0.70f, 1f),
-                    Shader.TileMode.CLAMP
-                )
-                canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), fadePaint)
-            }
-
-            // Soft top & bottom vertical feathering into card surface
-            val topFade = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            // 1. Subtle teal-harmonizing sky scrim for crisp header contrast
+            val topScrimColor = if (isDark) 0xFF041A1E.toInt() else 0xFFEDF6F3.toInt()
+            val topScrim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 shader = LinearGradient(
-                    0f, 0f, 0f, h * 0.28f,
-                    intArrayOf(surfaceColor, withAlpha(surfaceColor, 0)),
-                    null,
+                    0f, 0f, 0f, h * 0.42f,
+                    intArrayOf(
+                        withAlpha(topScrimColor, if (isDark) 138 else 160),
+                        withAlpha(topScrimColor, if (isDark) 58 else 72),
+                        withAlpha(topScrimColor, 0)
+                    ),
+                    floatArrayOf(0f, 0.55f, 1f),
                     Shader.TileMode.CLAMP
                 )
             }
-            canvas.drawRect(0f, 0f, w.toFloat(), h * 0.28f, topFade)
+            canvas.drawRect(0f, 0f, w.toFloat(), h * 0.42f, topScrim)
 
+            // 2. Gentle open-sky readability veil (keeps the mosque crisp & vivid!)
+            val sideScrimColor = if (isDark) 0xFF052024.toInt() else 0xFFEEF6F3.toInt()
+            val sideScrim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = if (isLookA) {
+                    LinearGradient(
+                        0f, h * 0.25f, 0f, h * 0.85f,
+                        intArrayOf(
+                            withAlpha(sideScrimColor, 0),
+                            withAlpha(sideScrimColor, if (isDark) 78 else 96),
+                            withAlpha(sideScrimColor, if (isDark) 96 else 112),
+                            withAlpha(sideScrimColor, 0)
+                        ),
+                        floatArrayOf(0f, 0.35f, 0.72f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                } else {
+                    LinearGradient(
+                        0f, 0f, w.toFloat(), 0f,
+                        intArrayOf(
+                            withAlpha(sideScrimColor, if (isDark) 104 else 118),
+                            withAlpha(sideScrimColor, if (isDark) 62 else 74),
+                            withAlpha(sideScrimColor, 0)
+                        ),
+                        floatArrayOf(0f, 0.52f, 0.78f),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+            }
+            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), sideScrim)
+
+            // 3. Silky-smooth bottom dissolve directly into the lower panel surface (zero hard seam)
             val bottomFade = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 shader = LinearGradient(
-                    0f, h * 0.72f, 0f, h.toFloat(),
-                    intArrayOf(withAlpha(surfaceColor, 0), surfaceColor),
-                    null,
+                    0f, h * 0.70f, 0f, h.toFloat(),
+                    intArrayOf(
+                        withAlpha(panelColor, 0),
+                        withAlpha(panelColor, 145),
+                        panelColor
+                    ),
+                    floatArrayOf(0f, 0.65f, 1f),
                     Shader.TileMode.CLAMP
                 )
             }
-            canvas.drawRect(0f, h * 0.72f, w.toFloat(), h.toFloat(), bottomFade)
+            canvas.drawRect(0f, h * 0.70f, w.toFloat(), h.toFloat(), bottomFade)
 
-            mosqueCache.put(key, out)
+            canvas.restore()
+            artCache.put(key, out)
             out
         } catch (e: Exception) {
-            Log.w(TAG, "Failed rendering mosque hero bitmap", e)
+            Log.w(TAG, "Failed rendering scenic mosque hero bitmap", e)
             null
         }
+    }
+
+    /**
+     * Draws the crisp edge-to-edge emerald progress seam with a glowing circular tip dot.
+     * Size: ~23 KB ARGB_8888 (tiny IPC footprint).
+     */
+    internal fun buildProgressSeamBitmap(
+        widthPx: Int,
+        heightPx: Int,
+        progressPercent: Int,
+        panelColor: Int,
+        trackColor: Int,
+        fillColor: Int,
+        glowColor: Int,
+        isRtl: Boolean
+    ): Bitmap {
+        val w = widthPx.coerceIn(180, 480)
+        val h = heightPx.coerceIn(12, 24)
+        val pct = progressPercent.coerceIn(0, 100)
+        val key = "seam|$w|$h|$pct|$panelColor|$trackColor|$fillColor|$glowColor|$isRtl"
+        artCache.get(key)?.let { if (!it.isRecycled) return it }
+
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        canvas.drawColor(panelColor)
+
+        val cy = h / 2f
+        val barH = (h * 0.28f).coerceAtLeast(3.5f)
+        val top = cy - barH / 2f
+        val bottom = cy + barH / 2f
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        // Track line edge-to-edge
+        paint.color = trackColor
+        canvas.drawRect(0f, top, w.toFloat(), bottom, paint)
+
+        // Keep a tasteful minimal emerald stub (7%) so the glowing progress knob always anchors the seam
+        val frac = (pct / 100f).coerceIn(0.07f, 0.985f)
+        val tipX = if (isRtl) w * (1f - frac) else w * frac
+
+        paint.color = fillColor
+        if (isRtl) {
+            canvas.drawRect(tipX, top, w.toFloat(), bottom, paint)
+        } else {
+            canvas.drawRect(0f, top, tipX, bottom, paint)
+        }
+
+        // Subtle luminous halo + bright knob at the progress tip
+        paint.color = withAlpha(glowColor, 95)
+        canvas.drawCircle(tipX, cy, h * 0.44f, paint)
+        paint.color = glowColor
+        canvas.drawCircle(tipX, cy, h * 0.27f, paint)
+
+        artCache.put(key, out)
+        return out
     }
 
     private fun calculateInSampleSize(srcW: Int, srcH: Int, reqW: Int, reqH: Int): Int {
@@ -727,7 +860,7 @@ object SalahWidgetLookRenderer {
         return Color.argb(alpha.coerceIn(0, 255), Color.red(color), Color.green(color), Color.blue(color))
     }
 
-    private fun stripMeridiem(raw: String): String {
+    internal fun stripMeridiem(raw: String): String {
         return raw.replace(Regex("""\s*[صم]\s*$"""), "")
             .replace(Regex("""\s*(AM|PM)\s*$""", RegexOption.IGNORE_CASE), "")
             .trim()
