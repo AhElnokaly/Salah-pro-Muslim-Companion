@@ -10,13 +10,18 @@ import {
   QuranKhatma,
   VoluntaryPrayerLog,
 } from '../../types';
-import { safeSetItem, safeGetJSON, safeGetItem } from '../../utils/storage';
+import { safeGetJSON, safeGetItem } from '../../utils/storage';
 import { formatDateKey } from '../../utils/prayerDayBoundary';
 import { getDashboardSectionsConfig } from '../dashboard/dashboardSections';
 import { CURRENT_RELEASE } from '../../data/changelog';
-import { sanitizeAlarmsForExport, sanitizeAlarmsForRestore } from '../../utils/backupAlarmUtils';
+import { sanitizeAlarmsForExport } from '../../utils/backupAlarmUtils';
 import { clearWorshipArchive } from '../../domain/worshipLogging';
 import { toArabicNumbers } from '../../utils/hijri';
+import {
+  MAX_BACKUP_BYTES,
+  commitBackupAtomically,
+  validateAndPrepareBackup,
+} from '../../utils/backupImport';
 
 interface BackupSettingsTabProps {
   settings: AppSettings;
@@ -83,16 +88,25 @@ export default function BackupSettingsTab({
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    e.target.value = '';
+    if (file.size > MAX_BACKUP_BYTES) {
+      setShowImportResult('حجم ملف النسخ الاحتياطي يتجاوز الحد الأقصى المسموح به (5 ميجابايت). لم يتم تغيير أي بيانات.');
+      return;
+    }
     const reader = new FileReader();
     reader.onload = (event) => {
-      const content = event.target?.result as string;
-      if (content) {
+      const content = event.target?.result;
+      if (typeof content === 'string') {
         setImportText(content);
         handleImportData(content);
+      } else {
+        setShowImportResult('تعذر قراءة محتوى الملف. لم يتم تغيير أي بيانات.');
       }
     };
+    reader.onerror = () => {
+      setShowImportResult('تعذر قراءة الملف المحدد. لم يتم تغيير أي بيانات.');
+    };
     reader.readAsText(file);
-    e.target.value = '';
   };
 
   const handleExportData = () => {
@@ -163,140 +177,76 @@ export default function BackupSettingsTab({
 
   const handleImportData = (contentToImport?: string) => {
     try {
-      const rawText = contentToImport || importText;
-      if (!rawText || !rawText.trim()) {
-        setShowImportResult('يرجى اختيار ملف أو لصق نص النسخ الاحتياطي أولاً.');
-        return;
-      }
-      const data = JSON.parse(rawText);
-      if (!data || typeof data !== 'object') {
-        setShowImportResult('الصيغة غير صحيحة. يرجى التأكد من نسخ ملف النسخ الاحتياطي الأصلي بالكامل.');
+      const rawText = contentToImport !== undefined ? contentToImport : importText;
+
+      // 1. Parse and validate the entire payload in memory before touching storage or React state.
+      const preparedResult = validateAndPrepareBackup(rawText);
+      if (preparedResult.ok === false) {
+        setShowImportResult(preparedResult.error);
         return;
       }
 
-      let restoredCount = 0;
+      if (typeof localStorage === 'undefined') {
+        setShowImportResult('مساحة التخزين غير متاحة حالياً. لم يتم تغيير أي بيانات.');
+        return;
+      }
 
-      if (data.settings) {
-        setSettings(data.settings);
-        safeSetItem('mc_settings', JSON.stringify(data.settings));
-        safeSetItem('salah_settings', JSON.stringify(data.settings));
-        restoredCount++;
+      // 2. Write all target keys atomically with snapshot & rollback on any write failure.
+      const prepared = preparedResult.value;
+      const commitResult = commitBackupAtomically(prepared, localStorage);
+      if (commitResult.ok === false) {
+        setShowImportResult(commitResult.error);
+        return;
       }
-      if (data.prayerLogs) {
-        setPrayerLogs(data.prayerLogs);
-        safeSetItem('mc_prayer_logs', JSON.stringify(data.prayerLogs));
-        restoredCount++;
+
+      // 3. Apply React state updates and side-effect events only after all storage writes succeed.
+      const { stateUpdates } = prepared;
+      if (stateUpdates.settings) setSettings(stateUpdates.settings);
+      if (stateUpdates.prayerLogs) setPrayerLogs(stateUpdates.prayerLogs);
+      if (stateUpdates.pendingQadaPrayers) setPendingQadaPrayers(stateUpdates.pendingQadaPrayers);
+      if (stateUpdates.voluntaryPrayerLogs && setVoluntaryPrayerLogs) {
+        setVoluntaryPrayerLogs(stateUpdates.voluntaryPrayerLogs);
       }
-      if (data.pendingQadaPrayers) {
-        setPendingQadaPrayers(data.pendingQadaPrayers);
-        safeSetItem('mc_pending_qada', JSON.stringify(data.pendingQadaPrayers));
-        restoredCount++;
-      }
-      if (data.voluntaryPrayerLogs && setVoluntaryPrayerLogs) {
-        setVoluntaryPrayerLogs(data.voluntaryPrayerLogs);
-        safeSetItem('mc_voluntary_prayer_logs', JSON.stringify(data.voluntaryPrayerLogs));
-        restoredCount++;
-      }
-      if (data.fastingLogs) {
-        setFastingLogs(data.fastingLogs);
-        safeSetItem('mc_fasting_logs', JSON.stringify(data.fastingLogs));
-        restoredCount++;
-      }
-      if (data.ramadanQada) {
-        setRamadanQada(data.ramadanQada);
-        safeSetItem('mc_ramadan_qada', JSON.stringify(data.ramadanQada));
-        restoredCount++;
-      }
-      if (data.quranSessions) {
-        setQuranSessions(data.quranSessions);
-        safeSetItem('mc_quran_sessions', JSON.stringify(data.quranSessions));
-        restoredCount++;
-      }
-      if (data.khatmat) {
-        setKhatmat(data.khatmat);
-        safeSetItem('mc_khatmat', JSON.stringify(data.khatmat));
-        restoredCount++;
-      }
-      if (
-        data.prayerLogs ||
-        data.pendingQadaPrayers ||
-        data.voluntaryPrayerLogs ||
-        data.fastingLogs ||
-        data.ramadanQada ||
-        data.quranSessions ||
-        data.khatmat
-      ) {
+      if (stateUpdates.fastingLogs) setFastingLogs(stateUpdates.fastingLogs);
+      if (stateUpdates.ramadanQada) setRamadanQada(stateUpdates.ramadanQada);
+      if (stateUpdates.quranSessions) setQuranSessions(stateUpdates.quranSessions);
+      if (stateUpdates.khatmat) setKhatmat(stateUpdates.khatmat);
+      if (prepared.shouldClearWorshipArchive) {
         clearWorshipArchive();
       }
-      if (data.dhikrLogs && setDhikrLogs) {
-        setDhikrLogs(data.dhikrLogs);
-        safeSetItem('mc_dhikr_logs', JSON.stringify(data.dhikrLogs));
-        restoredCount++;
-      }
-      if (data.customDuas) {
-        setCustomDuas(data.customDuas);
-        safeSetItem('mc_custom_duas', JSON.stringify(data.customDuas));
-        restoredCount++;
-      }
-
-      if (data.customTasbeehs) {
-        safeSetItem('mc_custom_tasbeehs', JSON.stringify(data.customTasbeehs));
-        restoredCount++;
-      }
-      if (data.favoriteDhikrCategories) {
-        safeSetItem('mc_favorite_dhikr_categories', JSON.stringify(data.favoriteDhikrCategories));
-        restoredCount++;
-      }
-      if (data.favoriteDhikrs) {
-        safeSetItem('mc_favorite_dhikrs', JSON.stringify(data.favoriteDhikrs));
-        restoredCount++;
-      }
-      if (data.fridayChecklist) {
-        safeSetItem('mc_friday_checklist', JSON.stringify(data.fridayChecklist));
-        restoredCount++;
-      }
-
-      if (data.quranJuzProgress) {
-        safeSetItem('quran_juz_progress', JSON.stringify(data.quranJuzProgress));
-        restoredCount++;
-      }
-      if (data.quranRoutines) {
-        safeSetItem('quran_routines', JSON.stringify(data.quranRoutines));
-        restoredCount++;
-      }
-      if (data.qiyamJournalHistory) {
-        safeSetItem('qiyam_journal_history', JSON.stringify(data.qiyamJournalHistory));
-        restoredCount++;
-      }
-
-      if (data.customAlarms && Array.isArray(data.customAlarms)) {
-        const sanitizedAlarms = sanitizeAlarmsForRestore(data.customAlarms);
-        safeSetItem('salah_custom_alarms', JSON.stringify(sanitizedAlarms));
+      if (stateUpdates.dhikrLogs && setDhikrLogs) setDhikrLogs(stateUpdates.dhikrLogs);
+      if (stateUpdates.customDuas) setCustomDuas(stateUpdates.customDuas);
+      if (stateUpdates.sanitizedAlarms) {
         try {
-          window.dispatchEvent(new CustomEvent('custom-alarms-changed', { detail: sanitizedAlarms }));
+          window.dispatchEvent(
+            new CustomEvent('custom-alarms-changed', { detail: stateUpdates.sanitizedAlarms })
+          );
         } catch (_e) {}
-        restoredCount++;
       }
-      if (data.spiritualAlerts) {
-        safeSetItem('salah_alerts', JSON.stringify(data.spiritualAlerts));
-        restoredCount++;
+      if (stateUpdates.fajrMuezzin && setFajrMuezzin) {
+        setFajrMuezzin(stateUpdates.fajrMuezzin);
+        try {
+          window.dispatchEvent(
+            new CustomEvent('salah-muezzin-changed', {
+              detail: { key: 'salah_fajr_muezzin', value: stateUpdates.fajrMuezzin },
+            })
+          );
+        } catch (_e) {}
       }
-      if (data.soundModes) {
-        safeSetItem('salah_sound_modes', JSON.stringify(data.soundModes));
-        restoredCount++;
-      }
-      if (data.audioPreferences) {
-        if (data.audioPreferences.fajrMuezzin && setFajrMuezzin) {
-          setFajrMuezzin(data.audioPreferences.fajrMuezzin);
-          safeSetItem('salah_fajr_muezzin', data.audioPreferences.fajrMuezzin);
-        }
-        if (data.audioPreferences.generalMuezzin && setGeneralMuezzin) {
-          setGeneralMuezzin(data.audioPreferences.generalMuezzin);
-          safeSetItem('salah_general_muezzin', data.audioPreferences.generalMuezzin);
-        }
+      if (stateUpdates.generalMuezzin && setGeneralMuezzin) {
+        setGeneralMuezzin(stateUpdates.generalMuezzin);
+        try {
+          window.dispatchEvent(
+            new CustomEvent('salah-muezzin-changed', {
+              detail: { key: 'salah_general_muezzin', value: stateUpdates.generalMuezzin },
+            })
+          );
+        } catch (_e) {}
       }
 
-      setShowImportResult(`تم استعادة البيانات بنجاح (${toArabicNumbers(restoredCount)} أقسام مجمعة).`);
+      setShowImportResult(
+        `تم استعادة البيانات بنجاح (${toArabicNumbers(commitResult.restoredCount)} أقسام مجمعة).`
+      );
     } catch (e) {
       console.error('Error importing backup data:', e);
       setShowImportResult('حدث خطأ أثناء قراءة ملف النسخة الاحتياطية. يرجى التأكد من صحة النص.');

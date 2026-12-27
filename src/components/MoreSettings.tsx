@@ -467,7 +467,7 @@ export default function MoreSettings({
   const activeSectionMeta = consolidatedSections.find((s) => s.id === resolved.page);
 
   return (
-    <div id="settings-root" className="w-full max-w-3xl mx-auto pb-8 text-right" dir="rtl">
+    <div id="settings-root" className="w-full max-w-3xl mx-auto pb-16 sm:pb-12 text-right" dir="rtl">
       {resolved.page === 'hub' ? (
         <div key="settings-hub" className={`space-y-4 ${transitionAnimClass}`}>
           {/* Slim Hero Control Center + Direct Inline Toggles */}
@@ -723,7 +723,7 @@ export default function MoreSettings({
       ) : (
         <div key={`settings-section-${resolved.page}`} className={`space-y-4 ${transitionAnimClass}`}>
           {/* Persistent 1-Tap Category Navigation Strip (jump directly between all 4 settings sections) */}
-          <div className="sticky top-[54px] z-20 bg-surface-page/95 backdrop-blur-md pt-1 pb-2 -mx-1 px-1 space-y-2">
+          <div className="sticky top-[56px] z-20 bg-surface-page/95 backdrop-blur-md pt-1 pb-2 -mx-1 px-1">
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar p-1.5 rounded-[var(--radius-card)] bg-surface-card border border-line shadow-xs">
               <button
                 type="button"
@@ -758,112 +758,112 @@ export default function MoreSettings({
                 );
               })}
             </div>
+          </div>
 
-            {/* Active Page Header + Sub-Section Switcher (when applicable) */}
-            {activeSectionMeta && (
-              <div className="px-1 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span
-                      className={`w-8 h-8 rounded-[var(--radius-row)] border flex items-center justify-center shrink-0 ${activeSectionMeta.iconClass}`}
-                    >
-                      <activeSectionMeta.icon className="w-4 h-4" aria-hidden="true" />
-                    </span>
-                    <div className="min-w-0">
-                      <h2 className="text-sm sm:text-base font-black text-text-primary truncate">
-                        {activeSectionMeta.title}
-                      </h2>
-                      <p className="text-[11px] font-medium text-text-muted truncate">
-                        {activeSectionMeta.mergedItemsLabel}
-                      </p>
-                    </div>
+          {/* Active Page Header + Sub-Section Switcher (scrolls naturally to preserve viewport height) */}
+          {activeSectionMeta && (
+            <div className="px-1 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    className={`w-9 h-9 rounded-[var(--radius-row)] border flex items-center justify-center shrink-0 ${activeSectionMeta.iconClass}`}
+                  >
+                    <activeSectionMeta.icon className="w-4.5 h-4.5" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <h2 className="text-sm sm:text-base font-black text-text-primary truncate">
+                      {activeSectionMeta.title}
+                    </h2>
+                    <p className="text-[11px] font-medium text-text-muted truncate">
+                      {activeSectionMeta.mergedItemsLabel}
+                    </p>
                   </div>
                 </div>
-
-                {/* Inner segmented switchers for multi-part consolidated sections */}
-                {resolved.page === 'worship' && (
-                  <div className="grid grid-cols-2 gap-1.5 p-1 rounded-[var(--radius-row)] bg-surface-raised border border-line">
-                    <button
-                      type="button"
-                      onClick={() => setSubTab('prayer')}
-                      className={`min-h-10 px-3 py-1.5 rounded-[var(--radius-row)] text-xs font-black transition-colors cursor-pointer whitespace-nowrap ${
-                        resolved.worshipView === 'prayer_calendar'
-                          ? 'bg-surface-card text-accent-text shadow-xs border border-line'
-                          : 'text-text-secondary hover:text-text-primary'
-                      }`}
-                    >
-                      المواقيت والمذهب والتقويم
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSubTab('location')}
-                      className={`min-h-10 px-3 py-1.5 rounded-[var(--radius-row)] text-xs font-black transition-colors cursor-pointer whitespace-nowrap ${
-                        resolved.worshipView === 'location'
-                          ? 'bg-surface-card text-accent-text shadow-xs border border-line'
-                          : 'text-text-secondary hover:text-text-primary'
-                      }`}
-                    >
-                      الموقع والـ GPS
-                    </button>
-                  </div>
-                )}
-
-                {resolved.page === 'notifications' && (
-                  <div className="grid grid-cols-2 gap-1.5 p-1 rounded-[var(--radius-row)] bg-surface-raised border border-line">
-                    <button
-                      type="button"
-                      onClick={() => setSubTab('adhan')}
-                      className={`min-h-10 px-3 py-1.5 rounded-[var(--radius-row)] text-xs font-black transition-colors cursor-pointer whitespace-nowrap ${
-                        resolved.notifView === 'adhan'
-                          ? 'bg-surface-card text-accent-text shadow-xs border border-line'
-                          : 'text-text-secondary hover:text-text-primary'
-                      }`}
-                    >
-                      أصوات الأذان والمؤذنين
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSubTab('smartNotifications')}
-                      className={`min-h-10 px-3 py-1.5 rounded-[var(--radius-row)] text-xs font-black transition-colors cursor-pointer whitespace-nowrap ${
-                        resolved.notifView === 'smartNotifications'
-                          ? 'bg-surface-card text-accent-text shadow-xs border border-line'
-                          : 'text-text-secondary hover:text-text-primary'
-                      }`}
-                    >
-                      الإشعارات الذكية والورد
-                    </button>
-                  </div>
-                )}
-
-                {resolved.page === 'data' && (
-                  <div className="grid grid-cols-2 gap-1.5 p-1 rounded-[var(--radius-row)] bg-surface-raised border border-line">
-                    <button
-                      type="button"
-                      onClick={() => setSubTab('qada')}
-                      className={`min-h-10 px-3 py-1.5 rounded-[var(--radius-row)] text-xs font-black transition-colors cursor-pointer whitespace-nowrap ${
-                        resolved.dataView === 'qada_duas'
-                          ? 'bg-surface-card text-accent-text shadow-xs border border-line'
-                          : 'text-text-secondary hover:text-text-primary'
-                      }`}
-                    >
-                      القضاء والأدعية المخصصة
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSubTab('backup')}
-                      className={`min-h-10 px-3 py-1.5 rounded-[var(--radius-row)] text-xs font-black transition-colors cursor-pointer whitespace-nowrap ${
-                        resolved.dataView === 'backup'
-                          ? 'bg-surface-card text-accent-text shadow-xs border border-line'
-                          : 'text-text-secondary hover:text-text-primary'
-                      }`}
-                    >
-                      النسخ الاحتياطي والاسترداد
-                    </button>
-                  </div>
-                )}
               </div>
-            )}
-          </div>
+
+              {/* Inner segmented switchers for multi-part consolidated sections */}
+              {resolved.page === 'worship' && (
+                <div className="grid grid-cols-2 gap-1.5 p-1 rounded-[var(--radius-row)] bg-surface-raised border border-line">
+                  <button
+                    type="button"
+                    onClick={() => setSubTab('prayer')}
+                    className={`min-h-10 min-w-0 px-2.5 py-1.5 rounded-[var(--radius-row)] text-[11.5px] sm:text-xs font-black transition-colors cursor-pointer truncate ${
+                      resolved.worshipView === 'prayer_calendar'
+                        ? 'bg-surface-card text-accent-text shadow-xs border border-line'
+                        : 'text-text-secondary hover:text-text-primary'
+                    }`}
+                  >
+                    المواقيت والتقويم
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSubTab('location')}
+                    className={`min-h-10 min-w-0 px-2.5 py-1.5 rounded-[var(--radius-row)] text-[11.5px] sm:text-xs font-black transition-colors cursor-pointer truncate ${
+                      resolved.worshipView === 'location'
+                        ? 'bg-surface-card text-accent-text shadow-xs border border-line'
+                        : 'text-text-secondary hover:text-text-primary'
+                    }`}
+                  >
+                    الموقع والـ GPS
+                  </button>
+                </div>
+              )}
+
+              {resolved.page === 'notifications' && (
+                <div className="grid grid-cols-2 gap-1.5 p-1 rounded-[var(--radius-row)] bg-surface-raised border border-line">
+                  <button
+                    type="button"
+                    onClick={() => setSubTab('adhan')}
+                    className={`min-h-10 min-w-0 px-2.5 py-1.5 rounded-[var(--radius-row)] text-[11.5px] sm:text-xs font-black transition-colors cursor-pointer truncate ${
+                      resolved.notifView === 'adhan'
+                        ? 'bg-surface-card text-accent-text shadow-xs border border-line'
+                        : 'text-text-secondary hover:text-text-primary'
+                    }`}
+                  >
+                    الأذان والمؤذنون
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSubTab('smartNotifications')}
+                    className={`min-h-10 min-w-0 px-2.5 py-1.5 rounded-[var(--radius-row)] text-[11.5px] sm:text-xs font-black transition-colors cursor-pointer truncate ${
+                      resolved.notifView === 'smartNotifications'
+                        ? 'bg-surface-card text-accent-text shadow-xs border border-line'
+                        : 'text-text-secondary hover:text-text-primary'
+                    }`}
+                  >
+                    الإشعارات الذكية
+                  </button>
+                </div>
+              )}
+
+              {resolved.page === 'data' && (
+                <div className="grid grid-cols-2 gap-1.5 p-1 rounded-[var(--radius-row)] bg-surface-raised border border-line">
+                  <button
+                    type="button"
+                    onClick={() => setSubTab('qada')}
+                    className={`min-h-10 min-w-0 px-2.5 py-1.5 rounded-[var(--radius-row)] text-[11.5px] sm:text-xs font-black transition-colors cursor-pointer truncate ${
+                      resolved.dataView === 'qada_duas'
+                        ? 'bg-surface-card text-accent-text shadow-xs border border-line'
+                        : 'text-text-secondary hover:text-text-primary'
+                    }`}
+                  >
+                    القضاء والأدعية
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSubTab('backup')}
+                    className={`min-h-10 min-w-0 px-2.5 py-1.5 rounded-[var(--radius-row)] text-[11.5px] sm:text-xs font-black transition-colors cursor-pointer truncate ${
+                      resolved.dataView === 'backup'
+                        ? 'bg-surface-card text-accent-text shadow-xs border border-line'
+                        : 'text-text-secondary hover:text-text-primary'
+                    }`}
+                  >
+                    النسخ الاحتياطي
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Consolidated Page Body */}
           {resolved.page === 'worship' && (

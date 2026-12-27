@@ -423,6 +423,7 @@ export const PrayerTimesView: React.FC<PrayerTimesViewProps> = ({
               onTogglePlayAthan={() => handleRowTogglePlay(pName, arabicName, activeMuezzinId, prayerVolume)}
               onOpenDuhaModal={() => setShowDuhaModal(true)}
               onOpenNightPrayersModal={() => setShowNightPrayersModal(true)}
+              onUpdateOffset={(amount) => onUpdateOffset(pName, amount)}
               onOpenPrayerSettings={() => {
                 if (onNavigateTab) {
                   onNavigateTab('settings', 'prayer');

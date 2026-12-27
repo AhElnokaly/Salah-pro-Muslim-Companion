@@ -232,7 +232,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           />
           <Bell className="w-4 h-4" aria-hidden="true" />
           {typeof notificationsCount === 'number' && notificationsCount > 0 ? (
-            <span className="absolute -top-1 -end-1 min-w-5 h-5 px-1 bg-danger text-white dark:text-surface-page text-sm leading-none font-bold rounded-full flex items-center justify-center border-2 border-surface-card z-10">
+            <span className="absolute -top-1.5 -end-1.5 min-w-[18px] h-[18px] px-1 bg-danger text-white dark:text-surface-page text-[10px] leading-none font-black tabular-nums rounded-full flex items-center justify-center border-2 border-surface-card z-10 pointer-events-none">
               {notificationsCount > 9 ? '+9' : notificationsCount}
             </span>
           ) : null}

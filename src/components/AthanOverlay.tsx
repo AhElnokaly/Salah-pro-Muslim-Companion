@@ -619,117 +619,130 @@ export default function AthanOverlay({
         className="absolute inset-0 bg-[radial-gradient(circle_at_50%_40%,rgba(217,179,102,0.14),transparent_58%)] pointer-events-none"
       />
 
-      {/* Top Bar: Brand Logo + Prayer Title + Settings & Quiet Controls */}
-      <header className="relative z-10 w-full max-w-xl mx-auto flex items-center justify-between gap-2.5 pb-3 border-b border-amber-200/15 shrink-0">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-9 h-9 rounded-[var(--radius-row)] overflow-hidden border border-amber-200/25 bg-white/[0.06] shrink-0">
-            <img
-              src={companionIcon}
-              alt="هِمَّتِي"
-              onError={(e) => {
-                (e.currentTarget as HTMLImageElement).src = '/images/logo.jpg';
-              }}
-              className="w-full h-full object-cover select-none"
-              referrerPolicy="no-referrer"
-            />
+      {/* Top Bar: Brand Logo + Prayer Title + Primary Quick Controls */}
+      <header className="relative z-10 w-full max-w-xl mx-auto pb-3 border-b border-amber-200/15 shrink-0 space-y-2.5">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            <div className="w-10 h-10 rounded-[var(--radius-row)] overflow-hidden border border-amber-200/30 bg-white/[0.06] shrink-0">
+              <img
+                src={companionIcon}
+                alt="هِمَّتِي"
+                onError={(e) => {
+                  (e.currentTarget as HTMLImageElement).src = '/images/logo.jpg';
+                }}
+                className="w-full h-full object-cover select-none"
+                referrerPolicy="no-referrer"
+              />
+            </div>
+            <div className="min-w-0 flex-1 text-right">
+              <span className="text-[11px] font-bold text-amber-200/90 block leading-tight whitespace-nowrap truncate">
+                {isSunrise ? 'تنبيه الشروق' : 'حان الآن نداء الصلاة'}
+              </span>
+              <h2 className="text-sm sm:text-base font-black text-white leading-snug flex items-center gap-2 min-w-0">
+                <span className="truncate">{isSunrise ? 'شروق الشمس' : `صلاة ${prayerName}`}</span>
+                {formattedTime && (
+                  <span className="text-xs font-bold text-amber-300 tabular-nums shrink-0">
+                    {formattedTime}
+                  </span>
+                )}
+              </h2>
+            </div>
           </div>
-          <div className="min-w-0 text-right">
-            <span className="text-[11px] font-bold text-amber-200/85 block leading-tight">
-              {isSunrise ? 'تنبيه الشروق' : 'حان الآن نداء الصلاة'}
-            </span>
-            <h2 className="text-sm font-black text-white leading-tight truncate flex items-center gap-2">
-              <span>{isSunrise ? 'شروق الشمس' : `صلاة ${prayerName}`}</span>
-              {formattedTime && (
-                <span className="text-xs font-bold text-amber-300 tabular-nums">
-                  {formattedTime}
-                </span>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsMuted(!isMuted)}
+              className="min-h-10 min-w-10 rounded-[var(--radius-row)] bg-white/[0.07] hover:bg-white/[0.14] border border-white/15 cursor-pointer transition-colors text-white/90 hover:text-white flex items-center justify-center"
+              title={isMuted ? 'إلغاء الكتم' : 'كتم الصوت'}
+              aria-label={isMuted ? 'إلغاء كتم صوت الأذان' : 'كتم صوت الأذان'}
+            >
+              {isMuted ? (
+                <VolumeX className="w-4 h-4 text-rose-300" aria-hidden="true" />
+              ) : (
+                <Volume2 className="w-4 h-4 text-emerald-300" aria-hidden="true" />
               )}
-            </h2>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                stopAthan();
+                handleClose();
+              }}
+              className="min-h-10 min-w-10 rounded-[var(--radius-row)] bg-white/[0.07] hover:bg-rose-500/20 border border-white/15 hover:border-rose-400/40 cursor-pointer transition-colors text-white/90 hover:text-rose-200 flex items-center justify-center"
+              title="إغلاق"
+              aria-label="إغلاق نافذة الأذان"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        {/* Quiet Labeled Secondary Toolbar */}
+        <div
+          className={`grid gap-1.5 ${isSunrise ? 'grid-cols-2' : 'grid-cols-4'}`}
+          role="toolbar"
+          aria-label="أدوات شاشة الأذان"
+        >
           {!isSunrise && (
             <button
               type="button"
               onClick={() => setShowIqamaTimer((v) => !v)}
-              className={`min-h-10 min-w-10 rounded-[var(--radius-row)] border cursor-pointer transition-colors flex items-center justify-center ${
+              className={`min-h-9 px-2 py-1.5 rounded-[var(--radius-row)] border cursor-pointer transition-colors flex items-center justify-center gap-1 text-[11px] font-bold whitespace-nowrap ${
                 showIqamaTimer
-                  ? 'bg-amber-300/20 border-amber-300/45 text-amber-200'
-                  : 'bg-white/[0.06] hover:bg-white/[0.12] border-white/12 text-white/80 hover:text-amber-200'
+                  ? 'bg-amber-300/20 border-amber-300/45 text-amber-100'
+                  : 'bg-white/[0.05] hover:bg-white/[0.11] border-white/10 text-white/80 hover:text-amber-100'
               }`}
               title={showIqamaTimer ? 'إخفاء عداد الإقامة' : 'تفعيل عداد الإقامة (١٥ دقيقة)'}
               aria-label={showIqamaTimer ? 'إخفاء عداد الإقامة' : 'إظهار عداد الإقامة'}
             >
-              <Timer className="w-4 h-4" aria-hidden="true" />
+              <Timer className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>الإقامة</span>
+            </button>
+          )}
+
+          {!isSunrise && (
+            <button
+              type="button"
+              onClick={() => setShowDua((v) => !v)}
+              className={`min-h-9 px-2 py-1.5 rounded-[var(--radius-row)] border cursor-pointer transition-colors flex items-center justify-center gap-1 text-[11px] font-bold whitespace-nowrap ${
+                showDua
+                  ? 'bg-amber-300/20 border-amber-300/45 text-amber-100'
+                  : 'bg-white/[0.05] hover:bg-white/[0.11] border-white/10 text-white/80 hover:text-amber-100'
+              }`}
+              title={showDua ? 'عرض كلمات الأذان' : 'دعاء ما بعد الأذان'}
+              aria-label={showDua ? 'العودة لكلمات الأذان' : 'عرض دعاء ما بعد الأذان'}
+            >
+              <BookOpen className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>{showDua ? 'النداء' : 'الدعاء'}</span>
             </button>
           )}
 
           <button
             type="button"
             onClick={cycleDisplayMode}
-            className="min-h-10 min-w-10 rounded-[var(--radius-row)] bg-white/[0.06] hover:bg-white/[0.12] border border-white/12 cursor-pointer transition-colors text-white/80 hover:text-amber-200 flex items-center justify-center"
+            className="min-h-9 px-2 py-1.5 rounded-[var(--radius-row)] bg-white/[0.05] hover:bg-white/[0.11] border border-white/10 cursor-pointer transition-colors text-white/80 hover:text-amber-100 flex items-center justify-center gap-1 text-[11px] font-bold whitespace-nowrap"
             title={`تبديل نمط العرض (الحالي: ${displayMode === 'card' ? 'بطاقة عائمة' : 'شاشة كاملة'})`}
             aria-label="تبديل نمط عرض شاشة الأذان"
           >
             {displayMode === 'card' ? (
-              <Bell className="w-4 h-4" aria-hidden="true" />
+              <Maximize2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             ) : (
-              <Square className="w-4 h-4" aria-hidden="true" />
+              <Square className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             )}
+            <span>العرض</span>
           </button>
-
-          {!isSunrise && (
-            <button
-              type="button"
-              onClick={() => setShowDua((v) => !v)}
-              className={`min-h-10 min-w-10 rounded-[var(--radius-row)] border cursor-pointer transition-colors flex items-center justify-center ${
-                showDua
-                  ? 'bg-amber-300/20 border-amber-300/45 text-amber-200'
-                  : 'bg-white/[0.06] hover:bg-white/[0.12] border-white/12 text-white/80 hover:text-amber-200'
-              }`}
-              title={showDua ? 'عرض كلمات الأذان' : 'دعاء ما بعد الأذان'}
-              aria-label={showDua ? 'العودة لكلمات الأذان' : 'عرض دعاء ما بعد الأذان'}
-            >
-              <BookOpen className="w-4 h-4" aria-hidden="true" />
-            </button>
-          )}
 
           <button
             type="button"
             onClick={handleOpenAthanSettings}
-            className="min-h-10 min-w-10 rounded-[var(--radius-row)] bg-white/[0.06] hover:bg-white/[0.12] border border-white/12 cursor-pointer transition-colors text-white/80 hover:text-emerald-200 flex items-center justify-center"
+            className="min-h-9 px-2 py-1.5 rounded-[var(--radius-row)] bg-white/[0.05] hover:bg-white/[0.11] border border-white/10 cursor-pointer transition-colors text-white/80 hover:text-emerald-200 flex items-center justify-center gap-1 text-[11px] font-bold whitespace-nowrap"
             title="إعدادات ومظهر شاشة الأذان"
             aria-label="فتح إعدادات شاشة الأذان"
           >
-            <Settings className="w-4 h-4" aria-hidden="true" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setIsMuted(!isMuted)}
-            className="min-h-10 min-w-10 rounded-[var(--radius-row)] bg-white/[0.06] hover:bg-white/[0.12] border border-white/12 cursor-pointer transition-colors text-white/85 hover:text-white flex items-center justify-center"
-            title={isMuted ? 'إلغاء الكتم' : 'كتم الصوت'}
-            aria-label={isMuted ? 'إلغاء كتم صوت الأذان' : 'كتم صوت الأذان'}
-          >
-            {isMuted ? (
-              <VolumeX className="w-4 h-4 text-rose-300" aria-hidden="true" />
-            ) : (
-              <Volume2 className="w-4 h-4 text-emerald-300" aria-hidden="true" />
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              stopAthan();
-              handleClose();
-            }}
-            className="min-h-10 min-w-10 rounded-[var(--radius-row)] bg-white/[0.06] hover:bg-rose-500/20 border border-white/12 hover:border-rose-400/40 cursor-pointer transition-colors text-white/85 hover:text-rose-200 flex items-center justify-center"
-            title="إغلاق"
-            aria-label="إغلاق نافذة الأذان"
-          >
-            <X className="w-4 h-4" aria-hidden="true" />
+            <Settings className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>الإعدادات</span>
           </button>
         </div>
       </header>
@@ -975,7 +988,11 @@ export default function AthanOverlay({
               stopAthan();
               handleClose();
             }}
-            className="w-full sm:w-auto min-h-11 py-2.5 px-7 bg-accent hover:bg-accent/90 text-white font-black rounded-[var(--radius-row)] text-xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className={`w-full sm:w-auto min-h-11 py-2.5 px-7 font-black rounded-[var(--radius-row)] text-xs transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              !isPlaying && !audioError && !showDua
+                ? 'bg-white/[0.1] hover:bg-white/[0.18] border border-white/15 text-white'
+                : 'bg-accent hover:bg-accent/90 text-white'
+            }`}
           >
             {isSunrise ? 'تمت القراءة · إغلاق' : 'العودة للتطبيق'}
           </button>

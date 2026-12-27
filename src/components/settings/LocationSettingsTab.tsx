@@ -7,6 +7,7 @@ import {
   Navigation,
   Loader2,
   CheckCircle2,
+  AlertTriangle,
   Search,
   Edit3,
   Check,
@@ -180,16 +181,28 @@ export default function LocationSettingsTab({
           )}
         </button>
 
-        {locationStatusMsg && (
+        {locationStatusMsg && (() => {
+          const isLocationError = Boolean(
+            locationErrorReason ||
+              locationStatusMsg.includes('تعذر') ||
+              locationStatusMsg.includes('فشل') ||
+              locationStatusMsg.includes('رفض')
+          );
+          return (
           <div className="space-y-2.5">
             <div
-              className={`p-3 rounded-[var(--radius-row)] text-xs font-bold flex items-center justify-center gap-2 text-center border ${
-                locationErrorReason || locationStatusMsg.includes('تعذر') || locationStatusMsg.includes('فشل') || locationStatusMsg.includes('رفض')
+              role={isLocationError ? 'alert' : 'status'}
+              className={`p-3 rounded-[var(--radius-row)] text-xs font-bold flex items-start gap-2.5 text-right leading-relaxed border ${
+                isLocationError
                   ? 'bg-gold/10 border-gold/30 text-gold-text'
                   : 'bg-accent/10 border-accent/25 text-accent-text'
               }`}
             >
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              {isLocationError ? (
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+              ) : (
+                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+              )}
               <span>{locationStatusMsg}</span>
             </div>
 
@@ -208,7 +221,8 @@ export default function LocationSettingsTab({
               </button>
             )}
           </div>
-        )}
+          );
+        })()}
       </div>
 
       {/* Quick Popular Cities Shortcuts */}
@@ -250,6 +264,7 @@ export default function LocationSettingsTab({
                     longitude: cityData.lng,
                     timezoneId: cityData.timezone,
                   }));
+                  setLocationErrorReason(undefined);
                   setLocationStatusMsg(`تم تحديد ${cityData.arabicName} بنجاح`);
                 }}
                 className={`min-h-10 py-2 px-3.5 rounded-[var(--radius-row)] text-xs font-black transition-colors cursor-pointer border whitespace-nowrap ${
@@ -296,6 +311,7 @@ export default function LocationSettingsTab({
                 longitude: found.lng,
                 timezoneId: found.timezone,
               }));
+              setLocationErrorReason(undefined);
               setLocationStatusMsg(`تم تحديد مدينة ${found.arabicName} (${found.country}) بنجاح`);
             }
           }}
@@ -379,6 +395,7 @@ export default function LocationSettingsTab({
                     longitude: lngNum,
                     cityName: `موقع مخصص (${latNum.toFixed(2)}°, ${lngNum.toFixed(2)}°)`,
                   }));
+                  setLocationErrorReason(undefined);
                   setLocationStatusMsg('تم حفظ وتحديث الإحداثيات المخصصة بنجاح');
                   setShowManualCoords(false);
                 } else {

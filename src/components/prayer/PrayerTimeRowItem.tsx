@@ -11,10 +11,10 @@ import {
   Smartphone, 
   Play, 
   Pause, 
-  Sliders,
   Music,
   ChevronDown,
-  ChevronLeft,
+  Plus,
+  Minus,
   Sun,
   Moon,
   AlertTriangle
@@ -67,6 +67,7 @@ export const PrayerTimeRowItem: React.FC<PrayerTimeRowItemProps> = ({
   onTogglePlayAthan,
   onOpenDuhaModal,
   onOpenNightPrayersModal,
+  onUpdateOffset,
   onOpenPrayerSettings,
   onSelectMuezzin,
   onUpdateVolume,
@@ -215,34 +216,89 @@ export const PrayerTimeRowItem: React.FC<PrayerTimeRowItemProps> = ({
       <div className="border-t border-line pt-3 mt-0.5 flex flex-col gap-2.5">
         {/* First sub-row: Offset & Muezzin */}
         <div className="flex items-center gap-2">
-          {/* Mosque Offset Read-Only Indicator + SSOT Link */}
-          <button
+          {/* Mosque Offset Inline +/- Stepper */}
+          <div
             id={`offset_container_${pName}`}
-            type="button"
-            onClick={() => {
-              if (onOpenPrayerSettings) {
-                onOpenPrayerSettings();
-              } else {
-                window.dispatchEvent(new CustomEvent('open-prayer-settings'));
-              }
-            }}
-            className="flex-1 flex items-center justify-between bg-surface-raised hover:bg-surface-page px-2.5 py-1.5 min-h-[42px] rounded-[var(--radius-row)] border border-line gap-1.5 transition-colors cursor-pointer"
-            title="تعديل فرق المسجد من إعدادات الصلاة"
-            aria-label={`ضبط فرق المسجد لصلاة ${arabicName} من الإعدادات`}
+            dir="ltr"
+            className="flex-1 flex items-center justify-between bg-surface-raised p-1 min-h-[42px] rounded-[var(--radius-row)] border border-line gap-1 min-w-[132px]"
+            title="ضبط فرق الدقائق لأقرب مسجد مباشرة"
           >
-            <div className="flex items-center gap-1.5 min-w-0">
-              <Sliders className="w-3.5 h-3.5 text-text-muted shrink-0" aria-hidden="true" />
-              <span className="text-[11px] text-text-muted font-extrabold truncate">ضبط المسجد</span>
-            </div>
-            <div className="flex items-center gap-1 shrink-0 tabular-nums">
-              <span className={`text-xs font-mono font-black ${prayerOffset !== 0 ? 'text-accent-text' : 'text-text-secondary'}`}>
+            <button
+              id={`offset_dec_btn_${pName}`}
+              type="button"
+              onClick={() => {
+                if (onUpdateOffset) {
+                  onUpdateOffset(-1);
+                } else if (onOpenPrayerSettings) {
+                  onOpenPrayerSettings();
+                } else {
+                  window.dispatchEvent(new CustomEvent('open-prayer-settings'));
+                }
+              }}
+              className="w-8 h-8 min-w-8 rounded-[calc(var(--radius-row)-2px)] bg-surface-card hover:bg-surface-page active:scale-95 border border-line text-text-primary flex items-center justify-center cursor-pointer transition-colors shrink-0"
+              title="إنقاص دقيقة"
+              aria-label={`إنقاص دقيقة من توقيت صلاة ${arabicName}`}
+            >
+              <Minus className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (prayerOffset !== 0 && onUpdateOffset) {
+                  onUpdateOffset(-prayerOffset);
+                }
+              }}
+              disabled={prayerOffset === 0 || !onUpdateOffset}
+              className={`flex flex-col items-center justify-center min-w-0 flex-1 leading-tight px-0.5 rounded-md transition-colors ${
+                prayerOffset !== 0 && onUpdateOffset
+                  ? 'cursor-pointer hover:bg-surface-card/70'
+                  : 'cursor-default'
+              }`}
+              title={prayerOffset !== 0 ? 'اضغط لإرجاع الفرق إلى ٠ دقيقة' : 'فرق المسجد بالدقائق'}
+              aria-label={
+                prayerOffset !== 0
+                  ? `إعادة ضبط فرق المسجد لصلاة ${arabicName} إلى صفر`
+                  : `فرق المسجد لصلاة ${arabicName} قياسي`
+              }
+            >
+              <span
+                className={`text-xs font-mono font-black tabular-nums whitespace-nowrap ${
+                  prayerOffset > 0
+                    ? 'text-accent-text'
+                    : prayerOffset < 0
+                    ? 'text-gold-text'
+                    : 'text-text-secondary'
+                }`}
+              >
                 {prayerOffset === 0
-                  ? 'قياسي'
-                  : `${toArabicNumbers(prayerOffset > 0 ? `+${prayerOffset}` : `${prayerOffset}`)} د`}
+                  ? '٠ د'
+                  : `${prayerOffset > 0 ? `+${toArabicNumbers(prayerOffset)}` : toArabicNumbers(prayerOffset)} د`}
               </span>
-              <ChevronLeft className="w-3.5 h-3.5 text-text-muted shrink-0" aria-hidden="true" />
-            </div>
-          </button>
+              <span className="text-[10px] font-bold text-text-muted leading-none mt-0.5 truncate max-w-full" dir="rtl">
+                ضبط المسجد
+              </span>
+            </button>
+
+            <button
+              id={`offset_inc_btn_${pName}`}
+              type="button"
+              onClick={() => {
+                if (onUpdateOffset) {
+                  onUpdateOffset(1);
+                } else if (onOpenPrayerSettings) {
+                  onOpenPrayerSettings();
+                } else {
+                  window.dispatchEvent(new CustomEvent('open-prayer-settings'));
+                }
+              }}
+              className="w-8 h-8 min-w-8 rounded-[calc(var(--radius-row)-2px)] bg-surface-card hover:bg-surface-page active:scale-95 border border-line text-text-primary flex items-center justify-center cursor-pointer transition-colors shrink-0"
+              title="زيادة دقيقة"
+              aria-label={`زيادة دقيقة إلى توقيت صلاة ${arabicName}`}
+            >
+              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          </div>
 
           {/* Muezzin / Audio Selector */}
           <div 
