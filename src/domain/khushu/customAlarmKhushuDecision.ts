@@ -14,6 +14,7 @@ export interface CustomAlarmKhushuInput {
   notifyMode: string;
   measuredDurationMs: number | null; // null or <= 0 indicates failure/unmeasured
   isKhushuAlreadyActive?: boolean;
+  isSnooze?: boolean;
 }
 
 export interface CustomAlarmKhushuResult {
@@ -39,6 +40,11 @@ export const FALLBACK_ERROR_DELAY_MS = 5000;
 export const AUDIO_BUFFER_MARGIN_MS = 4000;
 export const SAFETY_MARGIN_MS = AUDIO_BUFFER_MARGIN_MS;
 
+export function isSnoozeAlarmKey(prayerKey: string): boolean {
+  const clean = (prayerKey || '').trim();
+  return clean.startsWith('custom_snooze_') || clean.startsWith('snooze_');
+}
+
 export function evaluateCustomAlarmKhushuDecision(input: CustomAlarmKhushuInput): CustomAlarmKhushuResult {
   if (!input.autoKhushu) {
     return {
@@ -48,6 +54,18 @@ export function evaluateCustomAlarmKhushuDecision(input: CustomAlarmKhushuInput)
       isEstimated: false,
       logEvent: 'NO_KHUSHU_SCHEDULED',
       reason: 'auto_khushu_disabled',
+    };
+  }
+
+  // Item 5: A snoozed alarm must never extend an already-active Khushu session.
+  if (input.isSnooze && input.isKhushuAlreadyActive) {
+    return {
+      shouldScheduleKhushu: false,
+      isImmediate: false,
+      delayMs: 0,
+      isEstimated: false,
+      logEvent: 'KHUSHU_ALREADY_ACTIVE',
+      reason: 'snooze_does_not_extend_active_khushu',
     };
   }
 
@@ -104,7 +122,7 @@ export function resolveAlarmOverlap(
     return 'PROCEED_NORMAL';
   }
 
-  if (!incomingAlarmB.autoKhushu) {
+  if (!incomingAlarmB.autoKhushu || (incomingAlarmB.isSnooze && incomingAlarmB.isKhushuAlreadyActive)) {
     return 'MAINTAIN_PENDING_A';
   }
 

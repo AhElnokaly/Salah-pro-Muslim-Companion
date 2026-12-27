@@ -149,7 +149,8 @@ export const playSpiritualSound = (
   volume: number,
   audioRef?: MutableRefObject<HTMLAudioElement | null>,
   notifyMode: string = 'both',
-  callbacks?: SpiritualPlaybackCallbacks
+  callbacks?: SpiritualPlaybackCallbacks,
+  customSoundId?: string
 ): void => {
   if (notifyMode === 'silent' || notifyMode === 'vibrate' || soundType === 'silent') {
     callbacks?.onEnded?.();
@@ -158,6 +159,58 @@ export const playSpiritualSound = (
 
   if (soundType === 'speech') {
     void playSpiritualSpeech(title, volume, callbacks);
+    return;
+  }
+
+  // Handle custom uploaded audio stored in IndexedDB
+  const resolvedCustomId =
+    soundType === 'custom_audio'
+      ? customSoundId
+      : soundType.startsWith('custom_')
+        ? soundType
+        : undefined;
+
+  if (resolvedCustomId) {
+    import('./audioStorage')
+      .then(({ getAudioUrl }) => getAudioUrl(`db://${resolvedCustomId}`, resolvedCustomId))
+      .then((blobUrl) => {
+        if (audioRef && audioRef.current) {
+          stopAudioSafely(audioRef.current);
+        }
+        const audio = new Audio();
+        audio.preload = 'auto';
+        audio.volume = Math.max(0, Math.min(1, volume));
+        audio.loop = false;
+        if (audioRef) audioRef.current = audio;
+        const isCurrent = () => !audioRef || audioRef.current === audio;
+        audio.ontimeupdate = () => {
+          if (!isCurrent()) return;
+          const dur = Number.isFinite(audio.duration) ? audio.duration : 0;
+          callbacks?.onTimeUpdate?.(audio.currentTime || 0, dur);
+        };
+        audio.onloadedmetadata = () => {
+          if (!isCurrent()) return;
+          const dur = Number.isFinite(audio.duration) ? audio.duration : 0;
+          callbacks?.onTimeUpdate?.(audio.currentTime || 0, dur);
+        };
+        audio.onended = () => {
+          if (!isCurrent()) return;
+          callbacks?.onEnded?.();
+        };
+        audio.onerror = () => {
+          if (!isCurrent()) return;
+          playSpiritualChime(523.25, callbacks?.onEnded ?? callbacks?.onError);
+        };
+        audio.src = blobUrl;
+        audio.load();
+        audio.play().catch((e) => {
+          if (!isCurrent() || e?.name === 'AbortError') return;
+          playSpiritualChime(523.25, callbacks?.onEnded ?? callbacks?.onError);
+        });
+      })
+      .catch(() => {
+        playSpiritualChime(523.25, callbacks?.onEnded ?? callbacks?.onError);
+      });
     return;
   }
 

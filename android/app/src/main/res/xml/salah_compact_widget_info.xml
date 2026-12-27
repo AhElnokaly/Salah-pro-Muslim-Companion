@@ -6,6 +6,9 @@
     android:minResizeHeight="100dp"
     android:updatePeriodMillis="1800000"
     android:initialLayout="@layout/salah_compact_widget_layout"
+    android:previewLayout="@layout/preview_compact_countdown_widget"
+    android:targetCellWidth="2"
+    android:targetCellHeight="2"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen">
 </appwidget-provider>

@@ -4,7 +4,36 @@
  */
 
 import { useState, useEffect, useCallback } from 'react';
-import { safeSetItem, safeGetItem, safeGetJSON } from '../utils/storage';
+import { safeSetItem, safeGetJSON, safeGetItem } from '../utils/storage';
+import { formatDateKey } from '../utils/prayerDayBoundary';
+import {
+  getSavedTasbeehColorKey,
+  setSavedTasbeehColorKey,
+  TASBEEH_COLOR_EVENT,
+} from '../components/adhkar/tasbeehColors';
+
+const TASBEEH_SESSION_KEY = 'salah_tasbeeh_session';
+const DAILY_TASBEEH_GOAL_KEY = 'salah_daily_tasbeeh_goal';
+const DAILY_TASBEEH_TOTALS_KEY = 'salah_daily_tasbeeh_totals';
+export const DAILY_TASBEEH_GOAL_OPTIONS = [100, 300, 500, 1000] as const;
+
+function pruneDailyTotals(totals: Record<string, number>): Record<string, number> {
+  const keys = Object.keys(totals).sort();
+  if (keys.length <= 30) return totals;
+  const pruned: Record<string, number> = {};
+  for (const k of keys.slice(-30)) {
+    pruned[k] = totals[k];
+  }
+  return pruned;
+}
+
+interface SavedTasbeehSession {
+  tasbeehPresetIdx: number;
+  customTasbeehText: string;
+  isCustomTasbeeh: boolean;
+  tasbeehCount: number;
+  tasbeehTarget: number;
+}
 
 export interface UseAdhkarTasbeehOptions {
   triggerFeedback?: (type?: 'tap' | 'completed_dhikr' | 'completed_category') => void;
@@ -12,16 +41,40 @@ export interface UseAdhkarTasbeehOptions {
 }
 
 export function useAdhkarTasbeeh({ triggerFeedback, onSpawnTapParticles }: UseAdhkarTasbeehOptions = {}) {
-  const [tasbeehPresetIdx, setTasbeehPresetIdx] = useState(0);
-  const [customTasbeehText, setCustomTasbeehText] = useState('');
-  const [isCustomTasbeeh, setIsCustomTasbeeh] = useState(false);
-  const [tasbeehCount, setTasbeehCount] = useState(0);
-  const [tasbeehTarget, setTasbeehTarget] = useState(33);
+  const initialSession = safeGetJSON<Partial<SavedTasbeehSession>>(TASBEEH_SESSION_KEY, {});
+  const [tasbeehPresetIdx, setTasbeehPresetIdx] = useState(
+    typeof initialSession.tasbeehPresetIdx === 'number' && initialSession.tasbeehPresetIdx >= 0
+      ? initialSession.tasbeehPresetIdx
+      : 0
+  );
+  const [customTasbeehText, setCustomTasbeehText] = useState(
+    typeof initialSession.customTasbeehText === 'string' ? initialSession.customTasbeehText : ''
+  );
+  const [isCustomTasbeeh, setIsCustomTasbeeh] = useState(Boolean(initialSession.isCustomTasbeeh));
+  const [tasbeehCount, setTasbeehCount] = useState(
+    typeof initialSession.tasbeehCount === 'number' && initialSession.tasbeehCount >= 0
+      ? initialSession.tasbeehCount
+      : 0
+  );
+  const [tasbeehTarget, setTasbeehTarget] = useState(
+    typeof initialSession.tasbeehTarget === 'number' && initialSession.tasbeehTarget > 0
+      ? initialSession.tasbeehTarget
+      : 33
+  );
   const [showCompletionNotice, setShowCompletionNotice] = useState(false);
 
-  const [tasbeehColor, setTasbeehColor] = useState<string>(() => {
-    return safeGetItem('salah_tasbih_color') || 'indigo';
+  const [dailyGoal, setDailyGoalState] = useState<number>(() => {
+    const raw = safeGetItem(DAILY_TASBEEH_GOAL_KEY);
+    const parsed = raw ? parseInt(raw, 10) : 300;
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 300;
   });
+
+  const [dailyTotals, setDailyTotals] = useState<Record<string, number>>(() => {
+    const stored = safeGetJSON<Record<string, number>>(DAILY_TASBEEH_TOTALS_KEY, {});
+    return stored && typeof stored === 'object' ? stored : {};
+  });
+
+  const [tasbeehColor, setTasbeehColor] = useState<string>(() => getSavedTasbeehColorKey());
 
   const [customTasbeehs, setCustomTasbeehs] = useState<string[]>(() => {
     return safeGetJSON<string[]>('mc_custom_tasbeehs', []);
@@ -31,9 +84,43 @@ export function useAdhkarTasbeeh({ triggerFeedback, onSpawnTapParticles }: UseAd
     safeSetItem('mc_custom_tasbeehs', JSON.stringify(customTasbeehs));
   }, [customTasbeehs]);
 
+  useEffect(() => {
+    safeSetItem(DAILY_TASBEEH_GOAL_KEY, String(dailyGoal));
+  }, [dailyGoal]);
+
+  useEffect(() => {
+    safeSetItem(DAILY_TASBEEH_TOTALS_KEY, JSON.stringify(pruneDailyTotals(dailyTotals)));
+  }, [dailyTotals]);
+
+  useEffect(() => {
+    const payload: SavedTasbeehSession = {
+      tasbeehPresetIdx,
+      customTasbeehText,
+      isCustomTasbeeh,
+      tasbeehCount,
+      tasbeehTarget,
+    };
+    safeSetItem(TASBEEH_SESSION_KEY, JSON.stringify(payload));
+  }, [tasbeehPresetIdx, customTasbeehText, isCustomTasbeeh, tasbeehCount, tasbeehTarget]);
+
+  useEffect(() => {
+    const onColorChange = (e: Event) => {
+      const next = (e as CustomEvent<string>).detail;
+      if (typeof next === 'string') setTasbeehColor(next);
+    };
+    window.addEventListener(TASBEEH_COLOR_EVENT, onColorChange);
+    return () => window.removeEventListener(TASBEEH_COLOR_EVENT, onColorChange);
+  }, []);
+
+  const setDailyGoal = useCallback((goal: number) => {
+    if (Number.isFinite(goal) && goal > 0) {
+      setDailyGoalState(Math.round(goal));
+    }
+  }, []);
+
   const selectColor = useCallback((color: string) => {
     setTasbeehColor(color);
-    safeSetItem('salah_tasbih_color', color);
+    setSavedTasbeehColorKey(color);
   }, []);
 
   const addCustomTasbeeh = useCallback((text: string) => {
@@ -54,6 +141,12 @@ export function useAdhkarTasbeeh({ triggerFeedback, onSpawnTapParticles }: UseAd
       onSpawnTapParticles();
     }
 
+    const dayKey = formatDateKey(new Date());
+    setDailyTotals((prev) => {
+      const nextVal = (typeof prev[dayKey] === 'number' ? prev[dayKey] : 0) + 1;
+      return pruneDailyTotals({ ...prev, [dayKey]: nextVal });
+    });
+
     if (tasbeehCount + 1 >= tasbeehTarget) {
       setTasbeehCount(tasbeehTarget);
       if (triggerFeedback) triggerFeedback('completed_category');
@@ -69,6 +162,10 @@ export function useAdhkarTasbeeh({ triggerFeedback, onSpawnTapParticles }: UseAd
   const resetCount = useCallback(() => {
     setTasbeehCount(0);
   }, []);
+
+  const todayKey = formatDateKey(new Date());
+  const todayTotal = typeof dailyTotals[todayKey] === 'number' ? dailyTotals[todayKey] : 0;
+  const dailyGoalReached = todayTotal >= dailyGoal;
 
   return {
     tasbeehPresetIdx,
@@ -89,6 +186,10 @@ export function useAdhkarTasbeeh({ triggerFeedback, onSpawnTapParticles }: UseAd
     handleIncrementTasbeeh,
     resetCount,
     showCompletionNotice,
+    dailyGoal,
+    setDailyGoal,
+    todayTotal,
+    dailyGoalReached,
   };
 }
 

@@ -3,12 +3,22 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { X, ChevronRight, ChevronLeft, BookOpen, Check } from 'lucide-react';
 import { DhikrCategory, DhikrItem } from '../../utils/adhkarData';
 import { PrayerKey } from '../../utils/adhkarCalc';
 import { toArabicNumbers } from '../../utils/hijri';
+import { useVolumeCounter } from '../../hooks/useVolumeCounter';
+import {
+  getSavedTasbeehColorKey,
+  getTasbeehColorOption,
+  TASBEEH_COLOR_EVENT,
+  getSavedTasbeehTexture,
+  getTasbeehTextureOverlayStyle,
+  TASBEEH_TEXTURE_EVENT,
+  TasbeehTextureId,
+} from './tasbeehColors';
 
 export interface AdhkarFocusModalProps {
   isOpen: boolean;
@@ -38,18 +48,57 @@ export const AdhkarFocusModal: React.FC<AdhkarFocusModalProps> = ({
   getCategoryVisibleItems,
 }) => {
   const [ripples, setRipples] = useState<number[]>([]);
+  const [colorKey, setColorKey] = useState<string>(() => getSavedTasbeehColorKey());
+  const [texture, setTexture] = useState<TasbeehTextureId>(() => getSavedTasbeehTexture());
+
+  useEffect(() => {
+    const onColorChange = (e: Event) => {
+      const next = (e as CustomEvent<string>).detail;
+      if (typeof next === 'string') setColorKey(next);
+    };
+    const onTextureChange = (e: Event) => {
+      const next = (e as CustomEvent<TasbeehTextureId>).detail;
+      if (next === 'smooth' || next === 'wood' || next === 'stone' || next === 'geometric') {
+        setTexture(next);
+      }
+    };
+    window.addEventListener(TASBEEH_COLOR_EVENT, onColorChange);
+    window.addEventListener(TASBEEH_TEXTURE_EVENT, onTextureChange);
+    return () => {
+      window.removeEventListener(TASBEEH_COLOR_EVENT, onColorChange);
+      window.removeEventListener(TASBEEH_TEXTURE_EVENT, onTextureChange);
+    };
+  }, []);
+
+  const activeColor = getTasbeehColorOption(colorKey);
+  const isNeutralOrb = Boolean(activeColor.isNeutral);
+  const textureStyle = getTasbeehTextureOverlayStyle(texture, isNeutralOrb);
 
   const handleTap = useCallback(
     (item: DhikrItem) => {
       const id = Date.now() + Math.random();
-      setRipples((prev) => [...prev.slice(-2), id]);
+      setRipples((prev) => [...prev.slice(-3), id]);
       window.setTimeout(() => {
         setRipples((prev) => prev.filter((r) => r !== id));
-      }, 520);
+      }, 620);
       onIncrementItem(item);
     },
     [onIncrementItem]
   );
+
+  const activeItemForVol =
+    isOpen && selectedCategory
+      ? getCategoryVisibleItems(selectedCategory, selectedPrayerForPostAdhkar)[
+          Math.min(
+            currentDhikrIdx,
+            Math.max(0, getCategoryVisibleItems(selectedCategory, selectedPrayerForPostAdhkar).length - 1)
+          )
+        ] || null
+      : null;
+
+  useVolumeCounter(Boolean(isOpen && activeItemForVol), () => {
+    if (activeItemForVol) handleTap(activeItemForVol);
+  });
 
   if (!isOpen || !selectedCategory) return null;
 
@@ -103,46 +152,64 @@ export const AdhkarFocusModal: React.FC<AdhkarFocusModalProps> = ({
           </p>
         )}
 
-        {/* Tap Counter Button with Subtle Expanding Ripple */}
-        <div className="relative flex items-center justify-center w-48 h-48">
+        {/* Tap Counter Button with Dual Expanding Ripples & Custom Color */}
+        <div className="relative flex items-center justify-center w-52 h-52">
           <AnimatePresence>
             {ripples.map((id) => (
-              <motion.span
-                key={id}
-                aria-hidden="true"
-                initial={{ scale: 0.9, opacity: 0.55 }}
-                animate={{ scale: 1.28, opacity: 0 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-                className="absolute inset-2 rounded-full border-2 border-accent pointer-events-none"
-              />
+              <React.Fragment key={id}>
+                <motion.span
+                  aria-hidden="true"
+                  initial={{ scale: 0.88, opacity: 0.6 }}
+                  animate={{ scale: 1.34, opacity: 0 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.56, ease: [0.16, 1, 0.3, 1] }}
+                  className={`absolute inset-2 rounded-full border-2 ${activeColor.ringBorder} pointer-events-none`}
+                />
+                <motion.span
+                  aria-hidden="true"
+                  initial={{ scale: 0.9, opacity: 0.36 }}
+                  animate={{ scale: 1.5, opacity: 0 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.62, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
+                  className={`absolute inset-2 rounded-full border ${activeColor.ringBorder} pointer-events-none`}
+                />
+              </React.Fragment>
             ))}
           </AnimatePresence>
 
           <motion.button
             type="button"
-            whileTap={{ scale: 0.95 }}
-            transition={{ duration: 0.12 }}
+            whileTap={{ scale: 0.93 }}
+            transition={{ duration: 0.11, ease: [0.16, 1, 0.3, 1] }}
             onClick={() => handleTap(currentItem)}
-            className={`relative w-44 h-44 rounded-full flex flex-col items-center justify-center cursor-pointer border-2 tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-              isCompleted
-                ? 'bg-accent/15 border-accent text-accent-text'
-                : 'bg-surface-card border-line text-text-primary hover:bg-surface-raised'
+            className={`relative overflow-hidden w-44 h-44 rounded-full flex flex-col items-center justify-center cursor-pointer border-4 tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${activeColor.glowClass} ${
+              isNeutralOrb
+                ? isCompleted
+                  ? 'bg-accent/15 border-accent text-accent-text'
+                  : 'bg-surface-card border-line text-text-primary hover:bg-surface-raised'
+                : isCompleted
+                ? 'bg-emerald-600 border-amber-200/70 text-white'
+                : `${activeColor.bg} border-white/25 text-white`
             }`}
           >
+            <span
+              aria-hidden="true"
+              className="absolute inset-0 rounded-full pointer-events-none"
+              style={textureStyle}
+            />
             <motion.span
               key={currentCount}
-              initial={{ scale: 1.14, opacity: 0.8 }}
-              animate={{ scale: 1, opacity: 1 }}
+              initial={{ scale: 1.16, y: -2, opacity: 0.8 }}
+              animate={{ scale: 1, y: 0, opacity: 1 }}
               transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
-              className="text-5xl font-black"
+              className="text-5xl font-black z-10"
             >
               {toArabicNumbers(currentCount)}
             </motion.span>
-            <span className="text-xs font-bold mt-1 text-text-muted">
+            <span className={`text-xs font-bold mt-1 z-10 ${isNeutralOrb ? 'text-text-muted' : 'text-white/90'}`}>
               من {toArabicNumbers(targetCount)}
             </span>
-            <span className="text-[11px] font-bold mt-2 flex items-center gap-1">
+            <span className="text-[11px] font-bold mt-2 z-10 flex items-center gap-1">
               {isCompleted ? (
                 <>
                   <Check className="w-3.5 h-3.5" />

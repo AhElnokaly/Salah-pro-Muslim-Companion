@@ -96,4 +96,55 @@ class KhushuRestoreDecisionTest {
             )
         )
     }
+
+    @Test
+    fun item1_manualAndAlarmRetry_allowPendingRestore() {
+        assertTrue(KhushuRestoreDecision.shouldAllowPendingRestore("manual", explicitAllowPendingRestore = false))
+        assertTrue(KhushuRestoreDecision.shouldAllowPendingRestore("alarm_retry", explicitAllowPendingRestore = false))
+        assertTrue(KhushuRestoreDecision.shouldAllowPendingRestore("fallback_notification", explicitAllowPendingRestore = true))
+        assertFalse(KhushuRestoreDecision.shouldAllowPendingRestore("alarm", explicitAllowPendingRestore = false))
+        assertFalse(KhushuRestoreDecision.shouldAllowPendingRestore("expired_heal", explicitAllowPendingRestore = false))
+    }
+
+    @Test
+    fun item2_boundedRetryBackoff_stopsAfterMaxRetries() {
+        assertEquals(60_000L, KhushuRestoreDecision.decideRetryBackoffMs(0))
+        assertEquals(180_000L, KhushuRestoreDecision.decideRetryBackoffMs(1))
+        assertEquals(600_000L, KhushuRestoreDecision.decideRetryBackoffMs(2))
+        assertEquals(null, KhushuRestoreDecision.decideRetryBackoffMs(3))
+        assertEquals(null, KhushuRestoreDecision.decideRetryBackoffMs(99))
+        assertEquals(null, KhushuRestoreDecision.decideRetryBackoffMs(-1))
+    }
+
+    @Test
+    fun item3_bootAction_restoresImmediatelyWhenRescheduleFails() {
+        val now = 1_700_000_000_000L
+        assertEquals(
+            KhushuRestoreDecision.BootKhushuAction.NONE,
+            KhushuRestoreDecision.decideBootAction(isActive = false, endAtMs = now + 60_000L, nowMs = now, rescheduleSucceeded = false)
+        )
+        assertEquals(
+            KhushuRestoreDecision.BootKhushuAction.RESTORE_NOW_EXPIRED,
+            KhushuRestoreDecision.decideBootAction(isActive = true, endAtMs = now - 1_000L, nowMs = now, rescheduleSucceeded = false)
+        )
+        assertEquals(
+            KhushuRestoreDecision.BootKhushuAction.RESCHEDULED,
+            KhushuRestoreDecision.decideBootAction(isActive = true, endAtMs = now + 60_000L, nowMs = now, rescheduleSucceeded = true)
+        )
+        assertEquals(
+            KhushuRestoreDecision.BootKhushuAction.RESTORE_NOW_SCHEDULE_FAILED,
+            KhushuRestoreDecision.decideBootAction(isActive = true, endAtMs = now + 60_000L, nowMs = now, rescheduleSucceeded = false)
+        )
+    }
+
+    @Test
+    fun item4_isDndFilterSatisfied_onlyAcceptsAlarmsOrNone() {
+        assertTrue(KhushuRestoreDecision.isDndFilterSatisfied(KhushuRestoreDecision.INTERRUPTION_FILTER_ALARMS))
+        assertTrue(KhushuRestoreDecision.isDndFilterSatisfied(KhushuRestoreDecision.INTERRUPTION_FILTER_NONE))
+
+        assertFalse(KhushuRestoreDecision.isDndFilterSatisfied(KhushuRestoreDecision.INTERRUPTION_FILTER_PRIORITY))
+        assertFalse(KhushuRestoreDecision.isDndFilterSatisfied(KhushuRestoreDecision.INTERRUPTION_FILTER_ALL))
+        assertFalse(KhushuRestoreDecision.isDndFilterSatisfied(KhushuRestoreDecision.INTERRUPTION_FILTER_UNKNOWN))
+        assertFalse(KhushuRestoreDecision.isDndFilterSatisfied(-1))
+    }
 }

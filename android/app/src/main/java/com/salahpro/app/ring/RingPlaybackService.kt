@@ -968,6 +968,15 @@ class RingPlaybackService : Service() {
         // Decision #3: Never attach full-screen intent while a call is active or ringing.
         if (!suppressFullScreenIntent) {
             builder.setFullScreenIntent(openAppPendingIntent, true)
+            val canOverlay = Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+                android.provider.Settings.canDrawOverlays(this)
+            if (canOverlay) {
+                try {
+                    startActivity(openAppIntent)
+                } catch (_: Throwable) {
+                    // Fallback gracefully to fullScreenIntent notification
+                }
+            }
         }
 
         return builder.build()

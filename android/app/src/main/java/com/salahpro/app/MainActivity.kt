@@ -30,6 +30,7 @@ class MainActivity : BridgeActivity() {
 
         private val startupFlagLogged = AtomicBoolean(false)
         private val ALLOWED_TABS = setOf("home", "salah", "quran", "adhkar", "qibla", "fasting", "settings", "alarms")
+        private val ALLOWED_SHORTCUTS = setOf("morning", "evening", "tasbeeh", "qibla")
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -68,6 +69,43 @@ class MainActivity : BridgeActivity() {
         dispatchPendingKhushuRestoreFromIntent(intent)
         dispatchAthanOverlayFromIntent(intent, delayMs = 950L)
         dispatchTargetTabFromIntent(intent, delayMs = 900L)
+
+        try {
+            bridge?.webView?.addJavascriptInterface(
+                object {
+                    @android.webkit.JavascriptInterface
+                    fun setVolumeCounterActive(active: Boolean) {
+                        volumeCounterActive = active
+                    }
+                },
+                "HemmatyHwBridge"
+            )
+        } catch (t: Throwable) {
+            Log.w("MainActivity", "Failed registering HemmatyHwBridge", t)
+        }
+    }
+
+    @Volatile
+    private var volumeCounterActive: Boolean = false
+
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
+        if (
+            volumeCounterActive &&
+            (keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP || keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN)
+        ) {
+            val dir = if (keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP) "up" else "down"
+            try {
+                bridge?.webView?.post {
+                    bridge?.eval(
+                        "window.dispatchEvent(new CustomEvent('hemmaty-volume-key-press', { detail: { direction: '$dir' } }));",
+                        null
+                    )
+                }
+            } catch (_: Throwable) {
+            }
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -166,37 +204,86 @@ class MainActivity : BridgeActivity() {
             val safePrayer = rawPrayer.replace("'", "").replace("\\", "").replace("\n", " ")
 
             val webView = bridge?.webView ?: return
+            val jsPayload = """
+                (function() {
+                  var detail = { prayerName: '$safePrayer', isTest: $isTest };
+                  window.__hemmatyPendingAthanOverlay = detail;
+                  window.dispatchEvent(new CustomEvent('hemmaty-native-open-athan-overlay', { detail: detail }));
+                })();
+            """.trimIndent()
             webView.postDelayed({
                 try {
-                    bridge?.eval(
-                        "window.dispatchEvent(new CustomEvent('hemmaty-native-open-athan-overlay', { detail: { prayerName: '$safePrayer', isTest: $isTest } }));",
-                        null
-                    )
+                    bridge?.eval(jsPayload, null)
                 } catch (e: Throwable) {
                     Log.w("MainActivity", "Failed evaluating native Athan overlay event", e)
                 }
             }, delayMs)
+            // Safety re-dispatch for cold starts where React finishes mounting slightly later
+            if (delayMs >= 700L) {
+                webView.postDelayed({
+                    try {
+                        bridge?.eval(
+                            "if (window.__hemmatyPendingAthanOverlay) { window.dispatchEvent(new CustomEvent('hemmaty-native-open-athan-overlay', { detail: window.__hemmatyPendingAthanOverlay })); }",
+                            null
+                        )
+                    } catch (_: Throwable) {}
+                }, delayMs + 1100L)
+            }
         } catch (t: Throwable) {
             Log.w("MainActivity", "Failed dispatching Athan overlay from intent", t)
         }
     }
 
     private fun dispatchTargetTabFromIntent(intent: Intent?, delayMs: Long) {
+        if (intent == null) return
         try {
-            val targetTab = intent?.getStringExtra("hemmaty_target_tab")?.trim()?.lowercase() ?: return
+            val shortcutAction = intent.getStringExtra("hemmaty_shortcut_action")?.trim()?.lowercase()
+            intent.removeExtra("hemmaty_shortcut_action")
+            val targetTab = intent.getStringExtra("hemmaty_target_tab")?.trim()?.lowercase()
             intent.removeExtra("hemmaty_target_tab")
-            if (targetTab !in ALLOWED_TABS) return
+
+            val validShortcut = shortcutAction?.takeIf { it in ALLOWED_SHORTCUTS }
+            val validTab = targetTab?.takeIf { it in ALLOWED_TABS }
+            if (validShortcut == null && validTab == null) return
+
             val webView = bridge?.webView ?: return
-            webView.postDelayed({
-                try {
-                    bridge?.eval(
-                        "window.dispatchEvent(new CustomEvent('hemmaty-native-open-tab', { detail: { tab: '$targetTab' } }));",
-                        null
-                    )
-                } catch (e: Throwable) {
-                    Log.w("MainActivity", "Failed evaluating target tab navigation", e)
+            if (validShortcut != null) {
+                val jsPayload = """
+                    (function() {
+                      var detail = { action: '$validShortcut' };
+                      window.__hemmatyPendingShortcut = detail;
+                      window.dispatchEvent(new CustomEvent('hemmaty-native-open-shortcut', { detail: detail }));
+                    })();
+                """.trimIndent()
+                webView.postDelayed({
+                    try {
+                        bridge?.eval(jsPayload, null)
+                    } catch (e: Throwable) {
+                        Log.w("MainActivity", "Failed evaluating shortcut action", e)
+                    }
+                }, delayMs)
+                if (delayMs >= 700L) {
+                    webView.postDelayed({
+                        try {
+                            bridge?.eval(
+                                "if (window.__hemmatyPendingShortcut) { window.dispatchEvent(new CustomEvent('hemmaty-native-open-shortcut', { detail: window.__hemmatyPendingShortcut })); }",
+                                null
+                            )
+                        } catch (_: Throwable) {}
+                    }, delayMs + 1100L)
                 }
-            }, delayMs)
+            } else if (validTab != null) {
+                webView.postDelayed({
+                    try {
+                        bridge?.eval(
+                            "window.dispatchEvent(new CustomEvent('hemmaty-native-open-tab', { detail: { tab: '$validTab' } }));",
+                            null
+                        )
+                    } catch (e: Throwable) {
+                        Log.w("MainActivity", "Failed evaluating target tab navigation", e)
+                    }
+                }, delayMs)
+            }
         } catch (t: Throwable) {
             Log.w("MainActivity", "Failed dispatching target tab from intent", t)
         }

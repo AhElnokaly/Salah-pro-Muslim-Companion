@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { DhikrCategory, DhikrItem } from '../../utils/adhkarData';
 import { PrayerKey } from '../../utils/adhkarCalc';
 import { DhikrCategoryHeader, PrayerSwitcherItem } from './DhikrCategoryHeader';
@@ -73,9 +73,98 @@ export const DhikrCategoryDetailView: React.FC<DhikrCategoryDetailViewProps> = (
   onOpenTimingModal,
 }) => {
   const visibleCategoryItems = getCategoryVisibleItems(category, selectedPrayerForPostAdhkar);
+  const [isAutoPlaying, setIsAutoPlaying] = useState(false);
+  const [isTouchLocked, setIsTouchLocked] = useState(false);
+  const autoPlayTimerRef = useRef<number | null>(null);
+
+  const stopAutoPlay = useCallback(() => {
+    setIsAutoPlaying(false);
+    if (autoPlayTimerRef.current !== null) {
+      window.clearTimeout(autoPlayTimerRef.current);
+      autoPlayTimerRef.current = null;
+    }
+    try {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    } catch {
+      // ignore unsupported TTS
+    }
+  }, []);
+
+  useEffect(() => {
+    setIsTouchLocked(false);
+    return () => {
+      stopAutoPlay();
+    };
+  }, [stopAutoPlay, category.id]);
+
+  useEffect(() => {
+    if (!isAutoPlaying || showCelebration || viewMode !== 'cards') {
+      if (autoPlayTimerRef.current !== null) {
+        window.clearTimeout(autoPlayTimerRef.current);
+        autoPlayTimerRef.current = null;
+      }
+      return;
+    }
+
+    const safeIdx = Math.min(currentDhikrIdx, Math.max(0, visibleCategoryItems.length - 1));
+    const item = visibleCategoryItems[safeIdx];
+    if (!item) {
+      stopAutoPlay();
+      return;
+    }
+
+    const advanceToNext = () => {
+      if (safeIdx < visibleCategoryItems.length - 1) {
+        setCurrentDhikrIdx(safeIdx + 1);
+      } else {
+        stopAutoPlay();
+      }
+    };
+
+    const estimatedMs = Math.min(18000, Math.max(4500, item.text.length * 95));
+
+    try {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(item.text);
+        utter.lang = 'ar-SA';
+        utter.rate = 0.92;
+        utter.onend = () => {
+          autoPlayTimerRef.current = window.setTimeout(advanceToNext, 900);
+        };
+        utter.onerror = () => {
+          autoPlayTimerRef.current = window.setTimeout(advanceToNext, estimatedMs);
+        };
+        window.speechSynthesis.speak(utter);
+        // Safety timeout in case WebView TTS stalls without firing onend
+        autoPlayTimerRef.current = window.setTimeout(advanceToNext, estimatedMs + 6000);
+      } else {
+        autoPlayTimerRef.current = globalThis.setTimeout(advanceToNext, estimatedMs);
+      }
+    } catch {
+      autoPlayTimerRef.current = window.setTimeout(advanceToNext, estimatedMs);
+    }
+
+    return () => {
+      if (autoPlayTimerRef.current !== null) {
+        window.clearTimeout(autoPlayTimerRef.current);
+        autoPlayTimerRef.current = null;
+      }
+    };
+  }, [isAutoPlaying, currentDhikrIdx, showCelebration, viewMode, visibleCategoryItems, setCurrentDhikrIdx, stopAutoPlay]);
+
+  const handleToggleAutoPlay = useCallback(() => {
+    if (isAutoPlaying) {
+      stopAutoPlay();
+    } else {
+      setIsAutoPlaying(true);
+    }
+  }, [isAutoPlaying, stopAutoPlay]);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-2.5">
       <DhikrCategoryHeader
         category={category}
         viewMode={viewMode}
@@ -83,17 +172,27 @@ export const DhikrCategoryDetailView: React.FC<DhikrCategoryDetailViewProps> = (
         selectedPrayerForPostAdhkar={selectedPrayerForPostAdhkar}
         activePrayerKey={activePrayerKey}
         prayerSwitcher={prayerSwitcher}
-        onBack={onBack}
-        onChangeViewMode={onChangeViewMode}
+        onBack={() => {
+          stopAutoPlay();
+          onBack();
+        }}
+        onChangeViewMode={(mode) => {
+          if (mode !== 'cards') stopAutoPlay();
+          onChangeViewMode(mode);
+        }}
         onChangeFontSize={onChangeFontSize}
         onMarkAllDone={onMarkAllDone}
-        onOpenFocusMode={onOpenFocusMode}
+        onOpenFocusMode={() => {
+          stopAutoPlay();
+          onOpenFocusMode();
+        }}
         onResetCategory={onResetCategory}
         onSelectPostPrayer={onSelectPostPrayer}
         getItemCurrentCount={getItemCurrentCount}
         getItemTargetCount={getItemTargetCount}
         getCategoryVisibleItems={getCategoryVisibleItems}
         onOpenTimingModal={onOpenTimingModal}
+        isTouchLocked={isTouchLocked && !showCelebration}
       />
 
       {!showCelebration ? (
@@ -127,6 +226,10 @@ export const DhikrCategoryDetailView: React.FC<DhikrCategoryDetailViewProps> = (
                 onMarkDone={() => onMarkItemDone(category, currentItem)}
                 onPrev={() => setCurrentDhikrIdx((prev) => Math.max(0, prev - 1))}
                 onNext={() => setCurrentDhikrIdx((prev) => Math.min(visibleCategoryItems.length - 1, prev + 1))}
+                isAutoPlaying={isAutoPlaying}
+                onToggleAutoPlay={handleToggleAutoPlay}
+                isTouchLocked={isTouchLocked}
+                onToggleTouchLock={() => setIsTouchLocked((v) => !v)}
               />
             );
           })()}

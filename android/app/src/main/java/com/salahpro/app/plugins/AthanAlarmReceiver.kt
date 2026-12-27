@@ -474,13 +474,15 @@ class AthanAlarmReceiver : BroadcastReceiver() {
                 alarmManager?.canScheduleExactAlarms() ?: false
             } else true
 
+            val isSnooze = CustomAlarmKhushuDecision.isSnoozeAlarmKey(prayerKey)
             val decisionInput = CustomAlarmKhushuDecision.DecisionInput(
                 autoKhushu = autoKhushu,
                 soundType = soundType,
                 notifyMode = notifyMode,
                 measuredDurationMs = durationMs,
                 isKhushuAlreadyActive = isKhushuActive,
-                alarmManagerExactAllowed = canScheduleExact
+                alarmManagerExactAllowed = canScheduleExact,
+                isSnooze = isSnooze
             )
 
             // Overlap resolution with pending deferred Alarm A if present
@@ -629,7 +631,8 @@ class AthanAlarmReceiver : BroadcastReceiver() {
                 }
 
                 // If notification posting failed and autoKhushu was requested, activate/extend immediately as safe fallback
-                if (autoKhushu) {
+                // (Item 5: a snoozed alarm must never extend an already-active Khushu session).
+                if (autoKhushu && !(isSnooze && isKhushuActive)) {
                     KhushuAudioService.startActivate(
                         context = context,
                         mode = khushuMode,

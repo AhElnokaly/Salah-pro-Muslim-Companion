@@ -278,7 +278,8 @@ export type AlarmSoundType =
   | 'beep'
   | 'reminder'
   | 'vibrate'
-  | 'silent';
+  | 'silent'
+  | 'custom_audio';
 
 export type AlarmNotifyMode = 'sound' | 'vibrate' | 'both' | 'silent';
 
@@ -298,6 +299,8 @@ export interface AlarmConfig {
   offsetUnit?: 'minutes' | 'hours';
   days: number[]; // 0=Sun, 1=Mon, 2=Tue, 3=Wed, 4=Thu, 5=Fri, 6=Sat
   soundType: AlarmSoundType;
+  customSoundId?: string;
+  customSoundLabel?: string;
   notifyMode?: AlarmNotifyMode;
   autoKhushu?: boolean;
   khushuDurationMinutes?: number;

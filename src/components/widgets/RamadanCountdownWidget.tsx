@@ -707,10 +707,10 @@ export const RamadanCountdownWidget: React.FC<RamadanCountdownWidgetProps> = ({
             </button>
 
             {/* Hero Countdown Numeral & Label */}
-            <div className="relative z-10 px-4 pt-9 pb-3 flex flex-col items-center">
+            <div className="relative z-10 px-4 pt-3 pb-3 flex flex-col items-center">
               <span
                 className={`font-black tabular-nums leading-none tracking-tight ${
-                  model.isPhrase ? 'text-[30px]' : 'text-[68px]'
+                  model.isPhrase ? 'text-[29px]' : 'text-[62px]'
                 }`}
                 style={{
                   color: model.isPhrase ? accentColor : fgColor,
@@ -719,7 +719,7 @@ export const RamadanCountdownWidget: React.FC<RamadanCountdownWidgetProps> = ({
               >
                 {formatNum(model.numText, useEasternDigits)}
               </span>
-              <span className="text-[16px] font-extrabold mt-2 leading-snug" style={{ color: fgColor }}>
+              <span className="text-[15.5px] font-extrabold mt-2.5 leading-snug" style={{ color: fgColor }}>
                 {formatNum(model.subText, useEasternDigits)}
               </span>
             </div>

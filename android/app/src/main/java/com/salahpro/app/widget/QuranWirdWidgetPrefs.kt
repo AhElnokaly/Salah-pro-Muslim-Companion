@@ -8,7 +8,7 @@ import java.util.Locale
 
 /**
  * Isolated SharedPreferences for the stitched 4x2 Quran & Khatma Home Screen Widget.
- * Reads directly from the user's REAL active Khatma synced from Hemmaty (mc_quran_khatmat),
+ * Reads directly from the user's REAL active Khatma synced from Hemmaty (mc_khatmat / IndexedDB),
  * keeping Surah name, Khatma title, total pages, and Friday Surah Al-Kahf status in sync.
  */
 object QuranWirdWidgetPrefs {
@@ -25,6 +25,8 @@ object QuranWirdWidgetPrefs {
     private const val KEY_STREAK_DAYS = "qw_streak_days"
     private const val KEY_KHATMA_NAME = "qw_khatma_name"
     private const val KEY_SURAH_NAME = "qw_surah_name"
+    private const val KEY_APP_SYNC_TS = "qw_app_sync_ts"
+    private const val KEY_LOCAL_EDIT_TS = "qw_local_edit_ts"
 
     const val KAHF_NOT_STARTED = "not_started"
     const val KAHF_READING = "reading"
@@ -75,6 +77,7 @@ object QuranWirdWidgetPrefs {
             .putInt(KEY_CURRENT_PAGE, safePage)
             .putInt(KEY_TOTAL_PAGES, safeTotal)
             .putInt(KEY_DAILY_GOAL, dailyGoal.coerceAtLeast(1))
+            .putLong(KEY_APP_SYNC_TS, System.currentTimeMillis())
         if (khatmaName.isNotBlank()) editor.putString(KEY_KHATMA_NAME, khatmaName)
         if (surahName.isNotBlank()) editor.putString(KEY_SURAH_NAME, surahName)
         if (streakDays != null && streakDays >= 0) editor.putInt(KEY_STREAK_DAYS, streakDays)
@@ -96,18 +99,20 @@ object QuranWirdWidgetPrefs {
         val rawBg = prefs.getString(KEY_BG_HEX, "#0d4b37") ?: "#0d4b37"
         val bg = if (PRESET_COLORS.any { it.equals(rawBg, ignoreCase = true) }) rawBg.lowercase() else "#0d4b37"
 
-        val totalPages = prefs.getInt(KEY_TOTAL_PAGES, appPrefs.getInt("quran_wird_total_pages", 604)).coerceAtLeast(1)
+        val totalPages = appPrefs.getInt("quran_wird_total_pages", prefs.getInt(KEY_TOTAL_PAGES, 604)).coerceAtLeast(1)
         val appPage = appPrefs.getInt("quran_wird_page", 1).coerceIn(1, totalPages)
         val localPage = prefs.getInt(KEY_CURRENT_PAGE, 0)
+        val appSyncTs = prefs.getLong(KEY_APP_SYNC_TS, 0L)
+        val localEditTs = prefs.getLong(KEY_LOCAL_EDIT_TS, 0L)
         val page = when {
-            appPage in 1..totalPages && localPage == 0 -> appPage
+            appSyncTs >= localEditTs && appPage in 1..totalPages -> appPage
             localPage in 1..totalPages -> localPage
             else -> appPage
         }
 
         val appGoal = appPrefs.getInt("quran_wird_daily_goal", 4).coerceAtLeast(1)
         val localGoal = prefs.getInt(KEY_DAILY_GOAL, 0)
-        val goal = if (localGoal >= 1) localGoal else appGoal
+        val goal = if (appSyncTs >= localEditTs && appGoal >= 1) appGoal else if (localGoal >= 1) localGoal else appGoal
 
         val appStreak = appPrefs.getInt("quran_wird_streak_days", 0).coerceAtLeast(0)
         val localStreak = prefs.getInt(KEY_STREAK_DAYS, 0).coerceAtLeast(0)
@@ -164,6 +169,7 @@ object QuranWirdWidgetPrefs {
             .putInt(KEY_DAILY_GOAL, current.dailyGoal)
             .putInt(KEY_STREAK_DAYS, nextStreak)
             .putString(KEY_LAST_COMPLETED_DATE, today)
+            .putLong(KEY_LOCAL_EDIT_TS, System.currentTimeMillis())
             .apply()
 
         appPrefs.edit()
@@ -188,6 +194,7 @@ object QuranWirdWidgetPrefs {
             .putInt(KEY_CURRENT_PAGE, prevPage)
             .putInt(KEY_STREAK_DAYS, prevStreak)
             .putString(KEY_LAST_COMPLETED_DATE, "")
+            .putLong(KEY_LOCAL_EDIT_TS, System.currentTimeMillis())
             .apply()
 
         appPrefs.edit()

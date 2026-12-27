@@ -60,6 +60,9 @@ export const AthanDisplayModePreview: React.FC<AthanDisplayModePreviewProps> = (
 
   useEffect(() => {
     safeSetItem(DISPLAY_MODE_STORAGE_KEY, displayMode);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('hemmaty-athan-display-mode-changed', { detail: displayMode }));
+    }
   }, [displayMode]);
 
   useEffect(() => {

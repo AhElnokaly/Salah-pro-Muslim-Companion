@@ -1429,33 +1429,48 @@ export async function updateNativeWidgetData(
     let activeKhatmaFields: Record<string, any> = {};
     if (typeof window !== 'undefined') {
       try {
-        const raw = window.localStorage.getItem('mc_quran_khatmat');
-        if (raw) {
-          const list = JSON.parse(raw) as Array<{
-            id?: string;
-            name?: string;
-            currentPage?: number;
-            totalPages?: number;
-            durationDays?: number;
-            status?: string;
-          }>;
-          const active = Array.isArray(list) ? list.find((k) => k?.status === 'active') : undefined;
-          if (active) {
-            const totalPages = Math.max(1, Number(active.totalPages) || 604);
-            const currentPage = Math.max(1, Math.min(totalPages, Math.round(Number(active.currentPage) || 1)));
-            const remaining = Math.max(0, totalPages - currentPage);
-            const duration = Math.max(1, Number(active.durationDays) || 30);
-            const dailyGoal = remaining > 0 ? Math.max(1, Math.ceil(remaining / duration)) : 4;
-            const { getSurahForPage } = await import('../data/quranSurahPageRanges');
-            activeKhatmaFields = {
-              quran_wird_has_active: true,
-              quran_wird_page: currentPage,
-              quran_wird_total_pages: totalPages,
-              quran_wird_daily_goal: dailyGoal,
-              quran_wird_name: active.name || 'ختمتي الحالية',
-              quran_wird_surah: getSurahForPage(currentPage),
-            };
+        let list: Array<{
+          id?: string;
+          name?: string;
+          currentPage?: number;
+          totalPages?: number;
+          durationDays?: number;
+          status?: string;
+        }> = [];
+        try {
+          const { StorageFacade } = await import('../domain/storage/StorageFacade');
+          const fromFacade = await StorageFacade.getKhatmat<typeof list>([]);
+          if (Array.isArray(fromFacade) && fromFacade.length > 0) {
+            list = fromFacade;
           }
+        } catch {
+          // Ignore IndexedDB unavailability and fall back to localStorage
+        }
+        if (list.length === 0) {
+          const rawCanonical = window.localStorage.getItem('mc_khatmat');
+          const rawLegacy = window.localStorage.getItem('mc_quran_khatmat');
+          const raw = rawCanonical || rawLegacy;
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) list = parsed;
+          }
+        }
+        const active = list.find((k) => k?.status === 'active');
+        if (active) {
+          const totalPages = Math.max(1, Number(active.totalPages) || 604);
+          const currentPage = Math.max(1, Math.min(totalPages, Math.round(Number(active.currentPage) || 1)));
+          const remaining = Math.max(0, totalPages - currentPage);
+          const duration = Math.max(1, Number(active.durationDays) || 30);
+          const dailyGoal = remaining > 0 ? Math.max(1, Math.ceil(remaining / duration)) : 4;
+          const { getSurahForPage } = await import('../data/quranSurahPageRanges');
+          activeKhatmaFields = {
+            quran_wird_has_active: true,
+            quran_wird_page: currentPage,
+            quran_wird_total_pages: totalPages,
+            quran_wird_daily_goal: dailyGoal,
+            quran_wird_name: active.name || 'ختمتي الحالية',
+            quran_wird_surah: getSurahForPage(currentPage),
+          };
         }
       } catch {
         // Ignore storage read error

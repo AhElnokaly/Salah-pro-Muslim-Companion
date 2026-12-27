@@ -421,14 +421,12 @@ object SalahWidgetLookRenderer {
         views.setInt(R.id.widget_refresh_icon, "setColorFilter", p.skyPrimaryText)
         views.setInt(R.id.widget_settings_icon, "setColorFilter", p.skyPrimaryText)
 
-        if (isLookA) {
-            views.setViewVisibility(R.id.widget_moon_icon, if (snapshot.showMoonPhase) View.VISIBLE else View.GONE)
-            if (snapshot.showMoonPhase) {
-                views.setImageViewBitmap(
-                    R.id.widget_moon_icon,
-                    WidgetSurfaceRenderer.moonPhaseBitmap(hijriDay = hijriDay, sizePx = 56, isDarkSurface = p.isDark)
-                )
-            }
+        views.setViewVisibility(R.id.widget_moon_icon, if (snapshot.showMoonPhase) View.VISIBLE else View.GONE)
+        if (snapshot.showMoonPhase) {
+            views.setImageViewBitmap(
+                R.id.widget_moon_icon,
+                WidgetSurfaceRenderer.moonPhaseBitmap(hijriDay = hijriDay, sizePx = 56, isDarkSurface = p.isDark)
+            )
         }
 
         views.setViewVisibility(R.id.widget_date_group, if (snapshot.showDate) View.VISIBLE else View.GONE)

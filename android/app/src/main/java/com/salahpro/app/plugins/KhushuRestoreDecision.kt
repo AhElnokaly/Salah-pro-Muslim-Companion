@@ -87,4 +87,59 @@ object KhushuRestoreDecision {
         }
         return true
     }
+
+    /**
+     * Item 1 & Item 2: Manual cancel and bounded alarm retries always retry a pending failed restore.
+     */
+    fun shouldAllowPendingRestore(source: String, explicitAllowPendingRestore: Boolean): Boolean {
+        return explicitAllowPendingRestore || source == "manual" || source == "alarm_retry"
+    }
+
+    /**
+     * Item 2: Bounded retry schedule after FGS start failure and failed direct fallback restore.
+     * Returns null once max retries have been exhausted.
+     */
+    private val RESTORE_RETRY_BACKOFF_MS = longArrayOf(60_000L, 180_000L, 600_000L)
+
+    const val MAX_RESTORE_RETRIES = 3
+
+    fun decideRetryBackoffMs(attemptCount: Int): Long? {
+        if (attemptCount < 0 || attemptCount >= RESTORE_RETRY_BACKOFF_MS.size) {
+            return null
+        }
+        return RESTORE_RETRY_BACKOFF_MS[attemptCount]
+    }
+
+    /**
+     * Item 3: Boot action when Khushu was active before reboot.
+     */
+    enum class BootKhushuAction {
+        NONE,
+        RESCHEDULED,
+        RESTORE_NOW_EXPIRED,
+        RESTORE_NOW_SCHEDULE_FAILED
+    }
+
+    fun decideBootAction(
+        isActive: Boolean,
+        endAtMs: Long,
+        nowMs: Long,
+        rescheduleSucceeded: Boolean
+    ): BootKhushuAction {
+        if (!isActive) return BootKhushuAction.NONE
+        if (endAtMs <= nowMs) return BootKhushuAction.RESTORE_NOW_EXPIRED
+        return if (rescheduleSucceeded) {
+            BootKhushuAction.RESCHEDULED
+        } else {
+            BootKhushuAction.RESTORE_NOW_SCHEDULE_FAILED
+        }
+    }
+
+    /**
+     * Item 4: DND mode upgrade is verified only when the read-back filter is ALARMS(4) or NONE(3).
+     */
+    fun isDndFilterSatisfied(actualFilter: Int): Boolean {
+        return actualFilter == INTERRUPTION_FILTER_ALARMS ||
+            actualFilter == INTERRUPTION_FILTER_NONE
+    }
 }

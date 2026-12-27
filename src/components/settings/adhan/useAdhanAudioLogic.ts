@@ -55,7 +55,7 @@ export function useAdhanAudioLogic({ audioVolume }: UseAdhanAudioLogicProps) {
     getAudioStorageStats().then(setStorageStats).catch(console.error);
   };
 
-  useEffect(() => {
+  const refreshCustomAudios = () => {
     getCustomAudios()
       .then((tracks) => {
         setCustomMuezzins(tracks as MuezzinOption[]);
@@ -63,7 +63,16 @@ export function useAdhanAudioLogic({ audioVolume }: UseAdhanAudioLogicProps) {
       .catch((err) => {
         console.error('Failed to load custom muezzins in Settings:', err);
       });
+  };
+
+  useEffect(() => {
+    refreshCustomAudios();
     refreshStorageData();
+    const onCustomChanged = () => refreshCustomAudios();
+    window.addEventListener('hemmaty-custom-audios-changed', onCustomChanged);
+    return () => {
+      window.removeEventListener('hemmaty-custom-audios-changed', onCustomChanged);
+    };
   }, []);
 
   // Update volume on audioRef when audioVolume changes
@@ -318,6 +327,8 @@ export function useAdhanAudioLogic({ audioVolume }: UseAdhanAudioLogicProps) {
 
   return {
     muezzins,
+    customMuezzins,
+    refreshCustomAudios,
     playingAudio,
     audioIsPlaying,
     audioCurrentTime,

@@ -3,49 +3,27 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useCallback, useRef } from 'react';
+import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { RotateCcw, Trash2, CheckCircle2, Volume2, VolumeX, Maximize2 } from 'lucide-react';
+import { RotateCcw, Trash2, CheckCircle2, Volume2, VolumeX, Maximize2, Lock, Unlock, Target } from 'lucide-react';
 import { FREE_TASBEEH_PRESETS } from '../../utils/adhkarData';
 import { toArabicNumbers } from '../../utils/hijri';
-import { UseAdhkarTasbeehReturn } from '../../hooks/useAdhkarTasbeeh';
+import { UseAdhkarTasbeehReturn, DAILY_TASBEEH_GOAL_OPTIONS } from '../../hooks/useAdhkarTasbeeh';
+import { useVolumeCounter } from '../../hooks/useVolumeCounter';
+import {
+  TASBEEH_COLORS,
+  TASBEEH_COLOR_KEYS,
+  TASBEEH_TEXTURES,
+  TASBEEH_TEXTURE_EVENT,
+  TasbeehTextureId,
+  getSavedTasbeehTexture,
+  setSavedTasbeehTexture,
+  getTasbeehTextureOverlayStyle,
+} from './tasbeehColors';
 
 export interface ElectronicTasbeehProps {
   tasbeeh: UseAdhkarTasbeehReturn;
 }
-
-const TASBEEH_COLORS: Record<string, { bg: string; targetBtn: string; dot: string; name: string }> = {
-  emerald: {
-    bg: 'bg-accent hover:bg-accent/90',
-    targetBtn: 'bg-accent text-white border-accent',
-    dot: 'bg-accent',
-    name: 'زمردي',
-  },
-  indigo: {
-    bg: 'bg-info hover:bg-info/90',
-    targetBtn: 'bg-info text-white border-info',
-    dot: 'bg-info',
-    name: 'أزرق سماوي',
-  },
-  amber: {
-    bg: 'bg-gold hover:bg-gold/90',
-    targetBtn: 'bg-gold text-white border-gold',
-    dot: 'bg-gold',
-    name: 'ذهبي',
-  },
-  rose: {
-    bg: 'bg-danger hover:bg-danger/90',
-    targetBtn: 'bg-danger text-white border-danger',
-    dot: 'bg-danger',
-    name: 'مرجاني',
-  },
-  slate: {
-    bg: 'bg-surface-raised hover:bg-surface-page',
-    targetBtn: 'bg-surface-card text-text-primary border-line',
-    dot: 'bg-text-secondary',
-    name: 'أوبسيديان',
-  },
-};
 
 export const ElectronicTasbeeh: React.FC<ElectronicTasbeehProps> = ({ tasbeeh }) => {
   const {
@@ -67,14 +45,36 @@ export const ElectronicTasbeeh: React.FC<ElectronicTasbeehProps> = ({ tasbeeh })
     handleIncrementTasbeeh,
     resetCount,
     showCompletionNotice,
+    dailyGoal,
+    setDailyGoal,
+    todayTotal,
+    dailyGoalReached,
   } = tasbeeh;
 
   const activeColor = TASBEEH_COLORS[tasbeehColor] || TASBEEH_COLORS.emerald;
-  const isNeutralOrb = tasbeehColor === 'slate';
+  const isNeutralOrb = Boolean(activeColor.isNeutral);
+  const [texture, setTexture] = useState<TasbeehTextureId>(() => getSavedTasbeehTexture());
   const [ripples, setRipples] = useState<number[]>([]);
+  const [burstKey, setBurstKey] = useState<number>(0);
   const [softClickEnabled, setSoftClickEnabled] = useState<boolean>(false);
   const [wideTapZone, setWideTapZone] = useState<boolean>(false);
+  const [volumeCountEnabled, setVolumeCountEnabled] = useState<boolean>(true);
+  const [isTouchLocked, setIsTouchLocked] = useState<boolean>(false);
   const clickAudioCtxRef = useRef<AudioContext | null>(null);
+  const dailyProgressPct = Math.min(100, Math.round((todayTotal / Math.max(1, dailyGoal)) * 100));
+
+  useEffect(() => {
+    const onTex = (e: Event) => {
+      const next = (e as CustomEvent<TasbeehTextureId>).detail;
+      if (next === 'smooth' || next === 'wood' || next === 'stone' || next === 'geometric') {
+        setTexture(next);
+      }
+    };
+    window.addEventListener(TASBEEH_TEXTURE_EVENT, onTex);
+    return () => window.removeEventListener(TASBEEH_TEXTURE_EVENT, onTex);
+  }, []);
+
+  const textureStyle = getTasbeehTextureOverlayStyle(texture, isNeutralOrb);
 
   const playSoftBeadClick = useCallback((isCycleComplete: boolean) => {
     try {
@@ -107,25 +107,73 @@ export const ElectronicTasbeeh: React.FC<ElectronicTasbeehProps> = ({ tasbeeh })
   const handleTapWithRipple = useCallback(() => {
     const id = Date.now() + Math.random();
     const isCompleting = tasbeehTarget > 0 && tasbeehCount + 1 >= tasbeehTarget;
-    setRipples((prev) => [...prev.slice(-2), id]);
+    setRipples((prev) => [...prev.slice(-3), id]);
     window.setTimeout(() => {
       setRipples((prev) => prev.filter((r) => r !== id));
-    }, 520);
+    }, 640);
+    if (isCompleting) {
+      setBurstKey((k) => k + 1);
+    }
     if (softClickEnabled) {
       playSoftBeadClick(isCompleting);
     }
-    try {
-      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-        navigator.vibrate(isCompleting ? [30, 50, 45] : 18);
-      }
-    } catch {
-      // ignore on unsupported devices
-    }
+    // Haptics (gentle tap tick + distinctive completion pulse) are handled by useAdhkarFeedback via handleIncrementTasbeeh
     handleIncrementTasbeeh();
   }, [handleIncrementTasbeeh, tasbeehCount, tasbeehTarget, softClickEnabled, playSoftBeadClick]);
 
+  useVolumeCounter(volumeCountEnabled, handleTapWithRipple);
+
   return (
-    <div className="space-y-5 text-right">
+    <div className="space-y-4 text-right">
+      {/* Calm Daily Tasbeeh Goal Card */}
+      <div className="bg-surface-card rounded-[var(--radius-card)] px-4 py-3.5 border border-line space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-8 h-8 rounded-[var(--radius-row)] bg-accent/10 border border-accent/25 flex items-center justify-center shrink-0">
+              <Target className="w-4 h-4 text-accent-text" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-black text-text-primary leading-tight">
+                هدفك اليومي من التسبيح
+              </p>
+              <p className="text-[11px] font-bold text-text-muted tabular-nums">
+                {toArabicNumbers(todayTotal)} من {toArabicNumbers(dailyGoal)} تسبيحة
+                {dailyGoalReached ? ' · ما شاء الله أتممت الهدف' : ''}
+              </p>
+            </div>
+          </div>
+
+          {!isTouchLocked && (
+            <div className="flex items-center gap-1">
+              {DAILY_TASBEEH_GOAL_OPTIONS.map((opt) => (
+                <button
+                  key={opt}
+                  type="button"
+                  onClick={() => setDailyGoal(opt)}
+                  className={`min-h-8 px-2 rounded-lg text-[11px] font-black border transition-colors cursor-pointer tabular-nums ${
+                    dailyGoal === opt
+                      ? 'bg-accent/15 border-accent text-accent-text'
+                      : 'bg-surface-raised border-line text-text-secondary hover:text-text-primary'
+                  }`}
+                >
+                  {toArabicNumbers(opt)}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="w-full h-1.5 rounded-full bg-surface-raised overflow-hidden">
+          <div
+            className={`h-full rounded-full transition-all duration-300 ${
+              dailyGoalReached ? 'bg-emerald-500' : 'bg-accent'
+            }`}
+            style={{ width: `${dailyProgressPct}%` }}
+          />
+        </div>
+      </div>
+
+      {!isTouchLocked && (
       <div className="bg-surface-card rounded-[var(--radius-card)] p-4 sm:p-5 border border-line space-y-4">
         <div className="flex flex-wrap justify-between items-center gap-2">
           <span className="text-sm font-black text-text-primary">اختر الذكر المفضل</span>
@@ -229,6 +277,7 @@ export const ElectronicTasbeeh: React.FC<ElectronicTasbeehProps> = ({ tasbeeh })
           </div>
         )}
       </div>
+      )}
 
       {/* Completion Notice */}
       {showCompletionNotice && (
@@ -247,7 +296,26 @@ export const ElectronicTasbeeh: React.FC<ElectronicTasbeehProps> = ({ tasbeeh })
           wideTapZone ? 'border-accent/50 cursor-pointer select-none' : 'border-line'
         }`}
       >
-        {/* Target, Color & Sensory Controls */}
+        {/* Touch-lock Banner or Target/Color/Sensory Controls */}
+        {isTouchLocked ? (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-[var(--radius-row)] bg-gold/10 border border-gold/30"
+          >
+            <span className="text-[11px] font-bold text-gold-text flex items-center gap-1.5">
+              <Lock className="w-3.5 h-3.5 shrink-0" />
+              <span>قفل اللمس مفعّل لمنع الخروج أو التبديل بالخطأ</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setIsTouchLocked(false)}
+              className="min-h-8 px-2.5 rounded-lg bg-surface-card border border-line text-text-primary text-[11px] font-black cursor-pointer flex items-center gap-1 shrink-0"
+            >
+              <Unlock className="w-3.5 h-3.5 shrink-0" />
+              <span>إلغاء القفل</span>
+            </button>
+          </div>
+        ) : (
         <div
           onClick={(e) => e.stopPropagation()}
           className="flex flex-wrap items-center justify-center gap-3 border-b border-line pb-3.5 w-full"
@@ -277,7 +345,7 @@ export const ElectronicTasbeeh: React.FC<ElectronicTasbeehProps> = ({ tasbeeh })
           <div className="flex items-center gap-2">
             <span className="text-xs font-bold text-text-muted">اللون:</span>
             <div className="flex items-center gap-1.5">
-              {Object.keys(TASBEEH_COLORS).map((cKey) => {
+              {TASBEEH_COLOR_KEYS.map((cKey) => {
                 const cObj = TASBEEH_COLORS[cKey];
                 const isSelected = tasbeehColor === cKey;
                 return (
@@ -325,56 +393,177 @@ export const ElectronicTasbeeh: React.FC<ElectronicTasbeehProps> = ({ tasbeeh })
               <Maximize2 className="w-3.5 h-3.5 shrink-0" />
               <span>لمس واسع</span>
             </button>
+            <button
+              type="button"
+              onClick={() => setVolumeCountEnabled((v) => !v)}
+              className={`min-h-9 px-2.5 rounded-[var(--radius-row)] border text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors ${
+                volumeCountEnabled
+                  ? 'bg-info/15 border-info/50 text-info'
+                  : 'bg-surface-raised border-line text-text-secondary hover:text-text-primary'
+              }`}
+            >
+              <span>زر الصوت</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsTouchLocked(true)}
+              aria-label="تفعيل قفل اللمس العرضي"
+              title="قفل الأزرار أثناء التسبيح"
+              className="min-h-9 px-2.5 rounded-[var(--radius-row)] border text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors bg-surface-raised border-line text-text-secondary hover:text-text-primary"
+            >
+              <Lock className="w-3.5 h-3.5 shrink-0" />
+              <span>قفل اللمس</span>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1.5 w-full justify-center pt-1">
+            <span className="text-[11px] font-bold text-text-muted">الملمس:</span>
+            {TASBEEH_TEXTURES.map((tex) => {
+              const selected = texture === tex.id;
+              return (
+                <button
+                  key={tex.id}
+                  type="button"
+                  onClick={() => {
+                    setTexture(tex.id);
+                    setSavedTasbeehTexture(tex.id);
+                  }}
+                  className={`min-h-8 px-2.5 rounded-[var(--radius-row)] border text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                    selected
+                      ? 'bg-accent/15 border-accent text-accent-text'
+                      : 'bg-surface-raised border-line text-text-secondary hover:text-text-primary'
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`w-3.5 h-3.5 rounded-full border border-white/25 ${activeColor.dot} shrink-0`}
+                    style={{ backgroundImage: tex.previewBg }}
+                  />
+                  <span>{tex.name}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
+        )}
 
-        {/* Main Tasbeeh Button with Subtle Visual Ripple */}
+        {/* Main Tasbeeh Button with Dual Staggered Ripples & Orbital Beads */}
         <div
           onClick={wideTapZone ? (e) => e.stopPropagation() : undefined}
-          className="relative flex items-center justify-center w-56 h-56"
+          className="relative flex items-center justify-center w-60 h-60"
         >
           <AnimatePresence>
             {ripples.map((id) => (
-              <motion.span
-                key={id}
-                aria-hidden="true"
-                initial={{ scale: 0.9, opacity: 0.5 }}
-                animate={{ scale: 1.24, opacity: 0 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-                className="absolute inset-2 rounded-full border-2 border-accent pointer-events-none"
-              />
+              <React.Fragment key={id}>
+                <motion.span
+                  aria-hidden="true"
+                  initial={{ scale: 0.88, opacity: 0.6 }}
+                  animate={{ scale: 1.32, opacity: 0 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.56, ease: [0.16, 1, 0.3, 1] }}
+                  className={`absolute inset-3 rounded-full border-2 ${activeColor.ringBorder} pointer-events-none`}
+                />
+                <motion.span
+                  aria-hidden="true"
+                  initial={{ scale: 0.9, opacity: 0.38 }}
+                  animate={{ scale: 1.48, opacity: 0 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.62, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
+                  className={`absolute inset-3 rounded-full border ${activeColor.ringBorder} pointer-events-none`}
+                />
+              </React.Fragment>
             ))}
           </AnimatePresence>
 
+          {burstKey > 0 && (
+            <motion.span
+              key={`tasbeeh-burst-${burstKey}`}
+              aria-hidden="true"
+              initial={{ scale: 0.9, opacity: 0.85 }}
+              animate={{ scale: 1.56, opacity: 0 }}
+              transition={{ duration: 0.72, ease: [0.16, 1, 0.3, 1] }}
+              className="absolute inset-2 rounded-full border-4 border-amber-300 pointer-events-none"
+            />
+          )}
+
+          {/* Orbital 33-Bead Ring */}
+          {tasbeehTarget === 33 && (
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 220 220"
+              className="absolute inset-0 w-full h-full pointer-events-none"
+            >
+              {Array.from({ length: 33 }).map((_, idx) => {
+                const angle = (idx / 33) * Math.PI * 2 - Math.PI / 2;
+                const r = 104;
+                const cx = 110 + r * Math.cos(angle);
+                const cy = 110 + r * Math.sin(angle);
+                const lit = idx < tasbeehCount;
+                return (
+                  <circle
+                    key={idx}
+                    cx={cx}
+                    cy={cy}
+                    r={lit ? 3.8 : 2.3}
+                    fill={lit ? activeColor.accentHex : 'currentColor'}
+                    className={lit ? 'transition-all duration-200' : 'text-line transition-all duration-200'}
+                  />
+                );
+              })}
+            </svg>
+          )}
+
           <motion.button
             type="button"
-            whileTap={{ scale: 0.95 }}
-            transition={{ duration: 0.12 }}
+            whileTap={{ scale: 0.93 }}
+            transition={{ duration: 0.11, ease: [0.16, 1, 0.3, 1] }}
             onClick={handleTapWithRipple}
             aria-label={`تسبيح: ${toArabicNumbers(tasbeehCount)} من ${toArabicNumbers(tasbeehTarget)}`}
-            className={`relative w-52 h-52 rounded-full ${activeColor.bg} ${
-              isNeutralOrb ? 'text-text-primary border-accent' : 'text-white border-line'
-            } flex flex-col items-center justify-center border-4 cursor-pointer select-none tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-accent`}
+            className={`relative w-48 h-48 rounded-full ${activeColor.bg} ${activeColor.glowClass} ${
+              isNeutralOrb ? 'text-text-primary border-accent' : 'text-white border-white/25'
+            } flex flex-col items-center justify-center border-4 cursor-pointer select-none tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-accent overflow-hidden`}
           >
+            {/* Tactile Surface Texture Overlay on the button itself */}
+            <span
+              aria-hidden="true"
+              className="absolute inset-0 rounded-full pointer-events-none"
+              style={textureStyle}
+            />
+            {/* Radial Progress Ring */}
+            <svg className="absolute inset-0 w-full h-full -rotate-90 pointer-events-none p-1.5" viewBox="0 0 180 180">
+              <circle cx="90" cy="90" r="82" stroke="currentColor" strokeWidth="5" className={isNeutralOrb ? 'text-line' : 'text-white/20'} fill="transparent" />
+              <circle
+                cx="90"
+                cy="90"
+                r="82"
+                stroke="currentColor"
+                strokeWidth="7"
+                className={isNeutralOrb ? 'text-accent transition-all duration-250' : 'text-white transition-all duration-250'}
+                strokeDasharray={2 * Math.PI * 82}
+                strokeDashoffset={2 * Math.PI * 82 * (1 - Math.min(1, tasbeehTarget > 0 ? tasbeehCount / tasbeehTarget : 0))}
+                strokeLinecap="round"
+                fill="transparent"
+              />
+            </svg>
+
             <motion.span
               key={tasbeehCount}
-              initial={{ scale: 1.12, opacity: 0.8 }}
-              animate={{ scale: 1, opacity: 1 }}
-              transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
-              className="text-5xl font-black"
+              initial={{ scale: 1.16, y: -2, opacity: 0.82 }}
+              animate={{ scale: 1, y: 0, opacity: 1 }}
+              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+              className="text-5xl font-black z-10"
             >
               {toArabicNumbers(tasbeehCount)}
             </motion.span>
             <span
-              className={`text-xs font-extrabold mt-1 border-t pt-1 px-4 ${
+              className={`text-xs font-extrabold mt-1 border-t pt-1 px-4 z-10 ${
                 isNeutralOrb ? 'text-text-secondary border-line' : 'text-white/90 border-white/25'
               }`}
             >
               من {toArabicNumbers(tasbeehTarget)}
             </span>
             <span
-              className={`text-[11px] font-extrabold mt-2 px-3 py-0.5 rounded-full ${
+              className={`text-[11px] font-extrabold mt-2 px-3 py-0.5 rounded-full z-10 ${
                 isNeutralOrb ? 'bg-surface-card text-text-secondary' : 'bg-black/20 text-white'
               }`}
             >
@@ -390,6 +579,7 @@ export const ElectronicTasbeeh: React.FC<ElectronicTasbeehProps> = ({ tasbeeh })
             : FREE_TASBEEH_PRESETS[tasbeehPresetIdx].text}
         </p>
 
+        {!isTouchLocked && (
         <button
           type="button"
           onClick={(e) => {
@@ -402,6 +592,7 @@ export const ElectronicTasbeeh: React.FC<ElectronicTasbeehProps> = ({ tasbeeh })
           <RotateCcw className="w-4 h-4 shrink-0" />
           <span>إعادة العداد</span>
         </button>
+        )}
         {wideTapZone && (
           <p className="text-[11px] font-bold text-accent-text">
             وضع اللمس الواسع مفعّل — اضغط في أي مكان داخل البطاقة للتسبيح

@@ -183,7 +183,10 @@ export const SmartFabSystem: React.FC<SmartFabSystemProps> = ({
   // Live Quran progress (active Khatma + today's pages)
   const { quranSubLabel, todayQuranPages } = (() => {
     try {
-      const resolvedKhatmat = khatmat || safeGetJSON<QuranKhatma[]>('mc_quran_khatmat', []);
+      const resolvedKhatmat =
+        khatmat ||
+        safeGetJSON<QuranKhatma[]>('mc_khatmat', []) ||
+        safeGetJSON<QuranKhatma[]>('mc_quran_khatmat', []);
       const resolvedSessions = quranSessions || safeGetJSON<QuranSession[]>('mc_quran_sessions', []);
       const activeKhatma = resolvedKhatmat.find((k) => k.status === 'active');
 

@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { safeSetJSON, safeGetJSON } from '../utils/storage';
+import { safeSetJSON, safeGetJSON, safeGetItem, safeSetItem } from '../utils/storage';
 import type { PrayerTimes } from '../types';
 import { ADHKAR_DATA, DhikrCategory, DhikrItem } from '../utils/adhkarData';
 import { getSevenStationsProgress, SEVEN_STATIONS, PrayerKey, AdhkarStation } from '../utils/adhkarCalc';
@@ -17,6 +17,8 @@ import AdhkarHubView from './adhkar/AdhkarHubView';
 import AdhkarNavigationTabs, { AdhkarMainTab } from './adhkar/AdhkarNavigationTabs';
 import PrayerAdhkarBanner from './adhkar/PrayerAdhkarBanner';
 import AdhkarTimingModal from './adhkar/AdhkarTimingModal';
+import DhikrGrowthAndShareCard from './adhkar/DhikrGrowthAndShareCard';
+import GoldenHourDuaCard from './adhkar/GoldenHourDuaCard';
 import { useAdhkarTasbeeh } from '../hooks/useAdhkarTasbeeh';
 import { useAdhkarFeedback } from '../hooks/useAdhkarFeedback';
 import { useAdhkarCounter } from '../hooks/useAdhkarCounter';
@@ -45,6 +47,7 @@ export default function AdhkarTracker({
   dhikrLogs,
   setDhikrLogs,
   currentPrayer = 'Fajr',
+  prayerTimes,
   onNavigateTab,
   onOpenNotificationsModal,
   targetPrayerKey,
@@ -163,9 +166,58 @@ export default function AdhkarTracker({
     }
   }, [targetCategoryId]);
 
+  // Handle Android app icon long-press shortcuts (morning / evening / tasbeeh)
+  useEffect(() => {
+    const applyShortcut = (raw?: string) => {
+      const action = (raw || '').trim().toLowerCase();
+      if (action === 'tasbeeh') {
+        setSelectedCategory(null);
+        setActiveTab('tasbeeh');
+      } else if (action === 'morning' || action === 'evening') {
+        const cat = ADHKAR_DATA.find((c) => c.id === action);
+        if (cat) {
+          setSelectedCategory(cat);
+          setActiveTab('categories');
+          setViewMode('cards');
+          setCurrentDhikrIdx(0);
+          setShowCelebration(false);
+        }
+      }
+    };
+
+    const onShortcut = (e: Event) => {
+      const detail = (e as CustomEvent<{ action?: string }>).detail;
+      if (detail?.action) {
+        delete (window as unknown as { __hemmatyPendingAdhkarShortcut?: string }).__hemmatyPendingAdhkarShortcut;
+        applyShortcut(detail.action);
+      }
+    };
+
+    window.addEventListener('hemmaty-open-adhkar-shortcut', onShortcut);
+    const pending = (window as unknown as { __hemmatyPendingAdhkarShortcut?: string }).__hemmatyPendingAdhkarShortcut;
+    if (pending) {
+      delete (window as unknown as { __hemmatyPendingAdhkarShortcut?: string }).__hemmatyPendingAdhkarShortcut;
+      applyShortcut(pending);
+    }
+    return () => window.removeEventListener('hemmaty-open-adhkar-shortcut', onShortcut);
+  }, []);
+
   const [currentDhikrIdx, setCurrentDhikrIdx] = useState(0);
   const [soundEnabled, setSoundEnabled] = useState(false);
   const [showCelebration, setShowCelebration] = useState(false);
+
+  // Persist exact last dhikr position per category
+  useEffect(() => {
+    if (!selectedCategory || showCelebration) return;
+    safeSetItem(`salah_dhikr_last_idx_${selectedCategory.id}`, String(currentDhikrIdx));
+  }, [selectedCategory, currentDhikrIdx, showCelebration]);
+
+  const getSavedCategoryIndex = (cat: DhikrCategory): number => {
+    const raw = safeGetItem(`salah_dhikr_last_idx_${cat.id}`);
+    const parsed = raw ? parseInt(raw, 10) : 0;
+    if (!Number.isFinite(parsed) || parsed < 0) return 0;
+    return Math.min(parsed, Math.max(0, cat.items.length - 1));
+  };
 
   const searchResults = useMemo(() => {
     if (!searchQuery.trim()) return [];
@@ -246,7 +298,7 @@ export default function AdhkarTracker({
         setSelectedPrayerForPostAdhkar(station.prayerKey);
       }
       setSelectedCategory(cat);
-      setCurrentDhikrIdx(0);
+      setCurrentDhikrIdx(getSavedCategoryIndex(cat));
       setShowCelebration(false);
       setViewMode('cards');
     }
@@ -304,6 +356,36 @@ export default function AdhkarTracker({
                 onStationSelect={handleStationSelect}
               />
 
+              <DhikrGrowthAndShareCard
+                dhikrLogs={dhikrLogs}
+                completedStationsCount={
+                  getSevenStationsProgress(dayLogs, activePrayerKey).completedStationsCount
+                }
+                activePrayerKey={activePrayerKey}
+                hasStartedEveningToday={(() => {
+                  const eveningCat = ADHKAR_DATA.find((c) => c.id === 'evening');
+                  if (!eveningCat) return true;
+                  return eveningCat.items.some((it) => getItemCurrentCount('evening', it.id) > 0);
+                })()}
+                onStartEveningAdhkar={() => {
+                  const eveningCat = ADHKAR_DATA.find((c) => c.id === 'evening');
+                  if (eveningCat) {
+                    setSelectedCategory(eveningCat);
+                    setCurrentDhikrIdx(getSavedCategoryIndex(eveningCat));
+                    setViewMode('cards');
+                    setShowCelebration(false);
+                  }
+                }}
+              />
+
+              <GoldenHourDuaCard
+                prayerTimes={prayerTimes}
+                onAddToTasbeeh={(text) => {
+                  tasbeeh.addCustomTasbeeh(text);
+                  setActiveTab('tasbeeh');
+                }}
+              />
+
               <PrayerAdhkarBanner
                 activePrayerKey={activePrayerKey}
                 onStartPrayerAdhkar={() => {
@@ -320,12 +402,11 @@ export default function AdhkarTracker({
                 searchResults={searchResults}
                 onSelectCategory={(cat, itemIndex) => {
                   setSelectedCategory(cat);
+                  setViewMode('cards');
                   if (itemIndex !== undefined) {
-                    setViewMode('cards');
                     setCurrentDhikrIdx(itemIndex);
                   } else {
-                    setViewMode('cards');
-                    setCurrentDhikrIdx(0);
+                    setCurrentDhikrIdx(getSavedCategoryIndex(cat));
                   }
                   setShowCelebration(false);
                 }}

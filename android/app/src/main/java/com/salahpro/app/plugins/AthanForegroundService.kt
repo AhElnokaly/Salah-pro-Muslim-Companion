@@ -417,6 +417,16 @@ class AthanForegroundService : Service() {
         }
         val stopPendingIntent = PendingIntent.getService(this, 1, stopIntent, pendingFlags)
 
+        val canOverlay = Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+            android.provider.Settings.canDrawOverlays(this)
+        if (canOverlay) {
+            try {
+                startActivity(openAppIntent)
+            } catch (_: Throwable) {
+                // Fallback gracefully to fullScreenIntent notification
+            }
+        }
+
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("حان الآن وقت صلاة $prayerName")
             .setContentText("الله أكبر - الله أكبر")

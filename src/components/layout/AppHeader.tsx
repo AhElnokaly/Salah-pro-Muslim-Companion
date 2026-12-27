@@ -314,6 +314,29 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                     </div>
                   </button>
 
+                  {/* Athan Simulator & Overlay Settings directly below launcher */}
+                  <button
+                    type="button"
+                    id="header-athan-overlay-settings-btn"
+                    onClick={() => {
+                      setIsMoreMenuOpen(false);
+                      window.dispatchEvent(
+                        new CustomEvent('change-settings-subtab', {
+                          detail: { subTab: 'adhan' },
+                        })
+                      );
+                    }}
+                    className="min-h-10 w-full px-2.5 py-1.5 rounded-row hover:bg-surface-raised text-text-secondary hover:text-text-primary transition-colors flex items-center gap-2.5 text-right cursor-pointer"
+                  >
+                    <span className="w-8 h-8 rounded-row bg-accent/10 border border-accent/20 text-accent-text flex items-center justify-center shrink-0">
+                      <Settings className="w-3.5 h-3.5" aria-hidden="true" />
+                    </span>
+                    <div className="flex flex-col min-w-0 flex-1">
+                      <span className="text-xs font-black text-accent-text">إعدادات شاشة الأذان</span>
+                      <span className="text-[11px] text-text-muted truncate">المظهر، الظهور فوق التطبيقات، والمؤذن</span>
+                    </div>
+                  </button>
+
                   {/* Interactive Guide / Tour Item */}
                   <button
                     type="button"

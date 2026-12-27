@@ -268,4 +268,51 @@ class KhushuActivationCoordinatorTest {
         assertFalse(upgraded)
         assertFalse(persisted)
     }
+
+    @Test
+    fun item4_upgradeMutingThrows_keepsExistingModeWhenTimerExtended() {
+        val baseMs = 1_700_000_000_000L
+        val end1 = baseMs + 15L * 60_000L
+        val end2 = baseMs + 20L * 60_000L
+        var persistedMode = "silent"
+        var persistedEnd = end1
+
+        val result = KhushuOverlapMerge.executeOverlapExtend(
+            existingMode = "silent",
+            existingEndMs = end1,
+            incomingMode = "dnd",
+            incomingEndMs = end2,
+            scheduleRestoreAt = { true },
+            upgradeMuting = { throw SecurityException("DND policy revoked") },
+            persistExtended = { mode, end ->
+                persistedMode = mode
+                persistedEnd = end
+            }
+        )
+
+        assertEquals(KhushuActivationResult.EXTENDED, result)
+        assertEquals("silent", persistedMode)
+        assertEquals(end2, persistedEnd)
+    }
+
+    @Test
+    fun item4_upgradeMutingReturnsFalseWithoutReschedule_doesNotPersistAndReturnsAlreadyActive() {
+        val baseMs = 1_700_000_000_000L
+        val end1 = baseMs + 20L * 60_000L
+        val end2 = baseMs + 10L * 60_000L
+        var persistCalled = false
+
+        val result = KhushuOverlapMerge.executeOverlapExtend(
+            existingMode = "silent",
+            existingEndMs = end1,
+            incomingMode = "dnd",
+            incomingEndMs = end2,
+            scheduleRestoreAt = { true },
+            upgradeMuting = { false },
+            persistExtended = { _, _ -> persistCalled = true }
+        )
+
+        assertEquals(KhushuActivationResult.ALREADY_ACTIVE, result)
+        assertFalse("Must NOT persist dnd or call persistExtended when neither mode nor end changed", persistCalled)
+    }
 }

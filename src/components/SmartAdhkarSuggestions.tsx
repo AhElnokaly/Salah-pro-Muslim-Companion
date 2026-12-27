@@ -125,7 +125,11 @@ export default function SmartAdhkarSuggestions({
       const curr = prev[id] || 0;
       const next = curr + 1;
 
-      if (navigator.vibrate) navigator.vibrate(20);
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        try {
+          navigator.vibrate(next >= goal ? [40, 60, 80] : 12);
+        } catch {}
+      }
 
       try {
         const AudioContextClass = window.AudioContext || window.webkitAudioContext;

@@ -117,7 +117,8 @@ class KhushuAudioService : Service() {
             }
             val prefs = appContext.getSharedPreferences(KhushuRestoreReceiver.PREFS_NAME, Context.MODE_PRIVATE)
             val isActive = prefs.getBoolean(KhushuRestoreReceiver.KEY_IS_ACTIVE, false)
-            val hasPending = allowPendingRestore && prefs.getBoolean(KhushuRestoreReceiver.KEY_PENDING_MANUAL_RESTORE, false)
+            val allowPending = KhushuRestoreDecision.shouldAllowPendingRestore(source, allowPendingRestore)
+            val hasPending = allowPending && prefs.getBoolean(KhushuRestoreReceiver.KEY_PENDING_MANUAL_RESTORE, false)
             if (!isActive && !hasPending) {
                 if (resultReceiver != null) {
                     val nm = appContext.getSystemService(NotificationManager::class.java)
@@ -180,7 +181,7 @@ class KhushuAudioService : Service() {
             val intent = Intent(appContext, KhushuAudioService::class.java).apply {
                 action = ACTION_SERVICE_RESTORE_KHUSHU
                 putExtra(EXTRA_SOURCE, source)
-                putExtra(EXTRA_ALLOW_PENDING_RESTORE, allowPendingRestore)
+                putExtra(EXTRA_ALLOW_PENDING_RESTORE, allowPending)
                 if (resultReceiver != null) {
                     putExtra(EXTRA_RESULT_RECEIVER, resultReceiver)
                 }
@@ -190,8 +191,53 @@ class KhushuAudioService : Service() {
                 true
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to start KhushuAudioService for restore (source=$source)", e)
-                val requestedFilter = prefs.getInt(KhushuRestoreReceiver.KEY_ORIGINAL_FILTER, NotificationManager.INTERRUPTION_FILTER_ALL)
-                val requestedRinger = prefs.getInt(KhushuRestoreReceiver.KEY_ORIGINAL_RINGER, AudioManager.RINGER_MODE_NORMAL)
+                fallbackDirectRestoreOrRetry(
+                    appContext = appContext,
+                    source = source,
+                    failureStage = "startForegroundService",
+                    failureReason = "fgs_start_failed",
+                    error = e,
+                    resultReceiver = resultReceiver
+                )
+            }
+        }
+
+        /**
+         * Item 2: When restore FGS cannot start or enter foreground:
+         * 1. Attempt a direct restore immediately and verify by read-back.
+         * 2. If still unverified (or direct restore threw), keep KEY_PENDING_MANUAL_RESTORE=true
+         *    (preserving KEY_RINGER_UNTOUCHED_FOR_DND), keep the fallback notification,
+         *    and schedule a bounded retry alarm.
+         */
+        private fun fallbackDirectRestoreOrRetry(
+            appContext: Context,
+            source: String,
+            failureStage: String,
+            failureReason: String,
+            error: Exception,
+            resultReceiver: ResultReceiver?
+        ): Boolean {
+            val prefs = appContext.getSharedPreferences(KhushuRestoreReceiver.PREFS_NAME, Context.MODE_PRIVATE)
+            val requestedFilter = prefs.getInt(KhushuRestoreReceiver.KEY_ORIGINAL_FILTER, NotificationManager.INTERRUPTION_FILTER_ALL)
+            val requestedRinger = prefs.getInt(KhushuRestoreReceiver.KEY_ORIGINAL_RINGER, AudioManager.RINGER_MODE_NORMAL)
+
+            try {
+                AthanAlarmPlugin.logNativeEvent(
+                    appContext,
+                    "KHUSHU_FGS_START_FAILED",
+                    "stage=$failureStage, op=restore, source=$source, requestedRinger=$requestedRinger, requestedFilter=$requestedFilter, ${KhushuRestoreReceiver.deviceDiagInfo()}",
+                    error
+                )
+            } catch (_: Exception) {}
+
+            val directResult: KhushuRestoreResult = try {
+                KhushuRestoreReceiver.restoreOriginalState(
+                    context = appContext,
+                    source = "${source}_direct_fallback",
+                    allowPendingRestore = true
+                )
+            } catch (directErr: Exception) {
+                Log.e(TAG, "Direct fallback restore threw after FGS failure (source=$source)", directErr)
                 val nm = appContext.getSystemService(NotificationManager::class.java)
                 val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
                 val actualRinger = try { am?.ringerMode ?: -1 } catch (_: Exception) { -1 }
@@ -201,6 +247,7 @@ class KhushuAudioService : Service() {
                     } else -1
                 } catch (_: Exception) { -1 }
 
+                // Preserve KEY_RINGER_UNTOUCHED_FOR_DND so retries honor Decision #3.
                 prefs.edit()
                     .putBoolean(KhushuRestoreReceiver.KEY_IS_ACTIVE, false)
                     .putBoolean(KhushuRestoreReceiver.KEY_PENDING_MANUAL_RESTORE, true)
@@ -208,52 +255,66 @@ class KhushuAudioService : Service() {
                     .putLong(KhushuRestoreReceiver.KEY_END_AT_MS, 0L)
                     .putInt(KhushuRestoreReceiver.KEY_DURATION_MINUTES, 0)
                     .remove(KhushuRestoreReceiver.KEY_ORIGIN)
-                    .remove(KhushuRestoreReceiver.KEY_RINGER_UNTOUCHED_FOR_DND)
                     .apply()
-                KhushuRestoreReceiver.cancelRestoreAlarm(appContext)
                 try {
                     nm?.cancel(KhushuRestoreReceiver.KHUSHU_NOTIFICATION_ID)
                 } catch (_: Exception) {}
-
                 try {
                     AthanAlarmPlugin.logNativeEvent(
                         appContext,
-                        "KHUSHU_FGS_START_FAILED",
-                        "op=restore, source=$source, requestedRinger=$requestedRinger, requestedFilter=$requestedFilter, actualRinger=$actualRinger, actualFilter=$actualFilter, ${KhushuRestoreReceiver.deviceDiagInfo()}",
-                        e
-                    )
-                    AthanAlarmPlugin.logNativeEvent(
-                        appContext,
                         "KHUSHU_RESTORE_FAILED",
-                        "source=$source, status=fgs_start_failed, verified=false, restoredRinger=$actualRinger, restoredFilter=$actualFilter, requestedRinger=$requestedRinger, requestedFilter=$requestedFilter, ${KhushuRestoreReceiver.deviceDiagInfo()}",
-                        e
+                        "source=${source}_direct_fallback, status=$failureReason, verified=false, restoredRinger=$actualRinger, restoredFilter=$actualFilter, requestedRinger=$requestedRinger, requestedFilter=$requestedFilter, ${KhushuRestoreReceiver.deviceDiagInfo()}",
+                        directErr
                     )
                 } catch (_: Exception) {}
-
                 KhushuRestoreReceiver.showRestoreFallbackNotification(
                     context = appContext,
                     requestedRinger = requestedRinger,
                     actualRinger = actualRinger,
                     requestedFilter = requestedFilter,
                     actualFilter = actualFilter,
-                    reason = "fgs_start_failed"
+                    reason = failureReason
                 )
                 WidgetRenderHelper.updateAllHemmatyWidgets(appContext)
-                sendRestoreResult(
-                    resultReceiver,
-                    KhushuRestoreResult(
-                        executed = false,
-                        verified = false,
-                        requestedRinger = requestedRinger,
-                        actualRinger = actualRinger,
-                        requestedFilter = requestedFilter,
-                        actualFilter = actualFilter,
-                        pendingManualRestore = true,
-                        reason = "fgs_start_failed"
-                    )
+                KhushuRestoreResult(
+                    executed = false,
+                    verified = false,
+                    requestedRinger = requestedRinger,
+                    actualRinger = actualRinger,
+                    requestedFilter = requestedFilter,
+                    actualFilter = actualFilter,
+                    pendingManualRestore = true,
+                    reason = failureReason
                 )
-                false
             }
+
+            if (!directResult.verified) {
+                val retryCount = prefs.getInt(KhushuRestoreReceiver.KEY_RESTORE_RETRY_COUNT, 0)
+                val backoffMs = KhushuRestoreDecision.decideRetryBackoffMs(retryCount)
+                if (backoffMs != null) {
+                    val nextAttempt = retryCount + 1
+                    val scheduled = KhushuRestoreReceiver.scheduleRestoreRetryAlarmSafely(
+                        context = appContext,
+                        triggerAtMs = System.currentTimeMillis() + backoffMs,
+                        retryAttempt = nextAttempt
+                    )
+                    if (scheduled) {
+                        prefs.edit().putInt(KhushuRestoreReceiver.KEY_RESTORE_RETRY_COUNT, nextAttempt).apply()
+                    }
+                } else {
+                    Log.w(TAG, "Exhausted bounded Khushu restore retries (max=${KhushuRestoreDecision.MAX_RESTORE_RETRIES})")
+                    try {
+                        AthanAlarmPlugin.logNativeEvent(
+                            appContext,
+                            "KHUSHU_RESTORE_RETRIES_EXHAUSTED",
+                            "source=$source, retryCount=$retryCount, requestedRinger=$requestedRinger, requestedFilter=$requestedFilter"
+                        )
+                    } catch (_: Exception) {}
+                }
+            }
+
+            sendRestoreResult(resultReceiver, directResult)
+            return directResult.verified
         }
 
         fun startActivate(
@@ -387,7 +448,8 @@ class KhushuAudioService : Service() {
 
         val prefs = appContext.getSharedPreferences(KhushuRestoreReceiver.PREFS_NAME, Context.MODE_PRIVATE)
         val wasActive = prefs.getBoolean(KhushuRestoreReceiver.KEY_IS_ACTIVE, false)
-        val hasPending = allowPendingRestore && prefs.getBoolean(KhushuRestoreReceiver.KEY_PENDING_MANUAL_RESTORE, false)
+        val effectiveAllowPending = KhushuRestoreDecision.shouldAllowPendingRestore(source, allowPendingRestore)
+        val hasPending = effectiveAllowPending && prefs.getBoolean(KhushuRestoreReceiver.KEY_PENDING_MANUAL_RESTORE, false)
         val shouldCheck2s = wasActive || hasPending
         val requestedFilter = prefs.getInt(KhushuRestoreReceiver.KEY_ORIGINAL_FILTER, NotificationManager.INTERRUPTION_FILTER_ALL)
         val requestedRinger = prefs.getInt(KhushuRestoreReceiver.KEY_ORIGINAL_RINGER, AudioManager.RINGER_MODE_NORMAL)
@@ -397,7 +459,7 @@ class KhushuAudioService : Service() {
             KhushuRestoreReceiver.restoreOriginalState(
                 context = appContext,
                 source = source,
-                allowPendingRestore = allowPendingRestore
+                allowPendingRestore = effectiveAllowPending
             )
         } catch (e: Exception) {
             Log.e(TAG, "Error running restoreOriginalState in KhushuAudioService", e)
@@ -717,52 +779,27 @@ class KhushuAudioService : Service() {
     private fun handleStartForegroundFailure(intent: Intent, isRestore: Boolean, e: Exception) {
         val appContext = applicationContext
         val source = intent.getStringExtra(EXTRA_SOURCE) ?: "alarm"
+
+        if (isRestore) {
+            fallbackDirectRestoreOrRetry(
+                appContext = appContext,
+                source = source,
+                failureStage = "startForeground",
+                failureReason = "start_foreground_failed",
+                error = e,
+                resultReceiver = extractResultReceiver(intent)
+            )
+            return
+        }
+
         try {
             AthanAlarmPlugin.logNativeEvent(
                 appContext,
                 "KHUSHU_FGS_START_FAILED",
-                "stage=startForeground, op=${if (isRestore) "restore" else "activate"}, source=$source, ${KhushuRestoreReceiver.deviceDiagInfo()}",
+                "stage=startForeground, op=activate, source=$source, ${KhushuRestoreReceiver.deviceDiagInfo()}",
                 e
             )
         } catch (_: Exception) {}
-
-        if (isRestore) {
-            val prefs = appContext.getSharedPreferences(KhushuRestoreReceiver.PREFS_NAME, Context.MODE_PRIVATE)
-            val requestedFilter = prefs.getInt(KhushuRestoreReceiver.KEY_ORIGINAL_FILTER, NotificationManager.INTERRUPTION_FILTER_ALL)
-            val requestedRinger = prefs.getInt(KhushuRestoreReceiver.KEY_ORIGINAL_RINGER, AudioManager.RINGER_MODE_NORMAL)
-            prefs.edit()
-                .putBoolean(KhushuRestoreReceiver.KEY_IS_ACTIVE, false)
-                .putBoolean(KhushuRestoreReceiver.KEY_PENDING_MANUAL_RESTORE, true)
-                .putLong(KhushuRestoreReceiver.KEY_ACTIVATED_AT, 0L)
-                .putLong(KhushuRestoreReceiver.KEY_END_AT_MS, 0L)
-                .putInt(KhushuRestoreReceiver.KEY_DURATION_MINUTES, 0)
-                .remove(KhushuRestoreReceiver.KEY_ORIGIN)
-                .remove(KhushuRestoreReceiver.KEY_RINGER_UNTOUCHED_FOR_DND)
-                .apply()
-            KhushuRestoreReceiver.cancelRestoreAlarm(appContext)
-            KhushuRestoreReceiver.showRestoreFallbackNotification(
-                context = appContext,
-                requestedRinger = requestedRinger,
-                actualRinger = -1,
-                requestedFilter = requestedFilter,
-                actualFilter = -1,
-                reason = "start_foreground_failed"
-            )
-            WidgetRenderHelper.updateAllHemmatyWidgets(appContext)
-            sendRestoreResult(
-                extractResultReceiver(intent),
-                KhushuRestoreResult(
-                    executed = false,
-                    verified = false,
-                    requestedRinger = requestedRinger,
-                    actualRinger = -1,
-                    requestedFilter = requestedFilter,
-                    actualFilter = -1,
-                    pendingManualRestore = true,
-                    reason = "start_foreground_failed"
-                )
-            )
-        }
     }
 
     private fun enterForeground(isRestore: Boolean) {

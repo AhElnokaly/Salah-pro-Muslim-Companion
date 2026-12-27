@@ -92,6 +92,16 @@ object StripWidgetRenderer {
         views.setTextViewText(R.id.strip_prayer_time, metaText)
         views.setTextColor(R.id.strip_prayer_time, if (s.isCountUp) sky.mutedInk else sky.accent)
 
+        views.setViewVisibility(R.id.strip_daily_badge, if (isVeryNarrow) View.GONE else View.VISIBLE)
+        val prayedDigits = WidgetRenderHelper.toArabicDigits(s.dailyPrayedCount.coerceIn(0, 5))
+        views.setTextViewText(R.id.strip_daily_badge, "$prayedDigits/٥")
+        views.setTextColor(R.id.strip_daily_badge, if (s.dailyPrayedCount >= 5) primaryBtnBg else sky.accent)
+        views.setInt(
+            R.id.strip_daily_badge,
+            "setBackgroundResource",
+            if (sky.isBrightSky) R.drawable.widget_look_kicker_day else R.drawable.widget_look_kicker_night
+        )
+
         views.setTextColor(R.id.strip_remaining_text, sky.mutedInk)
         views.setTextColor(R.id.strip_chronometer, sky.ink)
         bindTimer(views, s, isNarrow)

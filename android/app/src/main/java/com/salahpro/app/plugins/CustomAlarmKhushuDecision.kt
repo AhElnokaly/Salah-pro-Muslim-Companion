@@ -16,7 +16,8 @@ object CustomAlarmKhushuDecision {
         val notifyMode: String,
         val measuredDurationMs: Long?, // null or <= 0 indicates failure/unmeasured
         val isKhushuAlreadyActive: Boolean = false,
-        val alarmManagerExactAllowed: Boolean = true
+        val alarmManagerExactAllowed: Boolean = true,
+        val isSnooze: Boolean = false
     )
 
     data class DecisionResult(
@@ -36,6 +37,11 @@ object CustomAlarmKhushuDecision {
     const val AUDIO_BUFFER_MARGIN_MS = 4000L
     const val SAFETY_MARGIN_MS = AUDIO_BUFFER_MARGIN_MS // backward compatibility alias
 
+    fun isSnoozeAlarmKey(prayerKey: String): Boolean {
+        val clean = prayerKey.trim()
+        return clean.startsWith("custom_snooze_") || clean.startsWith("snooze_")
+    }
+
     fun evaluate(input: DecisionInput): DecisionResult {
         if (!input.autoKhushu) {
             return DecisionResult(
@@ -45,6 +51,18 @@ object CustomAlarmKhushuDecision {
                 isEstimated = false,
                 logEvent = "NO_KHUSHU_SCHEDULED",
                 reason = "auto_khushu_disabled"
+            )
+        }
+
+        // Item 5: A snoozed alarm must never extend an already-active Khushu session.
+        if (input.isSnooze && input.isKhushuAlreadyActive) {
+            return DecisionResult(
+                shouldScheduleKhushu = false,
+                isImmediate = false,
+                delayMs = 0L,
+                isEstimated = false,
+                logEvent = "KHUSHU_ALREADY_ACTIVE",
+                reason = "snooze_does_not_extend_active_khushu"
             )
         }
 
@@ -101,8 +119,8 @@ object CustomAlarmKhushuDecision {
             return OverlapResolution.PROCEED_NORMAL
         }
 
-        if (!incomingAlarmB.autoKhushu) {
-            // Incoming alarm B does not touch Khushu; maintain Alarm A's deferred Khushu
+        if (!incomingAlarmB.autoKhushu || (incomingAlarmB.isSnooze && incomingAlarmB.isKhushuAlreadyActive)) {
+            // Incoming alarm B does not touch Khushu (or is a snooze during an active session); maintain Alarm A's deferred Khushu
             return OverlapResolution.MAINTAIN_PENDING_A
         }
 

@@ -41,6 +41,10 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
 
         <receiver
@@ -76,6 +80,10 @@
 
         <receiver
             android:name=".ring.CallEndSummaryReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".widget.WidgetDoubleTapReceiver"
             android:exported="false" />
 
         <receiver
@@ -156,6 +164,20 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/salah_dhikr_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.MiniTasbeehWidgetProvider"
+            android:label="@string/widget_label_mini_tasbeeh"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.salahpro.app.widget.ACTION_MINI_TASBEEH_INC" />
+                <action android:name="com.salahpro.app.widget.ACTION_MINI_TASBEEH_RESET" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/salah_mini_tasbeeh_widget_info" />
         </receiver>
 
         <receiver

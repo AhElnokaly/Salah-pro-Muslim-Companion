@@ -55,6 +55,8 @@ export default function AlarmEditModal({
   const [timeStr, setTimeStr] = useState<string>('05:00');
   const [days, setDays] = useState<number[]>([0, 1, 2, 3, 4, 5, 6]);
   const [soundType, setSoundType] = useState<AlarmSoundType>('reminder');
+  const [customSoundId, setCustomSoundId] = useState<string | undefined>(undefined);
+  const [customSoundLabel, setCustomSoundLabel] = useState<string | undefined>(undefined);
   const [notifyMode, setNotifyMode] = useState<AlarmNotifyMode>('both');
   const [autoKhushu, setAutoKhushu] = useState<boolean>(false);
   const [khushuDurationMinutes, setKhushuDurationMinutes] = useState<number>(15);
@@ -81,6 +83,8 @@ export default function AlarmEditModal({
       setTimeStr(alarm.time || '05:00');
       setDays(alarm.days || [0, 1, 2, 3, 4, 5, 6]);
       setSoundType(alarm.soundType || 'reminder');
+      setCustomSoundId(alarm.customSoundId);
+      setCustomSoundLabel(alarm.customSoundLabel);
       setNotifyMode(alarm.notifyMode || 'both');
       setAutoKhushu(Boolean(alarm.autoKhushu));
       setKhushuDurationMinutes(alarm.khushuDurationMinutes || 15);
@@ -93,6 +97,8 @@ export default function AlarmEditModal({
       setTimeStr('05:00');
       setDays([0, 1, 2, 3, 4, 5, 6]);
       setSoundType('reminder');
+      setCustomSoundId(undefined);
+      setCustomSoundLabel(undefined);
       setNotifyMode('both');
       setAutoKhushu(false);
       setKhushuDurationMinutes(15);
@@ -141,7 +147,8 @@ export default function AlarmEditModal({
           setTestPlaying(false);
           setTestProgress({ current: 0, duration: 0 });
         },
-      }
+      },
+      customSoundId
     );
   };
 
@@ -167,6 +174,8 @@ export default function AlarmEditModal({
       type: timingType,
       days,
       soundType,
+      customSoundId: soundType === 'custom_audio' ? customSoundId : undefined,
+      customSoundLabel: soundType === 'custom_audio' ? customSoundLabel : undefined,
       notifyMode,
       autoKhushu,
       khushuDurationMinutes: autoKhushu ? khushuDurationMinutes : undefined,
@@ -286,6 +295,11 @@ export default function AlarmEditModal({
             setDays={setDays}
             soundType={soundType}
             setSoundType={handleSoundTypeChange}
+            customSoundId={customSoundId}
+            setCustomSoundId={(id, label) => {
+              setCustomSoundId(id);
+              setCustomSoundLabel(label);
+            }}
             testPlaying={testPlaying}
             testProgress={testProgress}
             onTestSound={handleTestSound}

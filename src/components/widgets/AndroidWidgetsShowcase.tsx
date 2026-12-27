@@ -515,7 +515,7 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
   const readActiveKhatmaFromStorage = (): QuranKhatma | null => {
     if (typeof window === 'undefined') return null;
     try {
-      const raw = window.localStorage.getItem('mc_quran_khatmat');
+      const raw = window.localStorage.getItem('mc_khatmat') || window.localStorage.getItem('mc_quran_khatmat');
       if (!raw) return null;
       const list = JSON.parse(raw) as QuranKhatma[];
       if (!Array.isArray(list)) return null;
@@ -528,7 +528,21 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
   const [activeKhatma, setActiveKhatma] = useState<QuranKhatma | null>(() => readActiveKhatmaFromStorage());
 
   useEffect(() => {
-    const syncKhatma = () => setActiveKhatma(readActiveKhatmaFromStorage());
+    const syncKhatma = () => {
+      const syncMatch = readActiveKhatmaFromStorage();
+      if (syncMatch) {
+        setActiveKhatma(syncMatch);
+      } else {
+        void import('../../domain/storage/StorageFacade')
+          .then(({ StorageFacade }) => StorageFacade.getKhatmat<QuranKhatma[]>([]))
+          .then((list) => {
+            if (Array.isArray(list)) {
+              setActiveKhatma(list.find((k) => k && k.status === 'active') || null);
+            }
+          })
+          .catch(() => undefined);
+      }
+    };
     syncKhatma();
     window.addEventListener('storage', syncKhatma);
     return () => window.removeEventListener('storage', syncKhatma);
@@ -553,7 +567,10 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
 
   const handleCompleteReadingPortion = () => {
     const prevSnapshot = smartSettings;
-    const prevKhatmaRaw = typeof window !== 'undefined' ? window.localStorage.getItem('mc_quran_khatmat') : null;
+    const prevKhatmaRaw =
+      typeof window !== 'undefined'
+        ? window.localStorage.getItem('mc_khatmat') || window.localStorage.getItem('mc_quran_khatmat')
+        : null;
     const prevActiveKhatma = activeKhatma;
     const goal = khatmaDailyGoal;
     const nextPage = Math.min(khatmaTotalPages, khatmaCurrentPage + goal);
@@ -572,7 +589,10 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                 }
               : k
           );
-          window.localStorage.setItem('mc_quran_khatmat', JSON.stringify(updated));
+          window.localStorage.setItem('mc_khatmat', JSON.stringify(updated));
+          void import('../../domain/storage/StorageFacade')
+            .then(({ StorageFacade }) => StorageFacade.saveKhatmat(updated))
+            .catch(() => undefined);
           const refreshedActive = updated.find((k) => k.id === activeKhatma.id) || null;
           setActiveKhatma(refreshedActive);
         }
@@ -600,7 +620,13 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
     showUndo(`تم توثيق ورد القراءة (ص ${toArabicNumbers(khatmaCurrentPage)})`, () => {
       if (prevKhatmaRaw !== null && typeof window !== 'undefined') {
         try {
-          window.localStorage.setItem('mc_quran_khatmat', prevKhatmaRaw);
+          window.localStorage.setItem('mc_khatmat', prevKhatmaRaw);
+          const parsedPrev = JSON.parse(prevKhatmaRaw) as QuranKhatma[];
+          if (Array.isArray(parsedPrev)) {
+            void import('../../domain/storage/StorageFacade')
+              .then(({ StorageFacade }) => StorageFacade.saveKhatmat(parsedPrev))
+              .catch(() => undefined);
+          }
           setActiveKhatma(prevActiveKhatma);
         } catch {
           // Ignore storage errors
@@ -619,7 +645,7 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
 
     if (activeKhatma && typeof window !== 'undefined') {
       try {
-        const raw = window.localStorage.getItem('mc_quran_khatmat');
+        const raw = window.localStorage.getItem('mc_khatmat') || window.localStorage.getItem('mc_quran_khatmat');
         const list = raw ? (JSON.parse(raw) as QuranKhatma[]) : [];
         if (Array.isArray(list)) {
           const updated = list.map((k) =>
@@ -631,7 +657,10 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                 }
               : k
           );
-          window.localStorage.setItem('mc_quran_khatmat', JSON.stringify(updated));
+          window.localStorage.setItem('mc_khatmat', JSON.stringify(updated));
+          void import('../../domain/storage/StorageFacade')
+            .then(({ StorageFacade }) => StorageFacade.saveKhatmat(updated))
+            .catch(() => undefined);
           const refreshedActive = updated.find((k) => k.id === activeKhatma.id) || null;
           setActiveKhatma(refreshedActive);
         }

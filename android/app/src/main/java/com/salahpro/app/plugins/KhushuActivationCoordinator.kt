@@ -79,16 +79,24 @@ object KhushuOverlapMerge {
             }
         }
 
-        if (decision.needsModeUpgrade) {
-            try {
+        val normalizedExistingMode = existingMode.trim().lowercase().ifEmpty { "silent" }
+        val effectiveMergedMode = if (decision.needsModeUpgrade) {
+            val upgraded = try {
                 upgradeMuting(decision.mergedMode)
             } catch (_: Exception) {
-                // Keep existing active session and extended timer rather than wiping first source
+                false
             }
+            if (upgraded) decision.mergedMode else normalizedExistingMode
+        } else {
+            decision.mergedMode
+        }
+
+        if (!decision.needsReschedule && effectiveMergedMode == normalizedExistingMode) {
+            return KhushuActivationResult.ALREADY_ACTIVE
         }
 
         return try {
-            persistExtended(decision.mergedMode, decision.mergedEndMs)
+            persistExtended(effectiveMergedMode, decision.mergedEndMs)
             KhushuActivationResult.EXTENDED
         } catch (_: Exception) {
             KhushuActivationResult.MUTING_FAILED

@@ -47,12 +47,39 @@ class AthanBootReceiver : BroadcastReceiver() {
             if (KhushuRestoreReceiver.isKhushuActive(context)) {
                 val endAtMs = KhushuRestoreReceiver.getEndAtMs(context)
                 val now = System.currentTimeMillis()
-                if (endAtMs > now) {
+                val rescheduleSucceeded = if (endAtMs > now) {
                     Log.d(TAG, "Khushu mode still active after boot, rescheduling restore at $endAtMs")
                     KhushuRestoreReceiver.scheduleRestoreAlarmAtSafely(context, endAtMs)
                 } else {
-                    Log.d(TAG, "Khushu mode expired during reboot, restoring original sound state via FGS")
-                    KhushuAudioService.startRestore(context, source = "boot_expired")
+                    false
+                }
+                when (
+                    KhushuRestoreDecision.decideBootAction(
+                        isActive = true,
+                        endAtMs = endAtMs,
+                        nowMs = now,
+                        rescheduleSucceeded = rescheduleSucceeded
+                    )
+                ) {
+                    KhushuRestoreDecision.BootKhushuAction.RESCHEDULED -> {
+                        // Restore alarm successfully rescheduled
+                    }
+                    KhushuRestoreDecision.BootKhushuAction.RESTORE_NOW_SCHEDULE_FAILED -> {
+                        Log.w(TAG, "Failed rescheduling Khushu restore alarm on boot; restoring immediately")
+                        try {
+                            AthanAlarmPlugin.logNativeEvent(
+                                context,
+                                "KHUSHU_BOOT_RESTORE_SCHEDULE_FAILED",
+                                "endAtMs=$endAtMs, nowMs=$now"
+                            )
+                        } catch (_: Exception) {}
+                        KhushuAudioService.startRestore(context, source = "boot_schedule_failed")
+                    }
+                    KhushuRestoreDecision.BootKhushuAction.RESTORE_NOW_EXPIRED -> {
+                        Log.d(TAG, "Khushu mode expired during reboot, restoring original sound state via FGS")
+                        KhushuAudioService.startRestore(context, source = "boot_expired")
+                    }
+                    KhushuRestoreDecision.BootKhushuAction.NONE -> Unit
                 }
             }
         } catch (e: Exception) {

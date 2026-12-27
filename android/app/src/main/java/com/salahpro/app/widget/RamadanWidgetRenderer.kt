@@ -630,66 +630,67 @@ object RamadanWidgetRenderer {
             typeface = boldType
             textAlign = Paint.Align.CENTER
             textSize = when {
-                model.isPhrase && isWide -> h * 0.24f
+                model.isPhrase && isWide -> h * 0.215f
                 model.isPhrase -> scale * 0.145f
-                isWide -> h * 0.43f
-                isCompact -> scale * 0.34f
-                else -> scale * 0.37f
+                isWide -> h * 0.36f
+                isCompact -> scale * 0.30f
+                else -> scale * 0.33f
             }
             setShadowLayer(4f, 0f, 3f, if (pal.isLight) Color.argb(90, 255, 255, 255) else Color.argb(90, 0, 0, 0))
         }
-        fitTextSize(heroPaint, heroText, safeW, scale * 0.08f)
+        fitTextSize(heroPaint, heroText, safeW, scale * 0.085f)
 
         val subPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = pal.fg
             typeface = boldType
             textAlign = Paint.Align.CENTER
-            textSize = if (isWide) h * 0.115f else scale * 0.086f
+            textSize = if (isWide) h * 0.112f else scale * 0.086f
         }
-        fitTextSize(subPaint, subText, safeW, scale * 0.052f)
+        fitTextSize(subPaint, subText, safeW, scale * 0.05f)
 
         val metaPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = pal.gold
             typeface = boldType
             textAlign = Paint.Align.CENTER
-            textSize = if (isWide) h * 0.072f else scale * 0.048f
+            textSize = if (isWide) h * 0.070f else scale * 0.048f
         }
 
         if (isWide) {
-            // Balanced Wide Rectangle Layout (4×2)
-            val heroY = h * 0.49f
+            // Balanced Wide Rectangle Layout (4×2) — centered upward so bottom breathes
+            val heroY = if (model.showProgress) h * 0.42f else h * 0.435f
             canvas.drawText(heroText, w * 0.5f, heroY, heroPaint)
-            canvas.drawText(subText, w * 0.5f, h * 0.72f, subPaint)
             if (model.showProgress) {
-                drawProgressBar(canvas, w * 0.22f, h * 0.79f, w * 0.56f, 10f, model.progressPct, pal)
-                fitTextSize(metaPaint, metaText, safeW, h * 0.05f)
-                canvas.drawText(metaText, w * 0.5f, h * 0.89f, metaPaint)
+                canvas.drawText(subText, w * 0.5f, h * 0.60f, subPaint)
+                drawProgressBar(canvas, w * 0.22f, h * 0.685f, w * 0.56f, 10f, model.progressPct, pal)
+                fitTextSize(metaPaint, metaText, safeW, h * 0.048f)
+                canvas.drawText(metaText, w * 0.5f, h * 0.835f, metaPaint)
             } else {
+                canvas.drawText(subText, w * 0.5f, h * 0.635f, subPaint)
                 val wideMeta = "$metaText · ${model.cityLabel}"
-                fitTextSize(metaPaint, wideMeta, safeW, h * 0.05f)
-                canvas.drawText(wideMeta, w * 0.5f, h * 0.86f, metaPaint)
+                fitTextSize(metaPaint, wideMeta, safeW, h * 0.048f)
+                canvas.drawText(wideMeta, w * 0.5f, h * 0.80f, metaPaint)
             }
         } else {
-            // Signature Square Stitched Patch Layout (2×2 / 3×3)
-            val heroY = if (model.showProgress) h * 0.52f else h * 0.57f
+            // Signature Square Stitched Patch Layout (2×2 / 3×3) — balanced top-to-bottom rhythm
+            val heroY = if (model.showProgress) h * 0.43f else h * 0.45f
             canvas.drawText(heroText, w * 0.5f, heroY, heroPaint)
 
-            val subY = if (model.showProgress) h * 0.70f else h * 0.75f
+            val subY = if (model.showProgress) h * 0.595f else h * 0.63f
             canvas.drawText(subText, w * 0.5f, subY, subPaint)
 
             if (model.showProgress) {
-                drawProgressBar(canvas, w * 0.18f, h * 0.76f, w * 0.64f, 9f, model.progressPct, pal)
+                drawProgressBar(canvas, w * 0.18f, h * 0.675f, w * 0.64f, 9f, model.progressPct, pal)
                 fitTextSize(metaPaint, metaText, safeW, scale * 0.036f)
-                canvas.drawText(metaText, w * 0.5f, h * 0.86f, metaPaint)
+                canvas.drawText(metaText, w * 0.5f, h * 0.815f, metaPaint)
             } else if (!isCompact) {
                 val hintPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = pal.muted
                     typeface = normalType
                     textAlign = Paint.Align.CENTER
-                    textSize = scale * 0.041f
+                    textSize = scale * 0.042f
                 }
                 fitTextSize(hintPaint, metaText, safeW, scale * 0.032f)
-                canvas.drawText(metaText, w * 0.5f, h * 0.86f, hintPaint)
+                canvas.drawText(metaText, w * 0.5f, h * 0.785f, hintPaint)
             }
         }
 
@@ -788,7 +789,7 @@ object RamadanWidgetRenderer {
         isWide: Boolean
     ) {
         val topAnchor = scale * 0.036f
-        val threadLenFactor = if (isWide) 0.72f else 1.0f
+        val threadLenFactor = if (isWide) 0.86f else 1.02f
 
         val threadPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             this.color = color

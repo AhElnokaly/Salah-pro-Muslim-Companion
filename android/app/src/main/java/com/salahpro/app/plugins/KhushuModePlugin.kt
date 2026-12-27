@@ -180,7 +180,7 @@ class KhushuModePlugin : Plugin() {
             KhushuAudioService.startRestore(
                 context = context,
                 source = "manual",
-                allowPendingRestore = false,
+                allowPendingRestore = true,
                 resultReceiver = receiver
             )
         } catch (e: Exception) {

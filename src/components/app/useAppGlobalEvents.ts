@@ -337,7 +337,7 @@ export function useAppGlobalEvents({
 
         if (activeKhatma && res.state.khatmat && setKhatmat) {
           setKhatmat(res.state.khatmat);
-          safeSetItem('mc_quran_khatmat', JSON.stringify(res.state.khatmat));
+          safeSetItem('mc_khatmat', JSON.stringify(res.state.khatmat));
         }
       }
     };
@@ -359,7 +359,7 @@ export function useAppGlobalEvents({
 
         if (activeKhatma && res.state.khatmat && setKhatmat) {
           setKhatmat(res.state.khatmat);
-          safeSetItem('mc_quran_khatmat', JSON.stringify(res.state.khatmat));
+          safeSetItem('mc_khatmat', JSON.stringify(res.state.khatmat));
         }
       }
     };
@@ -405,6 +405,8 @@ export function useAppGlobalEvents({
     };
 
     const handleNativeOverlayOpen = (e: Event) => {
+      const win = window as unknown as { __hemmatyPendingAthanOverlay?: { prayerName?: string; isTest?: boolean } | null };
+      win.__hemmatyPendingAthanOverlay = null;
       const detail = (e as CustomEvent<{ prayerName?: string; isTest?: boolean }>)?.detail || {};
       const arabicToKey: Record<string, PrayerName> = {
         'الفجر': 'Fajr',
@@ -430,12 +432,22 @@ export function useAppGlobalEvents({
     };
 
     const handleNativeOverlayStop = () => {
+      const win = window as unknown as { __hemmatyPendingAthanOverlay?: unknown };
+      win.__hemmatyPendingAthanOverlay = null;
       setShowAthanOverlay(false);
     };
 
     window.addEventListener('trigger-athan-simulation', handleSimulationTrigger);
     window.addEventListener('hemmaty-native-open-athan-overlay', handleNativeOverlayOpen);
     window.addEventListener('hemmaty-native-stop-athan-overlay', handleNativeOverlayStop);
+
+    const win = window as unknown as { __hemmatyPendingAthanOverlay?: { prayerName?: string; isTest?: boolean } | null };
+    if (win.__hemmatyPendingAthanOverlay) {
+      const pending = win.__hemmatyPendingAthanOverlay;
+      win.__hemmatyPendingAthanOverlay = null;
+      handleNativeOverlayOpen(new CustomEvent('hemmaty-native-open-athan-overlay', { detail: pending }));
+    }
+
     return () => {
       window.removeEventListener('trigger-athan-simulation', handleSimulationTrigger);
       window.removeEventListener('hemmaty-native-open-athan-overlay', handleNativeOverlayOpen);
@@ -480,6 +492,33 @@ export function useAppGlobalEvents({
     };
     window.addEventListener('hemmaty-native-open-tab', handleNativeTabEvent);
 
+    const applyShortcutAction = (rawAction?: string) => {
+      const action = (rawAction || '').trim().toLowerCase();
+      if (!action) return;
+      if (action === 'qibla') {
+        setActiveTab('qibla');
+      } else if (action === 'morning' || action === 'evening' || action === 'tasbeeh') {
+        (window as unknown as { __hemmatyPendingAdhkarShortcut?: string }).__hemmatyPendingAdhkarShortcut = action;
+        setActiveTab('adhkar');
+        window.dispatchEvent(new CustomEvent('hemmaty-open-adhkar-shortcut', { detail: { action } }));
+      }
+    };
+
+    const handleNativeShortcutEvent = (event: Event) => {
+      const detail = (event as CustomEvent<{ action?: string }>).detail;
+      if (detail?.action) {
+        delete (window as unknown as { __hemmatyPendingShortcut?: { action?: string } }).__hemmatyPendingShortcut;
+        applyShortcutAction(detail.action);
+      }
+    };
+    window.addEventListener('hemmaty-native-open-shortcut', handleNativeShortcutEvent);
+
+    const pendingShortcut = (window as unknown as { __hemmatyPendingShortcut?: { action?: string } }).__hemmatyPendingShortcut;
+    if (pendingShortcut?.action) {
+      delete (window as unknown as { __hemmatyPendingShortcut?: { action?: string } }).__hemmatyPendingShortcut;
+      applyShortcutAction(pendingShortcut.action);
+    }
+
     // 2. Listen to SW messages when app is active (Web / PWA only)
     if (!Capacitor.isNativePlatform() && 'serviceWorker' in navigator) {
       const handleSwMessage = (event: MessageEvent) => {
@@ -498,12 +537,14 @@ export function useAppGlobalEvents({
       navigator.serviceWorker.addEventListener('message', handleSwMessage);
       return () => {
         window.removeEventListener('hemmaty-native-open-tab', handleNativeTabEvent);
+        window.removeEventListener('hemmaty-native-open-shortcut', handleNativeShortcutEvent);
         navigator.serviceWorker.removeEventListener('message', handleSwMessage);
       };
     }
 
     return () => {
       window.removeEventListener('hemmaty-native-open-tab', handleNativeTabEvent);
+      window.removeEventListener('hemmaty-native-open-shortcut', handleNativeShortcutEvent);
     };
   }, [setActiveTab]);
 }

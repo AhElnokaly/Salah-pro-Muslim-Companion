@@ -219,10 +219,7 @@ object WidgetRenderHelper {
     }
 
     fun launchAppPendingIntent(context: Context, requestCode: Int = 0): PendingIntent {
-        val intent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        return PendingIntent.getActivity(context, requestCode, intent, pendingIntentFlags())
+        return WidgetDoubleTapReceiver.createPendingIntent(context, requestCode)
     }
 
     fun toArabicDigits(number: Any): String {
@@ -1255,6 +1252,7 @@ object WidgetRenderHelper {
             CompactCountdownWidgetProvider::class.java,
             StripWidgetProvider::class.java,
             DhikrWidgetProvider::class.java,
+            MiniTasbeehWidgetProvider::class.java,
             NextPrayerProgressWidgetProvider::class.java
         )
         for (cls in providers) {
@@ -1271,6 +1269,7 @@ object WidgetRenderHelper {
         CompactCountdownWidgetProvider.updateAllWidgets(context)
         StripWidgetProvider.updateAllWidgets(context)
         DhikrWidgetProvider.updateAllWidgets(context)
+        MiniTasbeehWidgetProvider.updateAllWidgets(context)
         PrayerHubPremiumWidgetProvider.updateAllWidgets(context)
         RamadanCountdownWidgetProvider.updateAllWidgets(context)
         NextPrayerProgressWidgetProvider.updateAllWidgets(context)

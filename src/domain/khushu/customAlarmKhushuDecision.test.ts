@@ -11,6 +11,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import {
   evaluateCustomAlarmKhushuDecision,
+  isSnoozeAlarmKey,
   resolveAlarmOverlap,
   CustomAlarmKhushuInput,
 } from './customAlarmKhushuDecision';
@@ -187,6 +188,47 @@ describe('R12a - Custom Alarm Khushu Decision Logic (TS_SPEC_MIRROR)', () => {
       };
       const resolution = resolveAlarmOverlap(true, incomingB);
       assert.strictEqual(resolution, 'RESCHEDULE_FOR_B');
+    });
+  });
+
+  describe('7. Snoozed Alarm Khushu Guard (Item 5)', () => {
+    it('detects canonical snooze alarm keys', () => {
+      assert.strictEqual(isSnoozeAlarmKey('custom_snooze_alarm1_snooze_123_1700000000000'), true);
+      assert.strictEqual(isSnoozeAlarmKey('snooze_123'), true);
+      assert.strictEqual(isSnoozeAlarmKey('custom_alarm1_dhuhr_1700000000000'), false);
+      assert.strictEqual(isSnoozeAlarmKey('dhuhr_iqama'), false);
+    });
+
+    it('never extends an active Khushu session or preempts pending deferred A', () => {
+      const input: CustomAlarmKhushuInput = {
+        autoKhushu: true,
+        soundType: 'reminder',
+        notifyMode: 'both',
+        measuredDurationMs: 3000,
+        isKhushuAlreadyActive: true,
+        isSnooze: true,
+      };
+      const res = evaluateCustomAlarmKhushuDecision(input);
+      assert.strictEqual(res.shouldScheduleKhushu, false);
+      assert.strictEqual(res.logEvent, 'KHUSHU_ALREADY_ACTIVE');
+      assert.strictEqual(res.reason, 'snooze_does_not_extend_active_khushu');
+      assert.strictEqual(resolveAlarmOverlap(true, input), 'MAINTAIN_PENDING_A');
+    });
+
+    it('keeps autoKhushu behavior when no Khushu session is active', () => {
+      const input: CustomAlarmKhushuInput = {
+        autoKhushu: true,
+        soundType: 'reminder',
+        notifyMode: 'both',
+        measuredDurationMs: 3000,
+        isKhushuAlreadyActive: false,
+        isSnooze: true,
+      };
+      const res = evaluateCustomAlarmKhushuDecision(input);
+      assert.strictEqual(res.shouldScheduleKhushu, true);
+      assert.strictEqual(res.delayMs, 7000);
+      assert.strictEqual(res.logEvent, 'KHUSHU_DEFERRED');
+      assert.strictEqual(res.reason, 'awaiting_sound_completion');
     });
   });
 });

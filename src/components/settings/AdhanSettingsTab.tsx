@@ -13,6 +13,7 @@ import { IndividualPrayerToggles } from './adhan/IndividualPrayerToggles';
 import { BackgroundAthansCard } from './adhan/BackgroundAthansCard';
 import { AdhanVolumeControls } from './adhan/AdhanVolumeControls';
 import { MuezzinSelectionSection } from './adhan/MuezzinSelectionSection';
+import { CustomAudioManager } from './adhan/CustomAudioManager';
 import { useAdhanAudioLogic } from './adhan/useAdhanAudioLogic';
 import { DEFAULT_MUEZZIN_FAJR, DEFAULT_MUEZZIN_GENERAL } from '../../utils/muezzinResolver';
 import { toArabicNumbers } from '../../utils/hijri';
@@ -53,6 +54,8 @@ export default function AdhanSettingsTab({
 
   const {
     muezzins,
+    customMuezzins,
+    refreshCustomAudios,
     playingAudio,
     audioIsPlaying,
     audioCurrentTime,
@@ -173,6 +176,19 @@ export default function AdhanSettingsTab({
 
         {/* Reliable Background Athans Control & Privacy Badge */}
         <BackgroundAthansCard setAppModal={setAppModal} />
+
+        {/* Custom User-Uploaded Muezzin / Dhikr Audio */}
+        <CustomAudioManager
+          customMuezzins={customMuezzins}
+          playingAudioId={playingAudio?.id || null}
+          audioIsPlaying={audioIsPlaying}
+          selectedFajrId={fajrMuezzin}
+          selectedGeneralId={generalMuezzin}
+          onSelectFajr={setFajrMuezzin}
+          onSelectGeneral={setGeneralMuezzin}
+          onTogglePlay={togglePlayAudio}
+          onAudiosChanged={() => refreshCustomAudios()}
+        />
 
         {/* Default Fajr Muezzin */}
         {(() => {

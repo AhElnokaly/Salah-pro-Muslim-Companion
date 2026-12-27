@@ -157,4 +157,48 @@ class CustomAlarmKhushuDecisionTest {
         val res = CustomAlarmKhushuDecision.resolveOverlap(hasPendingDeferredA = true, incomingAlarmB = incomingB)
         assertEquals(CustomAlarmKhushuDecision.OverlapResolution.RESCHEDULE_FOR_B, res)
     }
+
+    @Test
+    fun item5_snoozeAlarmKeyDetection() {
+        assertTrue(CustomAlarmKhushuDecision.isSnoozeAlarmKey("custom_snooze_alarm1_snooze_123_1700000000000"))
+        assertTrue(CustomAlarmKhushuDecision.isSnoozeAlarmKey("snooze_123"))
+        assertFalse(CustomAlarmKhushuDecision.isSnoozeAlarmKey("custom_alarm1_dhuhr_1700000000000"))
+        assertFalse(CustomAlarmKhushuDecision.isSnoozeAlarmKey("dhuhr_iqama"))
+    }
+
+    @Test
+    fun item5_snoozeDuringActiveKhushu_doesNotExtendOrPreempt() {
+        val input = CustomAlarmKhushuDecision.DecisionInput(
+            autoKhushu = true,
+            soundType = "reminder",
+            notifyMode = "both",
+            measuredDurationMs = 3000L,
+            isKhushuAlreadyActive = true,
+            isSnooze = true
+        )
+        val res = CustomAlarmKhushuDecision.evaluate(input)
+        assertFalse(res.shouldScheduleKhushu)
+        assertEquals("KHUSHU_ALREADY_ACTIVE", res.logEvent)
+        assertEquals("snooze_does_not_extend_active_khushu", res.reason)
+
+        val overlap = CustomAlarmKhushuDecision.resolveOverlap(hasPendingDeferredA = true, incomingAlarmB = input)
+        assertEquals(CustomAlarmKhushuDecision.OverlapResolution.MAINTAIN_PENDING_A, overlap)
+    }
+
+    @Test
+    fun item5_snoozeWhenKhushuInactive_keepsAutoKhushu() {
+        val input = CustomAlarmKhushuDecision.DecisionInput(
+            autoKhushu = true,
+            soundType = "reminder",
+            notifyMode = "both",
+            measuredDurationMs = 3000L,
+            isKhushuAlreadyActive = false,
+            isSnooze = true
+        )
+        val res = CustomAlarmKhushuDecision.evaluate(input)
+        assertTrue(res.shouldScheduleKhushu)
+        assertEquals(7000L, res.delayMs)
+        assertEquals("KHUSHU_DEFERRED", res.logEvent)
+        assertEquals("awaiting_sound_completion", res.reason)
+    }
 }

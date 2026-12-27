@@ -6,7 +6,8 @@
     <string name="custom_url_scheme">com.salahpro.app</string>
     <string name="widget_label_main">هِمَّتي • المواقيت المتكاملة (٤×٣)</string>
     <string name="widget_label_compact">هِمَّتي • العد التنازلي المصغر (٢×٢)</string>
-    <string name="widget_label_strip">هِمَّتي • الشريط الموجز (٤×١)</string>
+    <string name="widget_label_strip">هِمَّتي • شريط العبادة السريع (٤×١)</string>
+    <string name="widget_desc_strip">شريط يومي سريع يعرض إنجاز الصلوات مع أزرار توثيق الصلاة ووضع الخشوع مباشرة</string>
     <string name="widget_label_dhikr">هِمَّتي • الأذكار والتسبيح (٤×٢)</string>
     <string name="widget_label_prayer_hub_premium">هِمَّتي • المسجد العريض (٤×٢)</string>
     <string name="widget_desc_prayer_hub_premium">ويدجيت عريض مستقل يعرض الصلاة القادمة والخط الزمني بخلفية مسجد أو لون هادئ قابل للتخصيص</string>
@@ -23,4 +24,14 @@
     <string name="widget_desc_next_prayer_progress">ويدجيت يعمل سطحه بالكامل كشريط تقدّم متدرج من اليمين إلى اليسار بألوان الصلاة الحالية والقادمة</string>
     <string name="widget_label_quran_wird">هِمَّتي • الورد والختمة (٤×٢ مطرز)</string>
     <string name="widget_desc_quran_wird">ويدجيت مطرز يعرض صفحتك والجزء وتقدم الختمة ووتيرة القراءة وآية هادئة مع متابعة سورة الكهف</string>
+    <string name="widget_label_mini_tasbeeh">هِمَّتي • تسبيح مصغر (١×١)</string>
+    <string name="widget_desc_mini_tasbeeh">ويدجيت بسيط بزر واحد للتسبيح المباشر من الشاشة الرئيسية ونقر مزدوج لفتح السبحة</string>
+    <string name="shortcut_morning_short">أذكار الصباح</string>
+    <string name="shortcut_morning_long">فتح أذكار الصباح مباشرة</string>
+    <string name="shortcut_evening_short">أذكار المساء</string>
+    <string name="shortcut_evening_long">فتح أذكار المساء مباشرة</string>
+    <string name="shortcut_tasbeeh_short">السبحة</string>
+    <string name="shortcut_tasbeeh_long">فتح المسبحة الإلكترونية</string>
+    <string name="shortcut_qibla_short">القبلة</string>
+    <string name="shortcut_qibla_long">تحديد اتجاه القبلة</string>
 </resources>

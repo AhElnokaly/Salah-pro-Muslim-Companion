@@ -46,6 +46,7 @@ export interface DhikrCategoryHeaderProps {
   getItemTargetCount: (catId: string, item: DhikrItem, prayerKey?: PrayerKey) => number;
   getCategoryVisibleItems: (cat: DhikrCategory, prayerKey: PrayerKey) => DhikrItem[];
   onOpenTimingModal?: (tab?: 'morning' | 'evening') => void;
+  isTouchLocked?: boolean;
 }
 
 const renderPrayerIcon = (key: PrayerKey, isSelected: boolean) => {
@@ -83,73 +84,54 @@ export const DhikrCategoryHeader: React.FC<DhikrCategoryHeaderProps> = ({
   getItemTargetCount,
   getCategoryVisibleItems,
   onOpenTimingModal,
+  isTouchLocked = false,
 }) => {
   return (
-    <div className="space-y-4">
-      {/* Top Bar navigation & Category Header */}
-      <div className="bg-surface-card p-4 sm:p-5 rounded-[var(--radius-card)] border border-line space-y-3.5">
-        <div className="flex items-center justify-between gap-3">
+    <div className="space-y-2.5">
+      {/* Compact Header & Controls Card */}
+      <div className="bg-surface-card px-3 py-2.5 sm:px-4 sm:py-3 rounded-[var(--radius-card)] border border-line space-y-2">
+        <div className="flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={onBack}
-            className="min-h-10 py-2 px-3.5 bg-surface-raised hover:bg-surface-page border border-line text-text-primary font-extrabold rounded-[var(--radius-row)] text-xs transition-colors flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
+            disabled={isTouchLocked}
+            className="min-h-9 py-1.5 px-2.5 bg-surface-raised hover:bg-surface-page border border-line text-text-primary font-extrabold rounded-[var(--radius-row)] text-xs transition-colors flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0 whitespace-nowrap"
           >
             <ChevronRight className="w-4 h-4 shrink-0" />
-            <span>رجوع للمحطات</span>
+            <span>المحطات</span>
           </button>
 
-          <div className="truncate">
-            <h3 className="font-black text-text-primary text-sm sm:text-base flex items-center justify-end gap-1.5">
-              <BookOpen className="w-4 h-4 text-accent-text shrink-0" />
-              <span className="truncate">حصن المسلم: {category.arabicName}</span>
-            </h3>
-          </div>
-        </div>
+          <h3 className="font-black text-text-primary text-xs sm:text-sm flex items-center justify-center gap-1.5 truncate min-w-0">
+            <BookOpen className="w-3.5 h-3.5 text-accent-text shrink-0" />
+            <span className="truncate">{category.arabicName}</span>
+          </h3>
 
-        {/* Morning / Evening Timing Controller Banner */}
-        {(category.id === 'morning' || category.id === 'evening') && onOpenTimingModal && (
-          <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-[var(--radius-row)] bg-gold/10 border border-gold/25 text-xs">
-            <div className="flex items-center gap-2 text-gold-text font-bold">
-              <Clock className="w-4 h-4 shrink-0" />
-              <span>
-                {category.id === 'morning' ? 'تنبيه أذكار الصباح اليومي' : 'تنبيه أذكار المساء اليومي'}
-              </span>
-            </div>
+          {(category.id === 'morning' || category.id === 'evening') && onOpenTimingModal ? (
             <button
               type="button"
               onClick={() => onOpenTimingModal(category.id as 'morning' | 'evening')}
-              className="min-h-10 py-1.5 px-3 rounded-[var(--radius-row)] bg-gold hover:bg-gold/90 text-white font-black text-xs transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              className="min-h-9 py-1 px-2.5 rounded-[var(--radius-row)] bg-gold/15 hover:bg-gold/25 border border-gold/30 text-gold-text font-black text-[11px] transition-colors cursor-pointer flex items-center gap-1 whitespace-nowrap shrink-0"
+              title="التحكم بموعد التنبيه اليومي"
             >
-              <Settings className="w-3.5 h-3.5 shrink-0" />
-              <span>التحكم بالموعد</span>
+              <Clock className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline">الموعد</span>
+              <Settings className="w-3 h-3 shrink-0 sm:hidden" />
             </button>
-          </div>
-        )}
+          ) : (
+            <span className="w-10 shrink-0" aria-hidden="true" />
+          )}
+        </div>
 
-        {/* Ayat Al-Kursi Banner */}
-        {category.id === 'ayat_kursi' && (
-          <div className="p-3 px-4 rounded-[var(--radius-row)] bg-gold/10 border border-gold/25 text-xs flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Award className="w-4 h-4 text-gold-text shrink-0" />
-              <span className="font-black text-gold-text">
-                سيدة آي القرآن الكريم · سورة البقرة الآية ٢٥٥ · حصن وحرز للمسلم
-              </span>
-            </div>
-            <span className="text-[11px] font-bold text-accent-text whitespace-nowrap">
-              أعظم آية
-            </span>
-          </div>
-        )}
-
-        {/* Controls Toolbar Bar */}
-        <div className="flex items-center justify-between gap-2 overflow-x-auto pb-1 pt-2.5 border-t border-line no-scrollbar">
+        {/* Compact Controls Toolbar Bar */}
+        {!isTouchLocked && (
+        <div className="flex items-center justify-between gap-1.5 overflow-x-auto pt-2 border-t border-line/80 no-scrollbar">
           {/* View mode & Font size */}
-          <div className="flex items-center gap-2 shrink-0">
-            <div className="flex bg-surface-raised border border-line p-1 rounded-[var(--radius-row)]">
+          <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex bg-surface-raised border border-line p-0.5 rounded-[var(--radius-row)]">
               <button
                 type="button"
                 onClick={() => onChangeViewMode('cards')}
-                className={`min-h-9 px-3 py-1 rounded-lg text-xs font-black transition-colors cursor-pointer whitespace-nowrap ${
+                className={`min-h-8 px-2.5 py-0.5 rounded-lg text-[11px] font-black transition-colors cursor-pointer whitespace-nowrap ${
                   viewMode === 'cards'
                     ? 'bg-accent text-white'
                     : 'text-text-secondary hover:text-text-primary'
@@ -160,7 +142,7 @@ export const DhikrCategoryHeader: React.FC<DhikrCategoryHeaderProps> = ({
               <button
                 type="button"
                 onClick={() => onChangeViewMode('list')}
-                className={`min-h-9 px-3 py-1 rounded-lg text-xs font-black transition-colors cursor-pointer whitespace-nowrap ${
+                className={`min-h-8 px-2.5 py-0.5 rounded-lg text-[11px] font-black transition-colors cursor-pointer whitespace-nowrap ${
                   viewMode === 'list'
                     ? 'bg-accent text-white'
                     : 'text-text-secondary hover:text-text-primary'
@@ -170,42 +152,42 @@ export const DhikrCategoryHeader: React.FC<DhikrCategoryHeaderProps> = ({
               </button>
             </div>
 
-            <div className="flex bg-surface-raised border border-line p-1 rounded-[var(--radius-row)] items-center gap-0.5">
+            <div className="flex bg-surface-raised border border-line p-0.5 rounded-[var(--radius-row)] items-center gap-0.5">
               {(['md', 'lg', 'xl'] as const).map((sz) => (
                 <button
                   key={sz}
                   type="button"
                   onClick={() => onChangeFontSize(sz)}
-                  className={`min-h-9 px-2.5 py-1 rounded-lg text-xs font-black cursor-pointer transition-colors whitespace-nowrap ${
+                  className={`min-h-8 px-2 py-0.5 rounded-lg text-[11px] font-black cursor-pointer transition-colors whitespace-nowrap ${
                     fontSize === sz
                       ? 'bg-surface-card text-accent-text border border-line'
                       : 'text-text-muted hover:text-text-primary'
                   }`}
                   title={sz === 'md' ? 'خط صغير' : sz === 'lg' ? 'خط متوسط' : 'خط كبير'}
                 >
-                  {sz === 'md' ? 'صغير' : sz === 'lg' ? 'وسط' : 'كبير'}
+                  {sz === 'md' ? 'ص' : sz === 'lg' ? 'و' : 'ك'}
                 </button>
               ))}
             </div>
           </div>
 
           {/* Actions */}
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
               onClick={onMarkAllDone}
-              className="min-h-10 py-1.5 px-3 bg-accent/10 text-accent-text hover:bg-accent/20 rounded-[var(--radius-row)] transition-colors cursor-pointer text-xs font-black flex items-center gap-1.5 border border-accent/25 whitespace-nowrap"
+              className="min-h-8 py-1 px-2.5 bg-accent/10 text-accent-text hover:bg-accent/20 rounded-[var(--radius-row)] transition-colors cursor-pointer text-[11px] font-black flex items-center gap-1 border border-accent/25 whitespace-nowrap"
               title="تعليم كافة أذكار هذا القسم كـ مقروءة"
               aria-label={`إكمال كافة أذكار ${category.arabicName}`}
             >
               <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-              <span>إكمال الكل</span>
+              <span>الكل</span>
             </button>
 
             <button
               type="button"
               onClick={onOpenFocusMode}
-              className="min-h-10 py-1.5 px-3 bg-info/10 text-info hover:bg-info/20 rounded-[var(--radius-row)] transition-colors cursor-pointer text-xs font-black flex items-center gap-1.5 border border-info/25 whitespace-nowrap"
+              className="min-h-8 py-1 px-2.5 bg-info/10 text-info hover:bg-info/20 rounded-[var(--radius-row)] transition-colors cursor-pointer text-[11px] font-black flex items-center gap-1 border border-info/25 whitespace-nowrap"
               title="وضع التركيز بملء الشاشة"
               aria-label="تفعيل وضع التركيز بملء الشاشة"
             >
@@ -216,14 +198,23 @@ export const DhikrCategoryHeader: React.FC<DhikrCategoryHeaderProps> = ({
             <button
               type="button"
               onClick={onResetCategory}
-              className="min-h-10 min-w-10 p-2 bg-surface-raised border border-line text-text-muted hover:text-text-primary hover:bg-surface-page rounded-[var(--radius-row)] transition-colors cursor-pointer flex items-center justify-center shrink-0"
+              className="min-h-8 min-w-8 p-1.5 bg-surface-raised border border-line text-text-muted hover:text-text-primary hover:bg-surface-page rounded-[var(--radius-row)] transition-colors cursor-pointer flex items-center justify-center shrink-0"
               title="إعادة ضبط أذكار هذه الفئة"
               aria-label={`إعادة ضبط عدادات أذكار ${category.arabicName}`}
             >
-              <RotateCcw className="w-4 h-4" />
+              <RotateCcw className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
+        )}
+
+        {/* Ayat Al-Kursi compact note */}
+        {category.id === 'ayat_kursi' && (
+          <div className="pt-1.5 border-t border-line/60 flex items-center gap-1.5 text-[11px] font-bold text-gold-text">
+            <Award className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">سيدة آي القرآن الكريم · سورة البقرة الآية ٢٥٥</span>
+          </div>
+        )}
       </div>
 
       {/* POST-PRAYER SWITCHER */}

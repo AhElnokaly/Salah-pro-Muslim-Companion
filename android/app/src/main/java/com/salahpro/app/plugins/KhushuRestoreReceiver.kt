@@ -49,6 +49,7 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
         const val KEY_ORIGIN = "khushu_origin"
         const val KEY_RINGER_UNTOUCHED_FOR_DND = "khushu_ringer_untouched_for_dnd"
         const val KEY_PENDING_MANUAL_RESTORE = "khushu_pending_manual_restore"
+        const val KEY_RESTORE_RETRY_COUNT = "khushu_restore_retry_count"
         const val KHUSHU_RESTORE_REQUEST_CODE = 998877 // Constant, deterministic request code (No index collision)
         const val CUSTOM_ALARM_DEFERRED_KHUSHU_REQUEST_CODE = 998878 // Dedicated request code for deferred custom alarm Khushu
         const val KHUSHU_NOTIF_RESTORE_REQUEST_CODE = 998880 // Dedicated request code for notification button so it won't overwrite alarm PI
@@ -324,9 +325,70 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
             scheduleRestoreAlarmSafely(context, durationMinutes)
         }
 
-        private fun buildRestorePendingIntent(context: Context, flags: Int): PendingIntent? {
+        fun scheduleRestoreRetryAlarmSafely(
+            context: Context,
+            triggerAtMs: Long,
+            retryAttempt: Int
+        ): Boolean {
+            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return false
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
+            val pendingIntent = buildRestorePendingIntent(context, flags, source = "alarm_retry") ?: return false
+            val triggerAt = maxOf(System.currentTimeMillis() + 500L, triggerAtMs)
+            val canScheduleExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                alarmManager.canScheduleExactAlarms()
+            } else {
+                true
+            }
+            val decision = KhushuRestoreDecision.decideRestoreMethod(Build.VERSION.SDK_INT, canScheduleExact)
+            return try {
+                if (decision.method == RestoreScheduleMethod.EXACT_AND_ALLOW_WHILE_IDLE) {
+                    try {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                            alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
+                        } else {
+                            alarmManager.setExact(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
+                        }
+                    } catch (_: SecurityException) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
+                        } else {
+                            alarmManager.set(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
+                        }
+                    }
+                } else {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
+                    } else {
+                        alarmManager.set(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
+                    }
+                }
+                AthanAlarmPlugin.logNativeEvent(
+                    context,
+                    "KHUSHU_RESTORE_RETRY_SCHEDULED",
+                    "retryAttempt=$retryAttempt, triggerAtMs=$triggerAt, canScheduleExact=$canScheduleExact"
+                )
+                true
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed scheduling Khushu restore retry alarm", e)
+                try {
+                    AthanAlarmPlugin.logNativeEvent(
+                        context,
+                        "KHUSHU_RESTORE_RETRY_SCHEDULE_FAILED",
+                        "retryAttempt=$retryAttempt, triggerAtMs=$triggerAt, error=${e.javaClass.simpleName}: ${e.message}"
+                    )
+                } catch (_: Exception) {}
+                false
+            }
+        }
+
+        private fun buildRestorePendingIntent(
+            context: Context,
+            flags: Int,
+            source: String = "alarm"
+        ): PendingIntent? {
             val intent = Intent(context, KhushuRestoreReceiver::class.java).apply {
                 action = ACTION_RESTORE_KHUSHU
+                putExtra(EXTRA_RESTORE_SOURCE, source)
             }
             return PendingIntent.getBroadcast(
                 context,
@@ -487,6 +549,7 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
                     prefs.edit()
                         .putBoolean(KEY_IS_ACTIVE, true)
                         .putBoolean(KEY_PENDING_MANUAL_RESTORE, false)
+                        .putInt(KEY_RESTORE_RETRY_COUNT, 0)
                         .putString(KEY_MODE, m)
                         .putInt(KEY_DURATION_MINUTES, dur)
                         .putLong(KEY_ACTIVATED_AT, now)
@@ -528,15 +591,27 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
                             scheduleRestoreAlarmAtSafely(context, targetEndMs, incomingDuration)
                         },
                         upgradeMuting = { targetMode ->
+                            // Item 4: Report true only when the stronger mode actually succeeded on read-back.
                             // Preserve original snapshot and never mutate ringer if first activation left it untouched for DND.
-                            if (targetMode == "dnd" && hasDndPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                                val curFilter = notificationManager?.currentInterruptionFilter
-                                    ?: NotificationManager.INTERRUPTION_FILTER_ALL
-                                if (KhushuRestoreDecision.shouldTightenFilterForDnd(curFilter)) {
-                                    notificationManager?.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALARMS)
+                            var upgradeOk = true
+                            if (targetMode == "dnd") {
+                                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || !hasDndPermission || notificationManager == null) {
+                                    upgradeOk = false
+                                } else {
+                                    upgradeOk = try {
+                                        val curFilter = notificationManager.currentInterruptionFilter
+                                        if (KhushuRestoreDecision.shouldTightenFilterForDnd(curFilter)) {
+                                            notificationManager.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALARMS)
+                                        }
+                                        val afterFilter = notificationManager.currentInterruptionFilter
+                                        KhushuRestoreDecision.isDndFilterSatisfied(afterFilter)
+                                    } catch (e: Exception) {
+                                        Log.w(TAG, "Failed upgrading Khushu interruption filter to DND", e)
+                                        false
+                                    }
                                 }
                             }
-                            if (!existingRingerUntouched) {
+                            if (upgradeOk && !existingRingerUntouched) {
                                 val curRinger = audioManager?.ringerMode ?: -1
                                 if (curRinger != AudioManager.RINGER_MODE_SILENT && curRinger != AudioManager.RINGER_MODE_VIBRATE) {
                                     try {
@@ -547,7 +622,7 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
                                     }
                                 }
                             }
-                            true
+                            upgradeOk
                         },
                         persistExtended = { mergedMode, mergedEndMs ->
                             val effectiveDur = Math.max(1, Math.ceil((mergedEndMs - existingActivatedAt) / 60_000.0).toInt())
@@ -788,7 +863,8 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
             }
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val isActive = prefs.getBoolean(KEY_IS_ACTIVE, false)
-            val hasPending = allowPendingRestore && prefs.getBoolean(KEY_PENDING_MANUAL_RESTORE, false)
+            val hasPending = KhushuRestoreDecision.shouldAllowPendingRestore(source, allowPendingRestore) &&
+                prefs.getBoolean(KEY_PENDING_MANUAL_RESTORE, false)
             if (!isActive && !hasPending) {
                 Log.d(TAG, "Khushu mode was already inactive, skipping duplicate restore")
                 val nm = context.getSystemService(NotificationManager::class.java)
@@ -927,16 +1003,20 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
                 }
             } catch (_: Exception) {}
 
-            // 3. Mark session inactive in prefs; keep KEY_PENDING_MANUAL_RESTORE=true only when read-back differs
-            prefs.edit()
+            // 3. Mark session inactive in prefs; keep KEY_PENDING_MANUAL_RESTORE=true and KEY_RINGER_UNTOUCHED_FOR_DND when read-back differs
+            val editor = prefs.edit()
                 .putBoolean(KEY_IS_ACTIVE, false)
                 .putBoolean(KEY_PENDING_MANUAL_RESTORE, !verified)
                 .putLong(KEY_ACTIVATED_AT, 0L)
                 .putLong(KEY_END_AT_MS, 0L)
                 .putInt(KEY_DURATION_MINUTES, 0)
                 .remove(KEY_ORIGIN)
-                .remove(KEY_RINGER_UNTOUCHED_FOR_DND)
-                .apply()
+            if (verified) {
+                editor
+                    .remove(KEY_RINGER_UNTOUCHED_FOR_DND)
+                    .putInt(KEY_RESTORE_RETRY_COUNT, 0)
+            }
+            editor.apply()
 
             cancelRestoreAlarm(context)
             Log.d(TAG, "Khushu restore executed (verified=$verified, restoredRinger=$actualRinger, requestedRinger=$originalRinger)")
@@ -1014,9 +1094,21 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
 
             markDeferredKhushuInactive(context)
 
-            // Decision #2: Do NOT drop deferred activation when Khushu is already active;
-            // forward to KhushuAudioService so activateKhushuDirectly merges/extends the active session.
-            if (isKhushuActive(context)) {
+            // Item 5: A snoozed alarm must NEVER extend an already-active Khushu session.
+            // Decision #2: Non-snooze deferred alarms forward to KhushuAudioService to extend/merge.
+            val activeNow = isKhushuActive(context)
+            if (activeNow && CustomAlarmKhushuDecision.isSnoozeAlarmKey(prayerKey)) {
+                Log.d(TAG, "Skipping deferred Khushu for snoozed alarm ($prayerKey) because Khushu is already active")
+                try {
+                    AthanAlarmPlugin.logNativeEvent(
+                        context,
+                        "KHUSHU_DEFERRED_SKIPPED",
+                        "prayerKey=$prayerKey, reason=snooze_does_not_extend_active_khushu"
+                    )
+                } catch (_: Exception) {}
+                return
+            }
+            if (activeNow) {
                 Log.d(TAG, "Khushu is already active; forwarding deferred activation to extend path")
             }
 
@@ -1033,8 +1125,9 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
             return
         }
 
-        // Default or ACTION_RESTORE_KHUSHU (alarm or notification action button): route via short-lived FGS
+        // Default or ACTION_RESTORE_KHUSHU (alarm, alarm_retry, or notification action button): route via short-lived FGS
         val restoreSource = intent?.getStringExtra(EXTRA_RESTORE_SOURCE)?.takeIf { it.isNotBlank() } ?: "alarm"
-        KhushuAudioService.startRestore(context, source = restoreSource)
+        val allowPending = KhushuRestoreDecision.shouldAllowPendingRestore(restoreSource, false)
+        KhushuAudioService.startRestore(context, source = restoreSource, allowPendingRestore = allowPending)
     }
 }

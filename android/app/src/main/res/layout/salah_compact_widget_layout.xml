@@ -54,7 +54,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:contentDescription="@null"
-                    android:scaleType="fitXY" />
+                    android:scaleType="fitXY"
+                    android:src="@drawable/widget_look_kicker_night" />
 
                 <TextView
                     android:id="@+id/compact_daily_badge"
@@ -210,7 +211,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:contentDescription="@null"
-                android:scaleType="fitXY" />
+                android:scaleType="fitXY"
+                android:src="@drawable/widget_main_accent_btn_fallback" />
 
             <TextView
                 android:id="@+id/compact_mark_prayed_btn_text"

@@ -6,6 +6,10 @@
     android:minResizeHeight="48dp"
     android:updatePeriodMillis="1800000"
     android:initialLayout="@layout/salah_strip_widget_layout"
+    android:previewLayout="@layout/preview_strip_widget"
+    android:targetCellWidth="4"
+    android:targetCellHeight="1"
+    android:description="@string/widget_desc_strip"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen">
 </appwidget-provider>
