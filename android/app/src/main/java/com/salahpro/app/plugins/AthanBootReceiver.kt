@@ -44,43 +44,60 @@ class AthanBootReceiver : BroadcastReceiver() {
 
     private fun restoreKhushuState(context: Context) {
         try {
-            if (KhushuRestoreReceiver.isKhushuActive(context)) {
-                val endAtMs = KhushuRestoreReceiver.getEndAtMs(context)
-                val now = System.currentTimeMillis()
-                val rescheduleSucceeded = if (endAtMs > now) {
-                    Log.d(TAG, "Khushu mode still active after boot, rescheduling restore at $endAtMs")
-                    KhushuRestoreReceiver.scheduleRestoreAlarmAtSafely(context, endAtMs)
-                } else {
-                    false
+            val prefs = context.getSharedPreferences(KhushuRestoreReceiver.PREFS_NAME, Context.MODE_PRIVATE)
+            val isActive = KhushuRestoreReceiver.isKhushuActive(context)
+            val hasPendingManualRestore = prefs.getBoolean(KhushuRestoreReceiver.KEY_PENDING_MANUAL_RESTORE, false)
+            val endAtMs = if (isActive) KhushuRestoreReceiver.getEndAtMs(context) else 0L
+            val now = System.currentTimeMillis()
+            val rescheduleSucceeded = if (isActive && endAtMs > now) {
+                Log.d(TAG, "Khushu mode still active after boot, rescheduling restore at $endAtMs")
+                KhushuRestoreReceiver.scheduleRestoreAlarmAtSafely(context, endAtMs)
+            } else {
+                false
+            }
+            when (
+                KhushuRestoreDecision.decideBootAction(
+                    isActive = isActive,
+                    endAtMs = endAtMs,
+                    nowMs = now,
+                    rescheduleSucceeded = rescheduleSucceeded,
+                    hasPendingManualRestore = hasPendingManualRestore
+                )
+            ) {
+                KhushuRestoreDecision.BootKhushuAction.RESCHEDULED -> {
+                    // Restore alarm successfully rescheduled
                 }
-                when (
-                    KhushuRestoreDecision.decideBootAction(
-                        isActive = true,
-                        endAtMs = endAtMs,
-                        nowMs = now,
-                        rescheduleSucceeded = rescheduleSucceeded
+                KhushuRestoreDecision.BootKhushuAction.RESTORE_NOW_SCHEDULE_FAILED -> {
+                    Log.w(TAG, "Failed rescheduling Khushu restore alarm on boot; restoring immediately")
+                    try {
+                        AthanAlarmPlugin.logNativeEvent(
+                            context,
+                            "KHUSHU_BOOT_RESTORE_SCHEDULE_FAILED",
+                            "endAtMs=$endAtMs, nowMs=$now"
+                        )
+                    } catch (_: Exception) {}
+                    KhushuAudioService.startRestore(context, source = "boot_schedule_failed")
+                }
+                KhushuRestoreDecision.BootKhushuAction.RESTORE_NOW_EXPIRED -> {
+                    Log.d(TAG, "Khushu mode expired during reboot, restoring original sound state via FGS")
+                    KhushuAudioService.startRestore(context, source = "boot_expired")
+                }
+                KhushuRestoreDecision.BootKhushuAction.RESTORE_NOW_PENDING_AFTER_BOOT -> {
+                    Log.w(TAG, "Pending Khushu restore detected after boot/update; retrying immediately")
+                    try {
+                        AthanAlarmPlugin.logNativeEvent(
+                            context,
+                            "KHUSHU_BOOT_PENDING_RESTORE_TRIGGERED",
+                            "retryCount=${prefs.getInt(KhushuRestoreReceiver.KEY_RESTORE_RETRY_COUNT, 0)}"
+                        )
+                    } catch (_: Exception) {}
+                    KhushuAudioService.startRestore(
+                        context = context,
+                        source = "boot_pending",
+                        allowPendingRestore = true
                     )
-                ) {
-                    KhushuRestoreDecision.BootKhushuAction.RESCHEDULED -> {
-                        // Restore alarm successfully rescheduled
-                    }
-                    KhushuRestoreDecision.BootKhushuAction.RESTORE_NOW_SCHEDULE_FAILED -> {
-                        Log.w(TAG, "Failed rescheduling Khushu restore alarm on boot; restoring immediately")
-                        try {
-                            AthanAlarmPlugin.logNativeEvent(
-                                context,
-                                "KHUSHU_BOOT_RESTORE_SCHEDULE_FAILED",
-                                "endAtMs=$endAtMs, nowMs=$now"
-                            )
-                        } catch (_: Exception) {}
-                        KhushuAudioService.startRestore(context, source = "boot_schedule_failed")
-                    }
-                    KhushuRestoreDecision.BootKhushuAction.RESTORE_NOW_EXPIRED -> {
-                        Log.d(TAG, "Khushu mode expired during reboot, restoring original sound state via FGS")
-                        KhushuAudioService.startRestore(context, source = "boot_expired")
-                    }
-                    KhushuRestoreDecision.BootKhushuAction.NONE -> Unit
                 }
+                KhushuRestoreDecision.BootKhushuAction.NONE -> Unit
             }
         } catch (e: Exception) {
             Log.e(TAG, "Failed handling Khushu state on boot", e)

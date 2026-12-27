@@ -17,6 +17,7 @@ export interface KhushuStatusResult {
   activatedAt?: number;
   endAtMs?: number;
   hasPendingRestoreAlarm?: boolean;
+  pendingManualRestore?: boolean;
   ringerMode?: number;
   interruptionFilter?: number;
 }
@@ -339,6 +340,7 @@ class KhushuModeWebFallback implements KhushuModePluginInterface {
       hasPermission: true,
       activatedAt: state.activatedAt,
       hasPendingRestoreAlarm: isActive,
+      pendingManualRestore: false,
       ringerMode: isActive ? 0 : 2,
       interruptionFilter: isActive ? (state.mode === 'dnd' ? 4 : 1) : 1,
     };

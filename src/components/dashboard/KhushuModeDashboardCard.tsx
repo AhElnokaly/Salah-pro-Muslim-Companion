@@ -4,10 +4,14 @@
  */
 
 import React from 'react';
-import { BellOff, Settings, Landmark, Moon } from 'lucide-react';
+import { BellOff, Settings, Landmark, Moon, AlertTriangle } from 'lucide-react';
 import { KhushuModeType } from '../../services/khushuModePlugin';
 import { toArabicNumbers } from '../../utils/hijri';
 import { IqamaWindowInfo } from '../../domain/khushu/khushuFlowUtils';
+import {
+  PENDING_MANUAL_RESTORE_BUTTON_LABEL,
+  shouldShowPendingManualRestore,
+} from '../../hooks/useKhushuMode';
 
 interface KhushuModeDashboardCardProps {
   isActive: boolean;
@@ -21,6 +25,7 @@ interface KhushuModeDashboardCardProps {
   appStyle?: string;
   iqamaInfo?: IqamaWindowInfo | null;
   autoWithIqama?: boolean;
+  pendingManualRestore?: boolean;
 }
 
 export const KhushuModeDashboardCard: React.FC<KhushuModeDashboardCardProps> = ({
@@ -34,15 +39,19 @@ export const KhushuModeDashboardCard: React.FC<KhushuModeDashboardCardProps> = (
   isLoading,
   iqamaInfo,
   autoWithIqama,
+  pendingManualRestore = false,
 }) => {
-  const isInIqamaWindow = !isActive && !!iqamaInfo?.isInAdhanIqamaWindow;
+  const showPendingManualRestore = shouldShowPendingManualRestore(isActive, pendingManualRestore);
+  const isInIqamaWindow = !isActive && !showPendingManualRestore && !!iqamaInfo?.isInAdhanIqamaWindow;
 
   return (
     <div
       id="khushu-mode-card"
       dir="rtl"
       className={`w-full rounded-[var(--radius-card)] p-3.5 sm:p-4 backdrop-blur-md border shadow-md transition-all duration-300 ${
-        isInIqamaWindow
+        showPendingManualRestore
+          ? 'bg-danger/10 border-danger/35'
+          : isInIqamaWindow
           ? 'bg-accent/10 border-accent/40'
           : 'bg-surface-card border-line'
       }`}
@@ -89,6 +98,44 @@ export const KhushuModeDashboardCard: React.FC<KhushuModeDashboardCardProps> = (
               className="min-h-10 min-w-10 rounded-[var(--radius-row)] bg-surface-raised border border-line text-text-secondary hover:text-text-primary transition-colors flex items-center justify-center cursor-pointer"
               title="تعديل الإعدادات"
               aria-label="تعديل إعدادات وضع الخشوع"
+            >
+              <Settings className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      ) : showPendingManualRestore ? (
+        /* Pending Manual Restore Recovery State */
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-[var(--radius-row)] bg-danger/15 text-danger border border-danger/30 flex items-center justify-center shrink-0">
+              <AlertTriangle className="w-5 h-5" aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-text-primary">
+                لم تكتمل استعادة صوت الموبايل
+              </div>
+              <p className="text-[11px] text-text-secondary truncate mt-0.5">
+                فشلت محاولة الاستعادة السابقة. اضغط للاستعادة الآن.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              id="btn-card-restore-pending-khushu"
+              onClick={onDeactivate}
+              disabled={isLoading}
+              className="min-h-10 px-3 py-1.5 rounded-[var(--radius-row)] bg-danger/15 hover:bg-danger/25 text-danger border border-danger/35 text-xs font-bold transition-all active:scale-95 cursor-pointer whitespace-nowrap"
+            >
+              {isLoading ? '...' : PENDING_MANUAL_RESTORE_BUTTON_LABEL}
+            </button>
+            <button
+              type="button"
+              onClick={onOpenSheet}
+              className="min-h-10 min-w-10 rounded-[var(--radius-row)] bg-surface-raised border border-line text-text-secondary hover:text-text-primary transition-colors flex items-center justify-center cursor-pointer"
+              title="خيارات"
+              aria-label="خيارات وضع الخشوع"
             >
               <Settings className="w-4 h-4" aria-hidden="true" />
             </button>

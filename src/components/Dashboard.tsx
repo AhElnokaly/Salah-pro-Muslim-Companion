@@ -148,6 +148,7 @@ export default function Dashboard({
     remainingSeconds: khushuRemainingSeconds,
     formatRemainingTime: formatKhushuRemainingTime,
     hasPermission: hasKhushuPermission,
+    pendingManualRestore,
     isLoading: isKhushuLoading,
     settings: khushuSettings,
     updateSettings: updateKhushuSettings,
@@ -641,6 +642,7 @@ export default function Dashboard({
         khushuDuration={khushuDuration}
         khushuRemainingSeconds={khushuRemainingSeconds}
         hasKhushuPermission={hasKhushuPermission}
+        pendingManualRestore={pendingManualRestore}
         khushuSettings={khushuSettings}
         updateKhushuSettings={updateKhushuSettings}
         activateKhushu={activateKhushu}

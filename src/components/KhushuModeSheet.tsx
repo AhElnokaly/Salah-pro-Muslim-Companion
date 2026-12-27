@@ -17,6 +17,10 @@ import { KhushuSettings } from '../domain/khushu/khushuTypes';
 import { buildIqamaOptions, clampIqamaOffset, getDefaultIqamaOffset } from '../domain/khushu/khushuFlowUtils';
 import { toArabicNumbers } from '../utils/hijri';
 import { KhushuPermissionOnboardingModal } from './khushu/KhushuPermissionOnboardingModal';
+import {
+  PENDING_MANUAL_RESTORE_BUTTON_LABEL,
+  shouldShowPendingManualRestore,
+} from '../hooks/useKhushuMode';
 import ToggleSwitch from './ui/ToggleSwitch';
 
 interface KhushuModeSheetProps {
@@ -27,6 +31,7 @@ interface KhushuModeSheetProps {
   currentDuration: number;
   remainingSeconds: number;
   hasPermission: boolean;
+  pendingManualRestore?: boolean;
   settings: KhushuSettings;
   onUpdateSettings: (newSettings: Partial<KhushuSettings>) => void;
   onActivate: (durationMinutes: number, mode?: KhushuModeType) => Promise<boolean>;
@@ -49,6 +54,7 @@ export const KhushuModeSheet: React.FC<KhushuModeSheetProps> = ({
   currentMode,
   remainingSeconds,
   hasPermission,
+  pendingManualRestore = false,
   settings,
   onUpdateSettings,
   onActivate,
@@ -159,6 +165,29 @@ export const KhushuModeSheet: React.FC<KhushuModeSheetProps> = ({
               </div>
             ) : (
               <>
+                {shouldShowPendingManualRestore(isActive, pendingManualRestore) && (
+                  <div className="bg-danger/10 border border-danger/35 rounded-[var(--radius-card)] p-4 space-y-3">
+                    <div className="flex items-start gap-2.5 text-danger">
+                      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <div className="space-y-0.5">
+                        <div className="text-xs font-bold">لم تكتمل استعادة صوت الموبايل</div>
+                        <p className="text-[11px] text-text-secondary">
+                          فشلت محاولة الاستعادة السابقة. اضغط أدناه لإعادة صوت الموبايل الآن.
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      id="btn-restore-pending-khushu"
+                      onClick={onDeactivate}
+                      className="w-full min-h-11 py-3 rounded-[var(--radius-row)] bg-danger/15 hover:bg-danger/25 border border-danger/35 text-danger text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                    >
+                      <Volume2 className="w-4 h-4 shrink-0" />
+                      <span>{PENDING_MANUAL_RESTORE_BUTTON_LABEL}</span>
+                    </button>
+                  </div>
+                )}
+
                 <div>
                   <label className="text-xs text-text-secondary font-bold block mb-2">
                     اختر نمط الكتم المفضل

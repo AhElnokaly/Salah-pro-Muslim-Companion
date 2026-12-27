@@ -147,4 +147,75 @@ class KhushuRestoreDecisionTest {
         assertFalse(KhushuRestoreDecision.isDndFilterSatisfied(KhushuRestoreDecision.INTERRUPTION_FILTER_UNKNOWN))
         assertFalse(KhushuRestoreDecision.isDndFilterSatisfied(-1))
     }
+
+    @Test
+    fun problem1_resolveSnapshotForActivation_preservesSavedSnapshotWhenPendingRestore() {
+        val preserved = KhushuRestoreDecision.resolveSnapshotForActivation(
+            hasPendingManualRestore = true,
+            savedOriginalRinger = 2,
+            savedOriginalFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALL,
+            savedRingerUntouchedForDnd = false,
+            liveRinger = 0,
+            liveFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALARMS,
+            liveSkipRingerMutation = true
+        )
+        assertEquals(2, preserved.originalRinger)
+        assertEquals(KhushuRestoreDecision.INTERRUPTION_FILTER_ALL, preserved.originalFilter)
+        assertFalse(preserved.ringerUntouchedForDnd)
+        assertTrue(preserved.preservedFromPendingRestore)
+
+        val preservedUntouchedFlag = KhushuRestoreDecision.resolveSnapshotForActivation(
+            hasPendingManualRestore = true,
+            savedOriginalRinger = 2,
+            savedOriginalFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_PRIORITY,
+            savedRingerUntouchedForDnd = true,
+            liveRinger = 0,
+            liveFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALL,
+            liveSkipRingerMutation = false
+        )
+        assertEquals(2, preservedUntouchedFlag.originalRinger)
+        assertEquals(KhushuRestoreDecision.INTERRUPTION_FILTER_PRIORITY, preservedUntouchedFlag.originalFilter)
+        assertTrue(preservedUntouchedFlag.ringerUntouchedForDnd)
+        assertTrue(preservedUntouchedFlag.preservedFromPendingRestore)
+
+        val fresh = KhushuRestoreDecision.resolveSnapshotForActivation(
+            hasPendingManualRestore = false,
+            savedOriginalRinger = 2,
+            savedOriginalFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALL,
+            savedRingerUntouchedForDnd = false,
+            liveRinger = 1,
+            liveFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_PRIORITY,
+            liveSkipRingerMutation = true
+        )
+        assertEquals(1, fresh.originalRinger)
+        assertEquals(KhushuRestoreDecision.INTERRUPTION_FILTER_PRIORITY, fresh.originalFilter)
+        assertTrue(fresh.ringerUntouchedForDnd)
+        assertFalse(fresh.preservedFromPendingRestore)
+    }
+
+    @Test
+    fun problem2_bootActionAndAllowPending_recoverPendingRestoreAfterReboot() {
+        val now = 1_700_000_000_000L
+        assertEquals(
+            KhushuRestoreDecision.BootKhushuAction.RESTORE_NOW_PENDING_AFTER_BOOT,
+            KhushuRestoreDecision.decideBootAction(
+                isActive = false,
+                endAtMs = 0L,
+                nowMs = now,
+                rescheduleSucceeded = false,
+                hasPendingManualRestore = true
+            )
+        )
+        assertEquals(
+            KhushuRestoreDecision.BootKhushuAction.NONE,
+            KhushuRestoreDecision.decideBootAction(
+                isActive = false,
+                endAtMs = 0L,
+                nowMs = now,
+                rescheduleSucceeded = false,
+                hasPendingManualRestore = false
+            )
+        )
+        assertTrue(KhushuRestoreDecision.shouldAllowPendingRestore("boot_pending", explicitAllowPendingRestore = false))
+    }
 }

@@ -289,32 +289,47 @@ class KhushuAudioService : Service() {
             }
 
             if (!directResult.verified) {
-                val retryCount = prefs.getInt(KhushuRestoreReceiver.KEY_RESTORE_RETRY_COUNT, 0)
-                val backoffMs = KhushuRestoreDecision.decideRetryBackoffMs(retryCount)
-                if (backoffMs != null) {
-                    val nextAttempt = retryCount + 1
-                    val scheduled = KhushuRestoreReceiver.scheduleRestoreRetryAlarmSafely(
-                        context = appContext,
-                        triggerAtMs = System.currentTimeMillis() + backoffMs,
-                        retryAttempt = nextAttempt
-                    )
-                    if (scheduled) {
-                        prefs.edit().putInt(KhushuRestoreReceiver.KEY_RESTORE_RETRY_COUNT, nextAttempt).apply()
-                    }
-                } else {
-                    Log.w(TAG, "Exhausted bounded Khushu restore retries (max=${KhushuRestoreDecision.MAX_RESTORE_RETRIES})")
-                    try {
-                        AthanAlarmPlugin.logNativeEvent(
-                            appContext,
-                            "KHUSHU_RESTORE_RETRIES_EXHAUSTED",
-                            "source=$source, retryCount=$retryCount, requestedRinger=$requestedRinger, requestedFilter=$requestedFilter"
-                        )
-                    } catch (_: Exception) {}
-                }
+                scheduleBoundedRetryIfNeeded(
+                    appContext = appContext,
+                    source = source,
+                    requestedRinger = requestedRinger,
+                    requestedFilter = requestedFilter
+                )
             }
 
             sendRestoreResult(resultReceiver, directResult)
             return directResult.verified
+        }
+
+        private fun scheduleBoundedRetryIfNeeded(
+            appContext: Context,
+            source: String,
+            requestedRinger: Int,
+            requestedFilter: Int
+        ) {
+            val prefs = appContext.getSharedPreferences(KhushuRestoreReceiver.PREFS_NAME, Context.MODE_PRIVATE)
+            val retryCount = prefs.getInt(KhushuRestoreReceiver.KEY_RESTORE_RETRY_COUNT, 0)
+            val backoffMs = KhushuRestoreDecision.decideRetryBackoffMs(retryCount)
+            if (backoffMs != null) {
+                val nextAttempt = retryCount + 1
+                val scheduled = KhushuRestoreReceiver.scheduleRestoreRetryAlarmSafely(
+                    context = appContext,
+                    triggerAtMs = System.currentTimeMillis() + backoffMs,
+                    retryAttempt = nextAttempt
+                )
+                if (scheduled) {
+                    prefs.edit().putInt(KhushuRestoreReceiver.KEY_RESTORE_RETRY_COUNT, nextAttempt).apply()
+                }
+            } else {
+                Log.w(TAG, "Exhausted bounded Khushu restore retries (max=${KhushuRestoreDecision.MAX_RESTORE_RETRIES})")
+                try {
+                    AthanAlarmPlugin.logNativeEvent(
+                        appContext,
+                        "KHUSHU_RESTORE_RETRIES_EXHAUSTED",
+                        "source=$source, retryCount=$retryCount, requestedRinger=$requestedRinger, requestedFilter=$requestedFilter"
+                    )
+                } catch (_: Exception) {}
+            }
         }
 
         fun startActivate(
@@ -488,6 +503,16 @@ class KhushuAudioService : Service() {
                 actualFilter = -1,
                 pendingManualRestore = prefs.getBoolean(KhushuRestoreReceiver.KEY_PENDING_MANUAL_RESTORE, false),
                 reason = "service_exception"
+            )
+        }
+
+        // Shared recovery path: schedule bounded retries after unverified boot_pending or alarm_retry restore
+        if (!restoreResult.verified && (source == "boot_pending" || source == "alarm_retry")) {
+            scheduleBoundedRetryIfNeeded(
+                appContext = appContext,
+                source = source,
+                requestedRinger = requestedRinger,
+                requestedFilter = requestedFilter
             )
         }
 

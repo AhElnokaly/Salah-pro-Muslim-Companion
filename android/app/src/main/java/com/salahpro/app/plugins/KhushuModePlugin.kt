@@ -223,6 +223,7 @@ class KhushuModePlugin : Plugin() {
             -1
         }
         val hasPendingRestoreAlarm = KhushuRestoreReceiver.hasPendingRestoreAlarm(context)
+        val pendingManualRestore = prefs.getBoolean(KhushuRestoreReceiver.KEY_PENDING_MANUAL_RESTORE, false)
 
         val ret = JSObject()
         ret.put("active", isActive && remainingSeconds > 0)
@@ -233,6 +234,7 @@ class KhushuModePlugin : Plugin() {
         ret.put("activatedAt", activatedAt)
         ret.put("endAtMs", endAtMs)
         ret.put("hasPendingRestoreAlarm", hasPendingRestoreAlarm)
+        ret.put("pendingManualRestore", pendingManualRestore)
         ret.put("ringerMode", ringerMode)
         ret.put("interruptionFilter", interruptionFilter)
         call.resolve(ret)

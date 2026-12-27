@@ -89,10 +89,53 @@ object KhushuRestoreDecision {
     }
 
     /**
-     * Item 1 & Item 2: Manual cancel and bounded alarm retries always retry a pending failed restore.
+     * Item 1 & Item 2 & Problem 2: Manual cancel, bounded alarm retries, and boot pending recovery
+     * always retry a pending failed restore.
      */
     fun shouldAllowPendingRestore(source: String, explicitAllowPendingRestore: Boolean): Boolean {
-        return explicitAllowPendingRestore || source == "manual" || source == "alarm_retry"
+        return explicitAllowPendingRestore ||
+            source == "manual" ||
+            source == "alarm_retry" ||
+            source == "boot_pending"
+    }
+
+    /**
+     * Problem 1: Resolve which original audio snapshot a new activation must use.
+     * When pendingManualRestore=true (a prior restore failed and was never completed),
+     * preserve the prior original snapshot and ringerUntouchedForDnd flag instead of
+     * overwriting them with the currently muted device state.
+     */
+    data class SnapshotForActivation(
+        val originalRinger: Int,
+        val originalFilter: Int,
+        val ringerUntouchedForDnd: Boolean,
+        val preservedFromPendingRestore: Boolean
+    )
+
+    fun resolveSnapshotForActivation(
+        hasPendingManualRestore: Boolean,
+        savedOriginalRinger: Int,
+        savedOriginalFilter: Int,
+        savedRingerUntouchedForDnd: Boolean,
+        liveRinger: Int,
+        liveFilter: Int,
+        liveSkipRingerMutation: Boolean
+    ): SnapshotForActivation {
+        return if (hasPendingManualRestore) {
+            SnapshotForActivation(
+                originalRinger = savedOriginalRinger,
+                originalFilter = savedOriginalFilter,
+                ringerUntouchedForDnd = savedRingerUntouchedForDnd,
+                preservedFromPendingRestore = true
+            )
+        } else {
+            SnapshotForActivation(
+                originalRinger = liveRinger,
+                originalFilter = liveFilter,
+                ringerUntouchedForDnd = liveSkipRingerMutation,
+                preservedFromPendingRestore = false
+            )
+        }
     }
 
     /**
@@ -111,22 +154,30 @@ object KhushuRestoreDecision {
     }
 
     /**
-     * Item 3: Boot action when Khushu was active before reboot.
+     * Item 3 & Problem 2: Boot action when Khushu was active OR had a pending manual restore before reboot/update.
      */
     enum class BootKhushuAction {
         NONE,
         RESCHEDULED,
         RESTORE_NOW_EXPIRED,
-        RESTORE_NOW_SCHEDULE_FAILED
+        RESTORE_NOW_SCHEDULE_FAILED,
+        RESTORE_NOW_PENDING_AFTER_BOOT
     }
 
     fun decideBootAction(
         isActive: Boolean,
         endAtMs: Long,
         nowMs: Long,
-        rescheduleSucceeded: Boolean
+        rescheduleSucceeded: Boolean,
+        hasPendingManualRestore: Boolean = false
     ): BootKhushuAction {
-        if (!isActive) return BootKhushuAction.NONE
+        if (!isActive) {
+            return if (hasPendingManualRestore) {
+                BootKhushuAction.RESTORE_NOW_PENDING_AFTER_BOOT
+            } else {
+                BootKhushuAction.NONE
+            }
+        }
         if (endAtMs <= nowMs) return BootKhushuAction.RESTORE_NOW_EXPIRED
         return if (rescheduleSucceeded) {
             BootKhushuAction.RESCHEDULED
