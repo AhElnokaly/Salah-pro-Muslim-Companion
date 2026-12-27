@@ -581,18 +581,18 @@ object SalahWidgetLookRenderer {
             }
         }
 
-        // C. Edge-to-Edge Glowing Progress Seam (turns warm golden-amber inside last 10 mins before Athan!)
+        // C. Edge-to-Edge Glowing Progress Seam (tracks live elapsed time toward the next prayer; turns golden-amber in last 10 mins)
         val doneCount = snapshot.dailyPrayedCount.coerceIn(0, 5)
         val isAllPrayed = doneCount == 5
-        val pct = (doneCount * 100) / 5
+        val pct = snapshot.progressPercent.coerceIn(0, 100)
         val nextPrayerMin = WidgetRenderHelper.parseTimeStringToMinutes(snapshot.nextPrayerTime) ?: -1
         val minsUntilNext = if (nextPrayerMin >= 0) {
             val d = nextPrayerMin - nowMin
             if (d in 0..1440) d else if (d < 0) d + 1440 else 999
         } else 999
         val isPreAthanSoon = !snapshot.isCountUp && minsUntilNext in 1..10
-        val seamFill = if (isPreAthanSoon || isAllPrayed) p.goldText else p.accentFill
-        val seamGlow = if (isPreAthanSoon) 0xFFFFE6A3.toInt() else if (isAllPrayed) 0xFFFCE59B.toInt() else p.accentGlow
+        val seamFill = if (isPreAthanSoon) p.goldText else p.accentFill
+        val seamGlow = if (isPreAthanSoon) 0xFFFFE6A3.toInt() else p.accentGlow
 
         views.setInt(R.id.widget_progress_bar_img, "setBackgroundColor", p.panelColor)
         val seamBmp = buildProgressSeamBitmap(
@@ -740,7 +740,8 @@ object SalahWidgetLookRenderer {
         }
 
         // F. Bottom Action Bar (Look A default, Look B only when resized tall >= 220dp)
-        val showMarkPrayed = snapshot.showMarkPrayedBtn && showBottomRoom
+        // Disappearing "تم" button: hide completely once current prayer is recorded; undo via its prayer cell or inside the app.
+        val showMarkPrayed = snapshot.showMarkPrayedBtn && showBottomRoom && !snapshot.isCurrentPrayed
         val showTasbeeh = snapshot.showSubhaBtn && showBottomRoom
         val showKhushu = snapshot.showKhushuBtn && showBottomRoom && !isWidthNarrow
         val anyBottom = showMarkPrayed || showTasbeeh || showKhushu
@@ -748,23 +749,12 @@ object SalahWidgetLookRenderer {
 
         if (showMarkPrayed) {
             views.setViewVisibility(R.id.widget_mark_prayed_btn, View.VISIBLE)
-            val isDone = snapshot.isCurrentPrayed
-            views.setInt(
-                R.id.widget_mark_prayed_btn,
-                "setBackgroundResource",
-                if (isDone) p.btnDoneBgRes else p.btnPrimaryBgRes
-            )
-            val fg = if (isDone) p.activeCellTitle else p.onAccentFg
-            views.setInt(R.id.widget_mark_prayed_icon, "setColorFilter", fg)
-            views.setViewVisibility(R.id.widget_mark_prayed_icon, if (isDone) View.GONE else View.VISIBLE)
-            val label = when {
-                isDone && isWidthNarrow -> "✓ تم"
-                isDone -> "✓ تم: ${snapshot.currentObligatoryArabic}"
-                isWidthNarrow -> "تسجيل"
-                else -> "تسجيل الصلاة"
-            }
+            views.setInt(R.id.widget_mark_prayed_btn, "setBackgroundResource", p.btnPrimaryBgRes)
+            views.setInt(R.id.widget_mark_prayed_icon, "setColorFilter", p.onAccentFg)
+            views.setViewVisibility(R.id.widget_mark_prayed_icon, View.VISIBLE)
+            val label = if (isWidthNarrow) "تسجيل" else "تسجيل الصلاة"
             views.setTextViewText(R.id.widget_mark_prayed_text, label)
-            views.setTextColor(R.id.widget_mark_prayed_text, fg)
+            views.setTextColor(R.id.widget_mark_prayed_text, p.onAccentFg)
         } else {
             views.setViewVisibility(R.id.widget_mark_prayed_btn, View.GONE)
         }

@@ -65,6 +65,16 @@
                         android:textSize="13sp"
                         android:textStyle="bold" />
 
+                    <ImageView
+                        android:id="@+id/strip_prayed_check_icon"
+                        android:layout_width="13dp"
+                        android:layout_height="13dp"
+                        android:layout_marginStart="5dp"
+                        android:contentDescription="تمت الصلاة"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_widget_check"
+                        android:visibility="gone" />
+
                     <TextView
                         android:id="@+id/strip_prayer_time"
                         android:layout_width="wrap_content"

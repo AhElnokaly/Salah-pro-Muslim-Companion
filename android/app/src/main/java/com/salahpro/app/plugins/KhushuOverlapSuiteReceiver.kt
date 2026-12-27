@@ -31,6 +31,7 @@ class KhushuOverlapSuiteReceiver : BroadcastReceiver() {
         const val ACTION_MONITOR_SAMPLE = "com.salahpro.app.overlap.ACTION_MONITOR_SAMPLE"
         const val ACTION_JUDGE_AND_CLEANUP = "com.salahpro.app.overlap.ACTION_JUDGE_AND_CLEANUP"
         const val ACTION_ADVANCE_NEXT = "com.salahpro.app.overlap.ACTION_ADVANCE_NEXT"
+        const val ACTION_CALL_IMMEDIATE_CLEANUP = "com.salahpro.app.overlap.ACTION_CALL_IMMEDIATE_CLEANUP"
 
         private const val EXTRA_SUITE_ID = "extra_overlap_suite_id"
         private const val EXTRA_TEST_ID = "extra_overlap_test_id"
@@ -43,6 +44,7 @@ class KhushuOverlapSuiteReceiver : BroadcastReceiver() {
         const val REQ_JUDGE_AND_CLEANUP = 998904
         const val REQ_ADVANCE_NEXT = 998905
         const val REQ_T4_SET_DND = 998906
+        const val REQ_CALL_IMMEDIATE_CLEANUP = 998907
 
         const val SUITE_CHANNEL_ID = "khushu_overlap_suite_channel_v1"
         const val SUITE_NOTIFICATION_ID = 8895
@@ -226,6 +228,34 @@ class KhushuOverlapSuiteReceiver : BroadcastReceiver() {
             KhushuOverlapSuiteStore.saveState(appCtx, state)
 
             postCompletionNotification(appCtx, verdictsFromJson(verdicts))
+        }
+
+        /**
+         * Problem 3: When a call is detected mid-test, cancel remaining step alarms and
+         * immediately run judge-before-cleanup (verdict stays INVALID).
+         */
+        fun onCallDetected(context: Context) {
+            val appCtx = context.applicationContext
+            val state = KhushuOverlapSuiteStore.loadState(appCtx) ?: return
+            if (state.optString("status") != "RUNNING") return
+            val activeTest = state.optJSONObject("activeTest") ?: return
+            if (activeTest.optString("phase") == "CLEANUP_VERIFY") return
+
+            cancelAlarm(appCtx, REQ_MANUAL_ACTIVATE, ACTION_MANUAL_ACTIVATE)
+            cancelAlarm(appCtx, REQ_T4_SET_DND, ACTION_T4_SET_DND)
+            cancelAlarm(appCtx, REQ_MONITOR_SAMPLE, ACTION_MONITOR_SAMPLE)
+            cancelAlarm(appCtx, REQ_JUDGE_AND_CLEANUP, ACTION_JUDGE_AND_CLEANUP)
+
+            val suiteId = state.optString("suiteId", "")
+            val testId = activeTest.optString("testId", "")
+            scheduleExact(
+                appCtx,
+                REQ_CALL_IMMEDIATE_CLEANUP,
+                ACTION_CALL_IMMEDIATE_CLEANUP,
+                System.currentTimeMillis() + 500L,
+                suiteId,
+                testId
+            )
         }
 
         /**
@@ -491,6 +521,8 @@ class KhushuOverlapSuiteReceiver : BroadcastReceiver() {
                     scheduleExact(context, REQ_JUDGE_AND_CLEANUP, ACTION_JUDGE_AND_CLEANUP, judgeAtMs, suiteId, testId.name)
                 }
             }
+            // Decision #5: Log initial ringer, filter, and ring volume at test preparation
+            KhushuOverlapSuiteStore.recordFilterSample(context, preRinger, preFilter, "prepare_test:${testId.name}")
         }
 
         private fun finishSuite(context: Context, state: JSONObject) {
@@ -547,21 +579,35 @@ class KhushuOverlapSuiteReceiver : BroadcastReceiver() {
         }
 
         /**
-         * Decision #8: Cleanup MUST go through the real restore path so is_active and
-         * the pending restore alarm are cleared before the next test starts.
-         * Then restores preTestSnapshot if live audio state still differs (e.g., T4 app-set DND).
+         * Decision #8 + Problem 2 + Problem 3:
+         * - Runs real restore path if Khushu is active or restore alarm is pending.
+         * - If real restore had nothing to do OR live audio still differs from preTestSnapshot,
+         *   forces pre-test filter (first) and ringer via KhushuAudioService FGS with settle delay.
+         * - Never treats revoked DND permission as cleanup success.
          */
         private fun performRealPathCleanup(
             context: Context,
             preTestRinger: Int,
             preTestFilter: Int,
-            source: String
+            source: String,
+            testRequiresDnd: Boolean = false
         ): JSONObject {
             KhushuOverlapSuiteStore.setCleanupPhase(context, true)
             val errors = mutableListOf<String>()
             var restoreExecuted = false
+            var forcedPreTestState = false
             try {
                 KhushuRestoreReceiver.cancelDeferredKhushu(context)
+
+                val beforeRinger = readRingerMode(context)
+                val beforeFilter = readInterruptionFilter(context)
+                KhushuOverlapSuiteStore.recordFilterSample(
+                    context,
+                    beforeRinger,
+                    beforeFilter,
+                    "cleanup_before:$source",
+                    allowDuringCleanup = true
+                )
 
                 val needsRealRestore = KhushuRestoreReceiver.isKhushuActive(context) ||
                     KhushuRestoreReceiver.hasPendingRestoreAlarm(context)
@@ -585,25 +631,44 @@ class KhushuOverlapSuiteReceiver : BroadcastReceiver() {
                     }
                 }
 
-                // Ensure device matches preTestSnapshot (important for T4 where real restore returns to app-set DND)
-                val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-                val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
-                    nm != null &&
-                    nm.isNotificationPolicyAccessGranted &&
-                    nm.currentInterruptionFilter != preTestFilter
-                ) {
-                    try {
-                        nm.setInterruptionFilter(preTestFilter)
-                    } catch (e: Exception) {
-                        errors.add("pre_test_filter_restore=${e.javaClass.simpleName}:${e.message}")
+                // Force preTestSnapshot when real restore had nothing to do OR live state still differs
+                val curRinger = readRingerMode(context)
+                val curFilter = readInterruptionFilter(context)
+                val needsForce = curRinger != preTestRinger || curFilter != preTestFilter
+                if (needsForce) {
+                    forcedPreTestState = true
+                    val dndPermNow = hasDndPermission(context)
+                    if (!dndPermNow && curFilter != preTestFilter) {
+                        errors.add("dnd_permission_revoked_during_cleanup")
                     }
-                }
-                if (am != null && am.ringerMode != preTestRinger) {
-                    try {
-                        am.ringerMode = preTestRinger
-                    } catch (e: Exception) {
-                        errors.add("pre_test_ringer_restore=${e.javaClass.simpleName}:${e.message}")
+                    val forceFgsStarted = KhushuAudioService.startForceAudioState(
+                        context = context,
+                        targetRinger = preTestRinger,
+                        targetFilter = preTestFilter,
+                        source = source
+                    )
+                    if (!forceFgsStarted) {
+                        // Direct fallback only if FGS could not be started
+                        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                        val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+                            nm != null &&
+                            nm.isNotificationPolicyAccessGranted &&
+                            nm.currentInterruptionFilter != preTestFilter
+                        ) {
+                            try {
+                                nm.setInterruptionFilter(preTestFilter)
+                            } catch (e: Exception) {
+                                errors.add("pre_test_filter_restore=${e.javaClass.simpleName}:${e.message}")
+                            }
+                        }
+                        if (am != null && am.ringerMode != preTestRinger) {
+                            try {
+                                am.ringerMode = preTestRinger
+                            } catch (e: Exception) {
+                                errors.add("pre_test_ringer_restore=${e.javaClass.simpleName}:${e.message}")
+                            }
+                        }
                     }
                 }
             } finally {
@@ -612,20 +677,46 @@ class KhushuOverlapSuiteReceiver : BroadcastReceiver() {
 
             val finalRinger = readRingerMode(context)
             val finalFilter = readInterruptionFilter(context)
+            val ringInfo = KhushuOverlapSuiteStore.readRingAudioTelemetry(context)
+            val dndPermAfter = hasDndPermission(context)
             val isActiveAfter = KhushuRestoreReceiver.isKhushuActive(context)
             val hasPendingAfter = KhushuRestoreReceiver.hasPendingRestoreAlarm(context)
-            val matchesPreTest = finalRinger == preTestRinger &&
-                (!hasDndPermission(context) || finalFilter == preTestFilter)
+            val cleanupCheck = KhushuOverlapSuitePolicy.evaluateCleanupMatch(
+                isActiveAfter = isActiveAfter,
+                hasPendingAlarmAfter = hasPendingAfter,
+                actualRinger = finalRinger,
+                expectedRinger = preTestRinger,
+                actualFilter = finalFilter,
+                expectedFilter = preTestFilter,
+                hasDndPermission = dndPermAfter,
+                testRequiresDnd = testRequiresDnd
+            )
+            if (cleanupCheck.dndPermissionMissing && !errors.contains("dnd_permission_revoked_during_cleanup")) {
+                errors.add("dnd_permission_revoked_during_cleanup")
+            }
+
+            KhushuOverlapSuiteStore.recordFilterSample(
+                context,
+                finalRinger,
+                finalFilter,
+                "cleanup_after:$source",
+                allowDuringCleanup = true
+            )
 
             return JSONObject().apply {
                 put("executedRealRestore", restoreExecuted)
+                put("forcedPreTestState", forcedPreTestState)
+                put("dndPermissionGranted", dndPermAfter)
                 put("preTestRinger", preTestRinger)
                 put("preTestFilter", preTestFilter)
                 put("afterRinger", finalRinger)
                 put("afterFilter", finalFilter)
+                put("afterRingVolume", ringInfo.ringVolume)
+                put("afterRingMaxVolume", ringInfo.ringMaxVolume)
+                if (ringInfo.ringMuted != null) put("afterRingMuted", ringInfo.ringMuted)
                 put("isActiveCleared", !isActiveAfter)
                 put("pendingAlarmCleared", !hasPendingAfter)
-                put("matchesPreTest", matchesPreTest)
+                put("matchesPreTest", cleanupCheck.matched)
                 put("timeMs", System.currentTimeMillis())
                 if (errors.isNotEmpty()) {
                     put("errors", JSONArray(errors))
@@ -735,13 +826,17 @@ class KhushuOverlapSuiteReceiver : BroadcastReceiver() {
             cancelAlarm(context, REQ_JUDGE_AND_CLEANUP, ACTION_JUDGE_AND_CLEANUP)
             cancelAlarm(context, REQ_ADVANCE_NEXT, ACTION_ADVANCE_NEXT)
             cancelAlarm(context, REQ_T4_SET_DND, ACTION_T4_SET_DND)
+            cancelAlarm(context, REQ_CALL_IMMEDIATE_CLEANUP, ACTION_CALL_IMMEDIATE_CLEANUP)
         }
 
-        private fun snapshotJson(ringer: Int, filter: Int) = JSONObject().apply {
+        private fun snapshotJson(ringer: Int, filter: Int, ringVol: Int = -1, ringMaxVol: Int = -1, ringMuted: Boolean? = null) = JSONObject().apply {
             put("ringerMode", ringer)
             put("interruptionFilter", filter)
             put("ringerLabel", KhushuOverlapSuitePolicy.ringerModeLabel(ringer))
             put("filterLabel", KhushuOverlapSuitePolicy.filterLabel(filter))
+            if (ringVol >= 0) put("ringVolume", ringVol)
+            if (ringMaxVol >= 0) put("ringMaxVolume", ringMaxVol)
+            if (ringMuted != null) put("ringMuted", ringMuted)
         }
 
         private fun slotToJson(slot: KhushuOverlapSuitePolicy.BoundSlot) = JSONObject().apply {
@@ -906,7 +1001,8 @@ class KhushuOverlapSuiteReceiver : BroadcastReceiver() {
             ACTION_T4_SET_DND -> handleT4SetDnd(appCtx, state)
             ACTION_MANUAL_ACTIVATE -> handleManualActivate(appCtx, state)
             ACTION_MONITOR_SAMPLE -> handleMonitorSample(appCtx, state)
-            ACTION_JUDGE_AND_CLEANUP -> handleJudgeAndCleanup(appCtx, state)
+            ACTION_JUDGE_AND_CLEANUP,
+            ACTION_CALL_IMMEDIATE_CLEANUP -> handleJudgeAndCleanup(appCtx, state)
             ACTION_ADVANCE_NEXT -> handleAdvanceNext(appCtx, state, intent.getIntExtra(EXTRA_RETRY_COUNT, 0))
             ACTION_PREPARE_SLOT -> prepareCurrentTest(appCtx)
         }
@@ -923,7 +1019,9 @@ class KhushuOverlapSuiteReceiver : BroadcastReceiver() {
         // Refresh pre-test snapshot right before suite alters DND
         val preRinger = readRingerMode(context)
         val preFilter = readInterruptionFilter(context)
-        activeTest.put("preTestSnapshot", snapshotJson(preRinger, preFilter))
+        val preRing = KhushuOverlapSuiteStore.readRingAudioTelemetry(context)
+        activeTest.put("preTestSnapshot", snapshotJson(preRinger, preFilter, preRing.ringVolume, preRing.ringMaxVolume, preRing.ringMuted))
+        KhushuOverlapSuiteStore.recordFilterSample(context, preRinger, preFilter, "t4_pre_dnd")
 
         if (!hasDndPermission(context)) {
             val rec = buildTerminalRecord(
@@ -958,10 +1056,11 @@ class KhushuOverlapSuiteReceiver : BroadcastReceiver() {
         val nowMs = System.currentTimeMillis()
         val afterRinger = readRingerMode(context)
         val afterFilter = readInterruptionFilter(context)
+        val afterRing = KhushuOverlapSuiteStore.readRingAudioTelemetry(context)
 
         // Decision #1: pre-first-activation snapshot (judge against THIS)
         activeTest.put("phase", "ACTIVE")
-        activeTest.put("preFirstActivationSnapshot", snapshotJson(afterRinger, afterFilter))
+        activeTest.put("preFirstActivationSnapshot", snapshotJson(afterRinger, afterFilter, afterRing.ringVolume, afterRing.ringMaxVolume, afterRing.ringMuted))
         activeTest.put("dndSourceLabel", KhushuOverlapSuitePolicy.T4_DND_LABEL)
         activeTest.put("dndActiveFromMs", nowMs)
         activeTest.put("dndExpectedFilter", afterFilter)
@@ -986,8 +1085,10 @@ class KhushuOverlapSuiteReceiver : BroadcastReceiver() {
         if (testId == KhushuOverlapSuitePolicy.OverlapTestId.T1 || testId == KhushuOverlapSuitePolicy.OverlapTestId.T3) {
             val preRinger = readRingerMode(context)
             val preFilter = readInterruptionFilter(context)
-            activeTest.put("preTestSnapshot", snapshotJson(preRinger, preFilter))
-            activeTest.put("preFirstActivationSnapshot", snapshotJson(preRinger, preFilter))
+            val preRing = KhushuOverlapSuiteStore.readRingAudioTelemetry(context)
+            activeTest.put("preTestSnapshot", snapshotJson(preRinger, preFilter, preRing.ringVolume, preRing.ringMaxVolume, preRing.ringMuted))
+            activeTest.put("preFirstActivationSnapshot", snapshotJson(preRinger, preFilter, preRing.ringVolume, preRing.ringMaxVolume, preRing.ringMuted))
+            KhushuOverlapSuiteStore.recordFilterSample(context, preRinger, preFilter, "manual_pre_activate:${testId.name}")
             activeTest.put("phase", "ACTIVE")
             if (preRinger != KhushuOverlapSuitePolicy.RINGER_MODE_NORMAL) {
                 activeTest.put("startPreconditionBroken", "ringer_not_normal_at_start (ringerMode=$preRinger)")
@@ -1070,7 +1171,14 @@ class KhushuOverlapSuiteReceiver : BroadcastReceiver() {
         // Final live read BEFORE cleanup (Rule 6!)
         val finalRinger = readRingerMode(context)
         val finalFilter = readInterruptionFilter(context)
-        KhushuOverlapSuiteStore.checkAndRecordCallMode(context, "judge")
+        KhushuOverlapSuiteStore.recordFilterSample(
+            context,
+            finalRinger,
+            finalFilter,
+            "judge_before_cleanup",
+            allowDuringCleanup = true
+        )
+        KhushuOverlapSuiteStore.checkAndRecordCallMode(context, "judge", triggerImmediateCleanup = false)
 
         // Reload activeTest in case call check updated it
         val latestState = KhushuOverlapSuiteStore.loadState(context) ?: state
@@ -1151,17 +1259,21 @@ class KhushuOverlapSuiteReceiver : BroadcastReceiver() {
         val preTestFilter = preTestSnap?.optInt("interruptionFilter", KhushuOverlapSuitePolicy.INTERRUPTION_FILTER_ALL)
             ?: KhushuOverlapSuitePolicy.INTERRUPTION_FILTER_ALL
 
+        val testRequiresDnd = testId == KhushuOverlapSuitePolicy.OverlapTestId.T1 ||
+            testId == KhushuOverlapSuitePolicy.OverlapTestId.T4
         val cleanup = performRealPathCleanup(
             context = context,
             preTestRinger = preTestRinger,
             preTestFilter = preTestFilter,
-            source = "overlap_suite_cleanup"
+            source = "overlap_suite_cleanup",
+            testRequiresDnd = testRequiresDnd
         )
         KhushuOverlapSuiteStore.updateLastResultCleanup(context, testId.name, suiteId, cleanup)
 
         latestActive.put("phase", "CLEANUP_VERIFY")
         latestActive.put("cleanupPreTestRinger", preTestRinger)
         latestActive.put("cleanupPreTestFilter", preTestFilter)
+        latestActive.put("cleanupRequiresDnd", testRequiresDnd)
         latestState.put("activeTest", latestActive)
         KhushuOverlapSuiteStore.saveState(context, latestState)
 
@@ -1176,16 +1288,40 @@ class KhushuOverlapSuiteReceiver : BroadcastReceiver() {
         if (activeTest != null) {
             val expectedRinger = activeTest.optInt("cleanupPreTestRinger", KhushuOverlapSuitePolicy.RINGER_MODE_NORMAL)
             val expectedFilter = activeTest.optInt("cleanupPreTestFilter", KhushuOverlapSuitePolicy.INTERRUPTION_FILTER_ALL)
+            val testRequiresDnd = activeTest.optBoolean("cleanupRequiresDnd", testId == "T1" || testId == "T4")
             val actualRinger = readRingerMode(context)
             val actualFilter = readInterruptionFilter(context)
+            val dndPerm = hasDndPermission(context)
             val isActive = KhushuRestoreReceiver.isKhushuActive(context)
             val hasPending = KhushuRestoreReceiver.hasPendingRestoreAlarm(context)
-            val matched = !isActive && !hasPending && actualRinger == expectedRinger &&
-                (!hasDndPermission(context) || actualFilter == expectedFilter)
+            KhushuOverlapSuiteStore.recordFilterSample(
+                context,
+                actualRinger,
+                actualFilter,
+                "advance_check_retry_$retryCount",
+                allowDuringCleanup = true
+            )
+            val cleanupCheck = KhushuOverlapSuitePolicy.evaluateCleanupMatch(
+                isActiveAfter = isActive,
+                hasPendingAlarmAfter = hasPending,
+                actualRinger = actualRinger,
+                expectedRinger = expectedRinger,
+                actualFilter = actualFilter,
+                expectedFilter = expectedFilter,
+                hasDndPermission = dndPerm,
+                testRequiresDnd = testRequiresDnd
+            )
+            val matched = cleanupCheck.matched
 
             if (!matched) {
                 if (retryCount < MAX_CLEANUP_RETRIES) {
-                    val cleanup = performRealPathCleanup(context, expectedRinger, expectedFilter, "overlap_suite_cleanup")
+                    val cleanup = performRealPathCleanup(
+                        context,
+                        expectedRinger,
+                        expectedFilter,
+                        "overlap_suite_cleanup",
+                        testRequiresDnd = testRequiresDnd
+                    )
                     KhushuOverlapSuiteStore.updateLastResultCleanup(context, testId, suiteId, cleanup)
                     scheduleExact(
                         context,
@@ -1291,7 +1427,10 @@ class KhushuOverlapSuiteReceiver : BroadcastReceiver() {
                     timeMs = o.optLong("timeMs"),
                     ringerMode = o.optInt("ringerMode"),
                     interruptionFilter = o.optInt("interruptionFilter"),
-                    source = o.optString("source")
+                    source = o.optString("source"),
+                    ringVolume = o.optInt("ringVolume", -1),
+                    ringMaxVolume = o.optInt("ringMaxVolume", -1),
+                    ringMuted = if (o.has("ringMuted") && !o.isNull("ringMuted")) o.optBoolean("ringMuted") else null
                 )
             )
         }

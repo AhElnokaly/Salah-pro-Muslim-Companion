@@ -9,6 +9,11 @@ import { toArabicNumbers } from '../../utils/hijri';
 import { formatCountUpLabel, getPrayerWindowTimingInfo } from '../../utils/prayerWindowTiming';
 import type { PrayerName, PrayerTimes } from '../../types';
 import type { NativeWidgetKind } from '../../services/athanAlarmPlugin';
+import {
+  computeNextPrayerInterval,
+  getSkyPaletteForPeriod,
+} from './nextPrayerProgressLogic';
+import { computeRamadanProgressOverride } from './smartWidgetLogic';
 
 export interface CompactStripWidgetPreviewProps {
   internalTime: Date;
@@ -35,59 +40,12 @@ export interface CompactStripWidgetPreviewProps {
   labelHeadingClass: string;
 }
 
-const DAY_PALETTE = {
-  surfaceBg: '#EFF6F3',
-  surfaceBorder: '#C5DBD3',
-  primaryText: '#0B2C29',
-  secondaryText: '#355854',
-  accentBg: '#0B6E5C',
-  accentGlow: '#28B591',
-  onAccentFg: '#FFFFFF',
-  accentText: '#0B6E5C',
-  goldColor: '#B45309',
-  activeCellBg: '#DDF0E8',
-  doneSoftBg: '#E1F3EC',
-  doneText: '#07594A',
-  secondaryBtnBg: '#E7EFEA',
-  secondaryBtnBorder: '#C5DBD3',
-  secondaryBtnText: '#0F2A28',
-  controlBtnBg: 'rgba(255, 255, 255, 0.78)',
-  controlBtnBorder: 'rgba(11, 110, 92, 0.25)',
-  headerIconTint: '#0B6E5C',
-  track: '#D0E3DC',
-} as const;
-
-const NIGHT_PALETTE = {
-  surfaceBg: '#052024',
-  surfaceBorder: '#234B50',
-  primaryText: '#FFFFFF',
-  secondaryText: '#B8D2D0',
-  accentBg: '#18C794',
-  accentGlow: '#7AF2C9',
-  onAccentFg: '#04211B',
-  accentText: '#2AE3AA',
-  goldColor: '#F0C674',
-  activeCellBg: '#0E393E',
-  doneSoftBg: '#0B3A35',
-  doneText: '#7AF2C9',
-  secondaryBtnBg: '#102F34',
-  secondaryBtnBorder: '#234B50',
-  secondaryBtnText: '#E8F3F1',
-  controlBtnBg: '#102F34',
-  controlBtnBorder: '#234B50',
-  headerIconTint: '#E6F2F0',
-  track: '#163A3F',
-} as const;
-
 /**
  * Isolated Web preview mirroring the native Android Slim Strip (4x1) widget
  * (StripWidgetProvider / StripWidgetRenderer / salah_strip_widget_layout.xml).
  *
- * Parity guarantees:
- * - Minimum visible font size of 12px.
- * - Explicit Day/Night flat surface palette matching MainWidgetPalette (WCAG >= 4.5:1).
- * - Count-up (+MM:SS) switching during early obligatory prayer window (cap 60m, Sunrise excluded).
- * - Unified 4-stage Hero Card progress bar.
+ * Uses the shared 5-stop Sky's Palette (Dawn to Dawn) so the Strip, Progress Bar,
+ * and Compact Countdown harmonize across the home screen instead of plain flat boxes.
  */
 export const CompactStripWidgetPreview: React.FC<CompactStripWidgetPreviewProps> = ({
   internalTime,
@@ -110,10 +68,20 @@ export const CompactStripWidgetPreview: React.FC<CompactStripWidgetPreviewProps>
   onToggleMarkPrayed,
   onToggleKhushu,
   onRequestPinWidget,
-  isLightMode,
   labelHeadingClass,
 }) => {
-  const p = isLightMode ? DAY_PALETTE : NIGHT_PALETTE;
+  const ramadanState = computeRamadanProgressOverride(internalTime, prayerTimes);
+  const intervalState = ramadanState || computeNextPrayerInterval(internalTime, prayerTimes);
+  const sky = getSkyPaletteForPeriod(intervalState.currentKey);
+  const [s0, s1, s2, s3, s4] = sky.stops;
+  const skyGradient = `linear-gradient(to left, ${s0} 0%, ${s1} 25%, ${s2} 50%, ${s3} 75%, ${s4} 100%)`;
+  const textShadow = sky.isBrightSky
+    ? '0 1px 1px rgba(255,255,255,0.45)'
+    : '0 1px 2px rgba(0,0,0,0.40)';
+  const trackBg = sky.isBrightSky ? 'rgba(15,34,51,0.18)' : 'rgba(255,255,255,0.22)';
+  const doneBg = sky.isBrightSky ? 'rgba(15,34,51,0.12)' : 'rgba(255,255,255,0.18)';
+  const primaryBtnBg = sky.isBrightSky ? '#0B4F7A' : sky.crest;
+  const primaryBtnText = sky.isBrightSky ? '#FFFFFF' : '#0B1123';
 
   const prevPrayerKey = (() => {
     const order: PrayerName[] = ['Fajr', 'Sunrise', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
@@ -154,9 +122,9 @@ export const CompactStripWidgetPreview: React.FC<CompactStripWidgetPreviewProps>
 
   const renderIcon = () => {
     const props = {
-      className: 'w-[18px] h-[18px] shrink-0',
-      style: { color: p.accentText },
-      strokeWidth: 1.9,
+      className: 'w-[19px] h-[19px] shrink-0',
+      style: { color: sky.accent },
+      strokeWidth: 2.1,
       'aria-hidden': true as const,
     };
     if (heroPrayerKey === 'Sunrise') return <Sunrise {...props} />;
@@ -183,67 +151,85 @@ export const CompactStripWidgetPreview: React.FC<CompactStripWidgetPreviewProps>
 
       <div
         dir="rtl"
-        className="w-full rounded-[22px] px-3 py-2 border select-none flex flex-col gap-1.5 transition-colors"
-        style={{ backgroundColor: p.surfaceBg, borderColor: p.surfaceBorder }}
+        className="w-full rounded-[22px] px-3.5 py-2.5 border select-none flex flex-col gap-1.5 transition-all duration-700 shadow-[0_10px_22px_-12px_rgba(0,0,0,0.40)]"
+        style={{ background: skyGradient, borderColor: sky.border }}
       >
-        <div className="flex items-center gap-2 min-h-[42px]">
+        <div className="flex items-center gap-2.5 min-h-[42px]">
           {renderIcon()}
 
-          <div className="flex-1 min-w-0">
+          <button
+            type="button"
+            onClick={() => {
+              if (isCurrentPrayed) onToggleMarkPrayed(currentObligatoryPrayer);
+            }}
+            disabled={!isCurrentPrayed}
+            title={isCurrentPrayed ? `تمت صلاة ${currentObligatoryArabic} — اضغط للتراجع` : undefined}
+            className={`flex-1 min-w-0 text-right bg-transparent border-0 p-0 ${
+              isCurrentPrayed ? 'cursor-pointer hover:opacity-85' : 'cursor-default'
+            }`}
+          >
             <div className="flex items-center gap-2 min-w-0">
               <span
-                className="text-[13px] font-extrabold truncate leading-tight"
-                style={{ color: p.primaryText }}
+                className="text-[14px] font-black truncate leading-tight inline-flex items-center gap-1.5"
+                style={{ color: sky.ink, textShadow }}
               >
-                {titleText}
+                <span className="truncate">{titleText}</span>
+                {isCurrentPrayed && (
+                  <span
+                    className="w-4 h-4 rounded-full inline-flex items-center justify-center shrink-0"
+                    style={{ backgroundColor: primaryBtnBg, color: primaryBtnText }}
+                    aria-label={`تمت صلاة ${currentObligatoryArabic}`}
+                  >
+                    <Check className="w-2.5 h-2.5 stroke-[3]" aria-hidden="true" />
+                  </span>
+                )}
               </span>
               <span
-                className="text-[12px] font-bold truncate shrink-0 leading-tight"
-                style={{ color: isCountUp ? p.secondaryText : p.goldColor }}
+                className="text-[12px] font-extrabold truncate shrink-0 leading-tight"
+                style={{ color: sky.accent, textShadow }}
               >
                 {metaTimeText}
               </span>
             </div>
             <div className="flex items-center gap-1.5 mt-0.5">
               {!isCountUp && showLiveChronometer && !activeIqama && (
-                <span className="text-[12px] font-bold" style={{ color: p.secondaryText }}>
+                <span className="text-[12px] font-bold" style={{ color: sky.mutedInk, textShadow }}>
                   متبقي:
                 </span>
               )}
               <span
                 dir={!isCountUp && showLiveChronometer && !activeIqama ? 'ltr' : 'rtl'}
-                className="text-[13px] font-extrabold tabular-nums leading-tight truncate"
-                style={{ color: isCountUp ? p.accentText : p.primaryText }}
+                className="text-[14px] font-black tabular-nums leading-tight truncate"
+                style={{ color: sky.ink, textShadow }}
               >
                 {timerText}
               </span>
             </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => onToggleMarkPrayed(currentObligatoryPrayer)}
-            aria-label={isCurrentPrayed ? `تمت صلاة ${currentObligatoryArabic}` : `توثيق صلاة ${currentObligatoryArabic}`}
-            className="h-8 px-3 rounded-[10px] border text-[12px] font-extrabold flex items-center gap-1 shrink-0 cursor-pointer transition-opacity hover:opacity-90"
-            style={{
-              backgroundColor: isCurrentPrayed ? p.doneSoftBg : p.accentBg,
-              borderColor: isCurrentPrayed ? p.surfaceBorder : p.accentBg,
-              color: isCurrentPrayed ? p.doneText : p.onAccentFg,
-            }}
-          >
-            {isCurrentPrayed && <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
-            <span>{isCurrentPrayed ? 'تم' : 'توثيق'}</span>
           </button>
+
+          {!isCurrentPrayed && (
+            <button
+              type="button"
+              onClick={() => onToggleMarkPrayed(currentObligatoryPrayer)}
+              aria-label={`توثيق صلاة ${currentObligatoryArabic}`}
+              className="h-8 px-3.5 rounded-[10px] text-[12px] font-extrabold flex items-center gap-1 shrink-0 cursor-pointer transition-opacity hover:opacity-90 shadow-[0_3px_10px_-3px_rgba(0,0,0,0.28)]"
+              style={{
+                backgroundColor: primaryBtnBg,
+                color: primaryBtnText,
+              }}
+            >
+              <span>توثيق</span>
+            </button>
+          )}
 
           {showKhushuBtn && (
             <button
               type="button"
               onClick={onToggleKhushu}
-              className="h-8 px-2.5 rounded-[10px] border text-[12px] font-bold shrink-0 cursor-pointer transition-opacity hover:opacity-90"
+              className="h-8 px-3 rounded-[10px] text-[12px] font-bold shrink-0 cursor-pointer transition-opacity hover:opacity-90"
               style={{
-                backgroundColor: isKhushuActive ? p.activeCellBg : p.secondaryBtnBg,
-                borderColor: isKhushuActive ? p.accentText : p.secondaryBtnBorder,
-                color: isKhushuActive ? p.accentText : p.secondaryBtnText,
+                backgroundColor: isKhushuActive ? doneBg : sky.controlBg,
+                color: isKhushuActive ? sky.accent : sky.ink,
               }}
             >
               {isKhushuActive ? 'نشط' : 'خشوع'}
@@ -262,14 +248,10 @@ export const CompactStripWidgetPreview: React.FC<CompactStripWidgetPreviewProps>
               }
             }}
             aria-label="تحديث الشريط الموجز"
-            className="w-7 h-7 rounded-full border flex items-center justify-center shrink-0 cursor-pointer transition-opacity hover:opacity-85"
-            style={{
-              backgroundColor: p.controlBtnBg,
-              borderColor: p.controlBtnBorder,
-              color: p.headerIconTint,
-            }}
+            className="w-8 h-8 flex items-center justify-center shrink-0 cursor-pointer transition-opacity hover:opacity-75 bg-transparent"
+            style={{ color: sky.ink }}
           >
-            <RotateCw id="strip-preview-refresh-icon" className="w-3.5 h-3.5" aria-hidden="true" />
+            <RotateCw id="strip-preview-refresh-icon" className="w-4 h-4 opacity-85" aria-hidden="true" />
           </button>
         </div>
 
@@ -277,8 +259,8 @@ export const CompactStripWidgetPreview: React.FC<CompactStripWidgetPreviewProps>
           const clamped = Math.min(100, Math.max(0, progressPct));
           return (
             <div
-              className="relative h-[3px] w-full rounded-full overflow-visible mt-0.5"
-              style={{ backgroundColor: p.track }}
+              className="relative h-[4px] w-full rounded-full overflow-visible mt-0.5"
+              style={{ backgroundColor: trackBg }}
               role="progressbar"
               aria-valuenow={Math.round(clamped)}
               aria-valuemin={0}
@@ -288,17 +270,17 @@ export const CompactStripWidgetPreview: React.FC<CompactStripWidgetPreviewProps>
                 className="absolute top-0 bottom-0 right-0 rounded-full transition-all duration-700"
                 style={{
                   width: `${clamped}%`,
-                  background: `linear-gradient(to left, ${p.accentBg}, ${p.accentGlow})`,
+                  background: `linear-gradient(to left, ${sky.accent}, ${sky.crest})`,
                 }}
               />
               {clamped > 2 && clamped < 98 && (
                 <span
                   aria-hidden="true"
-                  className="absolute top-1/2 -translate-y-1/2 translate-x-1/2 w-[8px] h-[8px] rounded-full transition-all duration-700 pointer-events-none"
+                  className="absolute top-1/2 -translate-y-1/2 translate-x-1/2 w-[9px] h-[9px] rounded-full transition-all duration-700 pointer-events-none"
                   style={{
                     right: `${clamped}%`,
-                    backgroundColor: p.accentGlow,
-                    boxShadow: `0 0 0 2.5px ${p.accentBg}44, 0 0 8px ${p.accentGlow}`,
+                    backgroundColor: sky.crest,
+                    boxShadow: `0 0 0 2.5px ${sky.accent}55, 0 0 8px ${sky.crest}`,
                   }}
                 />
               )}

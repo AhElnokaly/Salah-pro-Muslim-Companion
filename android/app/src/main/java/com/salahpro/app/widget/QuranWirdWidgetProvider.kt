@@ -21,6 +21,7 @@ class QuranWirdWidgetProvider : AppWidgetProvider() {
         private const val TAG = "QuranWirdWidget"
 
         const val ACTION_QURAN_COMPLETE_WIRD = "com.salahpro.app.widget.ACTION_QURAN_COMPLETE_WIRD"
+        const val ACTION_QURAN_UNDO_WIRD = "com.salahpro.app.widget.ACTION_QURAN_UNDO_WIRD"
         const val ACTION_QURAN_CYCLE_KAHF = "com.salahpro.app.widget.ACTION_QURAN_CYCLE_KAHF"
         const val ACTION_QURAN_CYCLE_COLOR = "com.salahpro.app.widget.ACTION_QURAN_CYCLE_COLOR"
         const val ACTION_QURAN_CYCLE_VERSE = "com.salahpro.app.widget.ACTION_QURAN_CYCLE_VERSE"
@@ -31,6 +32,7 @@ class QuranWirdWidgetProvider : AppWidgetProvider() {
         private const val REQ_CYCLE_KAHF = 8002
         private const val REQ_CYCLE_COLOR = 8003
         private const val REQ_CYCLE_VERSE = 8004
+        private const val REQ_UNDO_WIRD = 8005
 
         fun updateAllWidgets(context: Context) {
             try {
@@ -62,11 +64,15 @@ class QuranWirdWidgetProvider : AppWidgetProvider() {
                 val bmp = QuranWirdWidgetRenderer.renderBitmap(context, minWidthDp, minHeightDp)
                 views.setImageViewBitmap(R.id.quran_wird_widget_canvas, bmp)
 
-                views.setOnClickPendingIntent(
-                    R.id.quran_wird_widget_canvas,
-                    WidgetRenderHelper.launchAppPendingIntent(context, REQ_LAUNCH_APP)
-                )
+                val state = QuranWirdWidgetPrefs.load(context)
+                val appLaunch = WidgetRenderHelper.launchAppPendingIntent(context, REQ_LAUNCH_APP)
+                views.setOnClickPendingIntent(R.id.quran_wird_widget_canvas, appLaunch)
 
+                // Hide complete button hit zone once today's wird is done; undo via page readout hit zone!
+                views.setViewVisibility(
+                    R.id.quran_wird_complete_hit,
+                    if (state.completedToday) android.view.View.GONE else android.view.View.VISIBLE
+                )
                 views.setOnClickPendingIntent(
                     R.id.quran_wird_complete_hit,
                     PendingIntent.getBroadcast(
@@ -75,6 +81,20 @@ class QuranWirdWidgetProvider : AppWidgetProvider() {
                         Intent(context, QuranWirdWidgetProvider::class.java).apply { action = ACTION_QURAN_COMPLETE_WIRD },
                         flags
                     )
+                )
+
+                views.setOnClickPendingIntent(
+                    R.id.quran_wird_undo_hit,
+                    if (state.completedToday) {
+                        PendingIntent.getBroadcast(
+                            context,
+                            REQ_UNDO_WIRD,
+                            Intent(context, QuranWirdWidgetProvider::class.java).apply { action = ACTION_QURAN_UNDO_WIRD },
+                            flags
+                        )
+                    } else {
+                        appLaunch
+                    }
                 )
 
                 views.setOnClickPendingIntent(
@@ -137,8 +157,17 @@ class QuranWirdWidgetProvider : AppWidgetProvider() {
                 QuranWirdWidgetPrefs.markWirdCompleted(context)
                 WidgetRenderHelper.updateAllHemmatyWidgets(context)
             }
+            ACTION_QURAN_UNDO_WIRD -> {
+                QuranWirdWidgetPrefs.undoWirdCompleted(context)
+                WidgetRenderHelper.updateAllHemmatyWidgets(context)
+            }
             ACTION_QURAN_CYCLE_KAHF -> {
-                QuranWirdWidgetPrefs.cycleKahfStatus(context)
+                val snapshot = WidgetRenderHelper.loadSnapshot(context)
+                if (WidgetRenderHelper.isKahfWindow(java.util.Calendar.getInstance(), snapshot)) {
+                    QuranWirdWidgetPrefs.cycleKahfStatus(context)
+                } else {
+                    QuranWirdWidgetPrefs.cycleVerse(context)
+                }
                 updateAllWidgets(context)
             }
             ACTION_QURAN_CYCLE_COLOR -> {

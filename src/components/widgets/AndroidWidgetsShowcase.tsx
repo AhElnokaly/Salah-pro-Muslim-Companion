@@ -35,8 +35,9 @@ import { toArabicNumbers } from '../../utils/hijri';
 import { getMoonPhaseInfo } from '../../utils/moonPhase';
 import { parseTimeToMinutes } from '../../utils/prayerCalc';
 import { formatCountUpLabel, getPrayerWindowTimingInfo } from '../../utils/prayerWindowTiming';
-import type { AppSettings, FastingLog, PrayerName, PrayerTimes } from '../../types';
-import type { NativeWidgetKind } from '../../services/athanAlarmPlugin';
+import type { AppSettings, FastingLog, PrayerName, PrayerTimes, QuranKhatma } from '../../types';
+import { updateNativeWidgetData, type NativeWidgetKind } from '../../services/athanAlarmPlugin';
+import { getSurahForPage } from '../../data/quranSurahPageRanges';
 import type { WidgetTheme } from './WidgetControls';
 import type { WallpaperOption } from './useWidgetSimulatorLogic';
 import {
@@ -53,9 +54,11 @@ import { CompactStripWidgetPreview } from './CompactStripWidgetPreview';
 import { NextPrayerProgressWidgetPreview } from './NextPrayerProgressWidgetPreview';
 import {
   computeNextPrayerInterval,
+  getSkyPaletteForPeriod,
   PROGRESS_PERIOD_NIGHT_COLORS,
 } from './nextPrayerProgressLogic';
 import {
+  computeRamadanProgressOverride,
   computeRealPrayerStreak,
   resolvePeriodQuranVerse,
   resolveSmartDailyAction,
@@ -509,9 +512,40 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
     return () => window.removeEventListener('smart-notifications-settings-changed', syncHandler);
   }, []);
 
+  const readActiveKhatmaFromStorage = (): QuranKhatma | null => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const raw = window.localStorage.getItem('mc_quran_khatmat');
+      if (!raw) return null;
+      const list = JSON.parse(raw) as QuranKhatma[];
+      if (!Array.isArray(list)) return null;
+      return list.find((k) => k && k.status === 'active') || null;
+    } catch {
+      return null;
+    }
+  };
+
+  const [activeKhatma, setActiveKhatma] = useState<QuranKhatma | null>(() => readActiveKhatmaFromStorage());
+
+  useEffect(() => {
+    const syncKhatma = () => setActiveKhatma(readActiveKhatmaFromStorage());
+    syncKhatma();
+    window.addEventListener('storage', syncKhatma);
+    return () => window.removeEventListener('storage', syncKhatma);
+  }, []);
+
   const readingInfo = getReadingPortionInfo(smartSettings.readingPortion);
-  const khatmaPercent = Math.min(100, Math.max(1, Math.round((readingInfo.startPage / 604) * 100)));
-  const remainingKhatmaPages = Math.max(0, 604 - readingInfo.startPage);
+  const khatmaTotalPages = Math.max(1, activeKhatma?.totalPages || 604);
+  const khatmaCurrentPage = Math.min(
+    khatmaTotalPages,
+    Math.max(1, activeKhatma?.currentPage || readingInfo.startPage || 1)
+  );
+  const khatmaDailyGoal = activeKhatma
+    ? Math.max(1, Math.ceil(khatmaTotalPages / Math.max(1, activeKhatma.durationDays || 30)))
+    : Math.max(1, smartSettings.readingPortion.dailyPagesGoal || 4);
+  const khatmaSurahName = activeKhatma ? getSurahForPage(khatmaCurrentPage) : readingInfo.surahName;
+  const khatmaPercent = Math.min(100, Math.max(1, Math.round((khatmaCurrentPage / khatmaTotalPages) * 100)));
+  const remainingKhatmaPages = Math.max(0, khatmaTotalPages - khatmaCurrentPage);
   const todayKey = getTodayDateKey(internalTime);
   const isReadingDoneToday =
     smartSettings.readingPortion.completedToday &&
@@ -519,14 +553,39 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
 
   const handleCompleteReadingPortion = () => {
     const prevSnapshot = smartSettings;
-    const goal = Math.max(1, prevSnapshot.readingPortion.dailyPagesGoal || 2);
-    const nextStart = prevSnapshot.readingPortion.currentPage + goal;
-    const nextPage = nextStart > 604 ? 1 : nextStart;
+    const prevKhatmaRaw = typeof window !== 'undefined' ? window.localStorage.getItem('mc_quran_khatmat') : null;
+    const prevActiveKhatma = activeKhatma;
+    const goal = khatmaDailyGoal;
+    const nextPage = Math.min(khatmaTotalPages, khatmaCurrentPage + goal);
+    const wrappedPage = khatmaCurrentPage + goal > khatmaTotalPages ? 1 : khatmaCurrentPage + goal;
+
+    if (activeKhatma && typeof window !== 'undefined') {
+      try {
+        const list = prevKhatmaRaw ? (JSON.parse(prevKhatmaRaw) as QuranKhatma[]) : [];
+        if (Array.isArray(list)) {
+          const updated = list.map((k) =>
+            k.id === activeKhatma.id
+              ? {
+                  ...k,
+                  currentPage: nextPage,
+                  status: nextPage >= khatmaTotalPages ? ('completed' as const) : ('active' as const),
+                }
+              : k
+          );
+          window.localStorage.setItem('mc_quran_khatmat', JSON.stringify(updated));
+          const refreshedActive = updated.find((k) => k.id === activeKhatma.id) || null;
+          setActiveKhatma(refreshedActive);
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    }
+
     const nextSettings: SmartNotificationsSettings = {
       ...prevSnapshot,
       readingPortion: {
         ...prevSnapshot.readingPortion,
-        currentPage: nextPage,
+        currentPage: activeKhatma ? wrappedPage : prevSnapshot.readingPortion.currentPage + goal > 604 ? 1 : prevSnapshot.readingPortion.currentPage + goal,
         completedToday: true,
         lastCompletedDate: todayKey,
         streakDays: isReadingDoneToday
@@ -536,10 +595,64 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
     };
     setSmartSettings(nextSettings);
     saveSmartNotificationsSettings(nextSettings);
-    showUndo(`تم توثيق ورد القراءة (ص ${toArabicNumbers(prevSnapshot.readingPortion.currentPage)})`, () => {
+    void updateNativeWidgetData(prayerTimes, settings.cityName || '');
+
+    showUndo(`تم توثيق ورد القراءة (ص ${toArabicNumbers(khatmaCurrentPage)})`, () => {
+      if (prevKhatmaRaw !== null && typeof window !== 'undefined') {
+        try {
+          window.localStorage.setItem('mc_quran_khatmat', prevKhatmaRaw);
+          setActiveKhatma(prevActiveKhatma);
+        } catch {
+          // Ignore storage errors
+        }
+      }
       setSmartSettings(prevSnapshot);
       saveSmartNotificationsSettings(prevSnapshot);
+      void updateNativeWidgetData(prayerTimes, settings.cityName || '');
     });
+  };
+
+  const handleUndoReadingPortion = () => {
+    if (!isReadingDoneToday) return;
+    const goal = khatmaDailyGoal;
+    const prevPage = Math.max(1, khatmaCurrentPage - goal);
+
+    if (activeKhatma && typeof window !== 'undefined') {
+      try {
+        const raw = window.localStorage.getItem('mc_quran_khatmat');
+        const list = raw ? (JSON.parse(raw) as QuranKhatma[]) : [];
+        if (Array.isArray(list)) {
+          const updated = list.map((k) =>
+            k.id === activeKhatma.id
+              ? {
+                  ...k,
+                  currentPage: prevPage,
+                  status: 'active' as const,
+                }
+              : k
+          );
+          window.localStorage.setItem('mc_quran_khatmat', JSON.stringify(updated));
+          const refreshedActive = updated.find((k) => k.id === activeKhatma.id) || null;
+          setActiveKhatma(refreshedActive);
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    }
+
+    const nextSettings: SmartNotificationsSettings = {
+      ...smartSettings,
+      readingPortion: {
+        ...smartSettings.readingPortion,
+        currentPage: Math.max(1, (smartSettings.readingPortion.currentPage || 1) - goal),
+        completedToday: false,
+        lastCompletedDate: '',
+        streakDays: Math.max(0, (smartSettings.readingPortion.streakDays || 0) - 1),
+      },
+    };
+    setSmartSettings(nextSettings);
+    saveSmartNotificationsSettings(nextSettings);
+    void updateNativeWidgetData(prayerTimes, settings.cityName || '');
   };
 
   // Seasonal checked map persisted per day & mode
@@ -1107,6 +1220,14 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
               smartActionHint={smartAction.hint}
               onSmartAction={() => showInfo(`${smartAction.label} — ${smartAction.hint}`)}
               prayerStreakDays={prayerStreakDays}
+              moonIcon={moonIcon}
+              showMoonPhase={showMoonPhase}
+              showDhikr={showDhikr}
+              dhikrText={currentDhikrText}
+              onCycleDhikr={onCycleDhikr}
+              showKhushuBtn={showKhushuBtn}
+              isKhushuActive={isKhushuPreviewActive}
+              onToggleKhushu={() => setIsKhushuPreviewActive((prev) => !prev)}
               suggestedCityName={activeSuggestedCity}
               onAcceptCityChange={() => {
                 if (activeSuggestedCity) {
@@ -1634,9 +1755,27 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
               <div className="relative z-10 p-3 flex flex-col justify-between gap-2 h-full">
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <span className="text-xs font-black text-amber-100 block truncate">
-                      {seasonalInfo.title}
-                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (isSeasonalDone) handleToggleSeasonalAction();
+                      }}
+                      disabled={!isSeasonalDone}
+                      title={isSeasonalDone ? 'تم الإنجاز — اضغط للتراجع' : undefined}
+                      className={`text-xs font-black text-amber-100 inline-flex items-center gap-1.5 max-w-full bg-transparent border-0 p-0 ${
+                        isSeasonalDone ? 'cursor-pointer hover:opacity-85' : 'cursor-default'
+                      }`}
+                    >
+                      <span className="truncate">{seasonalInfo.title}</span>
+                      {isSeasonalDone && (
+                        <span
+                          className="w-4 h-4 rounded-full inline-flex items-center justify-center shrink-0 bg-emerald-400 text-slate-950"
+                          aria-label="تم الإنجاز"
+                        >
+                          <Check className="w-2.5 h-2.5 stroke-[3]" aria-hidden="true" />
+                        </span>
+                      )}
+                    </button>
                     <span className="text-[10px] text-white/75 block truncate">
                       {seasonalInfo.subtitle}
                     </span>
@@ -1674,18 +1813,15 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                 )}
 
                 <div className="flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={handleToggleSeasonalAction}
-                    className={`min-h-8 px-3 py-1 rounded-xl text-[10.5px] font-black transition-colors flex items-center gap-1 cursor-pointer border whitespace-nowrap ${
-                      isSeasonalDone
-                        ? 'bg-emerald-400 border-emerald-200 text-slate-950'
-                        : 'bg-amber-300/20 hover:bg-amber-300/30 border-amber-300/45 text-amber-100'
-                    }`}
-                  >
-                    <Check className="w-3 h-3 shrink-0" aria-hidden="true" />
-                    <span>{isSeasonalDone ? seasonalInfo.doneLabel.replace(/\s*✓$/, '') : seasonalInfo.actionLabel}</span>
-                  </button>
+                  {!isSeasonalDone && (
+                    <button
+                      type="button"
+                      onClick={handleToggleSeasonalAction}
+                      className="min-h-8 px-3 py-1 rounded-[10px] text-[10.5px] font-black transition-opacity hover:opacity-90 flex items-center gap-1 cursor-pointer bg-amber-300/90 text-[#1b160a] whitespace-nowrap"
+                    >
+                      <span>{seasonalInfo.actionLabel}</span>
+                    </button>
+                  )}
                   <span className="text-[9.5px] text-white/70 truncate">
                     {seasonalOverride === 'auto' && seasonalInfo.isAutoDetected ? 'مُفعّل تلقائياً' : dayNameArabic}
                   </span>
@@ -1727,9 +1863,29 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                 </div>
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-black truncate">
-                      {readingInfo.surahName} · ص {toArabicNumbers(readingInfo.startPage)}
-                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (isReadingDoneToday) handleUndoReadingPortion();
+                      }}
+                      disabled={!isReadingDoneToday}
+                      title={isReadingDoneToday ? 'أتممت ورد اليوم — اضغط للتراجع' : undefined}
+                      className={`text-xs font-black truncate inline-flex items-center gap-1.5 bg-transparent border-0 p-0 ${
+                        isReadingDoneToday ? 'cursor-pointer hover:opacity-85' : 'cursor-default'
+                      }`}
+                    >
+                      <span className="truncate">
+                        {khatmaSurahName} · ص {toArabicNumbers(khatmaCurrentPage)}
+                      </span>
+                      {isReadingDoneToday && (
+                        <span
+                          className="w-4 h-4 rounded-full inline-flex items-center justify-center shrink-0 bg-emerald-400 text-slate-950"
+                          aria-label="أتممت ورد اليوم"
+                        >
+                          <Check className="w-2.5 h-2.5 stroke-[3]" aria-hidden="true" />
+                        </span>
+                      )}
+                    </button>
                     <span
                       className={`text-[10.5px] font-black tabular-nums shrink-0 ${
                         isAdaptiveGlass ? glassMutedText : 'text-amber-300'
@@ -1757,24 +1913,32 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={handleCompleteReadingPortion}
-                className={`min-h-10 px-4 py-1.5 rounded-xl text-[11px] font-black transition-all active:translate-y-[1px] flex items-center justify-center gap-1.5 cursor-pointer border-t border-white/35 whitespace-nowrap shrink-0 ${
-                  isReadingDoneToday
-                    ? 'bg-gradient-to-b from-emerald-300 to-emerald-500 border-b-[3px] border-b-emerald-900 text-slate-950 shadow-[0_6px_12px_-4px_rgba(16,185,129,0.5)]'
-                    : 'bg-gradient-to-b from-emerald-400 via-emerald-500 to-emerald-700 border-b-[3px] border-b-emerald-950 text-white shadow-[0_6px_12px_-4px_rgba(16,185,129,0.45)]'
-                }`}
-              >
-                <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>{isReadingDoneToday ? 'تم ورد اليوم' : 'أتممت ورد اليوم'}</span>
-              </button>
+              {!isReadingDoneToday && (
+                <button
+                  type="button"
+                  onClick={handleCompleteReadingPortion}
+                  className="min-h-10 px-4 py-1.5 rounded-[12px] text-[11px] font-black transition-opacity hover:opacity-90 active:translate-y-[1px] flex items-center justify-center gap-1.5 cursor-pointer bg-emerald-500 text-white whitespace-nowrap shrink-0 shadow-[0_4px_12px_-4px_rgba(16,185,129,0.5)]"
+                >
+                  <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>أتممت ورد اليوم</span>
+                </button>
+              )}
             </div>
           </div>
 
-          {/* Distinctive 2×2 Emerald/Mint Compact Widget (mirrors upgraded CompactCountdownWidgetRenderer) */}
+          {/* Distinctive 2×2 Compact Widget on shared 5-stop Sky Palette */}
           {(() => {
-            const cp = getHemmatyLookPalette(resolveSolarIsDay(internalTime, prayerTimes, mainWidgetMode));
+            const compactRamadan = computeRamadanProgressOverride(internalTime, prayerTimes, settings.hijriOffset);
+            const compactInterval = compactRamadan || computeNextPrayerInterval(internalTime, prayerTimes);
+            const sky = getSkyPaletteForPeriod(compactInterval.currentKey);
+            const [s0, s1, s2, s3, s4] = sky.stops;
+            const skyDiagonalGrad = `linear-gradient(225deg, ${s0} 0%, ${s1} 25%, ${s2} 50%, ${s3} 75%, ${s4} 100%)`;
+            const compactTextShadow = sky.isBrightSky
+              ? '0 1px 1px rgba(255,255,255,0.45)'
+              : '0 1px 3px rgba(0,0,0,0.42)';
+            const compactTrack = sky.isBrightSky ? 'rgba(15,34,51,0.18)' : 'rgba(255,255,255,0.22)';
+            const primaryBtnBg = sky.isBrightSky ? '#0B4F7A' : sky.crest;
+            const primaryBtnFg = sky.isBrightSky ? '#FFFFFF' : '#0B1123';
             const clampedCompact = Math.min(100, Math.max(0, progressPct));
             return (
               <div className="lg:col-span-4 space-y-1.5">
@@ -1793,44 +1957,46 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                 </div>
 
                 <div
-                  className="w-full max-w-[196px] mx-auto aspect-square rounded-[26px] p-3 relative overflow-hidden select-none flex flex-col items-center justify-between border transition-colors"
+                  className="w-full max-w-[196px] mx-auto aspect-square rounded-[26px] p-3 relative overflow-hidden select-none flex flex-col items-center justify-between border transition-all duration-700 shadow-[0_12px_24px_-12px_rgba(0,0,0,0.46)]"
                   style={{
-                    background: `linear-gradient(155deg, ${cp.noPhotoGradFrom} 0%, ${cp.noPhotoGradVia} 54%, ${cp.panel} 100%)`,
-                    borderColor: cp.panelBorder,
-                    color: cp.primaryText,
+                    background: skyDiagonalGrad,
+                    borderColor: sky.border,
+                    color: sky.ink,
                   }}
                 >
-                  <div className="relative z-10 w-full flex items-center justify-between gap-1 text-[10px] font-bold">
-                    <span className="truncate tabular-nums" style={{ color: cp.goldText }}>
+                  <div className="relative z-10 w-full flex items-center justify-between gap-1 text-[10.5px] font-extrabold">
+                    <span className="truncate tabular-nums" style={{ color: sky.mutedInk, textShadow: compactTextShadow }}>
                       {toArabicNumbers(currentDayDigit)} {currentMonthName}
                     </span>
-                    <span className="tabular-nums" style={{ color: cp.accentText }}>
+                    <span
+                      className="tabular-nums px-1.5 py-0.5 rounded-md"
+                      style={{ backgroundColor: sky.controlBg, color: sky.ink }}
+                    >
                       {dailyBadgeLabel}
                     </span>
                   </div>
 
-                  {/* Emerald/Mint Radial Prayer Progress Arc Gauge */}
-                  <div className="relative z-10 flex items-center justify-center w-[112px] h-[112px] my-auto">
+                  {/* Sky-harmonized Radial Prayer Progress Arc Gauge */}
+                  <div className="relative z-10 flex items-center justify-center w-[114px] h-[114px] my-auto">
                     <svg
-                      width="112"
-                      height="112"
+                      width="114"
+                      height="114"
                       viewBox="0 0 112 112"
                       className="overflow-visible"
                       aria-hidden="true"
                     >
                       <defs>
                         <linearGradient id="hemmatyDialGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                          <stop offset="0%" stopColor={cp.accentFill} />
-                          <stop offset="100%" stopColor={cp.accentGlow} />
+                          <stop offset="0%" stopColor={sky.accent} />
+                          <stop offset="100%" stopColor={sky.crest} />
                         </linearGradient>
                       </defs>
                       <circle
                         cx="56"
                         cy="56"
                         r={dialRadius}
-                        fill={cp.panel}
-                        fillOpacity="0.45"
-                        stroke={cp.track}
+                        fill={sky.isBrightSky ? 'rgba(255,255,255,0.22)' : 'rgba(0,0,0,0.22)'}
+                        stroke={compactTrack}
                         strokeWidth="7"
                       />
                       <circle
@@ -1848,24 +2014,43 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                       <circle
                         cx={dialKnobX}
                         cy={dialKnobY}
-                        r="5"
-                        fill={cp.accentGlow}
-                        stroke={cp.accentFill}
+                        r="5.5"
+                        fill={sky.crest}
+                        stroke={sky.accent}
                         strokeWidth="1.5"
                       />
                     </svg>
 
                     <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-2">
-                      <span
-                        className="text-[10.5px] font-bold truncate max-w-[78px]"
-                        style={{ color: cp.secondaryText }}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (isCurrentPrayed) handleTogglePrayerWithUndo(currentObligatoryPrayer);
+                        }}
+                        disabled={!isCurrentPrayed}
+                        title={isCurrentPrayed ? `تمت صلاة ${currentObligatoryArabic} — اضغط للتراجع` : undefined}
+                        className={`text-[11px] font-extrabold inline-flex items-center gap-1 max-w-[88px] bg-transparent border-0 p-0 ${
+                          isCurrentPrayed ? 'cursor-pointer hover:opacity-80' : 'cursor-default'
+                        }`}
+                        style={{ color: sky.mutedInk, textShadow: compactTextShadow }}
                       >
-                        {activeIqama ? `إقامة ${getArabicName(activeIqama.prayerKey)}` : nextPrayerArabic}
-                      </span>
+                        <span className="truncate">
+                          {activeIqama ? `إقامة ${getArabicName(activeIqama.prayerKey)}` : nextPrayerArabic}
+                        </span>
+                        {isCurrentPrayed && (
+                          <span
+                            className="w-3.5 h-3.5 rounded-full inline-flex items-center justify-center shrink-0"
+                            style={{ backgroundColor: primaryBtnBg, color: primaryBtnFg }}
+                            aria-label={`تمت صلاة ${currentObligatoryArabic}`}
+                          >
+                            <Check className="w-2.5 h-2.5 stroke-[3]" aria-hidden="true" />
+                          </span>
+                        )}
+                      </button>
                       <span
                         dir="ltr"
-                        className="text-[17px] tabular-nums font-black leading-tight mt-0.5"
-                        style={{ color: cp.primaryText }}
+                        className="text-[19px] tabular-nums font-black leading-tight mt-0.5"
+                        style={{ color: sky.ink, textShadow: compactTextShadow }}
                       >
                         {activeIqama
                           ? `${toArabicNumbers(activeIqama.remainingMinutes)} د`
@@ -1874,65 +2059,53 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
                           : nextPrayerTime}
                       </span>
                       <span
-                        className="text-[9.5px] font-bold truncate max-w-[76px] mt-0.5"
-                        style={{ color: cp.accentText }}
+                        className="text-[10px] font-extrabold truncate max-w-[78px] mt-0.5"
+                        style={{ color: sky.accent, textShadow: compactTextShadow }}
                       >
                         {activeIqama ? 'للإقامة' : remainingFormatted}
                       </span>
                     </div>
                   </div>
 
-                  {/* Subtle glowing emerald progress seam */}
-                  <div className="relative w-full h-[3px] rounded-full mb-1.5" style={{ backgroundColor: cp.track }}>
+                  {/* Subtle luminous sky progress seam */}
+                  <div className="relative w-full h-[3.5px] rounded-full mb-1.5" style={{ backgroundColor: compactTrack }}>
                     <div
                       className="absolute top-0 bottom-0 right-0 rounded-full"
                       style={{
                         width: `${clampedCompact}%`,
-                        background: `linear-gradient(to left, ${cp.accentFill}, ${cp.accentGlow})`,
+                        background: `linear-gradient(to left, ${sky.accent}, ${sky.crest})`,
                       }}
                     />
                   </div>
 
-                  <button
-                    type="button"
-                    aria-disabled={(!isCurrentPrayed && !isCurrentArrived) || undefined}
-                    onClick={() => handleTogglePrayerWithUndo(currentObligatoryPrayer)}
-                    className={`relative z-10 w-full min-h-8 py-1 px-2 rounded-full text-[10.5px] font-extrabold transition-opacity flex items-center justify-center gap-1 border whitespace-nowrap ${
-                      isCurrentPrayed || isCurrentArrived ? 'cursor-pointer hover:opacity-90' : 'cursor-not-allowed opacity-70'
-                    }`}
-                    style={
-                      isCurrentPrayed
-                        ? {
-                            backgroundColor: cp.btnDoneBg,
-                            borderColor: cp.btnDoneBorder,
-                            color: cp.btnDoneText,
-                          }
-                        : isCurrentArrived
-                        ? {
-                            backgroundColor: cp.btnPrimaryBg,
-                            borderColor: cp.btnPrimaryBorder,
-                            color: cp.btnPrimaryText,
-                          }
-                        : {
-                            backgroundColor: cp.btnSecondaryBg,
-                            borderColor: cp.btnSecondaryBorder,
-                            color: cp.secondaryText,
-                          }
-                    }
-                  >
-                    {isCurrentPrayed || isCurrentArrived ? (
-                      <Check className="w-3 h-3 shrink-0" aria-hidden="true" />
-                    ) : (
-                      <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
-                    )}
-                    <span>
-                      {isCurrentPrayed
-                        ? 'تم'
-                        : isCurrentArrived
-                        ? `صليت ${currentObligatoryArabic}`
-                        : 'انتظار الوقت'}
-                    </span>
-                  </button>
+                  {!isCurrentPrayed && (
+                    <button
+                      type="button"
+                      aria-disabled={!isCurrentArrived || undefined}
+                      onClick={() => handleTogglePrayerWithUndo(currentObligatoryPrayer)}
+                      className={`relative z-10 w-full min-h-8 py-1 px-2 rounded-[10px] text-[11px] font-extrabold transition-opacity flex items-center justify-center gap-1 whitespace-nowrap ${
+                        isCurrentArrived
+                          ? 'cursor-pointer hover:opacity-90 shadow-[0_3px_10px_-3px_rgba(0,0,0,0.28)]'
+                          : 'cursor-not-allowed opacity-70'
+                      }`}
+                      style={
+                        isCurrentArrived
+                          ? {
+                              backgroundColor: primaryBtnBg,
+                              color: primaryBtnFg,
+                            }
+                          : {
+                              backgroundColor: sky.controlBg,
+                              color: sky.mutedInk,
+                            }
+                      }
+                    >
+                      {!isCurrentArrived && <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />}
+                      <span>
+                        {isCurrentArrived ? `توثيق ${currentObligatoryArabic}` : 'انتظار الوقت'}
+                      </span>
+                    </button>
+                  )}
                 </div>
               </div>
             );
@@ -1958,12 +2131,16 @@ export const AndroidWidgetsShowcase: React.FC<AndroidWidgetsShowcaseProps> = ({
           <QuranWirdWidget
             internalTime={internalTime}
             prayerTimes={prayerTimes}
-            currentPage={readingInfo.startPage}
-            dailyPagesGoal={smartSettings.readingPortion.dailyPagesGoal || 4}
+            currentPage={khatmaCurrentPage}
+            totalPages={khatmaTotalPages}
+            dailyPagesGoal={khatmaDailyGoal}
             streakDays={smartSettings.readingPortion.streakDays || 0}
             isCompletedToday={isReadingDoneToday}
+            khatmaName={activeKhatma?.name}
+            surahName={khatmaSurahName}
             hijriOffset={settings.hijriOffset}
             onCompleteWird={handleCompleteReadingPortion}
+            onUndoWird={handleUndoReadingPortion}
             onPinWidget={() => onRequestPinWidget('quran_wird')}
             isLightWallpaper={isLightWallpaper}
           />

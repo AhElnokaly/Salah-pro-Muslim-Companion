@@ -89,12 +89,18 @@ class KhushuModePlugin : Plugin() {
 
             when (result) {
                 KhushuActivationResult.ACTIVATED,
+                KhushuActivationResult.EXTENDED,
                 KhushuActivationResult.ALREADY_ACTIVE -> {
+                    val effectiveMode = prefs.getString(KhushuRestoreReceiver.KEY_MODE, mode) ?: mode
+                    val effectiveDuration = prefs.getInt(KhushuRestoreReceiver.KEY_DURATION_MINUTES, durationMinutes)
+                    val endAtMs = KhushuRestoreReceiver.getEndAtMs(context)
                     val ret = JSObject()
                     ret.put("active", true)
-                    ret.put("mode", mode)
-                    ret.put("durationMinutes", durationMinutes)
+                    ret.put("mode", effectiveMode)
+                    ret.put("durationMinutes", effectiveDuration)
+                    ret.put("endAtMs", endAtMs)
                     ret.put("alreadyActive", result == KhushuActivationResult.ALREADY_ACTIVE)
+                    ret.put("extended", result == KhushuActivationResult.EXTENDED)
                     call.resolve(ret)
                 }
                 KhushuActivationResult.SCHEDULE_FAILED -> {
@@ -200,11 +206,10 @@ class KhushuModePlugin : Plugin() {
             true
         }
 
+        val endAtMs = KhushuRestoreReceiver.getEndAtMs(context)
         var remainingSeconds = 0
-        if (isActive && activatedAt > 0L) {
-            val elapsedMs = System.currentTimeMillis() - activatedAt
-            val totalMs = durationMinutes * 60_000L
-            val leftMs = totalMs - elapsedMs
+        if (isActive && endAtMs > 0L) {
+            val leftMs = endAtMs - System.currentTimeMillis()
             remainingSeconds = if (leftMs > 0L) (leftMs / 1000L).toInt() else 0
             if (leftMs <= 0L) {
                 KhushuAudioService.startRestore(context, source = "expired_heal")
@@ -226,6 +231,7 @@ class KhushuModePlugin : Plugin() {
         ret.put("remainingSeconds", remainingSeconds)
         ret.put("hasPermission", hasPermission)
         ret.put("activatedAt", activatedAt)
+        ret.put("endAtMs", endAtMs)
         ret.put("hasPendingRestoreAlarm", hasPendingRestoreAlarm)
         ret.put("ringerMode", ringerMode)
         ret.put("interruptionFilter", interruptionFilter)

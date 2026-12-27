@@ -18,11 +18,15 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.salahpro.app.MainActivity
 import com.salahpro.app.plugins.AthanAlarmPlugin
 import java.io.File
+import java.util.concurrent.Executors
 
 /**
  * Single foreground audio playback service for Task 10 (Commit 3b-2).
@@ -156,6 +160,13 @@ class RingPlaybackService : Service() {
     private var activeAthanTrack: String = ""
     private var activeNotificationTitle: String = ""
     private var activeNotificationBody: String = ""
+    private var activeDuckedForCall: Boolean = false
+    private var activeCallRecordedForRequest: Boolean = false
+    private var activeFullScreenSuppressed: Boolean = false
+    private var callModePollRunnable: Runnable? = null
+    private var callEndDebounceRunnable: Runnable? = null
+    private var liveModeListener: Any? = null
+    private val callModeExecutor = Executors.newSingleThreadExecutor()
 
     private val audioFocusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
         if (focusChange == AudioManager.AUDIOFOCUS_LOSS ||
@@ -206,8 +217,10 @@ class RingPlaybackService : Service() {
         activeNotificationTitle = initialTitle
         activeNotificationBody = initialBody
 
+        val suppressFullScreen = isAthan && CallAudioPolicy.shouldSuppressFullScreenIntent(readAudioMode())
+        activeFullScreenSuppressed = suppressFullScreen
         val notification = if (isAthan) {
-            buildAthanNotification(initialTitle, initialBody)
+            buildAthanNotification(initialTitle, initialBody, suppressFullScreenIntent = suppressFullScreen)
         } else {
             buildNotification(initialTitle, initialBody)
         }
@@ -280,9 +293,55 @@ class RingPlaybackService : Service() {
         activePlaybackStarted = false
         activeAthanSource = ""
         activeAthanTrack = ""
+        activeDuckedForCall = false
+        activeCallRecordedForRequest = false
+
+        val callModeAtStart = readAudioMode()
+        val callActionAtStart = CallAudioPolicy.decideBehavior(callModeAtStart)
+
+        if (callActionAtStart == CallAudioPolicy.CallPlaybackAction.VIBRATE_ONLY) {
+            // Decision #2 (and Decision #1 if switched to VIBRATE_ONLY):
+            // No audio, vibrate + notification only, record for single post-call summary, no legacy fallback.
+            recordCallFiredOnce(requestId, triggerId, alarmType, title, activeStartedAtMs)
+            vibrateForCallAlert()
+            logCallAudioDiag(
+                alarmType = alarmType,
+                alarmId = alarmId,
+                stage = "ring_call_vibrate_only",
+                details = "audioMode=$callModeAtStart, trigger=start, playId=$playId, reqId=$requestId"
+            )
+            if (!activeTerminalLogged) {
+                activeTerminalLogged = true
+                activeRequestId = ""
+                activePlayId = 0L
+                activePlaybackStarted = false
+                try {
+                    CallEndSummaryReceiver.tryFlushOrSchedule(applicationContext)
+                } catch (_: Exception) {}
+                try {
+                    playbackListener?.onPlaybackCompleted(requestId, playId, "call_vibrate_only")
+                } finally {
+                    releaseWakeLock()
+                }
+            }
+            return
+        }
+
+        if (callActionAtStart == CallAudioPolicy.CallPlaybackAction.LOW_VOLUME_AND_VIBRATE) {
+            activeDuckedForCall = true
+            recordCallFiredOnce(requestId, triggerId, alarmType, title, activeStartedAtMs)
+            vibrateForCallAlert()
+            logCallAudioDiag(
+                alarmType = alarmType,
+                alarmId = alarmId,
+                stage = "ring_call_duck",
+                details = "audioMode=$callModeAtStart, trigger=start, volume=${CallAudioPolicy.CALL_LOW_VOLUME}, playId=$playId, reqId=$requestId"
+            )
+        }
 
         acquireWakeLock(RingWakeLockPolicy.computeTimeoutMs(safetyTimeoutMs))
         requestAlarmAudioFocus()
+        startCallModeMonitoring()
 
         var mp: MediaPlayer? = null
         try {
@@ -311,7 +370,8 @@ class RingPlaybackService : Service() {
 
             mp.prepare()
 
-            val initialVolume = if (fadeInMs > 0L) FADE_MIN_VOLUME else 1.0f
+            val rawInitialVolume = if (fadeInMs > 0L) FADE_MIN_VOLUME else 1.0f
+            val initialVolume = CallAudioPolicy.resolveEffectiveVolume(rawInitialVolume, activeDuckedForCall)
             mp.setVolume(initialVolume, initialVolume)
 
             mp.setOnCompletionListener {
@@ -320,8 +380,10 @@ class RingPlaybackService : Service() {
                     val nowMs = System.currentTimeMillis()
                     val elapsedMs = (nowMs - activeStartedAtMs).coerceAtLeast(0L)
                     cancelFadeIn()
+                    stopCallModeMonitoring()
                     releaseMediaPlayerOnly()
                     abandonAlarmAudioFocus()
+                    flushOrScheduleCallSummaryIfNeeded()
                     try {
                         AthanAlarmPlugin.logRingDiagEvent(
                             context = applicationContext,
@@ -379,8 +441,10 @@ class RingPlaybackService : Service() {
                     val nowMs = System.currentTimeMillis()
                     val elapsedMs = (nowMs - activeStartedAtMs).coerceAtLeast(0L)
                     cancelFadeIn()
+                    stopCallModeMonitoring()
                     releaseMediaPlayerOnly()
                     abandonAlarmAudioFocus()
+                    flushOrScheduleCallSummaryIfNeeded()
                     try {
                         AthanAlarmPlugin.logRingDiagEvent(
                             context = applicationContext,
@@ -481,7 +545,9 @@ class RingPlaybackService : Service() {
             } catch (_: Exception) {}
             mediaPlayer = null
             cancelFadeIn()
+            stopCallModeMonitoring()
             abandonAlarmAudioFocus()
+            flushOrScheduleCallSummaryIfNeeded()
 
             try {
                 if (!activeTerminalLogged && activePlayId == playId) {
@@ -583,13 +649,15 @@ class RingPlaybackService : Service() {
                 if (activePlayId != playId || mediaPlayer !== mp) return
                 val elapsed = (System.currentTimeMillis() - fadeStartMs).coerceAtLeast(0L)
                 val fraction = (elapsed.toFloat() / fadeInMs.toFloat()).coerceIn(0f, 1f)
-                val vol = FADE_MIN_VOLUME + (1.0f - FADE_MIN_VOLUME) * fraction
+                val rawVol = FADE_MIN_VOLUME + (1.0f - FADE_MIN_VOLUME) * fraction
+                val vol = CallAudioPolicy.resolveEffectiveVolume(rawVol, activeDuckedForCall)
                 try {
                     mp.setVolume(vol, vol)
                 } catch (_: Exception) {
                     return
                 }
-                if (fraction < 1.0f) {
+                val reachedCallCap = activeDuckedForCall && vol >= CallAudioPolicy.CALL_LOW_VOLUME
+                if (fraction < 1.0f && !reachedCallCap) {
                     mainHandler.postDelayed(this, FADE_STEP_INTERVAL_MS)
                 }
             }
@@ -646,9 +714,11 @@ class RingPlaybackService : Service() {
             }
         }
 
+        stopCallModeMonitoring()
         releaseMediaPlayerOnly()
         abandonAlarmAudioFocus()
         releaseWakeLock()
+        flushOrScheduleCallSummaryIfNeeded()
 
         activeRequestId = ""
         activeTriggerId = ""
@@ -661,6 +731,8 @@ class RingPlaybackService : Service() {
         activePlaybackStarted = false
         activeAthanSource = ""
         activeAthanTrack = ""
+        activeDuckedForCall = false
+        activeCallRecordedForRequest = false
     }
 
     private fun releaseMediaPlayerOnly() {
@@ -770,9 +842,11 @@ class RingPlaybackService : Service() {
 
     private fun shutdownService() {
         cancelFadeIn()
+        stopCallModeMonitoring()
         releaseMediaPlayerOnly()
         abandonAlarmAudioFocus()
         releaseWakeLock()
+        flushOrScheduleCallSummaryIfNeeded()
         activeNotificationTitle = ""
         activeNotificationBody = ""
         isServiceRunning = false
@@ -848,7 +922,11 @@ class RingPlaybackService : Service() {
             .build()
     }
 
-    private fun buildAthanNotification(title: String, body: String): Notification {
+    private fun buildAthanNotification(
+        title: String,
+        body: String,
+        suppressFullScreenIntent: Boolean = false
+    ): Notification {
         val openAppIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(MainActivity.EXTRA_ATHAN_OVERLAY, true)
@@ -870,7 +948,7 @@ class RingPlaybackService : Service() {
             "حان الآن وقت صلاة $title"
         }
 
-        return NotificationCompat.Builder(this, ATHAN_CHANNEL_ID)
+        val builder = NotificationCompat.Builder(this, ATHAN_CHANNEL_ID)
             .setContentTitle(contentTitle)
             .setContentText(body.ifBlank { "الله أكبر - الله أكبر" })
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
@@ -881,13 +959,18 @@ class RingPlaybackService : Service() {
             .setOngoing(true)
             .setAutoCancel(false)
             .setContentIntent(openAppPendingIntent)
-            .setFullScreenIntent(openAppPendingIntent, true)
             .addAction(
                 android.R.drawable.ic_menu_close_clear_cancel,
                 "إيقاف الأذان",
                 stopPendingIntent
             )
-            .build()
+
+        // Decision #3: Never attach full-screen intent while a call is active or ringing.
+        if (!suppressFullScreenIntent) {
+            builder.setFullScreenIntent(openAppPendingIntent, true)
+        }
+
+        return builder.build()
     }
 
     private fun resolveAthanLastPlayFields(
@@ -945,12 +1028,225 @@ class RingPlaybackService : Service() {
         }
     }
 
+    private fun readAudioMode(): Int {
+        return try {
+            (getSystemService(Context.AUDIO_SERVICE) as? AudioManager)?.mode
+                ?: CallAudioPolicy.AUDIO_MODE_NORMAL
+        } catch (_: Exception) {
+            CallAudioPolicy.AUDIO_MODE_NORMAL
+        }
+    }
+
+    private fun startCallModeMonitoring() {
+        stopCallModeMonitoring()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                if (am != null) {
+                    val listener = AudioManager.OnModeChangedListener { mode ->
+                        mainHandler.post { onAudioModeObserved(mode) }
+                    }
+                    am.addOnModeChangedListener(callModeExecutor, listener)
+                    liveModeListener = listener
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed registering AudioManager mode listener", e)
+            }
+        }
+        // Poll on API 24-30 (no OnModeChangedListener) and as a lightweight safety backup on API 31+
+        val poll = object : Runnable {
+            override fun run() {
+                if (activePlayId <= 0L || activeTerminalLogged) return
+                onAudioModeObserved(readAudioMode())
+                if (activePlayId > 0L && !activeTerminalLogged) {
+                    mainHandler.postDelayed(this, CallAudioPolicy.CALL_MODE_POLL_INTERVAL_MS)
+                }
+            }
+        }
+        callModePollRunnable = poll
+        mainHandler.postDelayed(poll, CallAudioPolicy.CALL_MODE_POLL_INTERVAL_MS)
+    }
+
+    private fun stopCallModeMonitoring() {
+        callModePollRunnable?.let { mainHandler.removeCallbacks(it) }
+        callModePollRunnable = null
+        callEndDebounceRunnable?.let { mainHandler.removeCallbacks(it) }
+        callEndDebounceRunnable = null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val listener = liveModeListener as? AudioManager.OnModeChangedListener
+            liveModeListener = null
+            if (listener != null) {
+                try {
+                    val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                    am?.removeOnModeChangedListener(listener)
+                } catch (_: Exception) {}
+            }
+        }
+    }
+
+    private fun onAudioModeObserved(mode: Int) {
+        if (activePlayId <= 0L || activeTerminalLogged) return
+        val action = CallAudioPolicy.decideBehavior(mode)
+
+        if (action == CallAudioPolicy.CallPlaybackAction.NORMAL) {
+            // Decision #4: Stay low until the item ends (do NOT reset activeDuckedForCall or ramp up).
+            if (activeCallRecordedForRequest && callEndDebounceRunnable == null) {
+                val debounce = Runnable {
+                    callEndDebounceRunnable = null
+                    if (!CallAudioPolicy.isCallAudioMode(readAudioMode())) {
+                        flushOrScheduleCallSummaryIfNeeded()
+                    }
+                }
+                callEndDebounceRunnable = debounce
+                mainHandler.postDelayed(debounce, CallAudioPolicy.CALL_END_DEBOUNCE_MS)
+            }
+            return
+        }
+
+        callEndDebounceRunnable?.let { mainHandler.removeCallbacks(it) }
+        callEndDebounceRunnable = null
+
+        val reqId = activeRequestId
+        val playId = activePlayId
+        val trigId = activeTriggerId
+        val alarmType = activeAlarmType
+        val alarmId = activeAlarmId
+        val title = activeNotificationTitle
+
+        if (action == CallAudioPolicy.CallPlaybackAction.VIBRATE_ONLY) {
+            recordCallFiredOnce(reqId, trigId, alarmType, title, System.currentTimeMillis())
+            vibrateForCallAlert()
+            logCallAudioDiag(
+                alarmType = alarmType,
+                alarmId = alarmId,
+                stage = "ring_call_vibrate_only",
+                details = "audioMode=$mode, trigger=mid_playback, playId=$playId, reqId=$reqId"
+            )
+            suppressFullScreenNotificationIfAthan()
+            activeTerminalLogged = true
+            cancelFadeIn()
+            stopCallModeMonitoring()
+            releaseMediaPlayerOnly()
+            abandonAlarmAudioFocus()
+            activeRequestId = ""
+            activePlayId = 0L
+            activePlaybackStarted = false
+            flushOrScheduleCallSummaryIfNeeded()
+            try {
+                playbackListener?.onPlaybackCompleted(reqId, playId, "call_vibrate_only")
+            } finally {
+                releaseWakeLock()
+            }
+            return
+        }
+
+        // LOW_VOLUME_AND_VIBRATE arriving mid-playback
+        if (!activeDuckedForCall) {
+            activeDuckedForCall = true
+            cancelFadeIn()
+            try {
+                mediaPlayer?.setVolume(CallAudioPolicy.CALL_LOW_VOLUME, CallAudioPolicy.CALL_LOW_VOLUME)
+            } catch (_: Exception) {}
+            suppressFullScreenNotificationIfAthan()
+            vibrateForCallAlert()
+            recordCallFiredOnce(reqId, trigId, alarmType, title, System.currentTimeMillis())
+            logCallAudioDiag(
+                alarmType = alarmType,
+                alarmId = alarmId,
+                stage = "ring_call_duck",
+                details = "audioMode=$mode, trigger=mid_playback, volume=${CallAudioPolicy.CALL_LOW_VOLUME}, playId=$playId, reqId=$reqId"
+            )
+        }
+    }
+
+    private fun suppressFullScreenNotificationIfAthan() {
+        if (RingPriority.fromAlarmType(activeAlarmType) != RingPriority.ATHAN) return
+        if (activeFullScreenSuppressed) return
+        activeFullScreenSuppressed = true
+        try {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            nm.notify(
+                NOTIFICATION_ID,
+                buildAthanNotification(activeNotificationTitle, activeNotificationBody, suppressFullScreenIntent = true)
+            )
+        } catch (_: Exception) {}
+    }
+
+    private fun recordCallFiredOnce(
+        requestId: String,
+        triggerId: String,
+        alarmType: String,
+        title: String,
+        firedAtMs: Long
+    ) {
+        if (activeCallRecordedForRequest) return
+        activeCallRecordedForRequest = true
+        CallFiredStore.recordFiredItem(
+            context = applicationContext,
+            triggerId = triggerId.ifBlank { requestId },
+            alarmType = alarmType,
+            title = title,
+            firedAtMs = firedAtMs
+        )
+    }
+
+    private fun flushOrScheduleCallSummaryIfNeeded() {
+        try {
+            if (CallFiredStore.hasPendingItems(applicationContext)) {
+                CallEndSummaryReceiver.tryFlushOrSchedule(applicationContext)
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun vibrateForCallAlert() {
+        try {
+            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val vm = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+                vm?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            }
+            if (vibrator?.hasVibrator() != true) return
+            val pattern = longArrayOf(0, 400, 250, 400)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val attrs = AudioAttributes.Builder()
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .build()
+                vibrator.vibrate(VibrationEffect.createWaveform(pattern, -1), attrs)
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator.vibrate(pattern, -1)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Non-fatal: failed vibrating during call alert", e)
+        }
+    }
+
+    private fun logCallAudioDiag(alarmType: String, alarmId: String, stage: String, details: String) {
+        try {
+            AthanAlarmPlugin.logRingDiagEvent(
+                context = applicationContext,
+                source = "NATIVE",
+                alarmType = alarmType.ifEmpty { "unknown" },
+                alarmId = alarmId.ifEmpty { "unknown" },
+                stage = stage,
+                details = details
+            )
+        } catch (_: Exception) {}
+    }
+
     override fun onDestroy() {
         val reqId = activeRequestId
         val playId = activePlayId
         val wasUnexpected = reqId.isNotEmpty() && !activeTerminalLogged && playId > 0L
         val wasStartedBeforeDestroy = activePlaybackStarted
         stopActivePlayer("service_destroyed")
+        stopCallModeMonitoring()
+        try {
+            callModeExecutor.shutdownNow()
+        } catch (_: Exception) {}
         if (wasUnexpected) {
             playbackListener?.onPlaybackError(reqId, playId, "service_destroyed", wasStartedBeforeDestroy)
         }

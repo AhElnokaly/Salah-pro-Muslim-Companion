@@ -156,12 +156,16 @@ object KhushuOverlapSuiteStore {
         }
     }
 
-    fun checkAndRecordCallMode(context: Context, source: String): Boolean {
+    fun checkAndRecordCallMode(
+        context: Context,
+        source: String,
+        triggerImmediateCleanup: Boolean = true
+    ): Boolean {
         return try {
             val am = context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
             val mode = am.mode
             if (KhushuOverlapSuitePolicy.isCallAudioMode(mode)) {
-                markCallDetected(context, mode, source)
+                markCallDetected(context, mode, source, triggerImmediateCleanup)
                 true
             } else {
                 false
@@ -171,7 +175,13 @@ object KhushuOverlapSuiteStore {
         }
     }
 
-    fun markCallDetected(context: Context, audioMode: Int, source: String) {
+    fun markCallDetected(
+        context: Context,
+        audioMode: Int,
+        source: String,
+        triggerImmediateCleanup: Boolean = true
+    ) {
+        var shouldTriggerCleanup = false
         synchronized(lock) {
             val state = loadState(context) ?: return
             if (state.optString("status") != "RUNNING") return
@@ -181,6 +191,19 @@ object KhushuOverlapSuiteStore {
                 activeTest.put("callDetectedReason", "phone_or_voip_call (audioMode=$audioMode, source=$source, at=${System.currentTimeMillis()})")
                 state.put("activeTest", activeTest)
                 saveState(context, state)
+                val phase = activeTest.optString("phase", "")
+                val safeSource = source != "judge" && source != "cleanup" && !source.startsWith("advance_check")
+                if (triggerImmediateCleanup && safeSource && phase != "CLEANUP_VERIFY") {
+                    shouldTriggerCleanup = true
+                }
+            }
+        }
+        // Trigger outside synchronized(lock) to prevent deadlock/re-entrancy
+        if (shouldTriggerCleanup) {
+            try {
+                KhushuOverlapSuiteReceiver.onCallDetected(context.applicationContext)
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed triggering immediate call cleanup", e)
             }
         }
     }
@@ -218,6 +241,7 @@ object KhushuOverlapSuiteStore {
     ) {
         if (!isRunning(context)) return
         val nowMs = System.currentTimeMillis()
+        val ringInfo = readRingAudioTelemetry(context)
         var triggerT2FollowUp = false
         synchronized(lock) {
             val state = loadState(context) ?: return
@@ -236,6 +260,9 @@ object KhushuOverlapSuiteStore {
                 put("result", result)
                 put("ringerAfter", ringerAfter)
                 put("filterAfter", filterAfter)
+                put("ringVolume", ringInfo.ringVolume)
+                put("ringMaxVolume", ringInfo.ringMaxVolume)
+                if (ringInfo.ringMuted != null) put("ringMuted", ringInfo.ringMuted)
             }
             activations.put(item)
             activeTest.put("activations", activations)
@@ -247,11 +274,16 @@ object KhushuOverlapSuiteStore {
                 put("ringerMode", ringerAfter)
                 put("interruptionFilter", filterAfter)
                 put("source", "activation:$source")
+                put("ringVolume", ringInfo.ringVolume)
+                put("ringMaxVolume", ringInfo.ringMaxVolume)
+                if (ringInfo.ringMuted != null) put("ringMuted", ringInfo.ringMuted)
             })
             activeTest.put("filterSamples", samples)
 
             val testId = activeTest.optString("testId")
-            if (result == KhushuActivationResult.ACTIVATED.name) {
+            val isEffectiveActivation = result == KhushuActivationResult.ACTIVATED.name ||
+                result == KhushuActivationResult.EXTENDED.name
+            if (isEffectiveActivation) {
                 if (!activeTest.has("firstActivationMs") || activeTest.optLong("firstActivationMs", 0L) <= 0L) {
                     activeTest.put("firstActivationMs", nowMs)
                     activeTest.put("firstDurationMinutes", durationMinutes)
@@ -267,6 +299,10 @@ object KhushuOverlapSuiteStore {
                 } else if (!activeTest.has("secondActivationMs") || activeTest.optLong("secondActivationMs", 0L) <= 0L) {
                     activeTest.put("secondActivationMs", nowMs)
                     activeTest.put("secondDurationMinutes", durationMinutes)
+                    if (mode == "dnd" && !activeTest.has("dndActiveFromMs")) {
+                        activeTest.put("dndActiveFromMs", nowMs)
+                        activeTest.put("dndExpectedFilter", KhushuOverlapSuitePolicy.INTERRUPTION_FILTER_ALARMS)
+                    }
                 }
             }
 
@@ -322,12 +358,16 @@ object KhushuOverlapSuiteStore {
             })
             activeTest.put("restores", restores)
 
+            val ringInfo = readRingAudioTelemetry(context)
             val samples = activeTest.optJSONArray("filterSamples") ?: JSONArray()
             samples.put(JSONObject().apply {
                 put("timeMs", nowMs)
                 put("ringerMode", afterRinger)
                 put("interruptionFilter", afterFilter)
                 put("source", "restore:$source")
+                put("ringVolume", ringInfo.ringVolume)
+                put("ringMaxVolume", ringInfo.ringMaxVolume)
+                if (ringInfo.ringMuted != null) put("ringMuted", ringInfo.ringMuted)
             })
             activeTest.put("filterSamples", samples)
 
@@ -381,9 +421,36 @@ object KhushuOverlapSuiteStore {
         checkAndRecordCallMode(context, "athan:$stage")
     }
 
-    fun recordFilterSample(context: Context, ringerMode: Int, interruptionFilter: Int, source: String) {
+    data class RingAudioTelemetry(
+        val ringVolume: Int,
+        val ringMaxVolume: Int,
+        val ringMuted: Boolean?
+    )
+
+    fun readRingAudioTelemetry(context: Context): RingAudioTelemetry {
+        return try {
+            val am = context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            val vol = am?.getStreamVolume(AudioManager.STREAM_RING) ?: -1
+            val max = am?.getStreamMaxVolume(AudioManager.STREAM_RING) ?: -1
+            val muted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && am != null) {
+                am.isStreamMute(AudioManager.STREAM_RING)
+            } else null
+            RingAudioTelemetry(ringVolume = vol, ringMaxVolume = max, ringMuted = muted)
+        } catch (_: Exception) {
+            RingAudioTelemetry(ringVolume = -1, ringMaxVolume = -1, ringMuted = null)
+        }
+    }
+
+    fun recordFilterSample(
+        context: Context,
+        ringerMode: Int,
+        interruptionFilter: Int,
+        source: String,
+        allowDuringCleanup: Boolean = false
+    ) {
         if (!isRunning(context)) return
         val nowMs = System.currentTimeMillis()
+        val ringInfo = readRingAudioTelemetry(context)
         synchronized(lock) {
             val state = loadState(context) ?: return
             if (state.optString("status") != "RUNNING") return
@@ -394,12 +461,17 @@ object KhushuOverlapSuiteStore {
                 put("ringerMode", ringerMode)
                 put("interruptionFilter", interruptionFilter)
                 put("source", source)
+                put("ringVolume", ringInfo.ringVolume)
+                put("ringMaxVolume", ringInfo.ringMaxVolume)
+                if (ringInfo.ringMuted != null) put("ringMuted", ringInfo.ringMuted)
             })
             activeTest.put("filterSamples", samples)
             state.put("activeTest", activeTest)
             saveState(context, state)
         }
-        checkAndRecordCallMode(context, "sample:$source")
+        if (!allowDuringCleanup && !source.startsWith("cleanup") && !source.startsWith("advance_check") && !source.startsWith("force_fgs") && source != "judge_before_cleanup") {
+            checkAndRecordCallMode(context, "sample:$source")
+        }
     }
 
     private object IntentActions {

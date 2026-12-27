@@ -137,8 +137,8 @@ describe('R12a - Custom Alarm Khushu Decision Logic (TS_SPEC_MIRROR)', () => {
     });
   });
 
-  describe('5. Khushu Already Active (Idempotency Guard)', () => {
-    it('ignores duplicate request without resetting timer if khushu is already active', () => {
+  describe('5. Khushu Already Active (Decision #2: Extend Path)', () => {
+    it('routes incoming autoKhushu alarm to the extend path when khushu is already active', () => {
       const input: CustomAlarmKhushuInput = {
         autoKhushu: true,
         soundType: 'reminder',
@@ -147,9 +147,11 @@ describe('R12a - Custom Alarm Khushu Decision Logic (TS_SPEC_MIRROR)', () => {
         isKhushuAlreadyActive: true,
       };
       const res = evaluateCustomAlarmKhushuDecision(input);
-      assert.strictEqual(res.shouldScheduleKhushu, false);
-      assert.strictEqual(res.logEvent, 'KHUSHU_ALREADY_ACTIVE');
-      assert.strictEqual(res.reason, 'already_active_ignore_duplicate');
+      assert.strictEqual(res.shouldScheduleKhushu, true);
+      assert.strictEqual(res.isImmediate, false);
+      assert.strictEqual(res.delayMs, 7000);
+      assert.strictEqual(res.logEvent, 'KHUSHU_DEFERRED');
+      assert.strictEqual(res.reason, 'extend_active_awaiting_sound_completion');
     });
   });
 

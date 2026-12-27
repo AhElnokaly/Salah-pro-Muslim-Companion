@@ -11,6 +11,7 @@ import {
   computeKhatmaPace,
   cycleKahfStatus,
   getJuzForPage,
+  isKahfWindow,
   KAHF_STATUS_META,
   loadKahfStatus,
   resolvePeriodQuranVerse,
@@ -22,11 +23,15 @@ export interface QuranWirdWidgetProps {
   internalTime: Date;
   prayerTimes: PrayerTimes | Record<string, string>;
   currentPage: number;
+  totalPages?: number;
   dailyPagesGoal: number;
   streakDays: number;
   isCompletedToday: boolean;
+  khatmaName?: string;
+  surahName?: string;
   hijriOffset?: number;
   onCompleteWird: () => void;
+  onUndoWird?: () => void;
   onPinWidget: () => void;
   isLightWallpaper?: boolean;
 }
@@ -58,11 +63,15 @@ export const QuranWirdWidget: React.FC<QuranWirdWidgetProps> = ({
   internalTime,
   prayerTimes,
   currentPage,
+  totalPages = 604,
   dailyPagesGoal,
   streakDays,
   isCompletedToday,
+  khatmaName,
+  surahName,
   hijriOffset = 0,
   onCompleteWird,
+  onUndoWird,
   onPinWidget,
   isLightWallpaper = false,
 }) => {
@@ -123,23 +132,28 @@ export const QuranWirdWidget: React.FC<QuranWirdWidgetProps> = ({
 
   const hijri = useMemo(() => getHijriDate(internalTime, hijriOffset), [internalTime, hijriOffset]);
   const isFriday = internalTime.getDay() === 5;
+  const showKahfPill = useMemo(() => isKahfWindow(internalTime, prayerTimes), [internalTime, prayerTimes]);
   const isRamadan = hijri.month === 9;
+  const safeTotal = Math.max(1, Math.floor(totalPages || 604));
+  const safePage = Math.min(safeTotal, Math.max(1, Math.floor(currentPage || 1)));
+  const remainingPages = Math.max(0, safeTotal - safePage);
+  const realPct = Math.min(100, Math.max(0, Math.round((safePage / safeTotal) * 100)));
 
   const targetDaysLeft = useMemo(() => {
     if (isRamadan) return Math.max(1, 30 - hijri.day + 1);
     if (paceMode === 'cycle30') {
-      const remaining = Math.max(0, 604 - currentPage);
-      return Math.max(1, Math.min(30, Math.ceil(remaining / 20)));
+      return Math.max(1, Math.min(30, Math.ceil(remainingPages / 20)));
     }
     return null;
-  }, [isRamadan, hijri.day, paceMode, currentPage]);
+  }, [isRamadan, hijri.day, paceMode, remainingPages]);
 
   const pace = useMemo(
-    () => computeKhatmaPace(currentPage, dailyPagesGoal, targetDaysLeft),
-    [currentPage, dailyPagesGoal, targetDaysLeft]
+    () => computeKhatmaPace(Math.min(604, safePage), dailyPagesGoal, targetDaysLeft),
+    [safePage, dailyPagesGoal, targetDaysLeft]
   );
 
-  const juz = useMemo(() => getJuzForPage(currentPage || 1), [currentPage]);
+  const displayPercent = safeTotal === 604 ? pace.percentComplete : realPct;
+  const juz = useMemo(() => getJuzForPage(safePage), [safePage]);
 
   const verse = useMemo(
     () => resolvePeriodQuranVerse(internalTime, prayerTimes, verseOffset),
@@ -167,6 +181,17 @@ export const QuranWirdWidget: React.FC<QuranWirdWidgetProps> = ({
     : fgColor;
 
   const kahfMeta = KAHF_STATUS_META[kahfStatus];
+  const headerKicker =
+    khatmaName && khatmaName.trim().length > 0
+      ? khatmaName.trim()
+      : isFriday
+      ? 'ورد الجمعة والقرآن'
+      : 'ورد القرآن والختمة';
+  const nonKahfTag =
+    surahName && surahName.trim().length > 0
+      ? `سورة ${surahName.trim()}`
+      : `متبقي ${toArabicNumbers(remainingPages)} ص`;
+
   const labelHeadingClass = isLightWallpaper ? 'text-slate-900' : 'text-white';
   const labelBtnClass = isLightWallpaper
     ? 'bg-slate-900/10 hover:bg-slate-900/15 border-slate-900/15 text-slate-900'
@@ -224,7 +249,7 @@ export const QuranWirdWidget: React.FC<QuranWirdWidgetProps> = ({
 
       {/* Tactile Stitched 4×2 Quran & Khatma Card */}
       <div
-        className="relative w-full rounded-[26px] overflow-hidden select-none px-4 py-3.5 sm:px-5 sm:py-4 transition-colors duration-300"
+        className="relative w-full rounded-[26px] overflow-hidden select-none px-4 py-3 sm:px-5 sm:py-3.5 transition-colors duration-300"
         style={{
           backgroundColor: selectedBg,
           color: fgColor,
@@ -274,14 +299,33 @@ export const QuranWirdWidget: React.FC<QuranWirdWidgetProps> = ({
           }}
         />
 
-        {/* Card Content */}
-        <div className="relative z-10 flex flex-col gap-2.5 px-1.5 py-0.5">
-          {/* Top Row: Title + Juz/Streak + Complete Button */}
+        {/* Delicate embroidered star & hanging crescent watermark matching Ramadan stitched card */}
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 120 70"
+          className="absolute top-2 left-1/2 -translate-x-1/2 w-[110px] h-[56px] pointer-events-none"
+          style={{ opacity: isLightPatch ? 0.14 : 0.18 }}
+        >
+          <line x1="28" y1="0" x2="28" y2="26" stroke={accentColor} strokeWidth="1.2" />
+          <path d="M28 24 L31 30 L37 31 L32 35 L33 41 L28 38 L23 41 L24 35 L19 31 L25 30 Z" fill={accentColor} />
+          <line x1="60" y1="0" x2="60" y2="18" stroke={accentColor} strokeWidth="1.2" />
+          <circle cx="60" cy="21" r="3" fill={accentColor} />
+          <line x1="92" y1="0" x2="92" y2="24" stroke={accentColor} strokeWidth="1.2" />
+          <path
+            d="M96 26 A9 9 0 1 0 96 42 A7 7 0 1 1 96 26 Z"
+            fill={accentColor}
+          />
+        </svg>
+
+        {/* Card Content (tight balanced rhythm) */}
+        <div className="relative z-10 flex flex-col gap-2 px-1.5 py-0.5">
+          {/* Top Row: Khatma Kicker + Hero Page + Complete Button */}
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-[11px] font-bold tracking-wide" style={{ color: accentColor }}>
-                  {isFriday ? 'ورد الجمعة والقرآن' : 'ورد القرآن والختمة'}
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <BookOpen className="w-3 h-3 shrink-0" style={{ color: accentColor }} aria-hidden="true" />
+                <span className="text-[11px] font-bold tracking-wide truncate max-w-[190px]" style={{ color: accentColor }}>
+                  {headerKicker}
                 </span>
                 {streakDays > 0 && (
                   <span
@@ -296,28 +340,54 @@ export const QuranWirdWidget: React.FC<QuranWirdWidgetProps> = ({
               </div>
 
               <div className="flex items-baseline gap-2.5 mt-0.5 flex-wrap">
-                <span className="text-[22px] sm:text-[25px] font-black leading-none tabular-nums">
-                  ص {toArabicNumbers(currentPage || 1)}
-                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isCompletedToday && onUndoWird) onUndoWird();
+                  }}
+                  disabled={!isCompletedToday || !onUndoWird}
+                  title={isCompletedToday ? 'أتممت ورد اليوم — اضغط للتراجع' : undefined}
+                  className={`inline-flex items-center gap-2 bg-transparent border-0 p-0 ${
+                    isCompletedToday && onUndoWird ? 'cursor-pointer hover:opacity-85' : 'cursor-default'
+                  }`}
+                >
+                  <span className="text-[24px] sm:text-[26px] font-black leading-none tabular-nums">
+                    ص {toArabicNumbers(safePage)}
+                  </span>
+                  {isCompletedToday && (
+                    <span
+                      className="w-5 h-5 rounded-full inline-flex items-center justify-center shrink-0"
+                      style={{
+                        backgroundColor: accentColor,
+                        color: isLightPatch ? '#faf4e6' : '#10241d',
+                      }}
+                      aria-label="أتممت ورد اليوم"
+                    >
+                      <Check className="w-3 h-3 stroke-[3]" aria-hidden="true" />
+                    </span>
+                  )}
+                </button>
                 <span className="text-xs font-bold tabular-nums" style={{ color: mutedColor }}>
-                  من ٦٠٤ · الجزء {toArabicNumbers(juz)}
+                  من {toArabicNumbers(safeTotal)} · الجزء {toArabicNumbers(juz)}
                 </span>
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={onCompleteWird}
-              className="min-h-9 px-3.5 rounded-full text-[11.5px] font-extrabold flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap transition-transform active:scale-95"
-              style={{
-                backgroundColor: btnBg,
-                color: btnText,
-                border: `1.5px solid ${isCompletedToday ? accentColor : innerLineColor}`,
-              }}
-            >
-              <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>{isCompletedToday ? 'أتممت اليوم ✓' : 'أتممت ورد اليوم'}</span>
-            </button>
+            {!isCompletedToday && (
+              <button
+                type="button"
+                onClick={onCompleteWird}
+                className="min-h-9 px-3.5 rounded-[10px] text-[11.5px] font-extrabold flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap transition-transform active:scale-95"
+                style={{
+                  backgroundColor: btnBg,
+                  color: btnText,
+                  border: `1.5px dashed ${stitchColor}`,
+                }}
+              >
+                <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>أتممت ورد اليوم</span>
+              </button>
+            )}
           </div>
 
           {/* Khatma Progress Bar + Smart Pace Caption */}
@@ -329,18 +399,18 @@ export const QuranWirdWidget: React.FC<QuranWirdWidgetProps> = ({
               <div
                 className="h-full rounded-full transition-all duration-300"
                 style={{
-                  width: `${Math.max(2, pace.percentComplete)}%`,
+                  width: `${Math.max(2, displayPercent)}%`,
                   backgroundColor: accentColor,
                 }}
               />
             </div>
             <div className="flex items-center justify-between gap-2 text-[10.5px] font-bold tabular-nums" style={{ color: mutedColor }}>
               <span>{pace.label}</span>
-              <span>{toArabicNumbers(pace.percentComplete)}٪ من الختمة</span>
+              <span>{toArabicNumbers(displayPercent)}٪ من الختمة</span>
             </div>
           </div>
 
-          {/* Bottom Row: Calm Period-Matched Quran Verse + Friday Surah Al-Kahf Tracker */}
+          {/* Bottom Row: Period-Matched Quran Verse + Conditional Kahf / Current Surah Tag */}
           <div
             className="pt-2 border-t flex items-center justify-between gap-3 flex-wrap sm:flex-nowrap"
             style={{ borderColor: innerLineColor }}
@@ -357,39 +427,52 @@ export const QuranWirdWidget: React.FC<QuranWirdWidgetProps> = ({
                 <span>{verse.reference}</span>
                 <RotateCw className="w-2.5 h-2.5 opacity-60 group-hover:opacity-100 shrink-0" aria-hidden="true" />
               </div>
-              <p className="text-[12px] sm:text-[12.5px] font-bold leading-snug line-clamp-1 mt-0.5" style={{ color: fgColor }}>
+              <p className="text-[12px] sm:text-[12.5px] font-bold leading-snug line-clamp-2 mt-0.5" style={{ color: fgColor }}>
                 {verse.text}
               </p>
             </button>
 
-            <button
-              type="button"
-              onClick={handleCycleKahf}
-              className="min-h-8 px-3 rounded-full text-[10.5px] font-extrabold cursor-pointer shrink-0 whitespace-nowrap transition-transform active:scale-95 flex items-center gap-1.5"
-              style={{
-                backgroundColor:
-                  kahfStatus === 'done'
-                    ? accentColor
-                    : kahfStatus === 'reading'
-                    ? isLightPatch
-                      ? 'rgba(16,59,45,0.16)'
-                      : 'rgba(232,196,95,0.22)'
-                    : isLightPatch
-                    ? 'rgba(16,59,45,0.08)'
-                    : 'rgba(255,255,255,0.10)',
-                color:
-                  kahfStatus === 'done'
-                    ? isLightPatch
-                      ? '#faf4e6'
-                      : '#10241d'
-                    : fgColor,
-                border: `1px solid ${kahfStatus === 'not_started' ? innerLineColor : accentColor}`,
-              }}
-              title="تتبع قراءة سورة الكهف ليوم الجمعة (لم تبدأ ← جاري القراءة ← تمت القراءة)"
-            >
-              <span>{isFriday ? 'سورة الكهف:' : 'الكهف:'}</span>
-              <span>{kahfMeta.shortLabel}</span>
-            </button>
+            {showKahfPill ? (
+              <button
+                type="button"
+                onClick={handleCycleKahf}
+                className="min-h-8 px-3 rounded-[9px] text-[10.5px] font-extrabold cursor-pointer shrink-0 whitespace-nowrap transition-transform active:scale-95 flex items-center gap-1.5"
+                style={{
+                  backgroundColor:
+                    kahfStatus === 'done'
+                      ? accentColor
+                      : kahfStatus === 'reading'
+                      ? isLightPatch
+                        ? 'rgba(16,59,45,0.16)'
+                        : 'rgba(232,196,95,0.22)'
+                      : isLightPatch
+                      ? 'rgba(16,59,45,0.08)'
+                      : 'rgba(255,255,255,0.10)',
+                  color:
+                    kahfStatus === 'done'
+                      ? isLightPatch
+                        ? '#faf4e6'
+                        : '#10241d'
+                      : fgColor,
+                  border: `1.5px dashed ${kahfStatus === 'not_started' ? stitchColor : accentColor}`,
+                }}
+                title="تتبع قراءة سورة الكهف (ليلة ويوم الجمعة)"
+              >
+                <span>سورة الكهف:</span>
+                <span>{kahfMeta.shortLabel}</span>
+              </button>
+            ) : (
+              <span
+                className="min-h-8 px-3 rounded-[9px] text-[10.5px] font-extrabold shrink-0 whitespace-nowrap flex items-center gap-1 tabular-nums"
+                style={{
+                  backgroundColor: isLightPatch ? 'rgba(16,59,45,0.08)' : 'rgba(255,255,255,0.08)',
+                  color: fgColor,
+                  border: `1.5px dashed ${stitchColor}`,
+                }}
+              >
+                {nonKahfTag}
+              </span>
+            )}
           </div>
         </div>
       </div>

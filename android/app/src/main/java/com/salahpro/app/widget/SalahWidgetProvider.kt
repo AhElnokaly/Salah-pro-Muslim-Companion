@@ -45,6 +45,8 @@ class SalahWidgetProvider : AppWidgetProvider() {
         private const val PRAYER_CELL_BASE_REQUEST_CODE = 1010
         private const val SETTINGS_BASE_REQUEST_CODE = 1100
         private const val COUNT_UP_END_REQUEST_CODE = 1201
+        private const val PROGRESS_TICK_REQUEST_CODE = 1202
+        private const val PROGRESS_TICK_INTERVAL_MS = 5 * 60_000L
 
         fun updateAllWidgets(context: Context) {
             try {
@@ -521,8 +523,8 @@ class SalahWidgetProvider : AppWidgetProvider() {
                 views.setTextColor(R.id.widget_dhikr_text, palette.mutedText)
             }
 
-            // F. Flat Bottom Action Bar
-            val showMarkPrayed = s.showMarkPrayedBtn && !isVeryTightHeight
+            // F. Flat Bottom Action Bar (hide Mark Prayed button completely once prayer is recorded)
+            val showMarkPrayed = s.showMarkPrayedBtn && !isVeryTightHeight && !s.isCurrentPrayed
             val showTasbeehControls = s.showSubhaBtn && isTallHeight
             val showKhushuControl = s.showKhushuBtn && isTallHeight && !isWidthNarrow
             val isBottomActionsVisible = showMarkPrayed || showTasbeehControls || showKhushuControl
@@ -530,23 +532,16 @@ class SalahWidgetProvider : AppWidgetProvider() {
 
             if (showMarkPrayed) {
                 views.setViewVisibility(R.id.widget_mark_prayed_btn, View.VISIBLE)
-                val markBgColor = if (s.isCurrentPrayed) palette.doneSoftBg else palette.accentBg
-                val markFgColor = if (s.isCurrentPrayed) palette.doneText else palette.onAccentFg
                 val markBmp = WidgetSurfaceRenderer.roundedSurface(
                     widthPx = 260,
                     heightPx = 72,
-                    radiusPx = 24f,
-                    fillColor = markBgColor
+                    radiusPx = 20f,
+                    fillColor = palette.accentBg
                 )
                 views.setImageViewBitmap(R.id.widget_mark_prayed_bg, markBmp)
-                val label = when {
-                    s.isCurrentPrayed && isWidthNarrow -> "✓ تم"
-                    s.isCurrentPrayed -> "✓ تم: ${s.currentObligatoryArabic}"
-                    isWidthNarrow -> "تسجيل"
-                    else -> "تسجيل الصلاة"
-                }
+                val label = if (isWidthNarrow) "تسجيل" else "تسجيل الصلاة"
                 views.setTextViewText(R.id.widget_mark_prayed_text, label)
-                views.setTextColor(R.id.widget_mark_prayed_text, markFgColor)
+                views.setTextColor(R.id.widget_mark_prayed_text, palette.onAccentFg)
             } else {
                 views.setViewVisibility(R.id.widget_mark_prayed_btn, View.GONE)
             }
@@ -700,6 +695,28 @@ class SalahWidgetProvider : AppWidgetProvider() {
                     alarmManager.set(AlarmManager.RTC, triggerAt, pi)
                 } else {
                     alarmManager.cancel(pi)
+                }
+
+                // Battery-friendly live progress seam refresh (every 5 min, at 10-min pre-Athan golden switch, or at next prayer boundary)
+                val tickPi = PendingIntent.getBroadcast(
+                    context,
+                    PROGRESS_TICK_REQUEST_CODE,
+                    Intent(context, SalahWidgetProvider::class.java).apply {
+                        action = ACTION_REFRESH_WIDGET
+                    },
+                    WidgetRenderHelper.pendingIntentFlags()
+                )
+                val remMs = snapshot.remainingMs
+                if (remMs > 0L) {
+                    val preAthanMs = remMs - (10 * 60_000L)
+                    val nextDelayMs = when {
+                        !snapshot.isCountUp && preAthanMs in 1_000L until PROGRESS_TICK_INTERVAL_MS -> preAthanMs + 1_000L
+                        remMs <= PROGRESS_TICK_INTERVAL_MS -> remMs + 1_500L
+                        else -> PROGRESS_TICK_INTERVAL_MS
+                    }
+                    alarmManager.set(AlarmManager.RTC, System.currentTimeMillis() + nextDelayMs, tickPi)
+                } else {
+                    alarmManager.cancel(tickPi)
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "Failed scheduling count-up end transition", e)

@@ -8,8 +8,8 @@ import java.util.Locale
 
 /**
  * Isolated SharedPreferences for the stitched 4x2 Quran & Khatma Home Screen Widget.
- * Persists fabric color, Friday Surah Al-Kahf status keyed by yyyy-MM-dd, and daily
- * wird completion state synced cleanly with Hemmaty's shared widget preferences.
+ * Reads directly from the user's REAL active Khatma synced from Hemmaty (mc_quran_khatmat),
+ * keeping Surah name, Khatma title, total pages, and Friday Surah Al-Kahf status in sync.
  */
 object QuranWirdWidgetPrefs {
     private const val PREFS_NAME = "hemmaty_quran_wird_widget_prefs"
@@ -20,8 +20,11 @@ object QuranWirdWidgetPrefs {
     private const val KEY_VERSE_OFFSET = "qw_verse_offset"
     private const val KEY_LAST_COMPLETED_DATE = "qw_last_completed_date"
     private const val KEY_CURRENT_PAGE = "qw_current_page"
+    private const val KEY_TOTAL_PAGES = "qw_total_pages"
     private const val KEY_DAILY_GOAL = "qw_daily_goal"
     private const val KEY_STREAK_DAYS = "qw_streak_days"
+    private const val KEY_KHATMA_NAME = "qw_khatma_name"
+    private const val KEY_SURAH_NAME = "qw_surah_name"
 
     const val KAHF_NOT_STARTED = "not_started"
     const val KAHF_READING = "reading"
@@ -37,16 +40,52 @@ object QuranWirdWidgetPrefs {
     data class State(
         val bgHex: String,
         val currentPage: Int,
+        val totalPages: Int,
         val dailyGoal: Int,
         val streakDays: Int,
         val completedToday: Boolean,
         val kahfStatus: String,
-        val verseOffset: Int
+        val verseOffset: Int,
+        val khatmaName: String,
+        val surahName: String
     )
 
     private fun todayKey(): String {
         val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         return fmt.format(Calendar.getInstance().time)
+    }
+
+    /**
+     * Overwrites local cached Khatma progress whenever the real active Khatma in Hemmaty
+     * syncs to native storage, ensuring the widget never gets stuck on page 1 or 13.
+     */
+    fun syncFromAppKhatma(
+        context: Context,
+        page: Int,
+        totalPages: Int,
+        dailyGoal: Int,
+        khatmaName: String,
+        surahName: String,
+        streakDays: Int? = null,
+        completedToday: Boolean? = null
+    ) {
+        val safeTotal = totalPages.coerceAtLeast(1)
+        val safePage = page.coerceIn(1, safeTotal)
+        val editor = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+            .putInt(KEY_CURRENT_PAGE, safePage)
+            .putInt(KEY_TOTAL_PAGES, safeTotal)
+            .putInt(KEY_DAILY_GOAL, dailyGoal.coerceAtLeast(1))
+        if (khatmaName.isNotBlank()) editor.putString(KEY_KHATMA_NAME, khatmaName)
+        if (surahName.isNotBlank()) editor.putString(KEY_SURAH_NAME, surahName)
+        if (streakDays != null && streakDays >= 0) editor.putInt(KEY_STREAK_DAYS, streakDays)
+        if (completedToday != null) {
+            if (completedToday) {
+                editor.putString(KEY_LAST_COMPLETED_DATE, todayKey())
+            } else {
+                editor.putString(KEY_LAST_COMPLETED_DATE, "")
+            }
+        }
+        editor.apply()
     }
 
     fun load(context: Context): State {
@@ -57,11 +96,14 @@ object QuranWirdWidgetPrefs {
         val rawBg = prefs.getString(KEY_BG_HEX, "#0d4b37") ?: "#0d4b37"
         val bg = if (PRESET_COLORS.any { it.equals(rawBg, ignoreCase = true) }) rawBg.lowercase() else "#0d4b37"
 
-        // Prefer freshest value from widget prefs if explicitly updated from home screen,
-        // falling back to shared app prefs synced from Hemmaty.
-        val appPage = appPrefs.getInt("quran_wird_page", 1).coerceIn(1, 604)
+        val totalPages = prefs.getInt(KEY_TOTAL_PAGES, appPrefs.getInt("quran_wird_total_pages", 604)).coerceAtLeast(1)
+        val appPage = appPrefs.getInt("quran_wird_page", 1).coerceIn(1, totalPages)
         val localPage = prefs.getInt(KEY_CURRENT_PAGE, 0)
-        val page = if (localPage in 1..604) localPage else appPage
+        val page = when {
+            appPage in 1..totalPages && localPage == 0 -> appPage
+            localPage in 1..totalPages -> localPage
+            else -> appPage
+        }
 
         val appGoal = appPrefs.getInt("quran_wird_daily_goal", 4).coerceAtLeast(1)
         val localGoal = prefs.getInt(KEY_DAILY_GOAL, 0)
@@ -82,15 +124,28 @@ object QuranWirdWidgetPrefs {
             KAHF_NOT_STARTED
         }
 
+        val khatmaName = prefs.getString(KEY_KHATMA_NAME, null)
+            ?.takeIf { it.isNotBlank() }
+            ?: appPrefs.getString("quran_wird_name", null)?.takeIf { it.isNotBlank() }
+            ?: "ورد القرآن والختمة"
+
+        val surahName = prefs.getString(KEY_SURAH_NAME, null)
+            ?.takeIf { it.isNotBlank() }
+            ?: appPrefs.getString("quran_wird_surah", null)?.takeIf { it.isNotBlank() }
+            ?: ""
+
         val verseOffset = prefs.getInt(KEY_VERSE_OFFSET, 0)
         return State(
             bgHex = bg,
             currentPage = page,
+            totalPages = totalPages,
             dailyGoal = goal,
             streakDays = streak,
             completedToday = completedToday,
             kahfStatus = kahfStatus,
-            verseOffset = verseOffset
+            verseOffset = verseOffset,
+            khatmaName = khatmaName,
+            surahName = surahName
         )
     }
 
@@ -101,7 +156,7 @@ object QuranWirdWidgetPrefs {
         val appPrefs = context.getSharedPreferences(AthanAlarmPlugin.PREFS_NAME, Context.MODE_PRIVATE)
 
         val nextStart = current.currentPage + current.dailyGoal
-        val nextPage = if (nextStart > 604) 1 else nextStart
+        val nextPage = if (nextStart > current.totalPages) 1 else nextStart
         val nextStreak = if (current.completedToday) current.streakDays else current.streakDays + 1
 
         prefs.edit()
@@ -115,6 +170,30 @@ object QuranWirdWidgetPrefs {
             .putInt("quran_wird_page", nextPage)
             .putInt("quran_wird_streak_days", nextStreak)
             .putBoolean("quran_wird_completed", true)
+            .apply()
+
+        return load(context)
+    }
+
+    fun undoWirdCompleted(context: Context): State {
+        val current = load(context)
+        if (!current.completedToday) return current
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val appPrefs = context.getSharedPreferences(AthanAlarmPlugin.PREFS_NAME, Context.MODE_PRIVATE)
+
+        val prevPage = (current.currentPage - current.dailyGoal).coerceAtLeast(1)
+        val prevStreak = (current.streakDays - 1).coerceAtLeast(0)
+
+        prefs.edit()
+            .putInt(KEY_CURRENT_PAGE, prevPage)
+            .putInt(KEY_STREAK_DAYS, prevStreak)
+            .putString(KEY_LAST_COMPLETED_DATE, "")
+            .apply()
+
+        appPrefs.edit()
+            .putInt("quran_wird_page", prevPage)
+            .putInt("quran_wird_streak_days", prevStreak)
+            .putBoolean("quran_wird_completed", false)
             .apply()
 
         return load(context)

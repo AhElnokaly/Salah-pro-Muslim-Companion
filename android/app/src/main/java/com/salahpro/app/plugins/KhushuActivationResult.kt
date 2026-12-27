@@ -9,7 +9,10 @@ enum class KhushuActivationResult {
     /** Khushu activated successfully, restore alarm scheduled, silence applied. */
     ACTIVATED,
 
-    /** Khushu was already active; request safely ignored without altering existing restore timer or ringer. */
+    /** Khushu was already active; overlapping activation extended end time and/or upgraded mode while preserving first snapshot. */
+    EXTENDED,
+
+    /** Khushu was already active; request required no timer extension or mode upgrade. */
     ALREADY_ACTIVE,
 
     /** Failed to schedule restore alarm (exact or fallback); ringer was NOT altered (or safely aborted). */

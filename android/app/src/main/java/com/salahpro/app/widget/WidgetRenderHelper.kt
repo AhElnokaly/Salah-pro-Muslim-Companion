@@ -1191,6 +1191,21 @@ object WidgetRenderHelper {
         return list[idx]
     }
 
+    /**
+     * Returns true during the Sunnah window for Surah Al-Kahf:
+     * Thursday at/after Maghrib through Friday before Maghrib.
+     */
+    fun isKahfWindow(
+        cal: Calendar = Calendar.getInstance(),
+        snapshot: WidgetSnapshot? = null
+    ): Boolean {
+        val dow = cal.get(Calendar.DAY_OF_WEEK)
+        if (dow != Calendar.THURSDAY && dow != Calendar.FRIDAY) return false
+        val nowMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+        val mMin = snapshot?.maghrib?.let { parseTimeStringToMinutes(it) } ?: 1080
+        return if (dow == Calendar.THURSDAY) nowMin >= mMin else nowMin < mMin
+    }
+
     fun formatArabicDaysWord(days: Int): String {
         val n = days.coerceAtLeast(1)
         if (n == 1) return "يوم واحد"

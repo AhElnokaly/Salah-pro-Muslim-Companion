@@ -113,8 +113,8 @@ test('formatOverlapSuiteReport handles empty state and full records with T2/T4 n
       commitHash: 'abc1234',
       recordedAtMs: min(50),
       coverageNote: T2_COVERAGE_NOTE,
-      preTestSnapshot: { ringerMode: 2, interruptionFilter: 1 },
-      preFirstActivationSnapshot: { ringerMode: 2, interruptionFilter: 1 },
+      preTestSnapshot: { ringerMode: 2, interruptionFilter: 1, ringVolume: 5, ringMaxVolume: 7, ringMuted: false },
+      preFirstActivationSnapshot: { ringerMode: 2, interruptionFilter: 1, ringVolume: 5, ringMaxVolume: 7, ringMuted: false },
       finalRingerMode: 2,
       finalInterruptionFilter: 1,
       athanStartMs: min(10),
@@ -133,6 +133,9 @@ test('formatOverlapSuiteReport handles empty state and full records with T2/T4 n
           result: 'ACTIVATED',
           ringerAfter: 0,
           filterAfter: 1,
+          ringVolume: 0,
+          ringMaxVolume: 7,
+          ringMuted: true,
         },
       ],
       restores: [
@@ -147,13 +150,29 @@ test('formatOverlapSuiteReport handles empty state and full records with T2/T4 n
           executed: true,
         },
       ],
+      filterSamples: [
+        {
+          timeMs: min(12),
+          ringerMode: 2,
+          interruptionFilter: 2,
+          source: 't4_app_set_dnd',
+          ringVolume: 4,
+          ringMaxVolume: 7,
+          ringMuted: false,
+        },
+      ],
       cleanup: {
         executedRealRestore: false,
+        forcedPreTestState: true,
+        dndPermissionGranted: true,
         isActiveCleared: true,
         pendingAlarmCleared: true,
         matchesPreTest: true,
         afterRinger: 2,
         afterFilter: 1,
+        afterRingVolume: 5,
+        afterRingMaxVolume: 7,
+        afterRingMuted: false,
       },
     },
     {
@@ -185,4 +204,9 @@ test('formatOverlapSuiteReport handles empty state and full records with T2/T4 n
   assert.ok(report.includes('restore_too_early'));
   assert.ok(report.includes('native_deferred_custom_alarm:dhuhr_iqama'));
   assert.ok(report.includes('isActiveCleared=true'));
+  assert.ok(report.includes('forcedPreTestState=true'));
+  assert.ok(report.includes('dndPermissionGranted=true'));
+  assert.ok(report.includes('ringVol=4/7, muteRing=false'));
+  assert.ok(report.includes('source=t4_app_set_dnd'));
+  assert.ok(report.includes('عينات الصوت والفلتر (1):'));
 });

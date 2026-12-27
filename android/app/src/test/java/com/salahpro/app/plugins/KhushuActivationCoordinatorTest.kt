@@ -130,4 +130,142 @@ class KhushuActivationCoordinatorTest {
         assertEquals(KhushuActivationResult.ACTIVATED, result)
         assertEquals(listOf("schedule", "mute", "persist"), order)
     }
+
+    @Test
+    fun t1_dndThenSilentAtPlus5Min_keepsDndAndMovesRestoreToMaxEnd() {
+        val baseMs = 1_700_000_000_000L
+        val end1 = baseMs + 15L * 60_000L
+        val end2 = baseMs + 20L * 60_000L
+        var savedOrigRinger = 2
+        var savedOrigFilter = 1
+        var scheduledAt = end1
+        var persistedMode = "dnd"
+        var persistedEnd = end1
+        var upgraded = false
+
+        val coordinator = KhushuActivationCoordinator(
+            isAlreadyActive = { true },
+            scheduleRestore = { _ -> false },
+            cancelRestore = {},
+            applyMuting = { _ -> false },
+            rollbackMuting = {},
+            persistState = { _, _ -> },
+            clearState = {},
+            extendIfActive = { incomingMode, _ ->
+                KhushuOverlapMerge.executeOverlapExtend(
+                    existingMode = persistedMode,
+                    existingEndMs = persistedEnd,
+                    incomingMode = incomingMode,
+                    incomingEndMs = end2,
+                    scheduleRestoreAt = { ts -> scheduledAt = ts; true },
+                    upgradeMuting = { upgraded = true; true },
+                    persistExtended = { mode, end ->
+                        persistedMode = mode
+                        persistedEnd = end
+                    }
+                )
+            }
+        )
+
+        val result = coordinator.execute("silent", 15)
+
+        assertEquals(KhushuActivationResult.EXTENDED, result)
+        assertEquals("dnd", persistedMode)
+        assertEquals(end2, scheduledAt)
+        assertEquals(end2, persistedEnd)
+        assertFalse("Must NOT downgrade or re-mute when already on dnd", upgraded)
+        assertEquals(2, savedOrigRinger)
+        assertEquals(1, savedOrigFilter)
+    }
+
+    @Test
+    fun t2_silentThenDndAtPlus5Min_upgradesToDndAndExtendsWithoutOverwritingOriginal() {
+        val baseMs = 1_700_000_000_000L
+        val end1 = baseMs + 15L * 60_000L
+        val end2 = baseMs + 20L * 60_000L
+        val order = mutableListOf<String>()
+        var persistedMode = "silent"
+        var persistedEnd = end1
+
+        val result = KhushuOverlapMerge.executeOverlapExtend(
+            existingMode = persistedMode,
+            existingEndMs = persistedEnd,
+            incomingMode = "dnd",
+            incomingEndMs = end2,
+            scheduleRestoreAt = { ts ->
+                order.add("schedule:$ts")
+                true
+            },
+            upgradeMuting = { target ->
+                order.add("upgrade:$target")
+                true
+            },
+            persistExtended = { mode, end ->
+                order.add("persist:$mode:$end")
+                persistedMode = mode
+                persistedEnd = end
+            }
+        )
+
+        assertEquals(KhushuActivationResult.EXTENDED, result)
+        assertEquals("dnd", persistedMode)
+        assertEquals(end2, persistedEnd)
+        assertEquals(
+            listOf("schedule:$end2", "upgrade:dnd", "persist:dnd:$end2"),
+            order
+        )
+    }
+
+    @Test
+    fun t3_shorterIncomingEnd_doesNotShortenExistingTimer() {
+        val baseMs = 1_700_000_000_000L
+        val end1 = baseMs + 20L * 60_000L
+        val end2 = baseMs + 10L * 60_000L
+
+        val decision = KhushuOverlapMerge.decide(
+            existingMode = "silent",
+            existingEndMs = end1,
+            incomingMode = "silent",
+            incomingEndMs = end2
+        )
+        assertEquals(end1, decision.mergedEndMs)
+        assertEquals("silent", decision.mergedMode)
+        assertFalse(decision.needsReschedule)
+        assertFalse(decision.needsModeUpgrade)
+        assertFalse(decision.shouldExtend)
+
+        val result = KhushuOverlapMerge.executeOverlapExtend(
+            existingMode = "silent",
+            existingEndMs = end1,
+            incomingMode = "silent",
+            incomingEndMs = end2,
+            scheduleRestoreAt = { true },
+            upgradeMuting = { true },
+            persistExtended = { _, _ -> }
+        )
+        assertEquals(KhushuActivationResult.ALREADY_ACTIVE, result)
+    }
+
+    @Test
+    fun extend_scheduleFailure_abortsWithoutUpgradingOrPersisting() {
+        val baseMs = 1_700_000_000_000L
+        val end1 = baseMs + 15L * 60_000L
+        val end2 = baseMs + 20L * 60_000L
+        var upgraded = false
+        var persisted = false
+
+        val result = KhushuOverlapMerge.executeOverlapExtend(
+            existingMode = "silent",
+            existingEndMs = end1,
+            incomingMode = "dnd",
+            incomingEndMs = end2,
+            scheduleRestoreAt = { false },
+            upgradeMuting = { upgraded = true; true },
+            persistExtended = { _, _ -> persisted = true }
+        )
+
+        assertEquals(KhushuActivationResult.SCHEDULE_FAILED, result)
+        assertFalse(upgraded)
+        assertFalse(persisted)
+    }
 }

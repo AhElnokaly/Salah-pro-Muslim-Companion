@@ -206,6 +206,13 @@ function fmtTime(ms?: number | null): string {
   }
 }
 
+function fmtRingVolume(vol?: number | null, maxVol?: number | null, muted?: boolean | null): string {
+  if (vol === undefined || vol === null || vol < 0) return '';
+  const maxPart = maxVol !== undefined && maxVol !== null && maxVol >= 0 ? `/${maxVol}` : '';
+  const mutePart = muted !== undefined && muted !== null ? `, muteRing=${muted}` : '';
+  return `, ringVol=${vol}${maxPart}${mutePart}`;
+}
+
 export function formatOverlapSuiteReport(
   results: OverlapSuiteTestRecord[],
   state?: OverlapSuiteState | null
@@ -263,12 +270,18 @@ export function formatOverlapSuiteReport(
     }
     if (rec.preTestSnapshot) {
       lines.push(
-        `preTestSnapshot: ringer=${formatRingerLabel(rec.preTestSnapshot.ringerMode)}, filter=${formatFilterLabel(rec.preTestSnapshot.interruptionFilter)}`
+        `preTestSnapshot: ringer=${formatRingerLabel(rec.preTestSnapshot.ringerMode)}, filter=${formatFilterLabel(rec.preTestSnapshot.interruptionFilter)}` +
+          fmtRingVolume(rec.preTestSnapshot.ringVolume, rec.preTestSnapshot.ringMaxVolume, rec.preTestSnapshot.ringMuted)
       );
     }
     if (rec.preFirstActivationSnapshot) {
       lines.push(
-        `preFirstActivationSnapshot: ringer=${formatRingerLabel(rec.preFirstActivationSnapshot.ringerMode)}, filter=${formatFilterLabel(rec.preFirstActivationSnapshot.interruptionFilter)}`
+        `preFirstActivationSnapshot: ringer=${formatRingerLabel(rec.preFirstActivationSnapshot.ringerMode)}, filter=${formatFilterLabel(rec.preFirstActivationSnapshot.interruptionFilter)}` +
+          fmtRingVolume(
+            rec.preFirstActivationSnapshot.ringVolume,
+            rec.preFirstActivationSnapshot.ringMaxVolume,
+            rec.preFirstActivationSnapshot.ringMuted
+          )
       );
     }
     lines.push(
@@ -287,7 +300,8 @@ export function formatOverlapSuiteReport(
         lines.push(
           `  - [${fmtTime(a.timeMs)}] source=${a.source}, mode=${a.mode}, dur=${a.durationMinutes}m, result=${a.result}, ` +
             `savedOrigRinger=${a.savedOriginalRinger ?? 'null'}, savedOrigFilter=${a.savedOriginalFilter ?? 'null'}, ` +
-            `after=(${formatRingerLabel(a.ringerAfter)}, ${formatFilterLabel(a.filterAfter)})`
+            `after=(${formatRingerLabel(a.ringerAfter)}, ${formatFilterLabel(a.filterAfter)})` +
+            fmtRingVolume(a.ringVolume, a.ringMaxVolume, a.ringMuted)
         );
       }
     } else {
@@ -307,6 +321,16 @@ export function formatOverlapSuiteReport(
       lines.push('الاستعادات: (لا يوجد)');
     }
 
+    if (rec.filterSamples && rec.filterSamples.length > 0) {
+      lines.push(`عينات الصوت والفلتر (${rec.filterSamples.length}):`);
+      for (const s of rec.filterSamples) {
+        lines.push(
+          `  - [${fmtTime(s.timeMs)}] source=${s.source}, ringer=${formatRingerLabel(s.ringerMode)}, filter=${formatFilterLabel(s.interruptionFilter)}` +
+            fmtRingVolume(s.ringVolume, s.ringMaxVolume, s.ringMuted)
+        );
+      }
+    }
+
     if (rec.expectedVsActual && rec.expectedVsActual.length > 0) {
       lines.push('المتوقع مقابل الفعلي:');
       for (const item of rec.expectedVsActual) {
@@ -317,11 +341,16 @@ export function formatOverlapSuiteReport(
     }
 
     if (rec.cleanup) {
+      const forcedPart =
+        rec.cleanup.forcedPreTestState !== undefined ? `, forcedPreTestState=${rec.cleanup.forcedPreTestState}` : '';
+      const dndPermPart =
+        rec.cleanup.dndPermissionGranted !== undefined ? `, dndPermissionGranted=${rec.cleanup.dndPermissionGranted}` : '';
       lines.push(
-        `التنظيف (بعد الحكم): executedRealRestore=${rec.cleanup.executedRealRestore}, ` +
+        `التنظيف (بعد الحكم): executedRealRestore=${rec.cleanup.executedRealRestore}${forcedPart}${dndPermPart}, ` +
           `isActiveCleared=${rec.cleanup.isActiveCleared}, pendingAlarmCleared=${rec.cleanup.pendingAlarmCleared}, ` +
           `matchesPreTest=${rec.cleanup.matchesPreTest}, ` +
           `after=(${formatRingerLabel(rec.cleanup.afterRinger)}, ${formatFilterLabel(rec.cleanup.afterFilter)})` +
+          fmtRingVolume(rec.cleanup.afterRingVolume, rec.cleanup.afterRingMaxVolume, rec.cleanup.afterRingMuted) +
           (rec.cleanup.errors && rec.cleanup.errors.length > 0
             ? `, errors=${rec.cleanup.errors.join(' | ')}`
             : '')

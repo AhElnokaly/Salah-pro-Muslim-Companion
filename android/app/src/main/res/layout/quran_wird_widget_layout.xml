@@ -27,10 +27,21 @@
     <ImageView
         android:id="@+id/quran_wird_color_hit"
         android:layout_width="44dp"
-        android:layout_height="44dp"
+        android:layout_height="30dp"
         android:layout_gravity="top|right"
         android:background="@android:color/transparent"
         android:contentDescription="تغيير لون نسيج الويدجيت"
+        android:src="@android:color/transparent" />
+
+    <!-- Top-right page readout hit zone: Undo today's completion (or open app when not completed) -->
+    <ImageView
+        android:id="@+id/quran_wird_undo_hit"
+        android:layout_width="148dp"
+        android:layout_height="42dp"
+        android:layout_gravity="top|right"
+        android:layout_marginTop="30dp"
+        android:background="@android:color/transparent"
+        android:contentDescription="التراجع عن إتمام ورد اليوم"
         android:src="@android:color/transparent" />
 
     <!-- Bottom-left hit zone: Friday Surah Al-Kahf status cycle -->

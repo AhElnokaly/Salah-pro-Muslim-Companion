@@ -32,10 +32,11 @@ object CompactCountdownWidgetRenderer {
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.salah_compact_widget_layout)
         val s = WidgetRenderHelper.loadSnapshot(context)
-        val explicitMode = WidgetAppearancePrefs.resolveEffectiveThemeMode(context, appWidgetId, s)
-        val p = SalahWidgetLookRenderer.paletteFor(explicitMode == WidgetThemeMode.NIGHT || explicitMode == WidgetThemeMode.PERIOD)
-        val controlFill = if (p.isDark) 0xFF103338.toInt() else 0xFFE2F0EB.toInt()
-        val doneSoftFill = if (p.isDark) 0xFF0E3C35.toInt() else 0xFFD9F0E8.toInt()
+        val intervalState = NextPrayerProgressWidgetRenderer.resolveIntervalState(s)
+        val sky = NextPrayerProgressWidgetRenderer.skyPaletteFor(intervalState.currentKey)
+        val primaryBtnBg = if (sky.isBrightSky) 0xFF0B4F7A.toInt() else sky.crest
+        val primaryBtnFg = if (sky.isBrightSky) 0xFFFFFFFF.toInt() else 0xFF0B1123.toInt()
+        val trackColor = if (sky.isBrightSky) 0x2E0F2233 else 0x38FFFFFF
 
         val minWidthDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) ?: 0
         val minHeightDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) ?: 0
@@ -44,25 +45,28 @@ object CompactCountdownWidgetRenderer {
         val showProgress = s.showProgressBar && (minHeightDp == 0 || minHeightDp >= 152)
         val showKicker = minHeightDp == 0 || minHeightDp >= 172
 
-        // Crisp emerald/mint Day/Night card surface matching Look A & Look B
-        val cardSurface = WidgetSurfaceRenderer.roundedSurface(
+        // Live 5-stop Sky's Palette diagonal gradient surface
+        val cardSurface = NextPrayerProgressWidgetRenderer.renderSkyGradientSurface(
             widthPx = 360,
             heightPx = 320,
             radiusPx = 44f,
-            fillColor = p.panelColor,
-            strokeColor = p.dividerColor,
-            strokeWidthPx = 2.5f
+            sky = sky,
+            diagonal = true
         )
         views.setImageViewBitmap(R.id.compact_surface_bg, cardSurface)
 
-        // Intentional click targets only (prevents accidental app launch from margins/near refresh button)
+        // Intentional click targets only (tapping prayer name when prayed toggles/undoes!)
         views.setOnClickPendingIntent(R.id.compact_hero_box, appLaunchIntent)
+        views.setOnClickPendingIntent(
+            R.id.compact_next_name,
+            if (s.isCurrentPrayed) markPrayedIntent else appLaunchIntent
+        )
         views.setOnClickPendingIntent(R.id.compact_refresh_btn, refreshIntent)
         views.setOnClickPendingIntent(R.id.compact_mark_prayed_btn, markPrayedIntent)
 
-        // Header: Short Hijri + Daily completion + Refresh icon
+        // Header: Short Hijri + Daily completion + borderless Refresh icon
         views.setTextViewText(R.id.compact_hijri_badge, s.shortHijriDate)
-        views.setTextColor(R.id.compact_hijri_badge, p.secondaryText)
+        views.setTextColor(R.id.compact_hijri_badge, sky.mutedInk)
         views.setViewVisibility(R.id.compact_hijri_badge, if (isNarrow) View.GONE else View.VISIBLE)
 
         val showDaily = s.showDailyCompletion
@@ -72,28 +76,19 @@ object CompactCountdownWidgetRenderer {
                 widthPx = 88,
                 heightPx = 44,
                 radiusPx = 14f,
-                fillColor = doneSoftFill,
-                strokeColor = p.dividerColor,
-                strokeWidthPx = 1.6f
+                fillColor = sky.controlBg
             )
             views.setImageViewBitmap(R.id.compact_daily_badge_bg, dailyBg)
             views.setTextViewText(
                 R.id.compact_daily_badge,
                 "${WidgetRenderHelper.toArabicDigits(s.dailyPrayedCount)}/٥"
             )
-            views.setTextColor(R.id.compact_daily_badge, p.accentText)
+            views.setTextColor(R.id.compact_daily_badge, sky.ink)
         }
 
-        val refreshBg = WidgetSurfaceRenderer.roundedSurface(
-            widthPx = 64,
-            heightPx = 64,
-            radiusPx = 32f,
-            fillColor = controlFill,
-            strokeColor = p.dividerColor,
-            strokeWidthPx = 2f
-        )
-        views.setImageViewBitmap(R.id.compact_refresh_btn_bg, refreshBg)
-        views.setInt(R.id.compact_refresh_icon, "setColorFilter", p.primaryText)
+        // Borderless floating refresh glyph (full 36dp tap hitbox preserved)
+        views.setViewVisibility(R.id.compact_refresh_btn_bg, View.GONE)
+        views.setInt(R.id.compact_refresh_icon, "setColorFilter", sky.ink)
 
         // Hero switching: count-up (+MM:SS) during early obligatory window vs countdown
         val kickerText = when {
@@ -103,7 +98,7 @@ object CompactCountdownWidgetRenderer {
         }
         views.setViewVisibility(R.id.compact_kicker, if (showKicker) View.VISIBLE else View.GONE)
         views.setTextViewText(R.id.compact_kicker, kickerText)
-        views.setTextColor(R.id.compact_kicker, if (s.isCountUp) p.accentText else p.secondaryText)
+        views.setTextColor(R.id.compact_kicker, sky.mutedInk)
 
         val heroName = if (s.isCountUp && s.currentPrayerDisplayLabel.isNotBlank()) {
             s.currentPrayerDisplayLabel
@@ -111,11 +106,14 @@ object CompactCountdownWidgetRenderer {
             s.nextPrayerShortTitle
         }
         views.setTextViewText(R.id.compact_next_name, heroName)
-        views.setTextColor(R.id.compact_next_name, p.primaryText)
+        views.setTextColor(R.id.compact_next_name, sky.ink)
+        views.setViewVisibility(R.id.compact_prayed_check_icon, if (s.isCurrentPrayed) View.VISIBLE else View.GONE)
+        if (s.isCurrentPrayed) {
+            views.setInt(R.id.compact_prayed_check_icon, "setColorFilter", primaryBtnBg)
+        }
 
-        val timerColor = if (s.isCountUp) p.accentText else p.primaryText
-        views.setTextColor(R.id.compact_chronometer, timerColor)
-        views.setTextColor(R.id.compact_remaining_text, timerColor)
+        views.setTextColor(R.id.compact_chronometer, sky.ink)
+        views.setTextColor(R.id.compact_remaining_text, sky.ink)
         bindHeroTimer(views, s)
 
         val nextPrayerLabel = s.nextPrayerShortTitle.removePrefix("صلاة ").trim().ifEmpty { s.nextPrayerShortTitle }
@@ -126,45 +124,40 @@ object CompactCountdownWidgetRenderer {
         }
         views.setViewVisibility(R.id.compact_next_time, if (showNextTime) View.VISIBLE else View.GONE)
         views.setTextViewText(R.id.compact_next_time, metaText)
-        views.setTextColor(R.id.compact_next_time, if (s.isCountUp) p.secondaryText else p.goldText)
+        views.setTextColor(R.id.compact_next_time, if (s.isCountUp) sky.mutedInk else sky.accent)
 
-        // Signature Glowing Emerald Progress Seam matching Look A & Look B
+        // Luminous Sky Progress Seam
         views.setViewVisibility(R.id.compact_progress_bar_img, if (showProgress) View.VISIBLE else View.GONE)
         if (showProgress) {
             val pbBmp = SalahWidgetLookRenderer.buildProgressSeamBitmap(
                 widthPx = 300,
                 heightPx = 16,
                 progressPercent = s.progressPercent,
-                panelColor = p.panelColor,
-                trackColor = p.progressTrack,
-                fillColor = p.accentFill,
-                glowColor = p.accentGlow,
+                panelColor = 0x00000000,
+                trackColor = trackColor,
+                fillColor = sky.accent,
+                glowColor = sky.crest,
                 isRtl = true
             )
             views.setImageViewBitmap(R.id.compact_progress_bar_img, pbBmp)
         }
 
-        // Bottom Mark Prayed button (matching Look A/B primary/done pill colors)
-        val btnFill = if (s.isCurrentPrayed) doneSoftFill else p.accentFill
-        val btnStroke = if (s.isCurrentPrayed) p.accentText else p.accentFill
-        val btnTextColor = if (s.isCurrentPrayed) p.activeCellTitle else p.onAccentFg
-        val btnBg = WidgetSurfaceRenderer.roundedSurface(
-            widthPx = 320,
-            heightPx = 68,
-            radiusPx = 22f,
-            fillColor = btnFill,
-            strokeColor = btnStroke,
-            strokeWidthPx = 2f
-        )
-        views.setImageViewBitmap(R.id.compact_mark_prayed_btn_bg, btnBg)
-
-        val label = if (s.isCurrentPrayed) {
-            if (isNarrow) "✓ تم" else "✓ تم: ${s.currentObligatoryArabic}"
+        // Bottom Mark Prayed button (hidden cleanly once prayed — undo via prayer name or app)
+        if (s.isCurrentPrayed) {
+            views.setViewVisibility(R.id.compact_mark_prayed_btn, View.GONE)
         } else {
-            if (isNarrow) "توثيق" else "توثيق ${s.currentObligatoryArabic}"
+            views.setViewVisibility(R.id.compact_mark_prayed_btn, View.VISIBLE)
+            val btnBg = WidgetSurfaceRenderer.roundedSurface(
+                widthPx = 320,
+                heightPx = 68,
+                radiusPx = 20f,
+                fillColor = primaryBtnBg
+            )
+            views.setImageViewBitmap(R.id.compact_mark_prayed_btn_bg, btnBg)
+            val label = if (isNarrow) "توثيق" else "توثيق ${s.currentObligatoryArabic}"
+            views.setTextViewText(R.id.compact_mark_prayed_btn_text, label)
+            views.setTextColor(R.id.compact_mark_prayed_btn_text, primaryBtnFg)
         }
-        views.setTextViewText(R.id.compact_mark_prayed_btn_text, label)
-        views.setTextColor(R.id.compact_mark_prayed_btn_text, btnTextColor)
 
         return views
     }

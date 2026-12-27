@@ -51,29 +51,21 @@ export function evaluateCustomAlarmKhushuDecision(input: CustomAlarmKhushuInput)
     };
   }
 
-  if (input.isKhushuAlreadyActive) {
-    return {
-      shouldScheduleKhushu: false,
-      isImmediate: false,
-      delayMs: 0,
-      isEstimated: false,
-      logEvent: 'KHUSHU_ALREADY_ACTIVE',
-      reason: 'already_active_ignore_duplicate',
-    };
-  }
+  const isOverlapExtend = Boolean(input.isKhushuAlreadyActive);
 
   const cleanSound = (input.soundType || '').toLowerCase().trim();
   const isSilentOrVibrate = cleanSound === 'silent' || cleanSound === 'vibrate';
   const isNotificationOnly = (input.notifyMode || '').toLowerCase().trim() === 'notification';
 
   if (isSilentOrVibrate || isNotificationOnly) {
+    const baseReason = isSilentOrVibrate ? 'silent_or_vibrate_sound' : 'notification_only_mode';
     return {
       shouldScheduleKhushu: true,
       isImmediate: true,
       delayMs: 0,
       isEstimated: false,
       logEvent: 'KHUSHU_ACTIVATED',
-      reason: isSilentOrVibrate ? 'silent_or_vibrate_sound' : 'notification_only_mode',
+      reason: isOverlapExtend ? `extend_active_${baseReason}` : baseReason,
     };
   }
 
@@ -85,7 +77,9 @@ export function evaluateCustomAlarmKhushuDecision(input: CustomAlarmKhushuInput)
       delayMs: FALLBACK_ERROR_DELAY_MS,
       isEstimated: true,
       logEvent: 'AUDIO_ERROR',
-      reason: 'duration_unmeasured_fallback_5s',
+      reason: isOverlapExtend
+        ? 'extend_active_duration_unmeasured_fallback_5s'
+        : 'duration_unmeasured_fallback_5s',
     };
   }
 
@@ -96,7 +90,9 @@ export function evaluateCustomAlarmKhushuDecision(input: CustomAlarmKhushuInput)
     delayMs: delay,
     isEstimated: true,
     logEvent: 'KHUSHU_DEFERRED',
-    reason: 'awaiting_sound_completion',
+    reason: isOverlapExtend
+      ? 'extend_active_awaiting_sound_completion'
+      : 'awaiting_sound_completion',
   };
 }
 

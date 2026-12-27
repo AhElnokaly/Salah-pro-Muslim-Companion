@@ -694,11 +694,9 @@ export const RamadanCountdownWidget: React.FC<RamadanCountdownWidgetProps> = ({
               onClick={() => handleSetMode(widgetMode === 'events' ? 'ramadan' : 'events')}
               title={widgetMode === 'events' ? 'التبديل إلى عداد رمضان فقط' : 'التبديل إلى المناسبات القادمة والصيام'}
               aria-label={widgetMode === 'events' ? 'التبديل إلى عداد رمضان' : 'التبديل إلى المناسبات والصيام'}
-              className="absolute top-[16px] left-[16px] z-20 w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition-transform hover:scale-105 active:scale-95"
+              className="absolute top-[16px] left-[16px] z-20 w-8 h-8 rounded-[9px] flex items-center justify-center cursor-pointer transition-opacity hover:opacity-80 active:scale-95 bg-transparent"
               style={{
-                backgroundColor: isLightPatch ? 'rgba(16,59,45,0.1)' : 'rgba(247,243,232,0.14)',
                 color: accentColor,
-                border: `1px solid ${innerLineColor}`,
               }}
             >
               {widgetMode === 'events' ? (
@@ -727,11 +725,11 @@ export const RamadanCountdownWidget: React.FC<RamadanCountdownWidgetProps> = ({
             </div>
           </div>
 
-          {/* Screenshot-Inspired "Add to Home Screen" Button */}
+          {/* Stitched Fabric Tag "Add to Home Screen" Button */}
           <button
             type="button"
             onClick={onPinWidget}
-            className="w-full max-w-[240px] min-h-10 px-4 rounded-full bg-[#161514] hover:bg-[#23201d] active:scale-[0.98] text-[#faf4e6] border-2 border-[#9e5a28] text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer shadow-md transition-transform whitespace-nowrap"
+            className="w-full max-w-[240px] min-h-10 px-4 rounded-[12px] bg-[#161514] hover:bg-[#23201d] active:scale-[0.98] text-[#faf4e6] border-[1.5px] border-dashed border-[#c98448] text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer shadow-md transition-transform whitespace-nowrap"
           >
             <Pin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span>أضف للشاشة الرئيسية</span>

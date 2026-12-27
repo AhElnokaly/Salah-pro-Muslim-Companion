@@ -72,8 +72,8 @@
 
                         <ImageView
                             android:id="@+id/widget_theme_toggle_icon"
-                            android:layout_width="12dp"
-                            android:layout_height="12dp"
+                            android:layout_width="15dp"
+                            android:layout_height="15dp"
                             android:layout_gravity="center"
                             android:contentDescription="@null"
                             android:scaleType="fitCenter"
@@ -96,8 +96,8 @@
 
                         <ImageView
                             android:id="@+id/widget_refresh_icon"
-                            android:layout_width="12dp"
-                            android:layout_height="12dp"
+                            android:layout_width="15dp"
+                            android:layout_height="15dp"
                             android:layout_gravity="center"
                             android:contentDescription="@null"
                             android:scaleType="fitCenter"
@@ -120,8 +120,8 @@
 
                         <ImageView
                             android:id="@+id/widget_settings_icon"
-                            android:layout_width="12dp"
-                            android:layout_height="12dp"
+                            android:layout_width="15dp"
+                            android:layout_height="15dp"
                             android:layout_gravity="center"
                             android:contentDescription="@null"
                             android:scaleType="fitCenter"

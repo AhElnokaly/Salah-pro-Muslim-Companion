@@ -311,9 +311,171 @@ object NextPrayerProgressWidgetRenderer {
     }
 
     /**
-     * Renders the full-surface RTL progress bitmap with solid saturated period colors,
-     * a subtle atmospheric period photo underneath the tint, a crisp feathered transition seam,
-     * a glowing circular crest dot, and a subtle hairline border.
+     * Exact 5-stop Sky's Palette (Dawn to Dawn) shared across Progress Bar (4×1),
+     * Slim Strip (4×1), and Compact Countdown (2×2) for full home-screen harmony.
+     */
+    data class SkyPalette(
+        val stops: IntArray,
+        val ink: Int,
+        val mutedInk: Int,
+        val crest: Int,
+        val isBrightSky: Boolean,
+        val border: Int,
+        val controlBg: Int,
+        val controlBorder: Int,
+        val accent: Int
+    )
+
+    fun skyPaletteFor(currentKey: String): SkyPalette = when (currentKey.lowercase()) {
+        "fajr" -> SkyPalette(
+            stops = intArrayOf(0xFF1A1C38.toInt(), 0xFF2D2F54.toInt(), 0xFF5B4870.toInt(), 0xFF985C71.toInt(), 0xFFE39474.toInt()),
+            ink = 0xFFFFFFFF.toInt(),
+            mutedInk = 0xDBFFFFFF.toInt(),
+            crest = 0xFFFFE3B3.toInt(),
+            isBrightSky = false,
+            border = 0x48FFE3B3,
+            controlBg = 0x24FFFFFF,
+            controlBorder = 0x3DFFFFFF,
+            accent = 0xFFF5C48E.toInt()
+        )
+        "sunrise" -> SkyPalette(
+            stops = intArrayOf(0xFFF4A261.toInt(), 0xFFF6C87E.toInt(), 0xFFA8D1E7.toInt(), 0xFF68A8D6.toInt(), 0xFF3A86C8.toInt()),
+            ink = 0xFF0F2233.toInt(),
+            mutedInk = 0xCC0F2233.toInt(),
+            crest = 0xFFFFF8DC.toInt(),
+            isBrightSky = true,
+            border = 0x290F2233,
+            controlBg = 0x75FFFFFF,
+            controlBorder = 0x2E0F2233,
+            accent = 0xFF0B4F7A.toInt()
+        )
+        "dhuhr", "jumuah" -> SkyPalette(
+            stops = intArrayOf(0xFF2874B2.toInt(), 0xFF4FA1D8.toInt(), 0xFF8BC6EC.toInt(), 0xFFC2D9E8.toInt(), 0xFFEED99F.toInt()),
+            ink = 0xFF0D2235.toInt(),
+            mutedInk = 0xD10D2235.toInt(),
+            crest = 0xFFFFF6CE.toInt(),
+            isBrightSky = true,
+            border = 0x290D2235,
+            controlBg = 0x7AFFFFFF,
+            controlBorder = 0x2E0D2235,
+            accent = 0xFF15507D.toInt()
+        )
+        "asr" -> SkyPalette(
+            stops = intArrayOf(0xFFD9822B.toInt(), 0xFFE25822.toInt(), 0xFFC73E3A.toInt(), 0xFF9B3D5B.toInt(), 0xFF602D54.toInt()),
+            ink = 0xFFFFFFFF.toInt(),
+            mutedInk = 0xE0FFFFFF.toInt(),
+            crest = 0xFFFFE39E.toInt(),
+            isBrightSky = false,
+            border = 0x4DFFE39E,
+            controlBg = 0x38000000,
+            controlBorder = 0x42FFFFFF,
+            accent = 0xFFFFD580.toInt()
+        )
+        "maghrib" -> SkyPalette(
+            stops = intArrayOf(0xFF4E2554.toInt(), 0xFF322550.toInt(), 0xFF1F234D.toInt(), 0xFF131A3A.toInt(), 0xFF0B1123.toInt()),
+            ink = 0xFFFFFFFF.toInt(),
+            mutedInk = 0xD6FFFFFF.toInt(),
+            crest = 0xFFF5B7D6.toInt(),
+            isBrightSky = false,
+            border = 0x42F5B7D6,
+            controlBg = 0x21FFFFFF,
+            controlBorder = 0x38FFFFFF,
+            accent = 0xFFF5B7D6.toInt()
+        )
+        "midnight" -> SkyPalette(
+            stops = intArrayOf(0xFF050711.toInt(), 0xFF0A1121.toInt(), 0xFF111B35.toInt(), 0xFF182545.toInt(), 0xFF212F52.toInt()),
+            ink = 0xFFFFFFFF.toInt(),
+            mutedInk = 0xD1FFFFFF.toInt(),
+            crest = 0xFFA5B4FC.toInt(),
+            isBrightSky = false,
+            border = 0x3DA5B4FC,
+            controlBg = 0x1AFFFFFF,
+            controlBorder = 0x33FFFFFF,
+            accent = 0xFFA5B4FC.toInt()
+        )
+        "ramadan_fast" -> SkyPalette(
+            stops = intArrayOf(0xFF0D4B37.toInt(), 0xFF13614A.toInt(), 0xFF2D8A6B.toInt(), 0xFFC9A24B.toInt(), 0xFFE8C45F.toInt()),
+            ink = 0xFFFFFFFF.toInt(),
+            mutedInk = 0xE0FFFFFF.toInt(),
+            crest = 0xFFFDE68A.toInt(),
+            isBrightSky = false,
+            border = 0x57E8C45F,
+            controlBg = 0x24FFFFFF,
+            controlBorder = 0x52E8C45F,
+            accent = 0xFFFDE68A.toInt()
+        )
+        "ramadan_night" -> SkyPalette(
+            stops = intArrayOf(0xFF2D1B4E.toInt(), 0xFF1F234D.toInt(), 0xFF162247.toInt(), 0xFF101533.toInt(), 0xFF0B1123.toInt()),
+            ink = 0xFFFFFFFF.toInt(),
+            mutedInk = 0xDBFFFFFF.toInt(),
+            crest = 0xFFFDE68A.toInt(),
+            isBrightSky = false,
+            border = 0x47FDE68A,
+            controlBg = 0x1FFFFFFF,
+            controlBorder = 0x38FFFFFF,
+            accent = 0xFFFDE68A.toInt()
+        )
+        else -> SkyPalette(
+            stops = intArrayOf(0xFF0E122B.toInt(), 0xFF0A0D1E.toInt(), 0xFF070915.toInt(), 0xFF101533.toInt(), 0xFF162247.toInt()),
+            ink = 0xFFFFFFFF.toInt(),
+            mutedInk = 0xD6FFFFFF.toInt(),
+            crest = 0xFF93C5FD.toInt(),
+            isBrightSky = false,
+            border = 0x3D93C5FD,
+            controlBg = 0x1CFFFFFF,
+            controlBorder = 0x33FFFFFF,
+            accent = 0xFF93C5FD.toInt()
+        )
+    }
+
+    /**
+     * Reusable rounded 5-stop atmospheric Sky gradient card surface for Strip & Compact widgets.
+     */
+    fun renderSkyGradientSurface(
+        widthPx: Int,
+        heightPx: Int,
+        radiusPx: Float,
+        sky: SkyPalette,
+        diagonal: Boolean = false
+    ): Bitmap {
+        val w = widthPx.coerceAtLeast(64)
+        val h = heightPx.coerceAtLeast(48)
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val inset = 1.5f
+        val rect = RectF(inset, inset, w - inset, h - inset)
+        val clipPath = Path().apply {
+            addRoundRect(rect, radiusPx, radiusPx, Path.Direction.CW)
+        }
+        canvas.save()
+        canvas.clipPath(clipPath)
+
+        val positions = floatArrayOf(0f, 0.25f, 0.50f, 0.75f, 1f)
+        val shader = if (diagonal) {
+            LinearGradient(w.toFloat(), 0f, 0f, h.toFloat(), sky.stops, positions, Shader.TileMode.CLAMP)
+        } else {
+            LinearGradient(w.toFloat(), 0f, 0f, 0f, sky.stops, positions, Shader.TileMode.CLAMP)
+        }
+        canvas.drawRect(rect, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.shader = shader })
+
+        // Gentle atmospheric glaze for effortless text legibility on both bright & dark skies
+        val glazeColor = if (sky.isBrightSky) 0x1AFFFFFF else 0x22000000
+        canvas.drawRect(rect, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = glazeColor })
+        canvas.restore()
+
+        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 2.4f
+            color = sky.border
+        }
+        canvas.drawRoundRect(rect, radiusPx, radiusPx, borderPaint)
+        return bmp
+    }
+
+    /**
+     * Renders the full-surface RTL progress bitmap using the exact 5-stop Sky's Palette
+     * flowing seamlessly over the translucent mosque photo, with adaptive tonal contrast,
+     * a crisp luminous divider line, and a glowing sun/moon crest knob.
      */
     fun renderFullSurfaceBitmap(
         widthPx: Int,
@@ -330,10 +492,8 @@ object NextPrayerProgressWidgetRenderer {
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
 
-        val period = periodColorsFor(currentKey, palette.isDark)
-        val unfilledColor = period.remaining
-        val filledColor = period.elapsed
-        val accentEdgeColor = period.crest
+        val sky = skyPaletteFor(currentKey)
+        val accentEdgeColor = sky.crest
 
         val radius = (h * 0.28f).coerceIn(28f, 46f)
         val inset = 1.5f
@@ -346,8 +506,7 @@ object NextPrayerProgressWidgetRenderer {
         canvas.save()
         canvas.clipPath(clipPath)
 
-        // 1. Draw the full-bleed aspect-cropped period photograph FIRST at full clarity
-        // so one continuous, crisp mosque scene breathes across BOTH elapsed and remaining sides.
+        // 1. Full-bleed aspect-cropped period mosque photograph clearly visible underneath
         val photo = if (context != null) loadSmallPeriodPhoto(context, sceneResForPeriod(currentKey)) else null
         if (photo != null) {
             val srcRatio = photo.width.toFloat() / photo.height.toFloat().coerceAtLeast(1f)
@@ -363,75 +522,37 @@ object NextPrayerProgressWidgetRenderer {
             }
             val photoPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
             canvas.drawBitmap(photo, srcRect, rect, photoPaint)
-        } else {
-            val basePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.FILL
-                color = unfilledColor
-            }
-            canvas.drawRect(rect, basePaint)
         }
 
-        // 2. Balanced translucent washes: remaining side is deeper twilight, elapsed side is vibrant period glow.
-        // Photo stays unmistakably visible on BOTH sides (never hidden under 85% flat orange!).
-        val elapsedAlpha = if (photo != null) (if (palette.isDark) 136 else 128) else 255
-        val remainingAlpha = if (photo != null) (if (palette.isDark) 172 else 162) else 255
-        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        // 2. Continuous 5-stop Sky's Palette wash (RTL right -> left)
+        val stopAlphas = if (photo != null) intArrayOf(196, 178, 172, 184, 198) else intArrayOf(255, 255, 255, 255, 255)
+        val tintedStops = IntArray(5) { i -> WidgetAppearanceResolver.withAlpha(sky.stops[i], stopAlphas[i]) }
+        val skyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                w.toFloat(), 0f, 0f, 0f,
+                tintedStops,
+                floatArrayOf(0f, 0.25f, 0.50f, 0.75f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRect(rect, skyPaint)
 
-        if (p <= 0.001f) {
-            if (photo != null) {
-                fillPaint.color = WidgetAppearanceResolver.withAlpha(unfilledColor, remainingAlpha)
-                canvas.drawRect(rect, fillPaint)
-            }
-        } else if (p >= 0.999f) {
-            fillPaint.color = WidgetAppearanceResolver.withAlpha(filledColor, elapsedAlpha)
-            canvas.drawRect(rect, fillPaint)
-        } else {
+        // 3. Subtle tonal separation on the remaining (left) side so elapsed vs remaining reads at a glance
+        if (p in 0.005f..0.995f) {
             val fillWidth = w * p
             val boundaryX = (w - fillWidth).coerceIn(0f, w.toFloat())
-            val featherHalf = 10f
-
-            // Remaining (left) side translucent twilight veil
-            val remRight = (boundaryX - featherHalf).coerceAtLeast(0f)
-            if (remRight > 0f && photo != null) {
-                fillPaint.color = WidgetAppearanceResolver.withAlpha(unfilledColor, remainingAlpha)
-                canvas.drawRect(0f, 0f, remRight, h.toFloat(), fillPaint)
+            val remainingVeil = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = if (sky.isBrightSky) 0x3DFFFFFF else 0x4A040814
             }
+            canvas.drawRect(0f, 0f, boundaryX, h.toFloat(), remainingVeil)
 
-            // Elapsed (right) side vibrant translucent period wash
-            val solidLeft = (boundaryX + featherHalf).coerceAtMost(w.toFloat())
-            if (solidLeft < w) {
-                fillPaint.color = WidgetAppearanceResolver.withAlpha(filledColor, elapsedAlpha)
-                canvas.drawRect(solidLeft, 0f, w.toFloat(), h.toFloat(), fillPaint)
-            }
-
-            // Smooth tight gradient across the RTL transition edge
-            val gradLeft = (boundaryX - featherHalf).coerceAtLeast(0f)
-            val gradRight = (boundaryX + featherHalf).coerceAtMost(w.toFloat())
-            if (gradRight > gradLeft) {
-                val featherPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    shader = LinearGradient(
-                        gradLeft,
-                        0f,
-                        gradRight,
-                        0f,
-                        WidgetAppearanceResolver.withAlpha(unfilledColor, remainingAlpha),
-                        WidgetAppearanceResolver.withAlpha(filledColor, elapsedAlpha),
-                        Shader.TileMode.CLAMP
-                    )
-                }
-                canvas.drawRect(gradLeft, 0f, gradRight, h.toFloat(), featherPaint)
-            }
-
-            // Subtle readability scrim strictly behind the middle text row so white Arabic ink pops crisply
+            // Subtle readability scrim strictly behind the middle text row
             if (photo != null) {
                 val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     shader = LinearGradient(
                         0f, 0f, 0f, h.toFloat(),
-                        intArrayOf(
-                            0x24000000,
-                            0x42000000,
-                            0x24000000
-                        ),
+                        if (sky.isBrightSky) intArrayOf(0x10FFFFFF, 0x2BFFFFFF, 0x10FFFFFF)
+                        else intArrayOf(0x1A000000, 0x38000000, 0x1A000000),
                         floatArrayOf(0f, 0.5f, 1f),
                         Shader.TileMode.CLAMP
                     )
@@ -439,35 +560,42 @@ object NextPrayerProgressWidgetRenderer {
                 canvas.drawRect(rect, scrimPaint)
             }
 
-            // Crisp luminous divider line + glowing circular tip dot at leading edge
+            // Crisp luminous divider line + glowing sun/moon crest knob at leading RTL edge
             val crestPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                strokeWidth = 2.6f
-                color = WidgetAppearanceResolver.withAlpha(accentEdgeColor, 220)
+                strokeWidth = 3f
+                color = WidgetAppearanceResolver.withAlpha(accentEdgeColor, 228)
             }
             canvas.drawLine(boundaryX, 0f, boundaryX, h.toFloat(), crestPaint)
 
-            // Signature glowing crest knob anchored subtly near the lower edge so center text stays unobstructed
             val dotY = h - 14f
             val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = WidgetAppearanceResolver.withAlpha(accentEdgeColor, 95)
+                color = WidgetAppearanceResolver.withAlpha(accentEdgeColor, 108)
             }
-            canvas.drawCircle(boundaryX, dotY, 13f, haloPaint)
+            canvas.drawCircle(boundaryX, dotY, 14f, haloPaint)
             val corePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = accentEdgeColor
             }
-            canvas.drawCircle(boundaryX, dotY, 7f, corePaint)
+            canvas.drawCircle(boundaryX, dotY, 7.5f, corePaint)
+        } else if (photo != null) {
+            val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(
+                    0f, 0f, 0f, h.toFloat(),
+                    if (sky.isBrightSky) intArrayOf(0x10FFFFFF, 0x2BFFFFFF, 0x10FFFFFF)
+                    else intArrayOf(0x1A000000, 0x38000000, 0x1A000000),
+                    floatArrayOf(0f, 0.5f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+            }
+            canvas.drawRect(rect, scrimPaint)
         }
 
         canvas.restore()
 
-        // Hairline card border for crisp separation on any launcher wallpaper
+        // Harmonized hairline border
         val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = 2.4f
-            color = WidgetAppearanceResolver.withAlpha(
-                0xFFFFFFFF.toInt(),
-                if (palette.isDark) 52 else 46
-            )
+            color = sky.border
         }
         canvas.drawRoundRect(rect, radius, radius, borderPaint)
 
@@ -503,10 +631,10 @@ object NextPrayerProgressWidgetRenderer {
         views.setImageViewBitmap(R.id.npp_surface_img, surfaceBmp)
         views.setOnClickPendingIntent(R.id.npp_widget_root, appLaunchIntent)
 
-        // Contrast-verified solid foreground ink (>= 5.02:1 on BOTH elapsed and remaining, Day & Night)
-        val period = periodColorsFor(state.currentKey, palette.isDark)
-        val primaryInk = period.ink
-        val secondaryInk = period.ink
+        // Adaptive high-contrast ink matched to the 5-stop Sky Palette
+        val sky = skyPaletteFor(state.currentKey)
+        val primaryInk = sky.ink
+        val secondaryInk = sky.mutedInk
 
         // Right (start in RTL): Current prayer/event
         views.setTextViewText(R.id.npp_current_name, state.currentLabel)

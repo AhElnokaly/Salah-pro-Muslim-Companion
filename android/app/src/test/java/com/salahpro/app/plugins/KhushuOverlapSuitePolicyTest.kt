@@ -413,4 +413,98 @@ class KhushuOverlapSuitePolicyTest {
         assertEquals(baseMs + 15 * 60_000L, endsWarn.laterEndMs)
         assertNotNull(endsWarn.warningNote)
     }
+
+    // --- Problem 3 & T4 Cleanup verification ---
+
+    @Test
+    fun problem3_cleanupFailsWhenDndPermissionRevokedMidTest() {
+        val revokedT1 = KhushuOverlapSuitePolicy.evaluateCleanupMatch(
+            isActiveAfter = false,
+            hasPendingAlarmAfter = false,
+            actualRinger = KhushuOverlapSuitePolicy.RINGER_MODE_NORMAL,
+            expectedRinger = KhushuOverlapSuitePolicy.RINGER_MODE_NORMAL,
+            actualFilter = KhushuOverlapSuitePolicy.INTERRUPTION_FILTER_ALL,
+            expectedFilter = KhushuOverlapSuitePolicy.INTERRUPTION_FILTER_ALL,
+            hasDndPermission = false,
+            testRequiresDnd = true
+        )
+        assertFalse(revokedT1.matched)
+        assertTrue(revokedT1.dndPermissionMissing)
+
+        val revokedFilterMismatch = KhushuOverlapSuitePolicy.evaluateCleanupMatch(
+            isActiveAfter = false,
+            hasPendingAlarmAfter = false,
+            actualRinger = KhushuOverlapSuitePolicy.RINGER_MODE_NORMAL,
+            expectedRinger = KhushuOverlapSuitePolicy.RINGER_MODE_NORMAL,
+            actualFilter = KhushuOverlapSuitePolicy.INTERRUPTION_FILTER_PRIORITY,
+            expectedFilter = KhushuOverlapSuitePolicy.INTERRUPTION_FILTER_ALL,
+            hasDndPermission = false,
+            testRequiresDnd = false
+        )
+        assertFalse(revokedFilterMismatch.matched)
+        assertFalse(revokedFilterMismatch.filterMatches)
+        assertTrue(revokedFilterMismatch.dndPermissionMissing)
+    }
+
+    @Test
+    fun t4_cleanupVerifiesForcedPreTestRingerAndFilterReadBack() {
+        val matched = KhushuOverlapSuitePolicy.evaluateCleanupMatch(
+            isActiveAfter = false,
+            hasPendingAlarmAfter = false,
+            actualRinger = KhushuOverlapSuitePolicy.RINGER_MODE_NORMAL,
+            expectedRinger = KhushuOverlapSuitePolicy.RINGER_MODE_NORMAL,
+            actualFilter = KhushuOverlapSuitePolicy.INTERRUPTION_FILTER_ALL,
+            expectedFilter = KhushuOverlapSuitePolicy.INTERRUPTION_FILTER_ALL,
+            hasDndPermission = true,
+            testRequiresDnd = true
+        )
+        assertTrue(matched.matched)
+        assertTrue(matched.filterMatches)
+        assertFalse(matched.dndPermissionMissing)
+
+        // T4 failure shape: filter became ALL(1), ringer stayed SILENT(0)
+        val stuckSilent = KhushuOverlapSuitePolicy.evaluateCleanupMatch(
+            isActiveAfter = false,
+            hasPendingAlarmAfter = false,
+            actualRinger = KhushuOverlapSuitePolicy.RINGER_MODE_SILENT,
+            expectedRinger = KhushuOverlapSuitePolicy.RINGER_MODE_NORMAL,
+            actualFilter = KhushuOverlapSuitePolicy.INTERRUPTION_FILTER_ALL,
+            expectedFilter = KhushuOverlapSuitePolicy.INTERRUPTION_FILTER_ALL,
+            hasDndPermission = true,
+            testRequiresDnd = true
+        )
+        assertFalse(stuckSilent.matched)
+    }
+
+    @Test
+    fun t3_callDuringTest_verdictStaysInvalidEvenIfRestoreWasEarly() {
+        val laterEnd = baseMs + 20L * 60_000L
+        val outcome = KhushuOverlapSuitePolicy.judge(
+            KhushuOverlapSuitePolicy.JudgeInput(
+                testId = KhushuOverlapSuitePolicy.OverlapTestId.T3,
+                judgeSnapshotRinger = KhushuOverlapSuitePolicy.RINGER_MODE_NORMAL,
+                judgeSnapshotFilter = KhushuOverlapSuitePolicy.INTERRUPTION_FILTER_ALL,
+                finalRinger = KhushuOverlapSuitePolicy.RINGER_MODE_SILENT,
+                finalFilter = KhushuOverlapSuitePolicy.INTERRUPTION_FILTER_ALL,
+                laterEndMs = laterEnd,
+                hasRebooted = false,
+                hasPackageReplaced = false,
+                hasCallDetected = true,
+                callDetectedReason = "in_call",
+                restores = listOf(
+                    KhushuOverlapSuitePolicy.RestoreRecord(
+                        timeMs = baseMs + 15L * 60_000L, // 300s early
+                        source = "alarm",
+                        beforeRinger = 0,
+                        beforeFilter = 1,
+                        afterRinger = 2,
+                        afterFilter = 1,
+                        verified = true
+                    )
+                )
+            )
+        )
+        assertEquals(KhushuOverlapSuitePolicy.OverlapVerdict.INVALID, outcome.verdict)
+        assertEquals(listOf("in_call"), outcome.brokenConditions)
+    }
 }

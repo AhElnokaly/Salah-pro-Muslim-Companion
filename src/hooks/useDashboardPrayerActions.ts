@@ -59,8 +59,8 @@ export function useDashboardPrayerActions({
   setAppModal,
 }: UseDashboardPrayerActionsProps) {
 
-  // Handle logging extra sunnah/nafilah prayers (Duha, Qiyam, Witr)
-  const handleUpdateNafilah = (prayerKey: 'Duha' | 'Qiyam' | 'Witr', rakahs: number) => {
+  // Handle logging extra sunnah/nafilah prayers (Duha, Qiyam, Witr, Taraweeh)
+  const handleUpdateNafilah = (prayerKey: 'Duha' | 'Qiyam' | 'Witr' | 'taraweeh' | 'shafi', rakahs: number) => {
     const check = updateNafilah(
       { prayerLogs, voluntaryPrayerLogs },
       todayStr,

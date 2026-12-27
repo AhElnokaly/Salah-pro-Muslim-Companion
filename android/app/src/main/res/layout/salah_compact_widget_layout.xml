@@ -124,18 +124,35 @@
                 android:textSize="12sp"
                 android:textStyle="bold" />
 
-            <TextView
-                android:id="@+id/compact_next_name"
-                android:layout_width="match_parent"
+            <LinearLayout
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:gravity="center"
-                android:includeFontPadding="true"
-                android:maxLines="1"
-                android:text="صلاة الظهر"
-                android:textColor="#FFFFFF"
-                android:textSize="14sp"
-                android:textStyle="bold" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/compact_next_name"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:gravity="center"
+                    android:includeFontPadding="true"
+                    android:maxLines="1"
+                    android:text="صلاة الظهر"
+                    android:textColor="#FFFFFF"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <ImageView
+                    android:id="@+id/compact_prayed_check_icon"
+                    android:layout_width="13dp"
+                    android:layout_height="13dp"
+                    android:layout_marginStart="5dp"
+                    android:contentDescription="تمت الصلاة"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_widget_check"
+                    android:visibility="gone" />
+            </LinearLayout>
 
             <Chronometer
                 android:id="@+id/compact_chronometer"
@@ -144,7 +161,7 @@
                 android:includeFontPadding="true"
                 android:maxLines="1"
                 android:textColor="#FFFFFF"
-                android:textSize="20sp"
+                android:textSize="22sp"
                 android:textStyle="bold"
                 android:visibility="gone" />
 
@@ -157,7 +174,7 @@
                 android:maxLines="1"
                 android:text="متبقي ٤٣ دقيقة"
                 android:textColor="#FFFFFF"
-                android:textSize="16sp"
+                android:textSize="17sp"
                 android:textStyle="bold" />
 
             <TextView

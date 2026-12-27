@@ -106,7 +106,7 @@ class CustomAlarmKhushuDecisionTest {
     }
 
     @Test
-    fun alreadyActiveKhushu_ignoresDuplicateWithoutRescheduling() {
+    fun alreadyActiveKhushu_routesToExtendPath() {
         val input = CustomAlarmKhushuDecision.DecisionInput(
             autoKhushu = true,
             soundType = "reminder",
@@ -115,9 +115,11 @@ class CustomAlarmKhushuDecisionTest {
             isKhushuAlreadyActive = true
         )
         val res = CustomAlarmKhushuDecision.evaluate(input)
-        assertFalse(res.shouldScheduleKhushu)
-        assertEquals("KHUSHU_ALREADY_ACTIVE", res.logEvent)
-        assertEquals("already_active_ignore_duplicate", res.reason)
+        assertTrue(res.shouldScheduleKhushu)
+        assertFalse(res.isImmediate)
+        assertEquals(7000L, res.delayMs)
+        assertEquals("KHUSHU_DEFERRED", res.logEvent)
+        assertEquals("extend_active_awaiting_sound_completion", res.reason)
     }
 
     @Test

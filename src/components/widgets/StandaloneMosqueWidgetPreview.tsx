@@ -10,6 +10,7 @@ import {
   Clock,
   Image as ImageIcon,
   ImageOff,
+  Leaf,
   MapPin,
   Moon,
   Pin,
@@ -86,6 +87,14 @@ export interface StandaloneMosqueWidgetPreviewProps {
   prayerStreakDays?: number;
   suggestedCityName?: string | null;
   onAcceptCityChange?: () => void;
+  moonIcon?: string;
+  showMoonPhase?: boolean;
+  showDhikr?: boolean;
+  dhikrText?: string;
+  onCycleDhikr?: () => void;
+  showKhushuBtn?: boolean;
+  isKhushuActive?: boolean;
+  onToggleKhushu?: () => void;
 }
 
 function formatClockArabic(date: Date): { clock: string; suffix: string } {
@@ -157,6 +166,14 @@ export const StandaloneMosqueWidgetPreview: React.FC<StandaloneMosqueWidgetPrevi
   prayerStreakDays = 0,
   suggestedCityName,
   onAcceptCityChange,
+  moonIcon,
+  showMoonPhase = true,
+  showDhikr = true,
+  dhikrText,
+  onCycleDhikr,
+  showKhushuBtn = true,
+  isKhushuActive = false,
+  onToggleKhushu,
 }) => {
   const [failedSrcs, setFailedSrcs] = useState<Record<string, boolean>>({});
   const basePalette = getHemmatyLookPalette(isDay);
@@ -181,8 +198,9 @@ export const StandaloneMosqueWidgetPreview: React.FC<StandaloneMosqueWidgetPrevi
     ? 'صيام الإثنين'
     : 'صيام الخميس';
   const isAllPrayed = typeof dailyPrayedCount === 'number' && dailyPrayedCount >= 5;
-  const seamStartColor = isPreAthanSoon || isAllPrayed ? p.goldText : p.accentFill;
-  const seamGlowColor = isPreAthanSoon ? '#FFE6A3' : isAllPrayed ? '#FCE59B' : p.accentGlow;
+  // Matches SalahWidgetLookRenderer.kt: seam tracks live next-prayer progress and turns golden-amber in last 10 mins before Athan
+  const seamStartColor = isPreAthanSoon ? p.goldText : p.accentFill;
+  const seamGlowColor = isPreAthanSoon ? '#FFE6A3' : p.accentGlow;
 
   const schedule: Array<{ key: PrayerName; label: string }> = [
     { key: 'Fajr', label: 'الفجر' },
@@ -434,141 +452,247 @@ export const StandaloneMosqueWidgetPreview: React.FC<StandaloneMosqueWidgetPrevi
             />
           )}
 
-          {/* Sky Header Row: Clock + Refresh + Settings (visual right in RTL) & Date + City (visual left) */}
-          <div className="relative z-10 flex items-start justify-between gap-2 px-4 pt-3.5">
-            {/* In RTL, first flex child sits on visual RIGHT: Clock + circular sky buttons */}
-            <div className="flex items-center gap-1.5 shrink-0">
-              <div
-                className="flex items-baseline gap-1 font-extrabold tabular-nums leading-none"
-                style={{ color: p.skyPrimaryText }}
-              >
-                <span className={isLookA ? 'text-[23px] sm:text-[26px]' : 'text-[20px] sm:text-[22px]'}>
-                  {clock}
-                </span>
-                <span className={isLookA ? 'text-[14px]' : 'text-[12px]'}>{suffix}</span>
+          {/* Sky Header Row — exact 1:1 parity with Android Look A and Look B */}
+          {isLookA ? (
+            <div className="relative z-10 flex items-center justify-between gap-2 px-3 pt-2.5">
+              {/* RTL Start (Visual RIGHT): Moon + Date/City stacked (matches salah_widget_look_a_layout.xml) */}
+              <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                {showMoonPhase && moonIcon && (
+                  <span
+                    className="text-[16px] leading-none shrink-0"
+                    aria-hidden="true"
+                  >
+                    {moonIcon}
+                  </span>
+                )}
+                <div className="flex flex-col items-start gap-0.5 min-w-0">
+                  {showDate && (
+                    <div
+                      className="flex items-center gap-1 text-[11px] font-bold leading-tight truncate max-w-full"
+                      style={{ color: p.skyPrimaryText }}
+                    >
+                      <Calendar className="w-[11px] h-[11px] shrink-0 opacity-90" aria-hidden="true" />
+                      <span className="truncate">{hijriDateShort}</span>
+                      {hasOccasionDot && (
+                        <span
+                          className="w-[6px] h-[6px] rounded-full shrink-0"
+                          style={{ backgroundColor: p.goldText }}
+                          title={occasionLabel}
+                          aria-label={occasionLabel}
+                        />
+                      )}
+                    </div>
+                  )}
+                  <div
+                    className="flex items-center gap-1 text-[11px] font-medium leading-tight truncate max-w-full"
+                    style={{ color: p.skySecondaryText }}
+                  >
+                    <MapPin className="w-[11px] h-[11px] shrink-0 opacity-90" aria-hidden="true" />
+                    <span className="truncate">{cityLabel}</span>
+                  </div>
+                </div>
               </div>
 
-              {onToggleDay && (
-                <button
-                  type="button"
-                  onClick={() => onToggleDay(!isDay)}
-                  aria-label={isDay ? 'التبديل للوضع المسائي' : 'التبديل للوضع النهاري'}
-                  title={isDay ? 'التبديل للوضع المسائي' : 'التبديل للوضع النهاري'}
-                  className="w-7 h-7 rounded-full border flex items-center justify-center cursor-pointer transition-opacity hover:opacity-85 shrink-0 backdrop-blur-[2px]"
-                  style={{
-                    backgroundColor: p.skyCtrlBg,
-                    borderColor: p.skyCtrlBorder,
-                    color: isDay ? p.skyIconTint : p.goldText,
-                  }}
-                >
-                  {isDay ? (
-                    <Moon className="w-3.5 h-3.5" aria-hidden="true" />
-                  ) : (
-                    <Sun className="w-3.5 h-3.5" aria-hidden="true" />
-                  )}
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={onRefresh}
-                aria-label="تحديث المواقيت"
-                title="تحديث المواقيت"
-                className="w-7 h-7 rounded-full border flex items-center justify-center cursor-pointer transition-opacity hover:opacity-85 shrink-0 backdrop-blur-[2px]"
-                style={{
-                  backgroundColor: p.skyCtrlBg,
-                  borderColor: p.skyCtrlBorder,
-                  color: p.skyIconTint,
-                }}
-              >
-                <RefreshCw
-                  className={`w-3.5 h-3.5 transition-transform duration-500 ${isRefreshing ? 'rotate-180' : ''}`}
-                  aria-hidden="true"
-                />
-              </button>
-
-              {onOpenSettings && (
-                <button
-                  type="button"
-                  onClick={onOpenSettings}
-                  aria-label="إعدادات الويدجت"
-                  title="إعدادات الويدجت"
-                  className="w-7 h-7 rounded-full border flex items-center justify-center cursor-pointer transition-opacity hover:opacity-85 shrink-0 backdrop-blur-[2px]"
-                  style={{
-                    backgroundColor: p.skyCtrlBg,
-                    borderColor: p.skyCtrlBorder,
-                    color: p.skyIconTint,
-                  }}
-                >
-                  <Settings className="w-3.5 h-3.5" aria-hidden="true" />
-                </button>
-              )}
-            </div>
-
-            {/* In RTL, second flex child sits on visual LEFT: Hijri Date + Occasion dot & City */}
-            <div className="flex flex-col items-end gap-0.5 min-w-0 text-left">
-              {showDate && (
+              {/* RTL End (Visual LEFT): Clock (14sp) + borderless sky controls */}
+              <div className="flex items-center gap-0.5 shrink-0">
                 <div
-                  className="flex items-center gap-1.5 text-[12px] font-bold leading-tight truncate max-w-full"
+                  className="flex items-baseline gap-0.5 font-bold tabular-nums leading-none ml-1"
+                  style={{ color: p.skyPrimaryText }}
+                >
+                  <span className="text-[14px]">{clock}</span>
+                  <span className="text-[11px]">{suffix}</span>
+                </div>
+
+                {onToggleDay && (
+                  <button
+                    type="button"
+                    onClick={() => onToggleDay(!isDay)}
+                    aria-label={isDay ? 'التبديل للوضع المسائي' : 'التبديل للوضع النهاري'}
+                    title={isDay ? 'التبديل للوضع المسائي' : 'التبديل للوضع النهاري'}
+                    className="w-7 h-7 flex items-center justify-center cursor-pointer transition-opacity hover:opacity-75 shrink-0 bg-transparent"
+                    style={{
+                      color: isDay ? p.skyPrimaryText : p.goldText,
+                      filter: isDay ? 'none' : 'drop-shadow(0 1px 3px rgba(0,0,0,0.45))',
+                    }}
+                  >
+                    {isDay ? (
+                      <Moon className="w-[15px] h-[15px]" aria-hidden="true" />
+                    ) : (
+                      <Sun className="w-[15px] h-[15px]" aria-hidden="true" />
+                    )}
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={onRefresh}
+                  aria-label="تحديث المواقيت"
+                  title="تحديث المواقيت"
+                  className="w-7 h-7 flex items-center justify-center cursor-pointer transition-opacity hover:opacity-75 shrink-0 bg-transparent"
+                  style={{
+                    color: p.skyPrimaryText,
+                    filter: isDay ? 'none' : 'drop-shadow(0 1px 3px rgba(0,0,0,0.45))',
+                  }}
+                >
+                  <RefreshCw
+                    className={`w-[15px] h-[15px] opacity-90 transition-transform duration-500 ${isRefreshing ? 'rotate-180' : ''}`}
+                    aria-hidden="true"
+                  />
+                </button>
+
+                {onOpenSettings && (
+                  <button
+                    type="button"
+                    onClick={onOpenSettings}
+                    aria-label="إعدادات الويدجت"
+                    title="إعدادات الويدجت"
+                    className="w-7 h-7 flex items-center justify-center cursor-pointer transition-opacity hover:opacity-75 shrink-0 bg-transparent"
+                    style={{
+                      color: p.skyPrimaryText,
+                      filter: isDay ? 'none' : 'drop-shadow(0 1px 3px rgba(0,0,0,0.45))',
+                    }}
+                  >
+                    <Settings className="w-[15px] h-[15px] opacity-90" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="relative z-10 flex items-start justify-between gap-2 px-3 pt-2.5">
+              {/* RTL Start (Visual RIGHT above mosque): Big Clock + borderless sky controls (matches salah_widget_look_b_layout.xml) */}
+              <div className="flex items-center gap-0.5 shrink-0">
+                <div
+                  className="flex items-baseline gap-1 font-bold tabular-nums leading-none ml-1"
+                  style={{ color: p.skyPrimaryText }}
+                >
+                  <span className="text-[22px]">{clock}</span>
+                  <span className="text-[12px]">{suffix}</span>
+                </div>
+
+                {onToggleDay && (
+                  <button
+                    type="button"
+                    onClick={() => onToggleDay(!isDay)}
+                    aria-label={isDay ? 'التبديل للوضع المسائي' : 'التبديل للوضع النهاري'}
+                    title={isDay ? 'التبديل للوضع المسائي' : 'التبديل للوضع النهاري'}
+                    className="w-7 h-7 flex items-center justify-center cursor-pointer transition-opacity hover:opacity-75 shrink-0 bg-transparent"
+                    style={{
+                      color: isDay ? p.skyPrimaryText : p.goldText,
+                      filter: isDay ? 'none' : 'drop-shadow(0 1px 3px rgba(0,0,0,0.45))',
+                    }}
+                  >
+                    {isDay ? (
+                      <Moon className="w-[15px] h-[15px]" aria-hidden="true" />
+                    ) : (
+                      <Sun className="w-[15px] h-[15px]" aria-hidden="true" />
+                    )}
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={onRefresh}
+                  aria-label="تحديث المواقيت"
+                  title="تحديث المواقيت"
+                  className="w-7 h-7 flex items-center justify-center cursor-pointer transition-opacity hover:opacity-75 shrink-0 bg-transparent"
+                  style={{
+                    color: p.skyPrimaryText,
+                    filter: isDay ? 'none' : 'drop-shadow(0 1px 3px rgba(0,0,0,0.45))',
+                  }}
+                >
+                  <RefreshCw
+                    className={`w-[15px] h-[15px] opacity-90 transition-transform duration-500 ${isRefreshing ? 'rotate-180' : ''}`}
+                    aria-hidden="true"
+                  />
+                </button>
+
+                {onOpenSettings && (
+                  <button
+                    type="button"
+                    onClick={onOpenSettings}
+                    aria-label="إعدادات الويدجت"
+                    title="إعدادات الويدجت"
+                    className="w-7 h-7 flex items-center justify-center cursor-pointer transition-opacity hover:opacity-75 shrink-0 bg-transparent"
+                    style={{
+                      color: p.skyPrimaryText,
+                      filter: isDay ? 'none' : 'drop-shadow(0 1px 3px rgba(0,0,0,0.45))',
+                    }}
+                  >
+                    <Settings className="w-[15px] h-[15px] opacity-90" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+
+              {/* RTL End (Visual LEFT over open sky): Date & City stacked */}
+              <div className="flex flex-col items-end gap-0.5 min-w-0 text-left">
+                {showDate && (
+                  <div
+                    className="flex items-center gap-1 text-[11px] font-bold leading-tight truncate max-w-full"
+                    style={{ color: p.skyPrimaryText }}
+                  >
+                    {hasOccasionDot && (
+                      <span
+                        className="w-[6px] h-[6px] rounded-full shrink-0"
+                        style={{ backgroundColor: p.goldText }}
+                        title={occasionLabel}
+                        aria-label={occasionLabel}
+                      />
+                    )}
+                    <span className="truncate">{hijriDateShort}</span>
+                    <Calendar className="w-3 h-3 shrink-0 opacity-90" aria-hidden="true" />
+                  </div>
+                )}
+                <div
+                  className="flex items-center gap-1 text-[11px] font-medium leading-tight truncate max-w-full"
                   style={{ color: p.skySecondaryText }}
                 >
-                  {hasOccasionDot && (
-                    <span
-                      className="w-[7px] h-[7px] rounded-full shrink-0"
-                      style={{ backgroundColor: p.goldText }}
-                      title={occasionLabel}
-                      aria-label={occasionLabel}
-                    />
-                  )}
-                  <span className="truncate">{hijriDateShort}</span>
-                  <Calendar className="w-3.5 h-3.5 shrink-0 opacity-90" aria-hidden="true" />
+                  <span className="truncate">{cityLabel}</span>
+                  <MapPin className="w-[11px] h-[11px] shrink-0 opacity-90" aria-hidden="true" />
                 </div>
-              )}
-              <div
-                className="flex items-center gap-1 text-[11.5px] font-semibold leading-tight truncate max-w-full"
-                style={{ color: p.skySecondaryText }}
-              >
-                <span className="truncate">{cityLabel}</span>
-                <MapPin className="w-3 h-3 shrink-0 opacity-90" aria-hidden="true" />
               </div>
             </div>
-          </div>
+          )}
 
           {/* Hero Next Prayer Focus */}
           {isLookA ? (
-            <div className="relative z-10 flex flex-col items-start text-right px-5 pt-3 pb-4 mt-auto max-w-[66%] sm:max-w-[62%]">
+            /* Look A: Centered hero over open sky with frosted kicker pill (matches salah_widget_look_a_layout.xml) */
+            <div className="relative z-10 flex flex-col items-center text-center px-3.5 pt-3 pb-3 mt-auto w-full">
               <span
-                className="text-[12.5px] font-bold leading-tight opacity-95"
-                style={{ color: p.skySecondaryText }}
+                className="text-[11px] font-bold leading-tight px-3 py-[3px] rounded-full border"
+                style={{
+                  color: p.skyPrimaryText,
+                  backgroundColor: isDay ? 'rgba(255,255,255,0.79)' : 'rgba(5,32,36,0.25)',
+                  borderColor: isDay ? 'rgba(11,110,92,0.35)' : 'rgba(255,255,255,0.25)',
+                }}
               >
                 {heroKicker}
               </span>
               <span
-                className="text-[28px] sm:text-[32px] font-black leading-tight mt-0.5 drop-shadow-[0_1px_6px_rgba(0,0,0,0.22)]"
+                className="text-[26px] sm:text-[28px] font-bold leading-tight mt-1 drop-shadow-[0_1px_6px_rgba(0,0,0,0.22)]"
                 style={{ color: p.skyPrimaryText }}
               >
                 {heroTitle}
               </span>
               <div
-                className="mt-2.5 inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full border shadow-[0_6px_16px_-6px_rgba(0,0,0,0.35)]"
+                className="mt-1 inline-flex items-center gap-1.5 px-3.5 py-[5px] rounded-full border shadow-[0_6px_16px_-6px_rgba(0,0,0,0.35)]"
                 style={{
                   backgroundColor: p.pillBg,
                   borderColor: p.pillBorder,
                   color: p.pillText,
                 }}
               >
-                <Clock className="w-3.5 h-3.5 shrink-0" style={{ color: p.pillIcon }} aria-hidden="true" />
-                <span className="text-[13px] sm:text-[14px] font-extrabold tabular-nums whitespace-nowrap">
+                <Clock className="w-4 h-4 shrink-0" style={{ color: p.pillIcon }} aria-hidden="true" />
+                <span className="text-[16px] sm:text-[17px] font-bold tabular-nums whitespace-nowrap leading-none">
                   {countdownLabel}
                 </span>
               </div>
               <div
-                className="mt-1.5 flex items-center gap-1.5 text-[12px] font-bold tabular-nums flex-wrap"
+                className="mt-1 flex items-center justify-center gap-1.5 text-[11.5px] font-semibold tabular-nums flex-wrap"
                 style={{ color: warningText ? p.warningText : suggestedCityName || smartHint ? p.goldText : p.skySecondaryText }}
               >
                 <span style={{ color: p.skySecondaryText }}>{metaTimeText}</span>
                 {warningText ? (
-                  <span>· {warningText}</span>
+                  <span>• {warningText}</span>
                 ) : suggestedCityName ? (
                   <button
                     type="button"
@@ -576,43 +700,48 @@ export const StandaloneMosqueWidgetPreview: React.FC<StandaloneMosqueWidgetPrevi
                     className="underline decoration-dotted underline-offset-2 cursor-pointer hover:opacity-85"
                     style={{ color: p.goldText }}
                   >
-                    · تغيّر موقعك إلى {suggestedCityName} · تحديث
+                    • تغيّر موقعك إلى {suggestedCityName} · تحديث
                   </button>
                 ) : smartHint ? (
-                  <span>· {smartHint}</span>
+                  <span>• {smartHint}</span>
                 ) : null}
               </div>
             </div>
           ) : (
-            /* Wide Design B (4×2): Compact open-sky hero leaving the right mosque clean */
-            <div className="relative z-10 flex items-end justify-between gap-2 px-4 pb-3 pt-2 mt-auto">
-              <div className="flex flex-col items-start min-w-0">
-                <div className="flex items-baseline gap-2 flex-wrap">
-                  <span
-                    className="text-[20px] sm:text-[22px] font-black leading-none"
-                    style={{ color: p.skyPrimaryText }}
-                  >
-                    {heroTitle}
-                  </span>
-                  <span
-                    className="text-[11.5px] font-bold tabular-nums"
-                    style={{ color: p.skySecondaryText }}
-                  >
-                    {metaTimeText}
-                  </span>
-                </div>
+            /* Look B (4×2): Spacer on visual RIGHT keeps mosque unobstructed, centered hero in visual LEFT 60% */
+            <div className="relative z-10 flex items-end px-3 pb-2.5 pt-2 mt-auto w-full">
+              <div className="w-[40%] shrink-0" aria-hidden="true" />
+              <div className="w-[60%] flex flex-col items-center text-center min-w-0">
+                <span
+                  className="text-[12px] font-bold leading-tight"
+                  style={{ color: p.skyPrimaryText }}
+                >
+                  {heroKicker}
+                </span>
+                <span
+                  className="text-[24px] sm:text-[26px] font-bold leading-tight"
+                  style={{ color: p.skyPrimaryText }}
+                >
+                  {heroTitle}
+                </span>
                 <div
-                  className="mt-1.5 inline-flex items-center gap-1 px-3 py-1 rounded-full border shadow-[0_4px_12px_-4px_rgba(0,0,0,0.32)]"
+                  className="mt-0.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full border shadow-[0_4px_12px_-4px_rgba(0,0,0,0.32)]"
                   style={{
                     backgroundColor: p.pillBg,
                     borderColor: p.pillBorder,
                     color: p.pillText,
                   }}
                 >
-                  <Clock className="w-3 h-3 shrink-0" style={{ color: p.pillIcon }} aria-hidden="true" />
-                  <span className="text-[12px] font-extrabold tabular-nums whitespace-nowrap">
+                  <Clock className="w-3.5 h-3.5 shrink-0" style={{ color: p.pillIcon }} aria-hidden="true" />
+                  <span className="text-[14px] sm:text-[15px] font-bold tabular-nums whitespace-nowrap leading-none">
                     {countdownLabel}
                   </span>
+                </div>
+                <div
+                  className="mt-1 flex items-center justify-center gap-1 text-[11px] font-medium tabular-nums truncate max-w-full"
+                  style={{ color: p.skySecondaryText }}
+                >
+                  <span>{metaTimeText}</span>
                 </div>
               </div>
             </div>
@@ -658,12 +787,10 @@ export const StandaloneMosqueWidgetPreview: React.FC<StandaloneMosqueWidgetPrevi
             <div className="flex items-center justify-between gap-2 mb-2 px-0.5">
               <div className="flex items-center gap-1.5 min-w-0">
                 <span
-                  className="text-[11px] font-extrabold truncate"
-                  style={{ color: isAllPrayed ? p.goldText : p.secondaryText }}
+                  className="text-[11px] font-bold shrink-0"
+                  style={{ color: p.secondaryText }}
                 >
-                  {isAllPrayed
-                    ? 'ما شاء الله · أتممت ٥/٥'
-                    : `تقدم اليوم · ${toArabicNumbers(dailyPrayedCount ?? 0)}/٥`}
+                  تقدم اليوم
                 </span>
                 {prayerStreakDays >= 1 && (
                   <span
@@ -674,6 +801,14 @@ export const StandaloneMosqueWidgetPreview: React.FC<StandaloneMosqueWidgetPrevi
                     ✦ {toArabicNumbers(prayerStreakDays)}
                   </span>
                 )}
+                <span
+                  className="text-[11px] font-bold tabular-nums truncate"
+                  style={{ color: isAllPrayed ? p.goldText : p.accentText }}
+                >
+                  {isAllPrayed
+                    ? 'ما شاء الله · أتممت ٥/٥'
+                    : `${toArabicNumbers(dailyPrayedCount ?? 0)} من ٥ صلوات`}
+                </span>
               </div>
 
               {smartActionLabel && (
@@ -681,10 +816,9 @@ export const StandaloneMosqueWidgetPreview: React.FC<StandaloneMosqueWidgetPrevi
                   type="button"
                   onClick={onSmartAction}
                   title={smartActionHint || smartActionLabel}
-                  className="min-h-[22px] px-2.5 rounded-full border text-[10px] font-bold cursor-pointer hover:opacity-85 transition-opacity whitespace-nowrap shrink-0"
+                  className="min-h-[22px] px-2.5 rounded-[8px] text-[10px] font-bold cursor-pointer hover:opacity-85 transition-opacity whitespace-nowrap shrink-0"
                   style={{
                     backgroundColor: p.btnSecondaryBg,
-                    borderColor: p.btnSecondaryBorder,
                     color: p.btnSecondaryText,
                   }}
                 >
@@ -723,21 +857,22 @@ export const StandaloneMosqueWidgetPreview: React.FC<StandaloneMosqueWidgetPrevi
                     isSunrise ? 'cursor-default' : 'cursor-pointer hover:opacity-85'
                   }`}
                 >
-                  {/* Circular status badge */}
+                  {/* Circular status badge — matches SalahWidgetLookRenderer.kt priority: isPrayed BEFORE isActive */}
                   <span
-                    className="w-[22px] h-[22px] rounded-full flex items-center justify-center border-[1.5px] transition-all shrink-0"
+                    className="w-[20px] h-[20px] rounded-full flex items-center justify-center border-[1.5px] transition-all shrink-0"
                     style={
-                      isActive
-                        ? {
-                            backgroundColor: isDay ? p.accentFill : '#FFFFFF',
-                            borderColor: p.accentGlow,
-                            boxShadow: `0 0 0 3px ${p.accentFill}44`,
-                          }
-                        : isPrayed
+                      isPrayed
                         ? {
                             backgroundColor: p.accentFill,
                             borderColor: p.accentGlow,
                             color: p.onAccentFg,
+                          }
+                        : isActive
+                        ? {
+                            backgroundColor: isDay ? p.accentFill : '#FFFFFF',
+                            borderColor: p.accentGlow,
+                            color: p.goldText,
+                            boxShadow: `0 0 0 3px ${p.accentFill}44`,
                           }
                         : isSunrise
                         ? {
@@ -756,19 +891,21 @@ export const StandaloneMosqueWidgetPreview: React.FC<StandaloneMosqueWidgetPrevi
                           }
                     }
                   >
-                    {isPrayed && !isActive && <Check className="w-3 h-3 stroke-[2.8]" aria-hidden="true" />}
-                    {isSunrise && !isActive && <Sunrise className="w-3 h-3" aria-hidden="true" />}
+                    {isPrayed && <Check className="w-[11px] h-[11px] stroke-[2.8]" aria-hidden="true" />}
+                    {!isPrayed && isSunrise && <Sunrise className="w-[10px] h-[10px]" aria-hidden="true" />}
                   </span>
 
                   <span
-                    className={`text-[11.5px] sm:text-[12px] leading-tight truncate max-w-full ${
-                      isActive || isPrayed ? 'font-extrabold' : 'font-semibold'
+                    className={`text-[11px] leading-tight truncate max-w-full ${
+                      isActive || isPrayed ? 'font-bold' : 'font-medium'
                     }`}
                     style={{
-                      color: isActive
+                      color: isPrayed
                         ? p.activeCellTitle
-                        : isPrayed
-                        ? p.accentText
+                        : isActive
+                        ? p.primaryText
+                        : isSunrise
+                        ? p.mutedText
                         : isArrived
                         ? p.goldText
                         : p.secondaryText,
@@ -778,11 +915,17 @@ export const StandaloneMosqueWidgetPreview: React.FC<StandaloneMosqueWidgetPrevi
                   </span>
 
                   <span
-                    className={`text-[10.5px] sm:text-[11px] tabular-nums leading-none ${
-                      isActive ? 'font-extrabold' : 'font-medium'
+                    className={`text-[10px] tabular-nums leading-none ${
+                      isActive ? 'font-bold' : 'font-medium'
                     }`}
                     style={{
-                      color: isActive ? p.accentText : p.mutedText,
+                      color: isPrayed
+                        ? p.primaryText
+                        : isActive
+                        ? p.accentText
+                        : isArrived
+                        ? p.primaryText
+                        : p.mutedText,
                     }}
                   >
                     {toArabicNumbers(rawTime)}
@@ -792,37 +935,57 @@ export const StandaloneMosqueWidgetPreview: React.FC<StandaloneMosqueWidgetPrevi
             })}
           </div>
 
-          {/* Look A Bottom Action Row (Mark Prayed | Tasbeeh | Reset) — omitted in Wide Look B */}
-          {isLookA && (
-            <div className="mt-3 flex items-center gap-2">
+          {/* Look A Dhikr Quote Section (exact match to salah_widget_look_a_layout.xml) */}
+          {isLookA && showDhikr && dhikrText && (
+            <div className="mt-2.5 flex flex-col items-center">
+              <div className="w-full flex items-center gap-1.5">
+                <div className="flex-1 h-[1px]" style={{ backgroundColor: p.divider }} />
+                <Leaf className="w-[11px] h-[11px] shrink-0" style={{ color: p.accentText }} aria-hidden="true" />
+                <span className="text-[10px] font-bold shrink-0" style={{ color: p.secondaryText }}>
+                  ذكر اليوم
+                </span>
+                <div className="flex-1 h-[1px]" style={{ backgroundColor: p.divider }} />
+              </div>
               <button
                 type="button"
-                onClick={() => onTogglePrayer(currentObligatoryPrayer as PrayerName)}
-                className="flex-[1.2] min-w-0 h-[36px] px-3 rounded-full border text-[12px] font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition-opacity hover:opacity-90"
-                style={{
-                  backgroundColor: isCurrentPrayed ? p.btnDoneBg : p.btnPrimaryBg,
-                  borderColor: isCurrentPrayed ? p.btnDoneBorder : p.btnPrimaryBorder,
-                  color: isCurrentPrayed ? p.btnDoneText : p.btnPrimaryText,
-                }}
+                onClick={onCycleDhikr}
+                title="اضغط لتبديل الذكر"
+                className="mt-1 text-[12px] leading-snug text-center line-clamp-2 cursor-pointer hover:opacity-85 transition-opacity bg-transparent px-1"
+                style={{ color: p.primaryText }}
               >
-                {isCurrentPrayed && <Check className="w-3.5 h-3.5 shrink-0 stroke-[2.6]" aria-hidden="true" />}
-                <span className="truncate">
-                  {isCurrentPrayed ? `تم: ${currentObligatoryArabic}` : `توثيق ${currentObligatoryArabic}`}
-                </span>
+                {dhikrText}
               </button>
+            </div>
+          )}
+
+          {/* Look A Bottom Action Row — hides Mark Prayed button once recorded (undo directly on the prayed prayer cell) */}
+          {isLookA && (
+            <div className="mt-2.5 flex items-center gap-1.5">
+              {!isCurrentPrayed && (
+                <button
+                  type="button"
+                  onClick={() => onTogglePrayer(currentObligatoryPrayer as PrayerName)}
+                  className="flex-[1.25] min-w-0 h-[34px] px-2.5 rounded-[12px] text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer transition-opacity hover:opacity-90"
+                  style={{
+                    backgroundColor: p.btnPrimaryBg,
+                    color: p.btnPrimaryText,
+                  }}
+                >
+                  <span className="truncate">تسجيل الصلاة</span>
+                </button>
+              )}
 
               <button
                 type="button"
                 onClick={onTasbihTap}
-                className="flex-1 min-w-0 h-[36px] px-3 rounded-full border text-[12px] font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors hover:opacity-90 whitespace-nowrap"
+                className="flex-[1.05] min-w-0 h-[34px] px-2 rounded-[12px] text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer transition-colors hover:opacity-90 whitespace-nowrap"
                 style={{
                   backgroundColor: isMilestone ? p.activeCellBg : p.btnSecondaryBg,
-                  borderColor: isMilestone ? p.activeCellBorder : p.btnSecondaryBorder,
-                  color: isMilestone ? p.accentText : p.btnSecondaryText,
+                  color: isMilestone ? p.activeCellTitle : p.btnSecondaryText,
                 }}
               >
                 <span
-                  className="w-2 h-2 rounded-full shrink-0"
+                  className="w-[7px] h-[7px] rounded-full shrink-0"
                   style={{ backgroundColor: p.accentText }}
                   aria-hidden="true"
                 />
@@ -831,20 +994,33 @@ export const StandaloneMosqueWidgetPreview: React.FC<StandaloneMosqueWidgetPrevi
                 </span>
               </button>
 
+              {showKhushuBtn && (
+                <button
+                  type="button"
+                  onClick={onToggleKhushu}
+                  className="h-[34px] px-2.5 rounded-[12px] text-[11px] font-bold flex items-center justify-center shrink-0 cursor-pointer transition-colors hover:opacity-90 whitespace-nowrap"
+                  style={{
+                    backgroundColor: isKhushuActive ? p.activeCellBg : p.btnSecondaryBg,
+                    color: isKhushuActive ? p.activeCellTitle : p.btnSecondaryText,
+                  }}
+                >
+                  {isKhushuActive ? 'الخشوع نشط' : 'الخشوع'}
+                </button>
+              )}
+
               {onResetTasbih && subhaCount > 0 && (
                 <button
                   type="button"
                   onClick={onResetTasbih}
-                  aria-label="إعادة تعيين التسبيح"
+                  aria-label="إعادة ضبط التسبيح"
                   title="تصفير عداد التسبيح"
-                  className="w-[36px] h-[36px] rounded-full border flex items-center justify-center shrink-0 cursor-pointer transition-opacity hover:opacity-85"
+                  className="w-[32px] h-[34px] rounded-[12px] flex items-center justify-center shrink-0 cursor-pointer transition-opacity hover:opacity-80"
                   style={{
                     backgroundColor: p.btnSecondaryBg,
-                    borderColor: p.btnSecondaryBorder,
                     color: p.btnSecondaryText,
                   }}
                 >
-                  <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                  <RotateCcw className="w-[13px] h-[13px]" aria-hidden="true" />
                 </button>
               )}
             </div>

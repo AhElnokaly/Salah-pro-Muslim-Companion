@@ -34,9 +34,12 @@ class KhushuAudioService : Service() {
 
         const val ACTION_SERVICE_RESTORE_KHUSHU = "com.salahpro.app.ACTION_SERVICE_RESTORE_KHUSHU"
         const val ACTION_SERVICE_ACTIVATE_KHUSHU = "com.salahpro.app.ACTION_SERVICE_ACTIVATE_KHUSHU"
+        const val ACTION_SERVICE_FORCE_AUDIO_STATE = "com.salahpro.app.ACTION_SERVICE_FORCE_AUDIO_STATE"
 
         const val EXTRA_SOURCE = "extra_khushu_service_source"
         const val EXTRA_ALLOW_PENDING_RESTORE = "extra_khushu_allow_pending_restore"
+        const val EXTRA_TARGET_RINGER = "extra_khushu_target_ringer"
+        const val EXTRA_TARGET_FILTER = "extra_khushu_target_filter"
         const val EXTRA_MODE = "extra_khushu_mode"
         const val EXTRA_DURATION_MINUTES = "extra_khushu_duration_minutes"
         const val EXTRA_SOURCE_KEY = "extra_khushu_source_key"
@@ -63,6 +66,7 @@ class KhushuAudioService : Service() {
         const val RESULT_KEY_REASON = "reason"
 
         private const val RESTORE_DIAG_DELAY_MS = 2_000L
+        private const val FORCE_SETTLE_DELAY_MS = 400L
 
         @Volatile
         private var lastExpiredHealTriggerMs: Long = 0L
@@ -107,6 +111,10 @@ class KhushuAudioService : Service() {
             resultReceiver: ResultReceiver? = null
         ): Boolean {
             val appContext = context.applicationContext
+            // Decision #1: Manual cancel always cancels any pending deferred Khushu even if session is currently inactive.
+            if (source == "manual") {
+                KhushuRestoreReceiver.cancelDeferredKhushu(appContext)
+            }
             val prefs = appContext.getSharedPreferences(KhushuRestoreReceiver.PREFS_NAME, Context.MODE_PRIVATE)
             val isActive = prefs.getBoolean(KhushuRestoreReceiver.KEY_IS_ACTIVE, false)
             val hasPending = allowPendingRestore && prefs.getBoolean(KhushuRestoreReceiver.KEY_PENDING_MANUAL_RESTORE, false)
@@ -197,8 +205,10 @@ class KhushuAudioService : Service() {
                     .putBoolean(KhushuRestoreReceiver.KEY_IS_ACTIVE, false)
                     .putBoolean(KhushuRestoreReceiver.KEY_PENDING_MANUAL_RESTORE, true)
                     .putLong(KhushuRestoreReceiver.KEY_ACTIVATED_AT, 0L)
+                    .putLong(KhushuRestoreReceiver.KEY_END_AT_MS, 0L)
                     .putInt(KhushuRestoreReceiver.KEY_DURATION_MINUTES, 0)
                     .remove(KhushuRestoreReceiver.KEY_ORIGIN)
+                    .remove(KhushuRestoreReceiver.KEY_RINGER_UNTOUCHED_FOR_DND)
                     .apply()
                 KhushuRestoreReceiver.cancelRestoreAlarm(appContext)
                 try {
@@ -305,6 +315,32 @@ class KhushuAudioService : Service() {
                 false
             }
         }
+
+        fun startForceAudioState(
+            context: Context,
+            targetRinger: Int,
+            targetFilter: Int,
+            source: String,
+            resultReceiver: ResultReceiver? = null
+        ): Boolean {
+            val appContext = context.applicationContext
+            val intent = Intent(appContext, KhushuAudioService::class.java).apply {
+                action = ACTION_SERVICE_FORCE_AUDIO_STATE
+                putExtra(EXTRA_TARGET_RINGER, targetRinger)
+                putExtra(EXTRA_TARGET_FILTER, targetFilter)
+                putExtra(EXTRA_SOURCE, source)
+                if (resultReceiver != null) {
+                    putExtra(EXTRA_RESULT_RECEIVER, resultReceiver)
+                }
+            }
+            return try {
+                ContextCompat.startForegroundService(appContext, intent)
+                true
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to start KhushuAudioService for force audio state (source=$source)", e)
+                false
+            }
+        }
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -336,6 +372,7 @@ class KhushuAudioService : Service() {
         when (action) {
             ACTION_SERVICE_RESTORE_KHUSHU -> handleRestore(intent)
             ACTION_SERVICE_ACTIVATE_KHUSHU -> handleActivate(intent)
+            ACTION_SERVICE_FORCE_AUDIO_STATE -> handleForceAudioState(intent)
             else -> finishOperation()
         }
 
@@ -354,6 +391,7 @@ class KhushuAudioService : Service() {
         val shouldCheck2s = wasActive || hasPending
         val requestedFilter = prefs.getInt(KhushuRestoreReceiver.KEY_ORIGINAL_FILTER, NotificationManager.INTERRUPTION_FILTER_ALL)
         val requestedRinger = prefs.getInt(KhushuRestoreReceiver.KEY_ORIGINAL_RINGER, AudioManager.RINGER_MODE_NORMAL)
+        val ringerUntouchedForDnd = prefs.getBoolean(KhushuRestoreReceiver.KEY_RINGER_UNTOUCHED_FOR_DND, false)
 
         val restoreResult: KhushuRestoreResult = try {
             KhushuRestoreReceiver.restoreOriginalState(
@@ -421,7 +459,8 @@ class KhushuAudioService : Service() {
                     requestedFilter = requestedFilter,
                     actualRinger = actualRinger,
                     actualFilter = actualFilter,
-                    dndAccess = dndAccess
+                    dndAccess = dndAccess,
+                    ringerUntouchedForDnd = ringerUntouchedForDnd
                 )
 
                 // Guard against a brand-new Khushu session started during the 2s window
@@ -519,6 +558,30 @@ class KhushuAudioService : Service() {
                         )
                     }
                 }
+                KhushuActivationResult.EXTENDED -> {
+                    val endAtMs = KhushuRestoreReceiver.getEndAtMs(appContext)
+                    val effectiveMode = appContext.getSharedPreferences(KhushuRestoreReceiver.PREFS_NAME, Context.MODE_PRIVATE)
+                        .getString(KhushuRestoreReceiver.KEY_MODE, mode) ?: mode
+                    try {
+                        AthanAlarmPlugin.logNativeEvent(
+                            appContext,
+                            "KHUSHU_EXTENDED",
+                            "prayerKey=$sourceKey, requestedMode=$mode, effectiveMode=$effectiveMode, durationMinutes=$durationMinutes, endAtMs=$endAtMs, source=$logEventSource, reason=$logReason"
+                        )
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Failed logging KHUSHU_EXTENDED", e)
+                    }
+                    if (logAsFireEvent) {
+                        AthanAlarmReceiver.logFireEvent(
+                            appContext,
+                            prayerName,
+                            sourceKey,
+                            "khushu",
+                            "played",
+                            "khushu_extended (effectiveMode: $effectiveMode, endAtMs: $endAtMs)"
+                        )
+                    }
+                }
                 KhushuActivationResult.ALREADY_ACTIVE -> {
                     if (logAsFireEvent) {
                         AthanAlarmReceiver.logFireEvent(appContext, prayerName, sourceKey, "khushu", "skipped", "khushu_already_active")
@@ -562,6 +625,95 @@ class KhushuAudioService : Service() {
         }
     }
 
+    private fun handleForceAudioState(intent: Intent) {
+        val appContext = applicationContext
+        val source = intent.getStringExtra(EXTRA_SOURCE) ?: "force_audio_state"
+        val targetRinger = intent.getIntExtra(EXTRA_TARGET_RINGER, AudioManager.RINGER_MODE_NORMAL)
+        val targetFilter = intent.getIntExtra(EXTRA_TARGET_FILTER, NotificationManager.INTERRUPTION_FILTER_ALL)
+        val resultReceiver = extractResultReceiver(intent)
+
+        val nm = appContext.getSystemService(NotificationManager::class.java)
+        val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        val errors = mutableListOf<String>()
+
+        // 1. Set DND filter FIRST so OS exits DND before setting ringerMode
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && nm != null) {
+            if (nm.isNotificationPolicyAccessGranted) {
+                if (nm.currentInterruptionFilter != targetFilter) {
+                    try {
+                        nm.setInterruptionFilter(targetFilter)
+                    } catch (e: Exception) {
+                        errors.add("filter=${e.javaClass.simpleName}:${e.message ?: "no_message"}")
+                    }
+                }
+            } else if (nm.currentInterruptionFilter != targetFilter) {
+                errors.add("dnd_permission_revoked_during_cleanup")
+            }
+        }
+
+        // 2. Allow a brief settle delay so One UI finishes DND transition before writing ringerMode
+        handler.postDelayed({
+            try {
+                if (am != null && am.ringerMode != targetRinger) {
+                    try {
+                        am.ringerMode = targetRinger
+                    } catch (e: Exception) {
+                        errors.add("ringer=${e.javaClass.simpleName}:${e.message ?: "no_message"}")
+                    }
+                }
+
+                val actualRinger = try { am?.ringerMode ?: -1 } catch (_: Exception) { -1 }
+                val actualFilter = try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        nm?.currentInterruptionFilter ?: -1
+                    } else -1
+                } catch (_: Exception) { -1 }
+                val dndGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    nm?.isNotificationPolicyAccessGranted == true
+                } else true
+                val verified = actualRinger == targetRinger && actualFilter == targetFilter
+                val stateLog = KhushuRestoreReceiver.captureAudioStateLog(am, nm)
+
+                try {
+                    AthanAlarmPlugin.logNativeEvent(
+                        appContext,
+                        "KHUSHU_FORCE_AUDIO_STATE",
+                        "source=$source, verified=$verified, targetRinger=$targetRinger, actualRinger=$actualRinger, targetFilter=$targetFilter, actualFilter=$actualFilter, dndGranted=$dndGranted, $stateLog",
+                        if (errors.isEmpty()) null else errors.joinToString("; ")
+                    )
+                } catch (_: Exception) {}
+
+                if (KhushuOverlapSuiteStore.isRunning(appContext)) {
+                    KhushuOverlapSuiteStore.recordFilterSample(
+                        appContext,
+                        actualRinger,
+                        actualFilter,
+                        "force_fgs_after:$source",
+                        allowDuringCleanup = true
+                    )
+                }
+
+                sendRestoreResult(
+                    resultReceiver,
+                    KhushuRestoreResult(
+                        executed = true,
+                        verified = verified,
+                        requestedRinger = targetRinger,
+                        actualRinger = actualRinger,
+                        requestedFilter = targetFilter,
+                        actualFilter = actualFilter,
+                        pendingManualRestore = false,
+                        ringerStatus = if (actualRinger == targetRinger) "matched" else "mismatch",
+                        filterStatus = if (actualFilter == targetFilter) "matched" else if (!dndGranted) "revoked" else "mismatch",
+                        reason = if (errors.isEmpty()) null else errors.joinToString("; ")
+                    )
+                )
+            } finally {
+                finishOperation()
+            }
+        }, FORCE_SETTLE_DELAY_MS)
+    }
+
     private fun handleStartForegroundFailure(intent: Intent, isRestore: Boolean, e: Exception) {
         val appContext = applicationContext
         val source = intent.getStringExtra(EXTRA_SOURCE) ?: "alarm"
@@ -582,8 +734,10 @@ class KhushuAudioService : Service() {
                 .putBoolean(KhushuRestoreReceiver.KEY_IS_ACTIVE, false)
                 .putBoolean(KhushuRestoreReceiver.KEY_PENDING_MANUAL_RESTORE, true)
                 .putLong(KhushuRestoreReceiver.KEY_ACTIVATED_AT, 0L)
+                .putLong(KhushuRestoreReceiver.KEY_END_AT_MS, 0L)
                 .putInt(KhushuRestoreReceiver.KEY_DURATION_MINUTES, 0)
                 .remove(KhushuRestoreReceiver.KEY_ORIGIN)
+                .remove(KhushuRestoreReceiver.KEY_RINGER_UNTOUCHED_FOR_DND)
                 .apply()
             KhushuRestoreReceiver.cancelRestoreAlarm(appContext)
             KhushuRestoreReceiver.showRestoreFallbackNotification(

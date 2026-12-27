@@ -8,6 +8,10 @@ import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.os.Build
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextDirectionHeuristics
 import android.text.TextPaint
 import android.text.TextUtils
 import java.util.Calendar
@@ -16,10 +20,10 @@ import java.util.Calendar
  * Pure Android Canvas renderer for the tactile stitched 4x2 Quran & Khatma Widget.
  * Mirrors RamadanWidgetRenderer's hand-sewn fabric patch aesthetic:
  * - Selectable emerald / midnight / warm amber / parchment fabric with subtle weave
- * - Double hand-sewn dashed gold embroidery stitching
- * - Current page, Madani Juz, Khatma progress bar, smart pace caption, real streak
- * - Calm period-matched Quran verse line + Friday Surah Al-Kahf tracker badge
- * - One-tap "أتممت ورد اليوم" action button
+ * - Double hand-sewn dashed gold embroidery stitching + delicate hanging crescent & star motif
+ * - Real active Khatma name, current page, total pages, Madani Juz, progress bar, pace caption & streak
+ * - RTL StaticLayout 2-line Quran verse (prevents bracket inversion/clipping!)
+ * - Surah Al-Kahf pill ONLY during Thu Maghrib -> Fri Maghrib; otherwise shows current Surah / remaining pages
  */
 object QuranWirdWidgetRenderer {
 
@@ -49,7 +53,8 @@ object QuranWirdWidgetRenderer {
     private fun buildPalette(
         bgHex: String,
         completedToday: Boolean,
-        kahfStatus: String
+        kahfStatus: String,
+        isKahfTime: Boolean
     ): Palette {
         val bg = try {
             Color.parseColor(bgHex)
@@ -73,16 +78,82 @@ object QuranWirdWidgetRenderer {
             if (isLight) Color.parseColor("#faf4e6") else Color.parseColor("#10241d")
         } else fg
 
-        val kahfBg = when (kahfStatus) {
+        val kahfBg = if (!isKahfTime) {
+            if (isLight) Color.argb(20, 16, 59, 45) else Color.argb(22, 255, 255, 255)
+        } else when (kahfStatus) {
             QuranWirdWidgetPrefs.KAHF_DONE -> gold
             QuranWirdWidgetPrefs.KAHF_READING -> if (isLight) Color.argb(42, 16, 59, 45) else Color.argb(56, 232, 196, 95)
             else -> if (isLight) Color.argb(22, 16, 59, 45) else Color.argb(28, 255, 255, 255)
         }
-        val kahfFg = if (kahfStatus == QuranWirdWidgetPrefs.KAHF_DONE) {
+        val kahfFg = if (isKahfTime && kahfStatus == QuranWirdWidgetPrefs.KAHF_DONE) {
             if (isLight) Color.parseColor("#faf4e6") else Color.parseColor("#10241d")
         } else fg
 
         return Palette(bg, isLight, fg, muted, gold, stitch, innerLine, trackBg, btnBg, btnFg, kahfBg, kahfFg)
+    }
+
+    private fun drawHangingOrnament(canvas: Canvas, centerX: Float, topY: Float, color: Int, isLight: Boolean) {
+        val alpha = if (isLight) 38 else 48
+        val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color))
+            strokeWidth = 2.4f
+            style = Paint.Style.STROKE
+        }
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color))
+            style = Paint.Style.FILL
+        }
+
+        // Left small star cord
+        val lx = centerX - 66f
+        canvas.drawLine(lx, topY, lx, topY + 42f, strokePaint)
+        canvas.drawCircle(lx, topY + 48f, 5.5f, fillPaint)
+
+        // Center shorter dot cord
+        canvas.drawLine(centerX, topY, centerX, topY + 26f, strokePaint)
+        canvas.drawCircle(centerX, topY + 32f, 4.5f, fillPaint)
+
+        // Right crescent cord
+        val rx = centerX + 62f
+        canvas.drawLine(rx, topY, rx, topY + 38f, strokePaint)
+        val crescentPath = android.graphics.Path().apply {
+            addCircle(rx, topY + 56f, 17f, android.graphics.Path.Direction.CW)
+            val cutout = android.graphics.Path().apply {
+                addCircle(rx - 7f, topY + 53f, 14f, android.graphics.Path.Direction.CW)
+            }
+            op(cutout, android.graphics.Path.Op.DIFFERENCE)
+        }
+        canvas.drawPath(crescentPath, fillPaint)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun drawRtlVerseLayout(
+        canvas: Canvas,
+        text: String,
+        paint: TextPaint,
+        maxWidth: Int,
+        rightX: Float,
+        topY: Float
+    ) {
+        val safeW = maxWidth.coerceAtLeast(120)
+        // Wrap with RLM so Quranic brackets ﴿...﴾ stay anchored symmetrically in RTL
+        val rtlText = "\u200F$text\u200F"
+        val layout = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            StaticLayout.Builder.obtain(rtlText, 0, rtlText.length, paint, safeW)
+                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                .setTextDirection(TextDirectionHeuristics.RTL)
+                .setMaxLines(2)
+                .setEllipsize(TextUtils.TruncateAt.END)
+                .setLineSpacing(2f, 1.05f)
+                .setIncludePad(true)
+                .build()
+        } else {
+            StaticLayout(rtlText, paint, safeW, Layout.Alignment.ALIGN_OPPOSITE, 1.05f, 2f, true)
+        }
+        canvas.save()
+        canvas.translate(rightX - safeW, topY)
+        layout.draw(canvas)
+        canvas.restore()
     }
 
     fun renderBitmap(
@@ -94,13 +165,14 @@ object QuranWirdWidgetRenderer {
         val snapshot = WidgetRenderHelper.loadSnapshot(context)
         val cal = Calendar.getInstance()
         val isFriday = cal.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
+        val isKahfTime = WidgetRenderHelper.isKahfWindow(cal, snapshot)
         val verse = WidgetRenderHelper.resolvePeriodVerse(cal, snapshot, state.verseOffset)
-        val p = buildPalette(state.bgHex, state.completedToday, state.kahfStatus)
+        val p = buildPalette(state.bgHex, state.completedToday, state.kahfStatus, isKahfTime)
 
         val aspect = (minWidthDp.coerceAtLeast(240).toFloat() / minHeightDp.coerceAtLeast(110).toFloat())
-            .coerceIn(1.75f, 2.85f)
+            .coerceIn(1.85f, 2.85f)
         val widthPx = 920
-        val heightPx = (widthPx / aspect).toInt().coerceIn(330, 500)
+        val heightPx = (widthPx / aspect).toInt().coerceIn(330, 460)
         val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val w = widthPx.toFloat()
@@ -133,6 +205,8 @@ object QuranWirdWidgetRenderer {
             canvas.drawLine(x, 0f, x, h, weavePaint)
             x += 12f
         }
+        // Subtle hanging crescent & star ornament matching Ramadan stitched card
+        drawHangingOrnament(canvas, w * 0.44f, 18f, p.gold, p.isLight)
         canvas.restoreToCount(saveClip)
 
         // Double hand-sewn dashed gold embroidery border
@@ -164,15 +238,19 @@ object QuranWirdWidgetRenderer {
             innerPaint
         )
 
-        // Safe content padding inside stitching
+        // Safe content padding inside stitching (tight vertical rhythm to avoid hollow space)
         val padX = 56f
-        val topY = 58f
+        val topY = 52f
 
         val bold = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         val normal = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
 
-        // Kicker (Right side in RTL)
-        val kickerText = if (isFriday) "ورد الجمعة والقرآن" else "ورد القرآن والختمة"
+        // Kicker (Right side in RTL) — real Khatma name if synced
+        val baseKicker = when {
+            state.khatmaName.isNotBlank() && state.khatmaName != "ورد القرآن والختمة" -> state.khatmaName
+            isFriday -> "ورد الجمعة والقرآن"
+            else -> "ورد القرآن والختمة"
+        }
         val kickerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = p.gold
             textSize = 26f
@@ -180,65 +258,96 @@ object QuranWirdWidgetRenderer {
             textAlign = Paint.Align.RIGHT
         }
         val streakLabel = if (state.streakDays > 0) "  ✦ ${WidgetRenderHelper.toArabicDigits(state.streakDays)}" else ""
-        canvas.drawText("$kickerText$streakLabel", w - padX, topY + 22f, kickerPaint)
+        val kickerClipped = TextUtils.ellipsize("$baseKicker$streakLabel", kickerPaint, w * 0.56f, TextUtils.TruncateAt.END).toString()
+        canvas.drawText(kickerClipped, w - padX, topY + 24f, kickerPaint)
 
         // Hero page & Juz readout (Right side)
-        val juz = WidgetRenderHelper.getJuzForPage(state.currentPage)
-        val pct = ((state.currentPage.toFloat() / 604f) * 100f).toInt().coerceIn(0, 100)
+        val safeTotal = state.totalPages.coerceAtLeast(1)
+        val safePage = state.currentPage.coerceIn(1, safeTotal)
+        val juz = WidgetRenderHelper.getJuzForPage(safePage)
+        val pct = ((safePage.toFloat() / safeTotal.toFloat()) * 100f).toInt().coerceIn(0, 100)
         val pagePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = p.fg
-            textSize = 54f
+            textSize = 58f
             typeface = bold
             textAlign = Paint.Align.RIGHT
         }
-        val pageStr = "ص ${WidgetRenderHelper.toArabicDigits(state.currentPage)}"
-        canvas.drawText(pageStr, w - padX, topY + 84f, pagePaint)
+        val pageStr = "ص ${WidgetRenderHelper.toArabicDigits(safePage)}"
+        canvas.drawText(pageStr, w - padX, topY + 90f, pagePaint)
         val pageWidth = pagePaint.measureText(pageStr)
+
+        // Quiet smart completion check dot beside the page readout when today's wird is done
+        val metaOffset = if (state.completedToday) {
+            val checkCx = w - padX - pageWidth - 24f
+            val checkCy = topY + 72f
+            canvas.drawCircle(checkCx, checkCy, 15f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = p.gold })
+            val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = if (p.isLight) Color.parseColor("#faf4e6") else Color.parseColor("#10241d")
+                style = Paint.Style.STROKE
+                strokeWidth = 4.2f
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+            }
+            val tickPath = android.graphics.Path().apply {
+                moveTo(checkCx - 7f, checkCy + 0.5f)
+                lineTo(checkCx - 1.8f, checkCy + 6f)
+                lineTo(checkCx + 7.5f, checkCy - 5.5f)
+            }
+            canvas.drawPath(tickPath, tickPaint)
+            50f
+        } else {
+            18f
+        }
 
         val metaPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = p.muted
-            textSize = 25f
+            textSize = 26f
             typeface = bold
             textAlign = Paint.Align.RIGHT
         }
         canvas.drawText(
-            "من ٦٠٤ · الجزء ${WidgetRenderHelper.toArabicDigits(juz)}",
-            w - padX - pageWidth - 18f,
-            topY + 80f,
+            "من ${WidgetRenderHelper.toArabicDigits(safeTotal)} · الجزء ${WidgetRenderHelper.toArabicDigits(juz)}",
+            w - padX - pageWidth - metaOffset,
+            topY + 84f,
             metaPaint
         )
 
-        // Complete Wird Button (Top-left pill)
-        val btnW = 248f
-        val btnH = 66f
-        val btnRect = RectF(padX, topY + 12f, padX + btnW, topY + 12f + btnH)
-        canvas.drawRoundRect(
-            btnRect,
-            btnH / 2f,
-            btnH / 2f,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = p.btnBg }
-        )
-        canvas.drawRoundRect(
-            btnRect,
-            btnH / 2f,
-            btnH / 2f,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        // Complete Wird Stitched Fabric Tag Button — hidden completely once completed today!
+        if (!state.completedToday) {
+            val btnW = 248f
+            val btnH = 66f
+            val btnRadius = 20f
+            val btnRect = RectF(padX, topY + 14f, padX + btnW, topY + 14f + btnH)
+            canvas.drawRoundRect(
+                btnRect,
+                btnRadius,
+                btnRadius,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { color = p.btnBg }
+            )
+            val tagStitchPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
-                strokeWidth = 2.5f
-                color = if (state.completedToday) p.gold else p.innerLine
+                strokeWidth = 2.6f
+                color = p.stitch
+                strokeCap = Paint.Cap.ROUND
+                pathEffect = DashPathEffect(floatArrayOf(11f, 8f), 0f)
             }
-        )
-        val btnLabel = if (state.completedToday) "أتممت اليوم ✓" else "أتممت ورد اليوم"
-        val btnTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = p.btnFg
-            textSize = 26f
-            typeface = bold
-            textAlign = Paint.Align.CENTER
+            canvas.drawRoundRect(
+                RectF(btnRect.left + 4f, btnRect.top + 4f, btnRect.right - 4f, btnRect.bottom - 4f),
+                btnRadius - 4f,
+                btnRadius - 4f,
+                tagStitchPaint
+            )
+            val btnTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = p.btnFg
+                textSize = 26f
+                typeface = bold
+                textAlign = Paint.Align.CENTER
+            }
+            canvas.drawText("أتممت ورد اليوم", btnRect.centerX(), btnRect.centerY() + 9f, btnTextPaint)
         }
-        canvas.drawText(btnLabel, btnRect.centerX(), btnRect.centerY() + 9f, btnTextPaint)
 
-        // Progress bar (full width)
-        val barTop = h * 0.48f
+        // Progress bar (full width, tighter under hero page readout)
+        val barTop = topY + 118f
         val barH = 18f
         val barRect = RectF(padX, barTop, w - padX, barTop + barH)
         canvas.drawRoundRect(
@@ -259,11 +368,11 @@ object QuranWirdWidgetRenderer {
         )
 
         // Pace caption + percentage
-        val paceLabel = WidgetRenderHelper.computeKhatmaPaceLabel(state.currentPage, state.dailyGoal)
+        val paceLabel = WidgetRenderHelper.computeKhatmaPaceLabel(safePage.coerceAtMost(604), state.dailyGoal)
         val captionY = barTop + barH + 34f
         val captionPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = p.muted
-            textSize = 23f
+            textSize = 24f
             typeface = bold
             textAlign = Paint.Align.RIGHT
         }
@@ -271,41 +380,52 @@ object QuranWirdWidgetRenderer {
 
         val pctPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = p.muted
-            textSize = 23f
+            textSize = 24f
             typeface = bold
             textAlign = Paint.Align.LEFT
         }
         canvas.drawText("${WidgetRenderHelper.toArabicDigits(pct)}٪ من الختمة", padX, captionY, pctPaint)
 
         // Hairline divider before bottom row
-        val divY = h * 0.72f
+        val divY = captionY + 24f
         canvas.drawLine(padX, divY, w - padX, divY, innerPaint)
 
-        // Friday Surah Al-Kahf pill (Bottom-left)
-        val kahfW = 224f
+        // Bottom-left stitched fabric tag: Surah Al-Kahf ONLY during Thu Maghrib -> Fri Maghrib; else current Surah / remaining pages
+        val bottomH = (h - innerInset - divY).coerceAtLeast(80f)
+        val kahfW = 228f
         val kahfH = 54f
-        val kahfTop = divY + (h - innerInset - divY - kahfH) / 2f - 4f
+        val kahfRadius = 16f
+        val kahfTop = divY + (bottomH - kahfH) / 2f
         val kahfRect = RectF(padX, kahfTop, padX + kahfW, kahfTop + kahfH)
         canvas.drawRoundRect(
             kahfRect,
-            kahfH / 2f,
-            kahfH / 2f,
+            kahfRadius,
+            kahfRadius,
             Paint(Paint.ANTI_ALIAS_FLAG).apply { color = p.kahfBg }
         )
         canvas.drawRoundRect(
-            kahfRect,
-            kahfH / 2f,
-            kahfH / 2f,
+            RectF(kahfRect.left + 3.5f, kahfRect.top + 3.5f, kahfRect.right - 3.5f, kahfRect.bottom - 3.5f),
+            kahfRadius - 3.5f,
+            kahfRadius - 3.5f,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
                 strokeWidth = 2f
-                color = if (state.kahfStatus == QuranWirdWidgetPrefs.KAHF_NOT_STARTED) p.innerLine else p.gold
+                color = if (isKahfTime && state.kahfStatus != QuranWirdWidgetPrefs.KAHF_NOT_STARTED) p.gold else p.stitch
+                strokeCap = Paint.Cap.ROUND
+                pathEffect = DashPathEffect(floatArrayOf(9f, 7f), 0f)
             }
         )
-        val kahfText = when (state.kahfStatus) {
-            QuranWirdWidgetPrefs.KAHF_DONE -> if (isFriday) "الكهف: تمت ✓" else "الكهف ✓"
-            QuranWirdWidgetPrefs.KAHF_READING -> "الكهف: جاري"
-            else -> if (isFriday) "ابدأ الكهف" else "سورة الكهف"
+        val remainingPages = (safeTotal - safePage).coerceAtLeast(0)
+        val pillText = if (isKahfTime) {
+            when (state.kahfStatus) {
+                QuranWirdWidgetPrefs.KAHF_DONE -> "الكهف: تمت ✓"
+                QuranWirdWidgetPrefs.KAHF_READING -> "الكهف: جاري"
+                else -> "ابدأ الكهف"
+            }
+        } else if (state.surahName.isNotBlank()) {
+            "سورة ${state.surahName}"
+        } else {
+            "متبقي ${WidgetRenderHelper.toArabicDigits(remainingPages)} ص"
         }
         val kahfPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = p.kahfFg
@@ -313,27 +433,34 @@ object QuranWirdWidgetRenderer {
             typeface = bold
             textAlign = Paint.Align.CENTER
         }
-        canvas.drawText(kahfText, kahfRect.centerX(), kahfRect.centerY() + 8f, kahfPaint)
+        val pillSafe = TextUtils.ellipsize(pillText, kahfPaint, kahfW - 24f, TextUtils.TruncateAt.END).toString()
+        canvas.drawText(pillSafe, kahfRect.centerX(), kahfRect.centerY() + 8f, kahfPaint)
 
-        // Calm period-matched Quran verse (Bottom-right, ellipsized cleanly)
+        // Calm period-matched Quran verse rendered cleanly via RTL StaticLayout (zero bracket reversal!)
         val verseRight = w - padX
-        val verseMaxW = (verseRight - (kahfRect.right + 24f)).coerceAtLeast(180f)
+        val verseMaxW = (verseRight - (kahfRect.right + 26f)).toInt().coerceAtLeast(220)
+        val verseHeaderY = divY + 28f
         val verseHeaderPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = p.gold
-            textSize = 20f
+            textSize = 21f
             typeface = bold
             textAlign = Paint.Align.RIGHT
         }
-        canvas.drawText("${verse.periodLabel} · ${verse.reference}", verseRight, kahfTop + 16f, verseHeaderPaint)
+        canvas.drawText("${verse.periodLabel} · ${verse.reference}", verseRight, verseHeaderY, verseHeaderPaint)
 
         val verseBodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = p.fg
             textSize = 24f
             typeface = normal
-            textAlign = Paint.Align.RIGHT
         }
-        val ellipsized = TextUtils.ellipsize(verse.text, verseBodyPaint, verseMaxW, TextUtils.TruncateAt.END).toString()
-        canvas.drawText(ellipsized, verseRight, kahfTop + 48f, verseBodyPaint)
+        drawRtlVerseLayout(
+            canvas = canvas,
+            text = verse.text,
+            paint = verseBodyPaint,
+            maxWidth = verseMaxW,
+            rightX = verseRight,
+            topY = verseHeaderY + 8f
+        )
 
         return bitmap
     }

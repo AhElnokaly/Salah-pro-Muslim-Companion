@@ -75,6 +75,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".ring.CallEndSummaryReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".plugins.ApkDownloadReceiver"
             android:exported="true">
             <intent-filter>

@@ -305,27 +305,6 @@ export const DashboardBanners: React.FC<DashboardBannersProps> = ({
         </div>
       )}
 
-      {/* Last 10 Days of Ramadan Focus Card */}
-      {hijri.month === 9 && hijri.day >= 21 && (
-        <div className="bg-surface-card p-4 rounded-card border border-gold/35 space-y-2 shadow-sm">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <h3 className="text-xs sm:text-sm font-bold text-gold-text">العشر الأواخر من رمضان المبارك</h3>
-            </div>
-            {hijri.day % 2 === 1 && (
-              <span className="bg-gold text-surface-page text-[11px] font-bold px-2.5 py-0.5 rounded-full">
-                ليلة مرجوة
-              </span>
-            )}
-          </div>
-          <p className="text-xs text-text-secondary font-medium leading-relaxed">
-            {hijri.day % 2 === 1
-              ? 'هذه الليلة من الليالي الوترية المرجوة لليلة القدر المباركة — أكثر من الدعاء "اللهم إنك عفو تحب العفو فاعف عني" والقيام.'
-              : 'شمر واجتهد في قيام الليل والطاعات ففي هذه الليالي المباركة ليلة القدر خير من ألف شهر.'}
-          </p>
-        </div>
-      )}
-
       {/* Sacred Hours Banner */}
       {dashboardSections.sacredHours && (
         <SacredHoursBanner

@@ -38,7 +38,9 @@ import { useDashboardClockFace } from '../hooks/useDashboardClockFace';
 import { useDashboardEvents } from '../hooks/useDashboardEvents';
 import { exportDashboardBackup } from '../utils/dashboardBackup';
 import { BackdropType } from './MosqueBackdrop';
-import FridayMode from './FridayMode';
+import { OccasionTriggerBar } from './occasions/OccasionTriggerBar';
+import { SmartOccasionModal } from './occasions/SmartOccasionModal';
+import { useSmartOccasions } from './occasions/useSmartOccasions';
 import FeatureDiscoveryWidget from './FeatureDiscoveryWidget';
 import { PinnedFavoriteWidget } from './PinnedFavoriteWidget';
 import WeeklyProgressCard from './WeeklyProgressCard';
@@ -111,6 +113,7 @@ export default function Dashboard({
   const [showDuhaQuickLog, setShowDuhaQuickLog] = useState<boolean>(false);
   const [showNightPrayersQuickLog, setShowNightPrayersQuickLog] = useState<boolean>(false);
   const [showNafilahModal, setShowNafilahModal] = useState<boolean>(false);
+  const [showOccasionModal, setShowOccasionModal] = useState<boolean>(false);
   const [dashboardSections, setDashboardSections] = useState<Record<DashboardSectionId, boolean>>(() => getDashboardSectionsConfig());
   const [appModal, setAppModal] = useState<{ message: string; variant: AppModalVariant } | null>(null);
   const [futurePrayerWarning, setFuturePrayerWarning] = useState<PrayerName | null>(null);
@@ -127,7 +130,6 @@ export default function Dashboard({
     next,
     timeRemainingStr,
     progressPercent,
-    isFridayWindow,
     currentBackdropKey,
     activeCardGradient,
   } = useDashboardTimeAndPrayers({ settings });
@@ -331,6 +333,17 @@ export default function Dashboard({
     setAppModal,
   });
 
+  const smartOccasions = useSmartOccasions({
+    now,
+    todayStr,
+    hijri,
+    times,
+    hijriOffset: settings.hijriOffset,
+    fastingLogs,
+    isTodayFasted: todayFast.fasted,
+    voluntaryPrayerLogs,
+  });
+
   const blockSharedProps = useDashboardBlockSharedProps({
     hijri,
     gregorianClean,
@@ -392,6 +405,16 @@ export default function Dashboard({
         setFuturePrayerWarning={setFuturePrayerWarning}
         setSelectedPrayerToLog={setSelectedPrayerToLog}
       />
+
+      {/* Unified Smart Occasion Trigger Bar (Eid, Arafah, Ramadan/Taraweeh, Friday, Dhul Hijjah, Fasting) */}
+      {smartOccasions.primaryOccasion && (
+        <OccasionTriggerBar
+          primary={smartOccasions.primaryOccasion}
+          secondaryCount={smartOccasions.occasions.length - 1}
+          secondaryLabel={smartOccasions.secondaryOccasion?.shortLabel}
+          onOpen={() => setShowOccasionModal(true)}
+        />
+      )}
 
       {/* Dashboard Banners & Notifications (Seasonal, Sacred Hours, GPS alerts) */}
       <DashboardBanners
@@ -491,13 +514,6 @@ export default function Dashboard({
         />
       )}
 
-      {isFridayWindow && (
-        <FridayMode 
-          settings={settings} 
-          onNavigateTab={(tab) => setActiveTab && setActiveTab(tab as DashboardTab)} 
-        />
-      )}
-
       {/* Unified Footer Daily Context Card (Custom Duas + Active Nudge) */}
       <DashboardDailyShortcuts
         toArabicNumbers={toArabicNumbers}
@@ -541,6 +557,46 @@ export default function Dashboard({
           </div>
         </div>
       )}
+
+      {/* Unified Smart Occasion Bottom-Sheet / Modal */}
+      <SmartOccasionModal
+        isOpen={showOccasionModal}
+        onClose={() => setShowOccasionModal(false)}
+        occasions={smartOccasions.occasions}
+        now={now}
+        todayStr={todayStr}
+        hijri={hijri}
+        times={times}
+        isTodayFasted={todayFast.fasted}
+        onToggleTodayFasting={toggleFasting}
+        voluntaryPrayerLogs={voluntaryPrayerLogs}
+        onLogNafilah={(key, rakahs) => handleUpdateNafilah(key, rakahs)}
+        khatmat={khatmat}
+        onQuickAddQuranPage={setQuranSessions ? () => handleQuickAddQuranPages(1) : undefined}
+        onNavigateTab={(tab) => setActiveTab && setActiveTab(tab as DashboardTab)}
+        fridayChecklist={smartOccasions.fridayState.checklist}
+        onToggleFridayCheck={smartOccasions.fridayState.handleToggleCheck}
+        fridaySalawatCount={smartOccasions.fridayState.salawatCount}
+        fridaySalawatGoal={smartOccasions.fridayState.salawatGoal}
+        setFridaySalawatGoal={smartOccasions.fridayState.setSalawatGoal}
+        onIncrementFridaySalawat={smartOccasions.fridayState.handleIncrementSalawat}
+        onResetFridaySalawat={smartOccasions.fridayState.handleResetSalawat}
+        fridaySoundEnabled={smartOccasions.fridayState.soundEnabled}
+        onToggleFridaySound={smartOccasions.fridayState.toggleSound}
+        fridayCompletedCount={smartOccasions.fridayState.completedCount}
+        fridayTotalCount={smartOccasions.fridayState.totalCount}
+        fridayIsHourOfAcceptance={smartOccasions.fridayState.isHourOfAcceptanceTime}
+        fridayIsAfternoonPhase={smartOccasions.fridayState.isAfternoonPhase}
+        fridayMinutesUntilMaghrib={smartOccasions.fridayState.minutesUntilMaghrib}
+        eidChecklist={smartOccasions.eidChecklist}
+        onToggleEidCheck={smartOccasions.handleToggleEidCheck}
+        dhulHijjahChecklist={smartOccasions.dhulHijjahChecklist}
+        onToggleDhulHijjahCheck={smartOccasions.handleToggleDhulHijjahCheck}
+        takbeerCount={smartOccasions.takbeerCount}
+        onIncrementTakbeer={smartOccasions.handleIncrementTakbeer}
+        onResetTakbeer={smartOccasions.handleResetTakbeer}
+        shawwalFastedCount={smartOccasions.shawwalFastedCount}
+      />
 
       {/* All Dashboard Modals & Quick Log Dialogs */}
       <DashboardModalsContainer

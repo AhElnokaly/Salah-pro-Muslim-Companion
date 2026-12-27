@@ -45,10 +45,11 @@ class AthanBootReceiver : BroadcastReceiver() {
     private fun restoreKhushuState(context: Context) {
         try {
             if (KhushuRestoreReceiver.isKhushuActive(context)) {
-                val remainingMins = KhushuRestoreReceiver.getRemainingMinutes(context)
-                if (remainingMins > 0) {
-                    Log.d(TAG, "Khushu mode still active after boot, rescheduling restore in $remainingMins minutes")
-                    KhushuRestoreReceiver.scheduleRestoreAlarm(context, remainingMins)
+                val endAtMs = KhushuRestoreReceiver.getEndAtMs(context)
+                val now = System.currentTimeMillis()
+                if (endAtMs > now) {
+                    Log.d(TAG, "Khushu mode still active after boot, rescheduling restore at $endAtMs")
+                    KhushuRestoreReceiver.scheduleRestoreAlarmAtSafely(context, endAtMs)
                 } else {
                     Log.d(TAG, "Khushu mode expired during reboot, restoring original sound state via FGS")
                     KhushuAudioService.startRestore(context, source = "boot_expired")

@@ -628,8 +628,8 @@ class AthanAlarmReceiver : BroadcastReceiver() {
                     Log.w(TAG, "Failed logging AUDIO_ERROR", e)
                 }
 
-                // If notification posting failed and autoKhushu was requested, activate immediately as safe fallback
-                if (autoKhushu && !isKhushuActive) {
+                // If notification posting failed and autoKhushu was requested, activate/extend immediately as safe fallback
+                if (autoKhushu) {
                     KhushuAudioService.startActivate(
                         context = context,
                         mode = khushuMode,

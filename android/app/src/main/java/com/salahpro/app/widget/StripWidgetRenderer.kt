@@ -34,10 +34,12 @@ object StripWidgetRenderer {
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.salah_strip_widget_layout)
         val s = WidgetRenderHelper.loadSnapshot(context)
-        val explicitMode = WidgetAppearancePrefs.resolveEffectiveThemeMode(context, appWidgetId, s)
-        val p = SalahWidgetLookRenderer.paletteFor(explicitMode == WidgetThemeMode.NIGHT || explicitMode == WidgetThemeMode.PERIOD)
-        val controlFill = if (p.isDark) 0xFF103338.toInt() else 0xFFE2F0EB.toInt()
-        val doneSoftFill = if (p.isDark) 0xFF0E3C35.toInt() else 0xFFD9F0E8.toInt()
+        val intervalState = NextPrayerProgressWidgetRenderer.resolveIntervalState(s)
+        val sky = NextPrayerProgressWidgetRenderer.skyPaletteFor(intervalState.currentKey)
+        val doneSoftFill = if (sky.isBrightSky) 0x240F2233 else 0x30FFFFFF
+        val primaryBtnBg = if (sky.isBrightSky) 0xFF0B4F7A.toInt() else sky.crest
+        val primaryBtnFg = if (sky.isBrightSky) 0xFFFFFFFF.toInt() else 0xFF0B1123.toInt()
+        val trackColor = if (sky.isBrightSky) 0x2E0F2233 else 0x38FFFFFF
 
         val minWidthDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) ?: 0
         val minHeightDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) ?: 0
@@ -45,19 +47,22 @@ object StripWidgetRenderer {
         val isNarrow = minWidthDp in 1..268
         val showProgress = s.showProgressBar && (minHeightDp == 0 || minHeightDp >= 68)
 
-        // Emerald/Mint Day/Night card surface matching Look A & Look B
-        val stripSurface = WidgetSurfaceRenderer.roundedSurface(
+        // Live 5-stop Sky's Palette surface harmonizing with Progress Bar & Compact Countdown
+        val stripSurface = NextPrayerProgressWidgetRenderer.renderSkyGradientSurface(
             widthPx = 640,
             heightPx = 152,
             radiusPx = 42f,
-            fillColor = p.panelColor,
-            strokeColor = p.dividerColor,
-            strokeWidthPx = 2.5f
+            sky = sky,
+            diagonal = false
         )
         views.setImageViewBitmap(R.id.strip_surface_bg, stripSurface)
 
-        // Intentional click targets only
+        // Intentional click targets only (tapping prayer title when prayed toggles/undoes!)
         views.setOnClickPendingIntent(R.id.strip_info_box, appLaunchIntent)
+        views.setOnClickPendingIntent(
+            R.id.strip_prayer_title,
+            if (s.isCurrentPrayed) markPrayedIntent else appLaunchIntent
+        )
         views.setOnClickPendingIntent(R.id.strip_mark_prayed_btn, markPrayedIntent)
         views.setOnClickPendingIntent(R.id.strip_khushu_btn, khushuIntent)
         views.setOnClickPendingIntent(R.id.strip_refresh_btn, refreshIntent)
@@ -66,94 +71,85 @@ object StripWidgetRenderer {
         views.setViewVisibility(R.id.strip_accent_icon, if (isVeryNarrow) View.GONE else View.VISIBLE)
         val heroKey = if (s.isCountUp) s.currentObligatoryPrayer.lowercase() else s.activePrayer.lowercase()
         views.setImageViewResource(R.id.strip_accent_icon, resolvePrayerIconRes(heroKey))
-        views.setInt(R.id.strip_accent_icon, "setColorFilter", p.accentText)
+        views.setInt(R.id.strip_accent_icon, "setColorFilter", sky.accent)
 
-        // Title & time (count-up aware)
+        // Title & time (count-up aware) + smart completion check indicator
         val titleText = if (s.isCountUp && s.currentPrayerDisplayLabel.isNotBlank()) {
             s.currentPrayerDisplayLabel
         } else {
             s.nextPrayerShortTitle
         }
         views.setTextViewText(R.id.strip_prayer_title, titleText)
-        views.setTextColor(R.id.strip_prayer_title, p.primaryText)
+        views.setTextColor(R.id.strip_prayer_title, sky.ink)
+        views.setViewVisibility(R.id.strip_prayed_check_icon, if (s.isCurrentPrayed) View.VISIBLE else View.GONE)
+        if (s.isCurrentPrayed) {
+            views.setInt(R.id.strip_prayed_check_icon, "setColorFilter", primaryBtnBg)
+        }
 
         val nextShort = s.nextPrayerShortTitle.removePrefix("صلاة ").trim().ifEmpty { s.nextPrayerShortTitle }
         val metaText = if (s.isCountUp) "$nextShort ${s.nextPrayerTime}" else s.nextPrayerTime
         views.setViewVisibility(R.id.strip_prayer_time, if (isNarrow) View.GONE else View.VISIBLE)
         views.setTextViewText(R.id.strip_prayer_time, metaText)
-        views.setTextColor(R.id.strip_prayer_time, if (s.isCountUp) p.secondaryText else p.goldText)
+        views.setTextColor(R.id.strip_prayer_time, if (s.isCountUp) sky.mutedInk else sky.accent)
 
-        val timerColor = if (s.isCountUp) p.accentText else p.secondaryText
-        views.setTextColor(R.id.strip_remaining_text, timerColor)
-        views.setTextColor(R.id.strip_chronometer, if (s.isCountUp) p.accentText else p.primaryText)
+        views.setTextColor(R.id.strip_remaining_text, sky.mutedInk)
+        views.setTextColor(R.id.strip_chronometer, sky.ink)
         bindTimer(views, s, isNarrow)
 
-        // Signature Glowing Emerald Progress Seam matching Look A & Look B
+        // Luminous Sky Progress Seam
         views.setViewVisibility(R.id.strip_progress_bar_img, if (showProgress) View.VISIBLE else View.GONE)
         if (showProgress) {
             val pbBmp = SalahWidgetLookRenderer.buildProgressSeamBitmap(
                 widthPx = 480,
                 heightPx = 14,
                 progressPercent = s.progressPercent,
-                panelColor = p.panelColor,
-                trackColor = p.progressTrack,
-                fillColor = p.accentFill,
-                glowColor = p.accentGlow,
+                panelColor = 0x00000000,
+                trackColor = trackColor,
+                fillColor = sky.accent,
+                glowColor = sky.crest,
                 isRtl = true
             )
             views.setImageViewBitmap(R.id.strip_progress_bar_img, pbBmp)
         }
 
-        // Primary Action: Mark Prayed
-        val markFill = if (s.isCurrentPrayed) doneSoftFill else p.accentFill
-        val markStroke = if (s.isCurrentPrayed) p.accentText else p.accentFill
-        val markFg = if (s.isCurrentPrayed) p.activeCellTitle else p.onAccentFg
-        val markBmp = WidgetSurfaceRenderer.roundedSurface(
-            widthPx = 156,
-            heightPx = 68,
-            radiusPx = 22f,
-            fillColor = markFill,
-            strokeColor = markStroke,
-            strokeWidthPx = 2f
-        )
-        views.setImageViewBitmap(R.id.strip_mark_prayed_btn_bg, markBmp)
-        views.setTextViewText(R.id.strip_mark_prayed_btn_text, if (s.isCurrentPrayed) "تم ✓" else "توثيق")
-        views.setTextColor(R.id.strip_mark_prayed_btn_text, markFg)
+        // Primary Action: Mark Prayed (hidden cleanly once prayed — undo via prayer title or app)
+        if (s.isCurrentPrayed) {
+            views.setViewVisibility(R.id.strip_mark_prayed_btn, View.GONE)
+        } else {
+            views.setViewVisibility(R.id.strip_mark_prayed_btn, View.VISIBLE)
+            val markBmp = WidgetSurfaceRenderer.roundedSurface(
+                widthPx = 156,
+                heightPx = 68,
+                radiusPx = 20f,
+                fillColor = primaryBtnBg
+            )
+            views.setImageViewBitmap(R.id.strip_mark_prayed_btn_bg, markBmp)
+            views.setTextViewText(R.id.strip_mark_prayed_btn_text, "توثيق")
+            views.setTextColor(R.id.strip_mark_prayed_btn_text, primaryBtnFg)
+        }
 
-        // Optional Action: Khushu Toggle
+        // Optional Action: Khushu Toggle (calm borderless translucent tonal fill)
         val showKhushu = s.showKhushuBtn && !isNarrow
         views.setViewVisibility(R.id.strip_khushu_btn, if (showKhushu) View.VISIBLE else View.GONE)
         if (showKhushu) {
             val isKhushuActive = KhushuRestoreReceiver.isKhushuActive(context)
-            val khushuFill = if (isKhushuActive) doneSoftFill else controlFill
-            val khushuStroke = if (isKhushuActive) p.accentText else p.dividerColor
-            val khushuFg = if (isKhushuActive) p.activeCellTitle else p.secondaryBtnText
+            val khushuFill = if (isKhushuActive) doneSoftFill else sky.controlBg
             val khushuBmp = WidgetSurfaceRenderer.roundedSurface(
                 widthPx = 136,
                 heightPx = 68,
-                radiusPx = 22f,
-                fillColor = khushuFill,
-                strokeColor = khushuStroke,
-                strokeWidthPx = 2f
+                radiusPx = 20f,
+                fillColor = khushuFill
             )
             views.setImageViewBitmap(R.id.strip_khushu_btn_bg, khushuBmp)
             views.setTextViewText(R.id.strip_khushu_btn_text, if (isKhushuActive) "نشط" else "خشوع")
-            views.setTextColor(R.id.strip_khushu_btn_text, khushuFg)
+            views.setTextColor(R.id.strip_khushu_btn_text, if (isKhushuActive) sky.accent else sky.ink)
         }
 
-        // Optional Action: Refresh
+        // Optional Action: Refresh (borderless floating minimal glyph with full 36dp hitbox)
         views.setViewVisibility(R.id.strip_refresh_btn, if (isVeryNarrow) View.GONE else View.VISIBLE)
         if (!isVeryNarrow) {
-            val refreshBmp = WidgetSurfaceRenderer.roundedSurface(
-                widthPx = 64,
-                heightPx = 64,
-                radiusPx = 32f,
-                fillColor = controlFill,
-                strokeColor = p.dividerColor,
-                strokeWidthPx = 2f
-            )
-            views.setImageViewBitmap(R.id.strip_refresh_btn_bg, refreshBmp)
-            views.setInt(R.id.strip_refresh_icon, "setColorFilter", p.primaryText)
+            views.setViewVisibility(R.id.strip_refresh_btn_bg, View.GONE)
+            views.setInt(R.id.strip_refresh_icon, "setColorFilter", sky.ink)
         }
 
         return views

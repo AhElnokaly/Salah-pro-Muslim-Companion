@@ -137,7 +137,10 @@ object KhushuOverlapSuitePolicy {
         val timeMs: Long,
         val ringerMode: Int,
         val interruptionFilter: Int,
-        val source: String
+        val source: String,
+        val ringVolume: Int = -1,
+        val ringMaxVolume: Int = -1,
+        val ringMuted: Boolean? = null
     )
 
     data class JudgeInput(
@@ -507,6 +510,41 @@ object KhushuOverlapSuitePolicy {
         RINGER_MODE_VIBRATE -> "VIBRATE(1)"
         RINGER_MODE_NORMAL -> "NORMAL(2)"
         else -> "UNKNOWN($mode)"
+    }
+
+    data class CleanupMatchResult(
+        val matched: Boolean,
+        val filterMatches: Boolean,
+        val dndPermissionMissing: Boolean
+    )
+
+    /**
+     * Problem 3: Cleanup MUST NOT pass when DND permission was revoked mid-test.
+     * - Unconditionally requires actualFilter == expectedFilter.
+     * - Fails if !hasDndPermission when the test required DND permission or filter does not match.
+     */
+    fun evaluateCleanupMatch(
+        isActiveAfter: Boolean,
+        hasPendingAlarmAfter: Boolean,
+        actualRinger: Int,
+        expectedRinger: Int,
+        actualFilter: Int,
+        expectedFilter: Int,
+        hasDndPermission: Boolean,
+        testRequiresDnd: Boolean = false
+    ): CleanupMatchResult {
+        val filterMatches = actualFilter == expectedFilter
+        val dndMissing = !hasDndPermission && (!filterMatches || testRequiresDnd)
+        val matched = !isActiveAfter &&
+            !hasPendingAlarmAfter &&
+            actualRinger == expectedRinger &&
+            filterMatches &&
+            !dndMissing
+        return CleanupMatchResult(
+            matched = matched,
+            filterMatches = filterMatches,
+            dndPermissionMissing = dndMissing
+        )
     }
 
     fun filterLabel(filter: Int): String = when (filter) {

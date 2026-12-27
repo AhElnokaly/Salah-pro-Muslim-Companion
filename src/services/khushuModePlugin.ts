@@ -15,6 +15,7 @@ export interface KhushuStatusResult {
   remainingSeconds: number;
   hasPermission: boolean;
   activatedAt?: number;
+  endAtMs?: number;
   hasPendingRestoreAlarm?: boolean;
   ringerMode?: number;
   interruptionFilter?: number;
@@ -42,6 +43,9 @@ export interface OverlapSuiteSnapshot {
   interruptionFilter: number;
   ringerLabel?: string;
   filterLabel?: string;
+  ringVolume?: number;
+  ringMaxVolume?: number;
+  ringMuted?: boolean;
 }
 
 export interface OverlapSuiteBoundSlot {
@@ -69,6 +73,9 @@ export interface OverlapSuiteActivationRecord {
   result: string;
   ringerAfter?: number;
   filterAfter?: number;
+  ringVolume?: number;
+  ringMaxVolume?: number;
+  ringMuted?: boolean;
 }
 
 export interface OverlapSuiteRestoreRecord {
@@ -87,14 +94,22 @@ export interface OverlapSuiteFilterSample {
   ringerMode: number;
   interruptionFilter: number;
   source: string;
+  ringVolume?: number;
+  ringMaxVolume?: number;
+  ringMuted?: boolean;
 }
 
 export interface OverlapSuiteCleanupRecord {
   executedRealRestore?: boolean;
+  forcedPreTestState?: boolean;
+  dndPermissionGranted?: boolean;
   preTestRinger?: number;
   preTestFilter?: number;
   afterRinger?: number;
   afterFilter?: number;
+  afterRingVolume?: number;
+  afterRingMaxVolume?: number;
+  afterRingMuted?: boolean;
   isActiveCleared?: boolean;
   pendingAlarmCleared?: boolean;
   matchesPreTest?: boolean;
@@ -196,7 +211,9 @@ export interface KhushuModePluginInterface {
     active: boolean;
     mode: KhushuModeType;
     durationMinutes: number;
+    endAtMs?: number;
     alreadyActive?: boolean;
+    extended?: boolean;
   }>;
   deactivate(): Promise<KhushuDeactivateResult>;
   getStatus(): Promise<KhushuStatusResult>;
@@ -247,32 +264,41 @@ class KhushuModeWebFallback implements KhushuModePluginInterface {
     active: boolean;
     mode: KhushuModeType;
     durationMinutes: number;
+    endAtMs?: number;
     alreadyActive?: boolean;
+    extended?: boolean;
   }> {
     if (khushuPluginBridgeForTesting?.activate) {
       return khushuPluginBridgeForTesting.activate(options);
     }
     const state = this.getState();
     if (state.active && state.activatedAt > 0) {
+      const endAtMs = state.activatedAt + state.durationMinutes * 60_000;
       return {
         active: true,
         mode: state.mode,
         durationMinutes: state.durationMinutes,
+        endAtMs,
         alreadyActive: true,
+        extended: false,
       };
     }
+    const now = Date.now();
+    const durationMinutes = options.durationMinutes || 30;
     const newState = {
       active: true,
       mode: options.mode || 'silent',
-      durationMinutes: options.durationMinutes || 30,
-      activatedAt: Date.now(),
+      durationMinutes,
+      activatedAt: now,
     };
     safeSetJSON(this.STORAGE_KEY, newState);
     return {
       active: true,
       mode: newState.mode,
       durationMinutes: newState.durationMinutes,
+      endAtMs: now + durationMinutes * 60_000,
       alreadyActive: false,
+      extended: false,
     };
   }
 

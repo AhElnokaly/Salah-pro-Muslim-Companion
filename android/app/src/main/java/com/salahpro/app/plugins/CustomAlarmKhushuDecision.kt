@@ -48,29 +48,21 @@ object CustomAlarmKhushuDecision {
             )
         }
 
-        if (input.isKhushuAlreadyActive) {
-            return DecisionResult(
-                shouldScheduleKhushu = false,
-                isImmediate = false,
-                delayMs = 0L,
-                isEstimated = false,
-                logEvent = "KHUSHU_ALREADY_ACTIVE",
-                reason = "already_active_ignore_duplicate"
-            )
-        }
+        val isOverlapExtend = input.isKhushuAlreadyActive
 
         val cleanSound = input.soundType.lowercase().trim()
         val isSilentOrVibrate = cleanSound == "silent" || cleanSound == "vibrate"
         val isNotificationOnly = input.notifyMode.lowercase().trim() == "notification"
 
         if (isSilentOrVibrate || isNotificationOnly) {
+            val baseReason = if (isSilentOrVibrate) "silent_or_vibrate_sound" else "notification_only_mode"
             return DecisionResult(
                 shouldScheduleKhushu = true,
                 isImmediate = true,
                 delayMs = 0L,
                 isEstimated = false,
                 logEvent = "KHUSHU_ACTIVATED",
-                reason = if (isSilentOrVibrate) "silent_or_vibrate_sound" else "notification_only_mode"
+                reason = if (isOverlapExtend) "extend_active_$baseReason" else baseReason
             )
         }
 
@@ -83,7 +75,7 @@ object CustomAlarmKhushuDecision {
                 delayMs = FALLBACK_ERROR_DELAY_MS,
                 isEstimated = true,
                 logEvent = "AUDIO_ERROR",
-                reason = "duration_unmeasured_fallback_5s"
+                reason = if (isOverlapExtend) "extend_active_duration_unmeasured_fallback_5s" else "duration_unmeasured_fallback_5s"
             )
         }
 
@@ -94,7 +86,7 @@ object CustomAlarmKhushuDecision {
             delayMs = delay,
             isEstimated = true,
             logEvent = "KHUSHU_DEFERRED",
-            reason = "awaiting_sound_completion"
+            reason = if (isOverlapExtend) "extend_active_awaiting_sound_completion" else "awaiting_sound_completion"
         )
     }
 

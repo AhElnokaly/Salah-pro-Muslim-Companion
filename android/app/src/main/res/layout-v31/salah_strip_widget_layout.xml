@@ -40,8 +40,9 @@
                 android:contentDescription="@null"
                 android:src="@drawable/ic_widget_prayer_sun" />
 
-            <!-- Prayer Name + Meta / Countdown or Count-Up -->
+            <!-- Prayer Name + Meta / Countdown or Count-Up (Intentional tap target) -->
             <LinearLayout
+                android:id="@+id/strip_info_box"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
@@ -64,6 +65,16 @@
                         android:textColor="#F2F7F6"
                         android:textSize="13sp"
                         android:textStyle="bold" />
+
+                    <ImageView
+                        android:id="@+id/strip_prayed_check_icon"
+                        android:layout_width="13dp"
+                        android:layout_height="13dp"
+                        android:layout_marginStart="5dp"
+                        android:contentDescription="تمت الصلاة"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_widget_check"
+                        android:visibility="gone" />
 
                     <TextView
                         android:id="@+id/strip_prayer_time"

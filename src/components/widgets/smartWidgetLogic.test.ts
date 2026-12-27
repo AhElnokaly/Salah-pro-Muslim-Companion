@@ -6,10 +6,12 @@ import {
   computeRealPrayerStreak,
   cycleKahfStatus,
   getJuzForPage,
+  isKahfWindow,
   resolvePeriodQuranVerse,
   resolveSmartDailyAction,
   resolveSolarIsDay,
 } from './smartWidgetLogic';
+import { getSkyPaletteForPeriod, SKY_PERIOD_PALETTES } from './nextPrayerProgressLogic';
 
 const BASE_TIMES = {
   Fajr: '05:00',
@@ -134,5 +136,27 @@ describe('smartWidgetLogic', () => {
     assert.equal(cycleKahfStatus('not_started'), 'reading');
     assert.equal(cycleKahfStatus('reading'), 'done');
     assert.equal(cycleKahfStatus('done'), 'not_started');
+  });
+
+  it('isKahfWindow is true only from Thursday Maghrib through Friday before Maghrib', () => {
+    // 2026-05-07 is Thursday, 2026-05-08 is Friday, 2026-05-09 is Saturday
+    assert.equal(isKahfWindow(new Date(2026, 4, 7, 17, 59, 0), BASE_TIMES), false);
+    assert.equal(isKahfWindow(new Date(2026, 4, 7, 18, 0, 0), BASE_TIMES), true);
+    assert.equal(isKahfWindow(new Date(2026, 4, 8, 10, 0, 0), BASE_TIMES), true);
+    assert.equal(isKahfWindow(new Date(2026, 4, 8, 17, 59, 0), BASE_TIMES), true);
+    assert.equal(isKahfWindow(new Date(2026, 4, 8, 18, 0, 0), BASE_TIMES), false);
+    assert.equal(isKahfWindow(new Date(2026, 4, 9, 10, 0, 0), BASE_TIMES), false);
+  });
+
+  it('getSkyPaletteForPeriod returns 5-stop Sky palettes for all 7 periods and Ramadan', () => {
+    for (const key of ['fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha', 'midnight', 'ramadan_fast', 'ramadan_night']) {
+      const p = SKY_PERIOD_PALETTES[key];
+      assert.ok(p, `Missing sky palette for ${key}`);
+      assert.equal(p.stops.length, 5, `${key} should have 5 sky stops`);
+    }
+    assert.equal(getSkyPaletteForPeriod('sunrise').isBrightSky, true);
+    assert.equal(getSkyPaletteForPeriod('dhuhr').isBrightSky, true);
+    assert.equal(getSkyPaletteForPeriod('jumuah').stops[0], SKY_PERIOD_PALETTES.dhuhr.stops[0]);
+    assert.equal(getSkyPaletteForPeriod('maghrib').isBrightSky, false);
   });
 });

@@ -1425,10 +1425,40 @@ class AthanAlarmPlugin : Plugin() {
                 com.salahpro.app.widget.WidgetRenderHelper.applyAppYesterdayIsha(context, prayedYesterdayDateKey, yesterdayIshaPrayed)
             }
 
-            prefs.edit()
+            val editor = prefs.edit()
                 .putString("widget_data_json", merged)
                 .putString("widget_city_name", cityName)
-                .apply()
+
+            val hasActiveKhatma = dataObj.optBoolean("quran_wird_has_active", false)
+            if (hasActiveKhatma || dataObj.has("quran_wird_page")) {
+                val qTotal = dataObj.optInt("quran_wird_total_pages", 604).coerceAtLeast(1)
+                val qPage = dataObj.optInt("quran_wird_page", 1).coerceIn(1, qTotal)
+                val qGoal = dataObj.optInt("quran_wird_daily_goal", 4).coerceAtLeast(1)
+                val qName = dataObj.optString("quran_wird_name", "")
+                val qSurah = dataObj.optString("quran_wird_surah", "")
+                val qStreak = if (dataObj.has("quran_wird_streak_days")) dataObj.optInt("quran_wird_streak_days", 0) else -1
+                val qDone = if (dataObj.has("quran_wird_completed")) dataObj.optBoolean("quran_wird_completed", false) else null
+
+                editor.putInt("quran_wird_page", qPage)
+                editor.putInt("quran_wird_total_pages", qTotal)
+                editor.putInt("quran_wird_daily_goal", qGoal)
+                if (qName.isNotBlank()) editor.putString("quran_wird_name", qName)
+                if (qSurah.isNotBlank()) editor.putString("quran_wird_surah", qSurah)
+                if (qStreak >= 0) editor.putInt("quran_wird_streak_days", qStreak)
+                if (qDone != null) editor.putBoolean("quran_wird_completed", qDone)
+
+                com.salahpro.app.widget.QuranWirdWidgetPrefs.syncFromAppKhatma(
+                    context = context,
+                    page = qPage,
+                    totalPages = qTotal,
+                    dailyGoal = qGoal,
+                    khatmaName = qName,
+                    surahName = qSurah,
+                    streakDays = if (qStreak >= 0) qStreak else null,
+                    completedToday = qDone
+                )
+            }
+            editor.apply()
 
             com.salahpro.app.widget.WidgetRenderHelper.updateAllHemmatyWidgets(context)
         }

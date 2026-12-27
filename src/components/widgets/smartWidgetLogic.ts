@@ -116,6 +116,24 @@ export function resolveSmartDailyAction(
   };
 }
 
+/**
+ * Returns true during the blessed Sunnah window for Surah Al-Kahf:
+ * Thursday at/after Maghrib through Friday before Maghrib.
+ */
+export function isKahfWindow(
+  now: Date,
+  prayerTimes: PrayerTimes | Record<string, string>
+): boolean {
+  const pt = (prayerTimes || {}) as Record<string, string>;
+  const day = now.getDay(); // 4 = Thursday, 5 = Friday
+  if (day !== 4 && day !== 5) return false;
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const mMin = pt.Maghrib ? parseTimeToMinutes(pt.Maghrib) : 1080;
+  if (!Number.isFinite(mMin)) return day === 5;
+  if (day === 4) return nowMin >= mMin;
+  return nowMin < mMin;
+}
+
 function formatClockMMSS(totalSeconds: number): string {
   const clamped = Math.max(0, Math.floor(totalSeconds));
   const h = Math.floor(clamped / 3600);
