@@ -57,7 +57,7 @@ class AthanForegroundService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val stopRunnable = Runnable {
         Log.d(TAG, "Athan timeout reached, stopping service")
-        stopAthanAndSelf("timeout")
+        stopAthanAndSelf("timeout", "timeout")
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -65,7 +65,7 @@ class AthanForegroundService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP_ATHAN) {
             Log.d(TAG, "User requested to stop athan")
-            stopAthanAndSelf("user_stop")
+            stopAthanAndSelf("user_stop", "legacy_stop_action")
             return START_NOT_STICKY
         }
 
@@ -478,7 +478,7 @@ class AthanForegroundService : Service() {
         }
     }
 
-    private fun stopAthanAndSelf(reason: String = "user_stop") {
+    private fun stopAthanAndSelf(reason: String = "user_stop", stopSource: String = reason) {
         if (isServiceRunning) {
             AthanAlarmPlugin.logNativeEvent(
                 applicationContext,
@@ -501,6 +501,15 @@ class AthanForegroundService : Service() {
                     stage = "native_mp_stop",
                     timeMs = nowMs,
                     details = "track=$activeRingTrack, prayer=$activeRingPrayer, reason=$reason, elapsedMs=$elapsedMs, playId=$activePlayId"
+                )
+                KhushuOverlapSuiteStore.recordAthanStage(
+                    context = applicationContext,
+                    alarmId = activeRingAlarmId,
+                    prayerKey = activeRingPrayer,
+                    stage = "native_mp_stop",
+                    timeMs = nowMs,
+                    stopReason = reason,
+                    stopSource = stopSource
                 )
             }
         } catch (_: Exception) {}
@@ -530,7 +539,7 @@ class AthanForegroundService : Service() {
     }
 
     override fun onDestroy() {
-        stopAthanAndSelf("user_stop")
+        stopAthanAndSelf("user_stop", "service_destroyed")
         super.onDestroy()
     }
 }

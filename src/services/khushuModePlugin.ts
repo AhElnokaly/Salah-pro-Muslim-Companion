@@ -71,6 +71,7 @@ export interface OverlapSuiteActivationRecord {
   durationMinutes: number;
   savedOriginalRinger: number | null;
   savedOriginalFilter: number | null;
+  ringerUntouchedForDnd?: boolean;
   result: string;
   ringerAfter?: number;
   filterAfter?: number;
@@ -144,6 +145,9 @@ export interface OverlapSuiteTestRecord {
   laterEndMs?: number;
   athanStartMs?: number;
   athanCompleteMs?: number;
+  athanStopMs?: number;
+  athanStopReason?: string;
+  athanStopSource?: string;
   activations?: OverlapSuiteActivationRecord[];
   restores?: OverlapSuiteRestoreRecord[];
   filterSamples?: OverlapSuiteFilterSample[];

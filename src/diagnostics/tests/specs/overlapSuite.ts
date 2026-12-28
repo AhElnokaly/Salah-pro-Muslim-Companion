@@ -284,8 +284,12 @@ export function formatOverlapSuiteReport(
           )
       );
     }
+    const stopPart =
+      rec.athanStopMs && rec.athanStopMs > 0
+        ? ` | stop=${fmtTime(rec.athanStopMs)} (reason=${rec.athanStopReason || 'n/a'}, source=${rec.athanStopSource || 'n/a'})`
+        : '';
     lines.push(
-      `الأذان: start=${fmtTime(rec.athanStartMs)} | complete=${fmtTime(rec.athanCompleteMs)}`
+      `الأذان: start=${fmtTime(rec.athanStartMs)} | complete=${fmtTime(rec.athanCompleteMs)}${stopPart}`
     );
     lines.push(
       `النهايات المتوقعة: end1=${fmtTime(rec.expectedFirstEndMs)} | end2=${fmtTime(rec.expectedSecondEndMs)} | laterEnd=${fmtTime(rec.laterEndMs)}`
@@ -297,9 +301,11 @@ export function formatOverlapSuiteReport(
     if (rec.activations && rec.activations.length > 0) {
       lines.push(`التفعيلات (${rec.activations.length}):`);
       for (const a of rec.activations) {
+        const untouchedPart =
+          a.ringerUntouchedForDnd !== undefined ? `, ringerUntouched=${a.ringerUntouchedForDnd}` : '';
         lines.push(
           `  - [${fmtTime(a.timeMs)}] source=${a.source}, mode=${a.mode}, dur=${a.durationMinutes}m, result=${a.result}, ` +
-            `savedOrigRinger=${a.savedOriginalRinger ?? 'null'}, savedOrigFilter=${a.savedOriginalFilter ?? 'null'}, ` +
+            `savedOrigRinger=${a.savedOriginalRinger ?? 'null'}, savedOrigFilter=${a.savedOriginalFilter ?? 'null'}${untouchedPart}, ` +
             `after=(${formatRingerLabel(a.ringerAfter)}, ${formatFilterLabel(a.filterAfter)})` +
             fmtRingVolume(a.ringVolume, a.ringMaxVolume, a.ringMuted)
         );

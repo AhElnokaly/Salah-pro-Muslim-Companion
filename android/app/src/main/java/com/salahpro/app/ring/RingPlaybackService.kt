@@ -72,6 +72,7 @@ class RingPlaybackService : Service() {
         const val EXTRA_SOUND_SOURCE_SLOT = "extra_ring_sound_source_slot"
         const val EXTRA_STOP_REASON = "extra_ring_stop_reason"
         const val EXTRA_FROM_USER = "extra_ring_from_user"
+        const val EXTRA_STOP_SOURCE = "extra_ring_stop_source"
 
         const val SOURCE_KIND_SILENT = "silent"
         const val SOURCE_KIND_SYSTEM_ALARM = "system_alarm"
@@ -125,11 +126,19 @@ class RingPlaybackService : Service() {
             }
         }
 
-        fun buildStopIntent(context: Context, reason: String, fromUser: Boolean = false): Intent {
+        fun buildStopIntent(
+            context: Context,
+            reason: String,
+            fromUser: Boolean = false,
+            stopSource: String = ""
+        ): Intent {
             return Intent(context, RingPlaybackService::class.java).apply {
                 action = ACTION_STOP_PLAYBACK
                 putExtra(EXTRA_STOP_REASON, reason)
                 putExtra(EXTRA_FROM_USER, fromUser)
+                if (stopSource.isNotBlank()) {
+                    putExtra(EXTRA_STOP_SOURCE, stopSource)
+                }
             }
         }
 
@@ -231,7 +240,7 @@ class RingPlaybackService : Service() {
                 val stoppedReqId = activeRequestId
                 val stoppedPlayId = activePlayId
                 val wasActive = stoppedReqId.isNotEmpty() && !activeTerminalLogged
-                stopActivePlayer("shutdown")
+                stopActivePlayer("shutdown", "shutdown")
                 if (wasActive && stoppedPlayId > 0L) {
                     playbackListener?.onPlaybackCompleted(stoppedReqId, stoppedPlayId, "shutdown")
                 }
@@ -240,7 +249,9 @@ class RingPlaybackService : Service() {
             ACTION_STOP_PLAYBACK -> {
                 val reason = intent.getStringExtra(EXTRA_STOP_REASON) ?: "stopped"
                 val fromUser = intent.getBooleanExtra(EXTRA_FROM_USER, false)
-                stopActivePlayer(reason)
+                val stopSource = intent.getStringExtra(EXTRA_STOP_SOURCE)?.takeIf { it.isNotBlank() }
+                    ?: if (fromUser) "notification_stop" else if (reason == "user_stop") "ui_stop" else reason
+                stopActivePlayer(reason, stopSource)
                 if (fromUser) {
                     RingCoordinator.stopCurrent(applicationContext, reason)
                 }
@@ -276,7 +287,7 @@ class RingPlaybackService : Service() {
         val soundSourceSlot = intent.getStringExtra(EXTRA_SOUND_SOURCE_SLOT) ?: ""
 
         // Stop any previous player cleanly without terminating the foreground service
-        stopActivePlayer("preempted_restart")
+        stopActivePlayer("preempted_restart", "preempted_restart")
 
         val prayerLogKey = RingDiagLogFormatter.resolvePrayerLogKey(prayerKey, isFajr, alarmType)
         val alarmId = RingDiagLogFormatter.resolveAlarmId(prayerKey, triggerId, requestId)
@@ -671,7 +682,7 @@ class RingPlaybackService : Service() {
         fadeRunnable = null
     }
 
-    private fun stopActivePlayer(reason: String) {
+    private fun stopActivePlayer(reason: String, stopSource: String = reason) {
         cancelFadeIn()
         val mp = mediaPlayer
         val wasPlaying = try {
@@ -702,6 +713,17 @@ class RingPlaybackService : Service() {
                         requestId = activeRequestId
                     )
                 )
+                if (activeAlarmType == "athan") {
+                    com.salahpro.app.plugins.KhushuOverlapSuiteStore.recordAthanStage(
+                        context = applicationContext,
+                        alarmId = activeAlarmId.ifEmpty { activeRequestId },
+                        prayerKey = activePrayerLogKey,
+                        stage = "native_mp_stop",
+                        timeMs = nowMs,
+                        stopReason = reason,
+                        stopSource = stopSource
+                    )
+                }
             } catch (_: Exception) {}
             if (activePlaybackStarted) {
                 writeAthanLastPlayIfAthan(
@@ -900,7 +922,7 @@ class RingPlaybackService : Service() {
         }
         val openPendingIntent = PendingIntent.getActivity(this, 0, openAppIntent, pendingFlags)
 
-        val stopIntent = buildStopIntent(this, reason = "user_stop", fromUser = true)
+        val stopIntent = buildStopIntent(this, reason = "user_stop", fromUser = true, stopSource = "notification_stop")
         val stopPendingIntent = PendingIntent.getService(this, 1, stopIntent, pendingFlags)
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
@@ -939,7 +961,7 @@ class RingPlaybackService : Service() {
         }
         val openAppPendingIntent = PendingIntent.getActivity(this, 0, openAppIntent, pendingFlags)
 
-        val stopIntent = buildStopIntent(this, reason = "user_stop", fromUser = true)
+        val stopIntent = buildStopIntent(this, reason = "user_stop", fromUser = true, stopSource = "notification_stop")
         val stopPendingIntent = PendingIntent.getService(this, 1, stopIntent, pendingFlags)
 
         val contentTitle = if (title.startsWith("حان الآن وقت صلاة")) {
@@ -1251,7 +1273,7 @@ class RingPlaybackService : Service() {
         val playId = activePlayId
         val wasUnexpected = reqId.isNotEmpty() && !activeTerminalLogged && playId > 0L
         val wasStartedBeforeDestroy = activePlaybackStarted
-        stopActivePlayer("service_destroyed")
+        stopActivePlayer("service_destroyed", "service_destroyed")
         stopCallModeMonitoring()
         try {
             callModeExecutor.shutdownNow()

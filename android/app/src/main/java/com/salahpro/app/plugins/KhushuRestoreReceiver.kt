@@ -715,7 +715,8 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
                         savedOriginalFilter = savedOrigFilter,
                         result = result.name,
                         ringerAfter = appliedRinger,
-                        filterAfter = appliedFilter
+                        filterAfter = appliedFilter,
+                        ringerUntouchedForDnd = effectiveSkipRinger
                     )
                 }
             } catch (_: Exception) {}

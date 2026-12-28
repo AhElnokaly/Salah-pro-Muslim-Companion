@@ -156,6 +156,9 @@ object KhushuOverlapSuitePolicy {
         val callDetectedReason: String? = null,
         val athanStartMs: Long? = null,
         val athanCompleteMs: Long? = null,
+        val athanStopMs: Long? = null,
+        val athanStopReason: String? = null,
+        val athanStopSource: String? = null,
         val activations: List<ActivationRecord> = emptyList(),
         val restores: List<RestoreRecord> = emptyList(),
         val filterSamples: List<FilterSample> = emptyList(),
@@ -167,8 +170,36 @@ object KhushuOverlapSuitePolicy {
     data class JudgeOutcome(
         val verdict: OverlapVerdict,
         val brokenConditions: List<String>,
-        val summary: String
+        val summary: String,
+        val ringerCheckSkippedForActiveDnd: Boolean = false
     )
+
+    private val USER_ATHAN_STOP_REASONS = setOf(
+        "user_stop",
+        "user_stop_notification",
+        "user_stop_custom"
+    )
+    private val USER_ATHAN_STOP_SOURCES = setOf(
+        "notification_stop",
+        "ui_stop",
+        "legacy_stop_action"
+    )
+    private val NON_USER_ATHAN_STOP_SOURCES = setOf(
+        "service_destroyed",
+        "shutdown",
+        "timeout",
+        "error",
+        "preempted_restart",
+        "completed"
+    )
+
+    fun isUserAthanStop(reason: String?, source: String?): Boolean {
+        val cleanSource = source?.trim()?.lowercase().orEmpty()
+        val cleanReason = reason?.trim()?.lowercase().orEmpty()
+        if (cleanSource in NON_USER_ATHAN_STOP_SOURCES) return false
+        if (cleanSource in USER_ATHAN_STOP_SOURCES) return true
+        return cleanSource.isEmpty() && cleanReason in USER_ATHAN_STOP_REASONS
+    }
 
     /**
      * Decision #9: Cellular or VoIP call audio modes without requiring READ_PHONE_STATE.
@@ -420,10 +451,26 @@ object KhushuOverlapSuitePolicy {
             )
         }
 
+        val athanCompleted = input.athanCompleteMs != null && input.athanCompleteMs > 0L
+        if (!athanCompleted && isUserAthanStop(input.athanStopReason, input.athanStopSource)) {
+            val stopReason = input.athanStopReason?.takeIf { it.isNotBlank() } ?: "user_stop"
+            val stopSource = input.athanStopSource?.takeIf { it.isNotBlank() } ?: "unknown"
+            return JudgeOutcome(
+                verdict = OverlapVerdict.INVALID,
+                brokenConditions = listOf("athan_stopped_by_user (reason=$stopReason, source=$stopSource)"),
+                summary = "أوقف المستخدم الأذان يدوياً أثناء الاختبار (reason=$stopReason, source=$stopSource)."
+            )
+        }
+
         val broken = mutableListOf<String>()
 
-        // 1. Final ringer & interruption filter equal judgeSnapshot (pre-first-activation snapshot)
-        if (input.finalRinger != input.judgeSnapshotRinger) {
+        // 1. Final ringer & interruption filter equal judgeSnapshot (pre-first-activation snapshot).
+        //    In T4, DND stays active at judge time and some devices (e.g. One UI) report ringerMode=SILENT(0)
+        //    under active DND while Khushu leaves ringer untouched (Decision #3). Skip ringer comparison while
+        //    DND is still active; keep filter check strict.
+        val skipRingerCheckForActiveDnd =
+            input.testId == OverlapTestId.T4 && isDndActiveFilter(input.finalFilter)
+        if (!skipRingerCheckForActiveDnd && input.finalRinger != input.judgeSnapshotRinger) {
             broken.add("final_ringer_mismatch (expected=${input.judgeSnapshotRinger}, actual=${input.finalRinger})")
         }
         if (input.finalFilter != input.judgeSnapshotFilter) {
@@ -476,21 +523,34 @@ object KhushuOverlapSuitePolicy {
         if (input.athanStartMs == null || input.athanStartMs <= 0L) {
             broken.add("missing_athan_start")
         }
-        if (input.athanCompleteMs == null || input.athanCompleteMs <= 0L) {
-            broken.add("missing_athan_complete")
+        if (!athanCompleted) {
+            val stopDetail = if (!input.athanStopReason.isNullOrBlank() || !input.athanStopSource.isNullOrBlank()) {
+                " (stopReason=${input.athanStopReason ?: ""}, stopSource=${input.athanStopSource ?: ""})"
+            } else {
+                ""
+            }
+            broken.add("missing_athan_complete$stopDetail")
+        }
+
+        val dndRingerNote = if (skipRingerCheckForActiveDnd) {
+            " (تم تخطي فحص ringerMode أثناء تفعيل DND)"
+        } else {
+            ""
         }
 
         return if (broken.isEmpty()) {
             JudgeOutcome(
                 verdict = OverlapVerdict.PASS,
                 brokenConditions = emptyList(),
-                summary = "نجحت جميع شروط الاختبار (${input.testId.name})."
+                summary = "نجحت جميع شروط الاختبار (${input.testId.name})$dndRingerNote.",
+                ringerCheckSkippedForActiveDnd = skipRingerCheckForActiveDnd
             )
         } else {
             JudgeOutcome(
                 verdict = OverlapVerdict.FAIL,
                 brokenConditions = broken,
-                summary = "فشل ${input.testId.name}: ${broken.joinToString("; ")}"
+                summary = "فشل ${input.testId.name}: ${broken.joinToString("; ")}$dndRingerNote",
+                ringerCheckSkippedForActiveDnd = skipRingerCheckForActiveDnd
             )
         }
     }

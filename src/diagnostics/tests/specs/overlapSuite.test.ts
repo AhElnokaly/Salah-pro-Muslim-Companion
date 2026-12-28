@@ -210,3 +210,38 @@ test('formatOverlapSuiteReport handles empty state and full records with T2/T4 n
   assert.ok(report.includes('source=t4_app_set_dnd'));
   assert.ok(report.includes('عينات الصوت والفلتر (1):'));
 });
+
+test('formatOverlapSuiteReport prints athan stop reason/source and ringerUntouched flag', () => {
+  const report = formatOverlapSuiteReport([
+    {
+      suiteId: 'overlap_stop',
+      testId: 'T4',
+      verdict: 'INVALID',
+      brokenConditions: ['athan_stopped_by_user (reason=user_stop, source=notification_stop)'],
+      summary: 'أوقف المستخدم الأذان يدوياً',
+      commitHash: 'def5678',
+      recordedAtMs: min(30),
+      athanStartMs: min(10),
+      athanStopMs: min(11),
+      athanStopReason: 'user_stop',
+      athanStopSource: 'notification_stop',
+      activations: [
+        {
+          source: 'native_deferred_custom_alarm:asr_iqama',
+          timeMs: min(15),
+          mode: 'dnd',
+          durationMinutes: 15,
+          savedOriginalRinger: 0,
+          savedOriginalFilter: 2,
+          ringerUntouchedForDnd: true,
+          result: 'ACTIVATED',
+          ringerAfter: 0,
+          filterAfter: 4,
+        },
+      ],
+    },
+  ]);
+
+  assert.ok(report.includes('reason=user_stop, source=notification_stop'));
+  assert.ok(report.includes('ringerUntouched=true'));
+});

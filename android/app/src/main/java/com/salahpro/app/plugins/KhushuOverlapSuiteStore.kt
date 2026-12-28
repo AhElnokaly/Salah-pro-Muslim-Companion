@@ -237,7 +237,8 @@ object KhushuOverlapSuiteStore {
         savedOriginalFilter: Int?,
         result: String,
         ringerAfter: Int,
-        filterAfter: Int
+        filterAfter: Int,
+        ringerUntouchedForDnd: Boolean = false
     ) {
         if (!isRunning(context)) return
         val nowMs = System.currentTimeMillis()
@@ -257,6 +258,7 @@ object KhushuOverlapSuiteStore {
                 put("durationMinutes", durationMinutes)
                 put("savedOriginalRinger", savedOriginalRinger ?: JSONObject.NULL)
                 put("savedOriginalFilter", savedOriginalFilter ?: JSONObject.NULL)
+                put("ringerUntouchedForDnd", ringerUntouchedForDnd)
                 put("result", result)
                 put("ringerAfter", ringerAfter)
                 put("filterAfter", filterAfter)
@@ -386,10 +388,12 @@ object KhushuOverlapSuiteStore {
         alarmId: String,
         prayerKey: String,
         stage: String,
-        timeMs: Long
+        timeMs: Long,
+        stopReason: String = "",
+        stopSource: String = ""
     ) {
         if (!isRunning(context)) return
-        if (stage != "native_mp_start" && stage != "native_mp_complete") return
+        if (stage != "native_mp_start" && stage != "native_mp_complete" && stage != "native_mp_stop") return
         synchronized(lock) {
             val state = loadState(context) ?: return
             if (state.optString("status") != "RUNNING") return
@@ -413,6 +417,11 @@ object KhushuOverlapSuiteStore {
                 } else if (stage == "native_mp_complete") {
                     activeTest.put("athanCompleteMs", timeMs)
                     activeTest.put("athanCompleteAlarmId", alarmId)
+                } else if (stage == "native_mp_stop" && activeTest.optLong("athanStopMs", 0L) <= 0L) {
+                    activeTest.put("athanStopMs", timeMs)
+                    activeTest.put("athanStopAlarmId", alarmId)
+                    activeTest.put("athanStopReason", stopReason)
+                    activeTest.put("athanStopSource", stopSource)
                 }
                 state.put("activeTest", activeTest)
                 saveState(context, state)

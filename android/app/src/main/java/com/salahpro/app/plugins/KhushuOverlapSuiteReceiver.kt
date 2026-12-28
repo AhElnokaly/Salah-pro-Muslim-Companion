@@ -885,12 +885,21 @@ class KhushuOverlapSuiteReceiver : BroadcastReceiver() {
         ): JSONObject {
             val preTest = activeTest.optJSONObject("preTestSnapshot")
             val judgeSnap = activeTest.optJSONObject("preFirstActivationSnapshot") ?: preTest
+            val testIdStr = activeTest.optString("testId")
+            val skipRingerForActiveDnd = testIdStr == KhushuOverlapSuitePolicy.OverlapTestId.T4.name &&
+                KhushuOverlapSuitePolicy.isDndActiveFilter(finalFilter)
             val expectedVsActual = JSONArray().apply {
                 put(JSONObject().apply {
                     put("parameter", "finalRingerMode")
-                    put("expected", judgeSnap?.optInt("ringerMode", -1) ?: -1)
-                    put("actual", finalRinger)
-                    put("match", judgeSnap != null && finalRinger == judgeSnap.optInt("ringerMode", -1))
+                    if (skipRingerForActiveDnd) {
+                        put("expected", "skipped_under_active_dnd (preFirst=${judgeSnap?.optInt("ringerMode", -1) ?: -1})")
+                        put("actual", finalRinger)
+                        put("match", true)
+                    } else {
+                        put("expected", judgeSnap?.optInt("ringerMode", -1) ?: -1)
+                        put("actual", finalRinger)
+                        put("match", judgeSnap != null && finalRinger == judgeSnap.optInt("ringerMode", -1))
+                    }
                 })
                 put(JSONObject().apply {
                     put("parameter", "finalInterruptionFilter")
@@ -912,14 +921,18 @@ class KhushuOverlapSuiteReceiver : BroadcastReceiver() {
                     put("expected", "start+complete")
                     val s = activeTest.optLong("athanStartMs", 0L)
                     val c = activeTest.optLong("athanCompleteMs", 0L)
-                    put("actual", "start=$s, complete=$c")
+                    val stopMs = activeTest.optLong("athanStopMs", 0L)
+                    val stopReason = activeTest.optString("athanStopReason", "")
+                    val stopSource = activeTest.optString("athanStopSource", "")
+                    val stopPart = if (stopMs > 0L) ", stop=$stopMs($stopReason/$stopSource)" else ""
+                    put("actual", "start=$s, complete=$c$stopPart")
                     put("match", s > 0L && c > 0L)
                 })
             }
 
             return JSONObject().apply {
                 put("suiteId", suiteId)
-                put("testId", activeTest.optString("testId"))
+                put("testId", testIdStr)
                 put("verdict", verdict.name)
                 put("brokenConditions", JSONArray(brokenConditions))
                 put("summary", summary)
@@ -936,6 +949,12 @@ class KhushuOverlapSuiteReceiver : BroadcastReceiver() {
                 put("laterEndMs", activeTest.optLong("laterEndMs", 0L))
                 put("athanStartMs", activeTest.optLong("athanStartMs", 0L))
                 put("athanCompleteMs", activeTest.optLong("athanCompleteMs", 0L))
+                val athanStopMs = activeTest.optLong("athanStopMs", 0L)
+                if (athanStopMs > 0L) {
+                    put("athanStopMs", athanStopMs)
+                    put("athanStopReason", activeTest.optString("athanStopReason", ""))
+                    put("athanStopSource", activeTest.optString("athanStopSource", ""))
+                }
                 put("activations", activeTest.optJSONArray("activations") ?: JSONArray())
                 put("restores", activeTest.optJSONArray("restores") ?: JSONArray())
                 put("filterSamples", activeTest.optJSONArray("filterSamples") ?: JSONArray())
@@ -1228,6 +1247,9 @@ class KhushuOverlapSuiteReceiver : BroadcastReceiver() {
                     } else null,
                     athanStartMs = latestActive.optLong("athanStartMs", 0L).takeIf { it > 0L },
                     athanCompleteMs = latestActive.optLong("athanCompleteMs", 0L).takeIf { it > 0L },
+                    athanStopMs = latestActive.optLong("athanStopMs", 0L).takeIf { it > 0L },
+                    athanStopReason = latestActive.optString("athanStopReason", "").takeIf { it.isNotBlank() },
+                    athanStopSource = latestActive.optString("athanStopSource", "").takeIf { it.isNotBlank() },
                     activations = activationsList,
                     restores = restoresList,
                     filterSamples = samplesList,

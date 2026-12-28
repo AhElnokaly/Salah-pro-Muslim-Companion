@@ -507,4 +507,147 @@ class KhushuOverlapSuitePolicyTest {
         assertEquals(KhushuOverlapSuitePolicy.OverlapVerdict.INVALID, outcome.verdict)
         assertEquals(listOf("in_call"), outcome.brokenConditions)
     }
+
+    @Test
+    fun problem1_athanUserStopIsInvalid_whileSystemStopRemainsFail() {
+        assertTrue(KhushuOverlapSuitePolicy.isUserAthanStop("user_stop", "notification_stop"))
+        assertTrue(KhushuOverlapSuitePolicy.isUserAthanStop("user_stop", "ui_stop"))
+        assertTrue(KhushuOverlapSuitePolicy.isUserAthanStop("user_stop", "legacy_stop_action"))
+        assertFalse(KhushuOverlapSuitePolicy.isUserAthanStop("user_stop", "service_destroyed"))
+        assertFalse(KhushuOverlapSuitePolicy.isUserAthanStop("timeout", "timeout"))
+        assertFalse(KhushuOverlapSuitePolicy.isUserAthanStop("shutdown", "shutdown"))
+
+        val laterEnd = baseMs + 20L * 60_000L
+        val userStopped = KhushuOverlapSuitePolicy.judge(
+            KhushuOverlapSuitePolicy.JudgeInput(
+                testId = KhushuOverlapSuitePolicy.OverlapTestId.T1,
+                judgeSnapshotRinger = KhushuOverlapSuitePolicy.RINGER_MODE_NORMAL,
+                judgeSnapshotFilter = KhushuOverlapSuitePolicy.INTERRUPTION_FILTER_ALL,
+                finalRinger = KhushuOverlapSuitePolicy.RINGER_MODE_NORMAL,
+                finalFilter = KhushuOverlapSuitePolicy.INTERRUPTION_FILTER_ALL,
+                laterEndMs = laterEnd,
+                hasRebooted = false,
+                hasPackageReplaced = false,
+                hasCallDetected = false,
+                athanStartMs = baseMs + 60_000L,
+                athanCompleteMs = null,
+                athanStopMs = baseMs + 90_000L,
+                athanStopReason = "user_stop",
+                athanStopSource = "notification_stop",
+                restores = listOf(
+                    KhushuOverlapSuitePolicy.RestoreRecord(
+                        timeMs = laterEnd + 5_000L,
+                        source = "alarm",
+                        beforeRinger = 0,
+                        beforeFilter = 4,
+                        afterRinger = 2,
+                        afterFilter = 1,
+                        verified = true
+                    )
+                )
+            )
+        )
+        assertEquals(KhushuOverlapSuitePolicy.OverlapVerdict.INVALID, userStopped.verdict)
+        assertTrue(userStopped.brokenConditions.any { it.contains("athan_stopped_by_user") && it.contains("notification_stop") })
+
+        val osKilled = KhushuOverlapSuitePolicy.judge(
+            KhushuOverlapSuitePolicy.JudgeInput(
+                testId = KhushuOverlapSuitePolicy.OverlapTestId.T1,
+                judgeSnapshotRinger = KhushuOverlapSuitePolicy.RINGER_MODE_NORMAL,
+                judgeSnapshotFilter = KhushuOverlapSuitePolicy.INTERRUPTION_FILTER_ALL,
+                finalRinger = KhushuOverlapSuitePolicy.RINGER_MODE_NORMAL,
+                finalFilter = KhushuOverlapSuitePolicy.INTERRUPTION_FILTER_ALL,
+                laterEndMs = laterEnd,
+                hasRebooted = false,
+                hasPackageReplaced = false,
+                hasCallDetected = false,
+                athanStartMs = baseMs + 60_000L,
+                athanCompleteMs = null,
+                athanStopMs = baseMs + 90_000L,
+                athanStopReason = "user_stop",
+                athanStopSource = "service_destroyed",
+                restores = listOf(
+                    KhushuOverlapSuitePolicy.RestoreRecord(
+                        timeMs = laterEnd + 5_000L,
+                        source = "alarm",
+                        beforeRinger = 0,
+                        beforeFilter = 4,
+                        afterRinger = 2,
+                        afterFilter = 1,
+                        verified = true
+                    )
+                )
+            )
+        )
+        assertEquals(KhushuOverlapSuitePolicy.OverlapVerdict.FAIL, osKilled.verdict)
+        assertTrue(osKilled.brokenConditions.any { it.startsWith("missing_athan_complete") && it.contains("service_destroyed") })
+    }
+
+    @Test
+    fun problem2_t4SkipsRingerMismatchWhileDndActive_butStillEnforcesFilterAndNonDndRinger() {
+        val laterEnd = baseMs + 20L * 60_000L
+        val passUnderDnd = KhushuOverlapSuitePolicy.judge(
+            KhushuOverlapSuitePolicy.JudgeInput(
+                testId = KhushuOverlapSuitePolicy.OverlapTestId.T4,
+                judgeSnapshotRinger = KhushuOverlapSuitePolicy.RINGER_MODE_NORMAL,
+                judgeSnapshotFilter = KhushuOverlapSuitePolicy.INTERRUPTION_FILTER_PRIORITY,
+                finalRinger = KhushuOverlapSuitePolicy.RINGER_MODE_SILENT,
+                finalFilter = KhushuOverlapSuitePolicy.INTERRUPTION_FILTER_PRIORITY,
+                laterEndMs = laterEnd,
+                hasRebooted = false,
+                hasPackageReplaced = false,
+                hasCallDetected = false,
+                athanStartMs = baseMs + 60_000L,
+                athanCompleteMs = baseMs + 180_000L,
+                restores = listOf(
+                    KhushuOverlapSuitePolicy.RestoreRecord(
+                        timeMs = laterEnd + 5_000L,
+                        source = "alarm",
+                        beforeRinger = 0,
+                        beforeFilter = 4,
+                        afterRinger = 0,
+                        afterFilter = 2,
+                        verified = true
+                    )
+                ),
+                dndActiveFromMs = baseMs,
+                dndActiveUntilMs = laterEnd,
+                dndExpectedFilter = KhushuOverlapSuitePolicy.INTERRUPTION_FILTER_PRIORITY
+            )
+        )
+        assertEquals(KhushuOverlapSuitePolicy.OverlapVerdict.PASS, passUnderDnd.verdict)
+        assertTrue(passUnderDnd.ringerCheckSkippedForActiveDnd)
+
+        // If DND is OFF at judge time in T4, both filter mismatch and ringer mismatch MUST fail.
+        val failDndOff = KhushuOverlapSuitePolicy.judge(
+            KhushuOverlapSuitePolicy.JudgeInput(
+                testId = KhushuOverlapSuitePolicy.OverlapTestId.T4,
+                judgeSnapshotRinger = KhushuOverlapSuitePolicy.RINGER_MODE_NORMAL,
+                judgeSnapshotFilter = KhushuOverlapSuitePolicy.INTERRUPTION_FILTER_PRIORITY,
+                finalRinger = KhushuOverlapSuitePolicy.RINGER_MODE_SILENT,
+                finalFilter = KhushuOverlapSuitePolicy.INTERRUPTION_FILTER_ALL,
+                laterEndMs = laterEnd,
+                hasRebooted = false,
+                hasPackageReplaced = false,
+                hasCallDetected = false,
+                athanStartMs = baseMs + 60_000L,
+                athanCompleteMs = baseMs + 180_000L,
+                restores = listOf(
+                    KhushuOverlapSuitePolicy.RestoreRecord(
+                        timeMs = laterEnd + 5_000L,
+                        source = "alarm",
+                        beforeRinger = 0,
+                        beforeFilter = 4,
+                        afterRinger = 0,
+                        afterFilter = 1,
+                        verified = false
+                    )
+                )
+            )
+        )
+        assertEquals(KhushuOverlapSuitePolicy.OverlapVerdict.FAIL, failDndOff.verdict)
+        assertFalse(failDndOff.ringerCheckSkippedForActiveDnd)
+        assertTrue(failDndOff.brokenConditions.any { it.startsWith("final_filter_mismatch") })
+        assertTrue(failDndOff.brokenConditions.any { it.startsWith("final_ringer_mismatch") })
+    }
 }

@@ -741,6 +741,22 @@ class KhushuAudioService : Service() {
         // 2. Allow a brief settle delay so One UI finishes DND transition before writing ringerMode
         handler.postDelayed({
             try {
+                val preForceRinger = try { am?.ringerMode ?: -1 } catch (_: Exception) { -1 }
+                val preForceFilter = try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        nm?.currentInterruptionFilter ?: -1
+                    } else -1
+                } catch (_: Exception) { -1 }
+                if (KhushuOverlapSuiteStore.isRunning(appContext)) {
+                    KhushuOverlapSuiteStore.recordFilterSample(
+                        appContext,
+                        preForceRinger,
+                        preForceFilter,
+                        "force_fgs_after_dnd_off_before_ringer:$source",
+                        allowDuringCleanup = true
+                    )
+                }
+
                 if (am != null && am.ringerMode != targetRinger) {
                     try {
                         am.ringerMode = targetRinger
@@ -765,7 +781,7 @@ class KhushuAudioService : Service() {
                     AthanAlarmPlugin.logNativeEvent(
                         appContext,
                         "KHUSHU_FORCE_AUDIO_STATE",
-                        "source=$source, verified=$verified, targetRinger=$targetRinger, actualRinger=$actualRinger, targetFilter=$targetFilter, actualFilter=$actualFilter, dndGranted=$dndGranted, $stateLog",
+                        "source=$source, verified=$verified, preForceRinger=$preForceRinger, preForceFilter=$preForceFilter, targetRinger=$targetRinger, actualRinger=$actualRinger, targetFilter=$targetFilter, actualFilter=$actualFilter, dndGranted=$dndGranted, $stateLog",
                         if (errors.isEmpty()) null else errors.joinToString("; ")
                     )
                 } catch (_: Exception) {}
