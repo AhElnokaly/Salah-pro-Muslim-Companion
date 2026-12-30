@@ -1035,7 +1035,7 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                     nm?.currentInterruptionFilter ?: -1
                 } else -1
-            } else -1
+            } catch (_: Exception) { -1 }
             val beforeVolRing = try { audioManager?.getStreamVolume(AudioManager.STREAM_RING) ?: -1 } catch (_: Exception) { -1 }
             val obsSuiteRunning = KhushuOverlapSuiteStore.isRunning(context)
             val obsBeforeRinger = if (obsSuiteRunning) liveBeforeRinger else -1

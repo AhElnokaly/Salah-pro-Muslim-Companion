@@ -18,11 +18,23 @@ export interface ReleaseNote {
 
 export const RELEASE_HISTORY: ReleaseNote[] = [
   {
+    version: '2.3.1',
+    buildNumber: 231,
+    date: '30 ديسمبر 2026',
+    title: 'إصلاح بناء أندرويد واستقرار استعادة وضع الخشوع',
+    isCurrent: true,
+    highlights: [
+      { category: 'fix', text: 'إصلاح خطأ ترجمة Kotlin في استقبال استعادة وضع الخشوع (KhushuRestoreReceiver) لإتمام بناء APK بنجاح' },
+      { category: 'improvement', text: 'تحسين موثوقية استعادة وضع الرنين وعدم الإزعاج بعد انتهاء وضع الخشوع وإعادة المحاولات المحدودة' },
+      { category: 'improvement', text: 'تحديث حزمة اختبارات تداخل وضع الخشوع ودعم تشغيل كل اختبار منفرداً مع تقارير أوضح' }
+    ]
+  },
+  {
     version: '2.3.0',
     buildNumber: 230,
     date: '27 ديسمبر 2026',
     title: 'معاينات مطابقة للويدجيت، طور القمر في العريض، مزامنة الختمة الحقيقية، وتطوير ويدجيت الذكر ورمضان',
-    isCurrent: true,
+    isCurrent: false,
     highlights: [
       { category: 'feature', text: 'إضافة معاينات دقيقة ومطابقة للواقع لجميع ويدجيتات الشاشة الرئيسية في منتقي أندرويد وOne UI (وداعاً للمربعات البيضاء أو النصوص المتداخلة)' },
       { category: 'feature', text: 'إظهار طور القمر الحي داخل الويدجيت العريض (نموذج ب) بجانب التاريخ الهجري' },
