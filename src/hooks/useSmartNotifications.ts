@@ -84,6 +84,31 @@ export function useSmartNotifications({
     });
   }, []);
 
+  // Stay in sync when active Khatma or settings tab updates readingPortion externally
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleExternalSettingsChange = (e: Event) => {
+      const detail = (e as CustomEvent<SmartNotificationsSettings>).detail;
+      if (!detail || typeof detail !== 'object') return;
+      setSettings((prev) => {
+        if (prev.readingPortion.currentPage === detail.readingPortion?.currentPage) {
+          return prev;
+        }
+        return {
+          ...prev,
+          readingPortion: {
+            ...prev.readingPortion,
+            currentPage: detail.readingPortion.currentPage,
+          },
+        };
+      });
+    };
+    window.addEventListener('smart-notifications-settings-changed', handleExternalSettingsChange);
+    return () => {
+      window.removeEventListener('smart-notifications-settings-changed', handleExternalSettingsChange);
+    };
+  }, []);
+
   // Audio Playback state for Listening Portion
   const [isAudioPlaying, setIsAudioPlaying] = useState(false);
   const [currentAudioIndex, setCurrentAudioIndex] = useState(0);

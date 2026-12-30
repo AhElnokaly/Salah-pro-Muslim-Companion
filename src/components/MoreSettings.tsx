@@ -51,14 +51,34 @@ import AdhanSettingsTab from './settings/AdhanSettingsTab';
 import CalendarSettingsTab from './settings/CalendarSettingsTab';
 import DuasSettingsTab from './settings/DuasSettingsTab';
 import SmartNotificationsSettingsTab from './settings/SmartNotificationsSettingsTab';
-import { safeSetItem, safeGetItem } from '../utils/storage';
+import { safeSetItem, safeGetItem, safeGetJSON, safeSetJSON } from '../utils/storage';
 import { resolveMuezzinId } from '../utils/muezzinResolver';
 import { defaultMuezzins, archiveMuezzins } from '../utils/audioStorage';
 import { APP_VERSION } from '../version';
 import { getUnreadVersionStatus } from '../data/changelog';
 import { getHijriDate, toArabicNumbers } from '../utils/hijri';
 import { getDashboardSectionsConfig, DASHBOARD_SECTION_REGISTRY, DashboardSectionId } from './dashboard/dashboardSections';
-import { getSmartNotificationsSettings } from '../domain/smartNotifications/smartNotificationService';
+import {
+  getSmartNotificationsSettings,
+  saveSmartNotificationsSettings,
+} from '../domain/smartNotifications/smartNotificationService';
+import { SettingExpandableCard } from './settings/ui/SettingExpandableCard';
+import { SettingsProvider, SettingsFocusTarget } from './settings/SettingsContext';
+import {
+  MAX_PINNED_SETTINGS,
+  PINNED_SETTINGS_STORAGE_KEY,
+  PRESET_SNAPSHOT_STORAGE_KEY,
+  PresetConfigSnapshot,
+  SettingDirectoryEntry,
+  SettingsPresetId,
+  buildPresetState,
+  togglePinnedSetting,
+} from './settings/settingsDirectory';
+import {
+  PinnedFavoritesSection,
+  QuickPresetsSection,
+  SettingsSearchBar,
+} from './settings/SettingsHubExtras';
 
 interface MoreSettingsProps {
   subTab: SettingsSubTabId;
@@ -319,6 +339,18 @@ export default function MoreSettings({
     return saved ? parseFloat(saved) : 0.8;
   });
   const [autoPlayAthan, setAutoPlayAthan] = useState(() => safeGetItem('salah_auto_play_athan') !== 'false');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [pinnedIds, setPinnedIds] = useState<string[]>(() => {
+    const saved = safeGetJSON<string[]>(PINNED_SETTINGS_STORAGE_KEY, []);
+    return Array.isArray(saved) ? saved.slice(0, MAX_PINNED_SETTINGS) : [];
+  });
+  const [pinNotice, setPinNotice] = useState<string | null>(null);
+  const [enabledOnly, setEnabledOnly] = useState(false);
+  const [focusTarget, setFocusTarget] = useState<SettingsFocusTarget | null>(null);
+  const [presetSnapshot, setPresetSnapshot] = useState<PresetConfigSnapshot | null>(() =>
+    safeGetJSON<PresetConfigSnapshot | null>(PRESET_SNAPSHOT_STORAGE_KEY, null)
+  );
+  const [smartSyncTick, setSmartSyncTick] = useState(0);
 
   useEffect(() => {
     safeSetItem('salah_fajr_muezzin', fajrMuezzin);
@@ -336,7 +368,85 @@ export default function MoreSettings({
     safeSetItem('salah_auto_play_athan', autoPlayAthan ? 'true' : 'false');
   }, [autoPlayAthan]);
 
+  useEffect(() => {
+    safeSetJSON(PINNED_SETTINGS_STORAGE_KEY, pinnedIds);
+  }, [pinnedIds]);
+
+  const handleTogglePin = (settingId: string) => {
+    setPinnedIds((prev) => {
+      const result = togglePinnedSetting(prev, settingId, MAX_PINNED_SETTINGS);
+      if (result.status === 'limit_reached') {
+        setPinNotice('يمكن تثبيت ٣ إعدادات كحد أقصى. ألغِ تثبيت أحدها لإضافة غيره.');
+        window.setTimeout(() => setPinNotice(null), 3200);
+      } else {
+        setPinNotice(null);
+      }
+      return result.next;
+    });
+  };
+
+  const handleJumpToEntry = (entry: SettingDirectoryEntry) => {
+    setEnabledOnly(false);
+    setSearchQuery('');
+    setFocusTarget({ cardKey: entry.cardKey, nonce: Date.now() });
+    setSubTab(entry.subTab);
+  };
+
+  const handleApplyPreset = (presetId: SettingsPresetId) => {
+    const currentSmart = getSmartNotificationsSettings();
+    const baseSnapshot: PresetConfigSnapshot = presetSnapshot ?? {
+      presetId,
+      savedAt: new Date().toISOString(),
+      autoPlayAthan,
+      audioVolume,
+      adhanEnabled: { ...settings.adhanEnabled },
+      notifyHijriMonthStart: settings.notifyHijriMonthStart !== false,
+      smartNotifications: currentSmart,
+    };
+
+    const nextSnapshot: PresetConfigSnapshot = { ...baseSnapshot, presetId };
+    const nextState = buildPresetState(presetId, {
+      autoPlayAthan: baseSnapshot.autoPlayAthan,
+      audioVolume: baseSnapshot.audioVolume,
+      adhanEnabled: baseSnapshot.adhanEnabled,
+      notifyHijriMonthStart: baseSnapshot.notifyHijriMonthStart,
+      smartNotifications: baseSnapshot.smartNotifications,
+    });
+
+    setAutoPlayAthan(nextState.autoPlayAthan);
+    setAudioVolume(nextState.audioVolume);
+    setSettings((prev) => ({
+      ...prev,
+      adhanEnabled: nextState.adhanEnabled,
+      notifyHijriMonthStart: nextState.notifyHijriMonthStart,
+    }));
+    saveSmartNotificationsSettings(nextState.smartNotifications);
+    setPresetSnapshot(nextSnapshot);
+    safeSetJSON(PRESET_SNAPSHOT_STORAGE_KEY, nextSnapshot);
+    setSmartSyncTick((t) => t + 1);
+  };
+
+  const handleUndoPreset = () => {
+    if (!presetSnapshot) return;
+    setAutoPlayAthan(presetSnapshot.autoPlayAthan);
+    setAudioVolume(presetSnapshot.audioVolume);
+    setSettings((prev) => ({
+      ...prev,
+      adhanEnabled: presetSnapshot.adhanEnabled,
+      notifyHijriMonthStart: presetSnapshot.notifyHijriMonthStart,
+    }));
+    saveSmartNotificationsSettings(presetSnapshot.smartNotifications);
+    setPresetSnapshot(null);
+    safeSetJSON(PRESET_SNAPSHOT_STORAGE_KEY, null);
+    setSmartSyncTick((t) => t + 1);
+  };
+
   const resolved = useMemo(() => resolveSettingsTarget(subTab), [subTab]);
+  useEffect(() => {
+    if (resolved.page === 'hub') {
+      setEnabledOnly(false);
+    }
+  }, [resolved.page]);
   const prevPageRef = useRef<'hub' | ConsolidatedPageId>(resolved.page);
   const isSameConsolidatedPage = prevPageRef.current === resolved.page;
   const transitionAnimClass = useMemo(() => {
@@ -462,14 +572,48 @@ export default function MoreSettings({
     autoPlayAthan,
     pendingQadaPrayers.length,
     customDuas.length,
+    smartSyncTick,
   ]);
 
   const activeSectionMeta = consolidatedSections.find((s) => s.id === resolved.page);
 
   return (
+    <SettingsProvider
+      value={{
+        pinnedIds,
+        onTogglePin: handleTogglePin,
+        enabledOnly,
+        setEnabledOnly,
+        focusTarget,
+        onClearFocus: () => setFocusTarget(null),
+        maxPinned: MAX_PINNED_SETTINGS,
+      }}
+    >
     <div id="settings-root" className="w-full max-w-3xl mx-auto pb-16 sm:pb-12 text-right" dir="rtl">
       {resolved.page === 'hub' ? (
         <div key="settings-hub" className={`space-y-4 ${transitionAnimClass}`}>
+          {/* Global Instant Settings Search */}
+          <SettingsSearchBar
+            query={searchQuery}
+            onQueryChange={setSearchQuery}
+            onSelectEntry={handleJumpToEntry}
+          />
+
+          {/* Top 3 Pinned Favorite Settings */}
+          <PinnedFavoritesSection
+            pinnedIds={pinnedIds}
+            onSelectEntry={handleJumpToEntry}
+            onUnpin={handleTogglePin}
+            pinNotice={pinNotice}
+          />
+
+          {/* One-Tap Presets with Undo */}
+          <QuickPresetsSection
+            activePresetId={presetSnapshot?.presetId ?? null}
+            onApplyPreset={handleApplyPreset}
+            onUndoPreset={handleUndoPreset}
+          />
+
           {/* Slim Hero Control Center + Direct Inline Toggles */}
           <div className="rounded-[var(--radius-card)] bg-gradient-to-bl from-emerald-500/[0.11] via-surface-card to-amber-500/[0.07] border border-emerald-500/25 p-4 shadow-sm space-y-3">
             <div className="flex items-center gap-3">
@@ -486,70 +630,45 @@ export default function MoreSettings({
               </div>
             </div>
 
-            {/* 2 Instant 1-Tap Quick Toggles */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() =>
+            {/* 2 Instant 1-Tap Expandable Quick Toggles */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-start">
+              <SettingExpandableCard
+                title="الوضع الفقهي"
+                settingId="prayer:gender"
+                ignoreEnabledFilter
+                icon={UserCheck}
+                iconClassName="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/25"
+                checked={isFemaleMode}
+                onToggle={(checked) =>
                   setSettings((prev) => ({
                     ...prev,
-                    gender: prev.gender === 'female' ? 'male' : 'female',
+                    gender: checked ? 'female' : 'male',
                   }))
                 }
-                className="min-h-11 px-3 py-2 rounded-[var(--radius-row)] bg-surface-card/90 border border-line hover:border-emerald-500/50 transition-colors cursor-pointer flex items-center justify-between gap-2 text-right"
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="w-8 h-8 rounded-[var(--radius-row)] bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 flex items-center justify-center shrink-0">
-                    <UserCheck className="w-4 h-4" />
-                  </span>
-                  <div className="min-w-0">
-                    <div className="text-xs font-black text-text-primary truncate">
-                      الوضع الفقهي
-                    </div>
-                    <div className="text-[11px] text-text-secondary truncate">
-                      {isFemaleMode ? 'المرأة (الرخصة مفعلة)' : 'الرجل (الجماعة والجمعة)'}
-                    </div>
-                  </div>
-                </div>
-                <span className="px-2 py-0.5 rounded-md bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 text-[11px] font-black shrink-0">
-                  تبديل
-                </span>
-              </button>
+                toggleOnLabel="المرأة · الرخصة"
+                toggleOffLabel="الرجل · عادي"
+                toggleAriaLabel="تبديل الوضع الفقهي"
+                description="عند تفعيل وضع المرأة، يتيح لكِ التطبيق تسجيل الأعذار الشرعية دون التأثير على سلاسل الإنجاز. وعند إيقافه يعمل بوضع الرجل (الجماعة والجمعة)."
+              />
 
-              <button
-                type="button"
-                onClick={() => setAutoPlayAthan((prev) => !prev)}
-                className="min-h-11 px-3 py-2 rounded-[var(--radius-row)] bg-surface-card/90 border border-line hover:border-indigo-500/50 transition-colors cursor-pointer flex items-center justify-between gap-2 text-right"
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <span
-                    className={`w-8 h-8 rounded-[var(--radius-row)] border flex items-center justify-center shrink-0 ${
-                      autoPlayAthan
-                        ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/25'
-                        : 'bg-surface-raised text-text-muted border-line'
-                    }`}
-                  >
-                    {autoPlayAthan ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
-                  </span>
-                  <div className="min-w-0">
-                    <div className="text-xs font-black text-text-primary truncate">
-                      الأذان التلقائي
-                    </div>
-                    <div className="text-[11px] text-text-secondary truncate">
-                      {autoPlayAthan ? 'يعمل تلقائياً عند الوقت' : 'صامت (إشعار فقط)'}
-                    </div>
-                  </div>
-                </div>
-                <span
-                  className={`px-2 py-0.5 rounded-md border text-[11px] font-black shrink-0 ${
-                    autoPlayAthan
-                      ? 'bg-indigo-500/12 text-indigo-700 dark:text-indigo-300 border-indigo-500/25'
-                      : 'bg-surface-raised text-text-muted border-line'
-                  }`}
-                >
-                  {autoPlayAthan ? 'مفعل' : 'متوقف'}
-                </span>
-              </button>
+              <SettingExpandableCard
+                title="الأذان التلقائي"
+                settingId="adhan:autoPlay"
+                ignoreEnabledFilter
+                icon={autoPlayAthan ? Volume2 : VolumeX}
+                iconClassName={
+                  autoPlayAthan
+                    ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/25'
+                    : 'bg-surface-raised text-text-muted border-line'
+                }
+                checked={autoPlayAthan}
+                onToggle={setAutoPlayAthan}
+                toggleActiveColor="bg-indigo-600"
+                toggleOnLabel="تلقائي عند الوقت"
+                toggleOffLabel="صامت · إشعار فقط"
+                toggleAriaLabel="تبديل الأذان التلقائي"
+                description="تشغيل صوت الأذان تلقائياً فور دخول وقت الصلاة. عند الإيقاف يصلك إشعار صامت فقط."
+              />
             </div>
           </div>
 
@@ -981,5 +1100,6 @@ export default function MoreSettings({
         />
       )}
     </div>
+    </SettingsProvider>
   );
 }

@@ -650,4 +650,63 @@ class KhushuOverlapSuitePolicyTest {
         assertTrue(failDndOff.brokenConditions.any { it.startsWith("final_filter_mismatch") })
         assertTrue(failDndOff.brokenConditions.any { it.startsWith("final_ringer_mismatch") })
     }
+
+    @Test
+    fun resolveQueueForRequest_supportsFullSuiteSingleTestAndRejectsInvalid() {
+        val full = listOf(
+            KhushuOverlapSuitePolicy.OverlapTestId.T1,
+            KhushuOverlapSuitePolicy.OverlapTestId.T2,
+            KhushuOverlapSuitePolicy.OverlapTestId.T3,
+            KhushuOverlapSuitePolicy.OverlapTestId.T4
+        )
+        assertEquals(full, KhushuOverlapSuitePolicy.resolveQueueForRequest(null))
+        assertEquals(full, KhushuOverlapSuitePolicy.resolveQueueForRequest(""))
+        assertEquals(full, KhushuOverlapSuitePolicy.resolveQueueForRequest("   "))
+
+        assertEquals(
+            listOf(KhushuOverlapSuitePolicy.OverlapTestId.T1),
+            KhushuOverlapSuitePolicy.resolveQueueForRequest("T1")
+        )
+        assertEquals(
+            listOf(KhushuOverlapSuitePolicy.OverlapTestId.T2),
+            KhushuOverlapSuitePolicy.resolveQueueForRequest(" T2 ")
+        )
+        assertEquals(
+            listOf(KhushuOverlapSuitePolicy.OverlapTestId.T3),
+            KhushuOverlapSuitePolicy.resolveQueueForRequest("t3")
+        )
+        assertEquals(
+            listOf(KhushuOverlapSuitePolicy.OverlapTestId.T4),
+            KhushuOverlapSuitePolicy.resolveQueueForRequest("t4")
+        )
+
+        assertNull(KhushuOverlapSuitePolicy.resolveQueueForRequest("T9"))
+        assertNull(KhushuOverlapSuitePolicy.resolveQueueForRequest("invalid"))
+    }
+
+    @Test
+    fun formatSuiteNotificationText_countsUnselectedTestsAsNotRunNeverPass() {
+        assertEquals(
+            "نجح 1، فشل 0، لم يُنفَّذ 3",
+            KhushuOverlapSuitePolicy.formatSuiteNotificationText(
+                listOf(KhushuOverlapSuitePolicy.OverlapVerdict.PASS),
+                notSelectedCount = 3
+            )
+        )
+        assertEquals(
+            "نجح 0، فشل 1، لم يُنفَّذ 3",
+            KhushuOverlapSuitePolicy.formatSuiteNotificationText(
+                listOf(KhushuOverlapSuitePolicy.OverlapVerdict.FAIL),
+                notSelectedCount = 3
+            )
+        )
+        assertEquals(
+            "نجح 0، فشل 0، لم يُنفَّذ 4",
+            KhushuOverlapSuitePolicy.formatSuiteNotificationText(
+                listOf(KhushuOverlapSuitePolicy.OverlapVerdict.INVALID),
+                notSelectedCount = 3
+            )
+        )
+    }
 }
+

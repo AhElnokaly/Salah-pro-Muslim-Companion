@@ -1,5 +1,6 @@
 import React, { useState, useEffect, Dispatch, SetStateAction } from 'react';
 import { StorageFacade } from '../domain/storage/StorageFacade';
+import { syncSmartReadingPortionFromKhatma } from '../domain/smartNotifications/smartNotificationService';
 import { DEFAULT_APP_SETTINGS } from '../config/defaultSettings';
 import { 
   AppSettings, 
@@ -242,6 +243,10 @@ export function useSpiritualState(): UseSpiritualStateReturn {
   useEffect(() => {
     if (!isLoaded) return;
     StorageFacade.saveKhatmat(khatmat).catch(() => setStorageWriteError(true));
+    const activeKhatma = khatmat.find((k) => k.status === 'active');
+    if (activeKhatma) {
+      syncSmartReadingPortionFromKhatma(activeKhatma.currentPage);
+    }
   }, [khatmat, isLoaded]);
 
   useEffect(() => {

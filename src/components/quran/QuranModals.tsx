@@ -3,10 +3,18 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
-import { Target, X, Sliders } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Target, X, Sliders, BookOpen, Minus, Plus } from 'lucide-react';
 import { QuranKhatma } from '../../types';
 import { toArabicNumbers, formatArabicDayCount } from '../../utils/hijri';
+import { SURAH_PAGE_RANGES } from '../../data/quranSurahPageRanges';
+import {
+  JUZ_PAGE_RANGES,
+  getJuzEndPage,
+  getJuzForPageMadani,
+  getJuzStartPage,
+  getQuranPagePosition,
+} from '../../domain/quran/quranProgressHelpers';
 
 export interface AnnualGoalModalProps {
   isOpen: boolean;
@@ -184,34 +192,240 @@ export function UpdatePageModal({
   setNewPageVal,
   onUpdatePage,
 }: UpdatePageModalProps) {
+  const [mode, setMode] = useState<'page' | 'surah' | 'juz'>('page');
+  const [selectedSurah, setSelectedSurah] = useState<number>(1);
+  const [selectedJuz, setSelectedJuz] = useState<number>(1);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const safePage = Number.isFinite(newPageVal) ? Math.max(1, Math.min(604, newPageVal)) : 1;
+    const matchedSurah = SURAH_PAGE_RANGES.find(
+      (s) => safePage >= s.startPage && safePage <= s.endPage
+    );
+    if (matchedSurah) setSelectedSurah(matchedSurah.number);
+    setSelectedJuz(getJuzForPageMadani(safePage));
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
+  const safePreviewPage = Number.isFinite(newPageVal)
+    ? Math.max(0, Math.min(604, newPageVal))
+    : 0;
+  const previewPos = getQuranPagePosition(safePreviewPage, 604);
+  const currentSurahRange = SURAH_PAGE_RANGES.find((s) => s.number === selectedSurah) ?? SURAH_PAGE_RANGES[0];
+
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="تحديث الصفحة الحالية"
+      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+      onClick={onClose}
+      dir="rtl"
+    >
       <form
         onSubmit={onUpdatePage}
+        onClick={(e) => e.stopPropagation()}
         className="bg-surface-card border border-line rounded-[var(--radius-card)] w-full max-w-sm p-5 space-y-4 shadow-xl"
       >
-        <h3 className="font-bold text-base text-text-primary text-center">
-          تحديث الصفحة الحالية
-        </h3>
-
-        <div className="text-center space-y-2">
-          <label className="text-xs font-semibold text-text-secondary block">
-            أدخل رقم الصفحة الأخيرة التي قرأتها (من ١ إلى ٦٠٤):
-          </label>
-          <input
-            type="number"
-            required
-            min={0}
-            max={604}
-            value={isNaN(newPageVal) ? '' : newPageVal}
-            onChange={(e) => setNewPageVal(parseInt(e.target.value))}
-            className="w-24 text-center mx-auto p-2.5 bg-surface-raised border border-accent/50 rounded-[var(--radius-row)] text-xl font-extrabold text-text-primary focus:outline-none focus:border-accent"
-          />
+        <div className="flex items-center justify-between pb-2 border-b border-line">
+          <h3 className="font-bold text-base text-text-primary flex items-center gap-2">
+            <BookOpen className="w-5 h-5 text-accent-text shrink-0" />
+            <span>تحديث مكان الوقوف</span>
+          </h3>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="إغلاق نافذة تحديث الصفحة"
+            className="p-1 rounded-full text-text-muted hover:text-text-primary cursor-pointer transition-colors"
+          >
+            <X className="w-5 h-5" />
+          </button>
         </div>
 
-        <div className="flex gap-2 pt-2">
+        {/* Segmented Mode Picker: Page / Surah / Juz */}
+        <div
+          role="tablist"
+          aria-label="طريقة اختيار الموضع"
+          className="grid grid-cols-3 gap-1 p-1 bg-surface-raised border border-line rounded-[var(--radius-row)]"
+        >
+          {(
+            [
+              { id: 'page', label: 'بالصفحة' },
+              { id: 'surah', label: 'بالسورة' },
+              { id: 'juz', label: 'بالجزء' },
+            ] as const
+          ).map((item) => {
+            const active = mode === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setMode(item.id)}
+                className={`py-2 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  active
+                    ? 'bg-surface-card text-accent-text border border-line shadow-xs'
+                    : 'border border-transparent text-text-muted hover:text-text-primary'
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Mode Content */}
+        {mode === 'page' && (
+          <div className="text-center space-y-2.5">
+            <label htmlFor="update-page-number" className="text-xs font-semibold text-text-secondary block">
+              أدخل رقم الصفحة الأخيرة التي قرأتها (من ٠ إلى ٦٠٤):
+            </label>
+            <div className="flex items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => setNewPageVal(Math.max(0, safePreviewPage - 1))}
+                aria-label="إنقاص صفحة"
+                className="w-10 h-10 rounded-[var(--radius-row)] bg-surface-raised hover:bg-surface-page border border-line flex items-center justify-center text-text-primary cursor-pointer"
+              >
+                <Minus className="w-4 h-4" />
+              </button>
+              <input
+                id="update-page-number"
+                type="number"
+                required
+                min={0}
+                max={604}
+                value={isNaN(newPageVal) ? '' : newPageVal}
+                onChange={(e) => {
+                  const val = parseInt(e.target.value, 10);
+                  setNewPageVal(isNaN(val) ? NaN : Math.min(604, Math.max(0, val)));
+                }}
+                className="w-24 text-center p-2.5 bg-surface-raised border border-accent/50 rounded-[var(--radius-row)] text-xl font-extrabold text-text-primary tabular-nums focus:outline-none focus:border-accent"
+              />
+              <button
+                type="button"
+                onClick={() => setNewPageVal(Math.min(604, safePreviewPage + 1))}
+                aria-label="زيادة صفحة"
+                className="w-10 h-10 rounded-[var(--radius-row)] bg-surface-raised hover:bg-surface-page border border-line flex items-center justify-center text-text-primary cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {mode === 'surah' && (
+          <div className="space-y-2.5">
+            <label htmlFor="update-page-surah" className="text-xs font-semibold text-text-secondary block">
+              اختر السورة للانتقال إليها مباشرة:
+            </label>
+            <select
+              id="update-page-surah"
+              value={selectedSurah}
+              onChange={(e) => {
+                const num = parseInt(e.target.value, 10);
+                setSelectedSurah(num);
+                const found = SURAH_PAGE_RANGES.find((s) => s.number === num);
+                if (found) setNewPageVal(found.startPage);
+              }}
+              className="w-full p-2.5 bg-surface-raised border border-line rounded-[var(--radius-row)] text-sm font-bold text-text-primary focus:outline-none focus:border-accent"
+            >
+              {SURAH_PAGE_RANGES.map((s) => (
+                <option key={s.number} value={s.number}>
+                  {toArabicNumbers(s.number)}. سورة {s.name} (ص {toArabicNumbers(s.startPage)})
+                </option>
+              ))}
+            </select>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setNewPageVal(currentSurahRange.startPage)}
+                className={`py-2 px-2 rounded-[var(--radius-row)] border text-xs font-bold cursor-pointer transition-colors ${
+                  safePreviewPage === currentSurahRange.startPage
+                    ? 'bg-accent/15 border-accent text-accent-text'
+                    : 'bg-surface-raised border-line text-text-secondary hover:text-text-primary'
+                }`}
+              >
+                بداية السورة (ص {toArabicNumbers(currentSurahRange.startPage)})
+              </button>
+              <button
+                type="button"
+                onClick={() => setNewPageVal(currentSurahRange.endPage)}
+                className={`py-2 px-2 rounded-[var(--radius-row)] border text-xs font-bold cursor-pointer transition-colors ${
+                  safePreviewPage === currentSurahRange.endPage
+                    ? 'bg-accent/15 border-accent text-accent-text'
+                    : 'bg-surface-raised border-line text-text-secondary hover:text-text-primary'
+                }`}
+              >
+                نهاية السورة (ص {toArabicNumbers(currentSurahRange.endPage)})
+              </button>
+            </div>
+          </div>
+        )}
+
+        {mode === 'juz' && (
+          <div className="space-y-2.5">
+            <label htmlFor="update-page-juz" className="text-xs font-semibold text-text-secondary block">
+              اختر الجزء للانتقال إلى بدايته أو نهايته:
+            </label>
+            <select
+              id="update-page-juz"
+              value={selectedJuz}
+              onChange={(e) => {
+                const jNum = parseInt(e.target.value, 10);
+                setSelectedJuz(jNum);
+                setNewPageVal(getJuzStartPage(jNum));
+              }}
+              className="w-full p-2.5 bg-surface-raised border border-line rounded-[var(--radius-row)] text-sm font-bold text-text-primary focus:outline-none focus:border-accent"
+            >
+              {JUZ_PAGE_RANGES.map((j) => (
+                <option key={j.juzNumber} value={j.juzNumber}>
+                  الجزء {toArabicNumbers(j.juzNumber)} · {j.startSurah} (ص {toArabicNumbers(j.startPage)}–{toArabicNumbers(j.endPage)})
+                </option>
+              ))}
+            </select>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setNewPageVal(getJuzStartPage(selectedJuz))}
+                className={`py-2 px-2 rounded-[var(--radius-row)] border text-xs font-bold cursor-pointer transition-colors ${
+                  safePreviewPage === getJuzStartPage(selectedJuz)
+                    ? 'bg-accent/15 border-accent text-accent-text'
+                    : 'bg-surface-raised border-line text-text-secondary hover:text-text-primary'
+                }`}
+              >
+                بداية الجزء (ص {toArabicNumbers(getJuzStartPage(selectedJuz))})
+              </button>
+              <button
+                type="button"
+                onClick={() => setNewPageVal(getJuzEndPage(selectedJuz))}
+                className={`py-2 px-2 rounded-[var(--radius-row)] border text-xs font-bold cursor-pointer transition-colors ${
+                  safePreviewPage === getJuzEndPage(selectedJuz)
+                    ? 'bg-accent/15 border-accent text-accent-text'
+                    : 'bg-surface-raised border-line text-text-secondary hover:text-text-primary'
+                }`}
+              >
+                نهاية الجزء (ص {toArabicNumbers(getJuzEndPage(selectedJuz))})
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Live Position Preview */}
+        <div
+          data-testid="update-page-preview"
+          className="p-2.5 bg-surface-raised border border-line rounded-[var(--radius-row)] text-center text-xs font-bold text-text-primary tabular-nums"
+        >
+          {mode === 'surah' &&
+          safePreviewPage >= currentSurahRange.startPage &&
+          safePreviewPage <= currentSurahRange.endPage
+            ? `ص ${toArabicNumbers(safePreviewPage)} · ${currentSurahRange.name} · الجزء ${toArabicNumbers(previewPos.juzNumber)}`
+            : previewPos.detailLabel}
+        </div>
+
+        <div className="flex gap-2 pt-1">
           <button
             type="button"
             onClick={onClose}

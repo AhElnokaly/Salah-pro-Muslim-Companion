@@ -15,6 +15,7 @@ import {
   Plus,
   Sparkles,
   TriangleAlert,
+  Undo2,
   X,
 } from 'lucide-react';
 import { colors, shadows } from '../design/tokens';
@@ -48,6 +49,13 @@ import {
 } from '../utils/prayerDayBoundary';
 import { getProhibitedPrayerWindows } from '../utils/prohibitedPrayerWindows';
 import { AdaptiveKhatmaCalculator } from '../domain/quran/AdaptiveKhatmaCalculator';
+import {
+  calculateQuranStreak,
+  computeTodayReadingRange,
+  getQuranPagePosition,
+  QURAN_PRAYER_FULL_NAMES,
+  QURAN_PRAYER_SHORT_LABELS,
+} from '../domain/quran/quranProgressHelpers';
 import {
   getNextDueAdhkarAction,
   type DueAdhkarAction,
@@ -90,6 +98,9 @@ export interface WeeklyProgressCardProps {
   khatmat?: QuranKhatma[];
   onQuickAddQuranPage?: () => void;
   onQuickAddQuranPages?: (pages: number) => void;
+  onUndoLastQuranAdd?: () => void;
+  lastQuranAddedPages?: number | null;
+  onEditQuranPage?: (currentPage: number) => void;
   onOpenAdhkarCategory?: (
     categoryId: 'morning' | 'evening' | 'sleep' | 'after_prayer',
     prayerKey?: PrayerKey
@@ -652,6 +663,9 @@ export default function WeeklyProgressCard({
   khatmat = [],
   onQuickAddQuranPage,
   onQuickAddQuranPages,
+  onUndoLastQuranAdd,
+  lastQuranAddedPages = null,
+  onEditQuranPage,
   onOpenAdhkarCategory,
 }: WeeklyProgressCardProps) {
   const isInteractive = Boolean(onNavigateTab || onOpenDayDetails);
@@ -1051,14 +1065,38 @@ export default function WeeklyProgressCard({
   const quranPerPrayer = activeKhatmaPlan
     ? Math.max(1, Math.ceil(quranTarget / 5))
     : null;
-  const activeKhatmaPct = activeKhatma
-    ? Math.min(
-        100,
-        Math.round(
-          (activeKhatma.currentPage / Math.max(1, activeKhatma.totalPages || 604)) * 100
+  const activeKhatmaTotalPages = activeKhatma
+    ? Math.max(1, activeKhatma.totalPages || 604)
+    : 604;
+  const activeKhatmaCurrentPage =
+    activeKhatma !== null
+      ? Math.min(
+          activeKhatmaTotalPages,
+          Math.max(0, Math.floor(activeKhatma.currentPage || 0))
         )
-      )
-    : null;
+      : null;
+  const activeKhatmaPct =
+    activeKhatma && activeKhatmaCurrentPage !== null
+      ? Math.min(
+          100,
+          Math.round((activeKhatmaCurrentPage / activeKhatmaTotalPages) * 100)
+        )
+      : null;
+  const activeKhatmaPosition =
+    activeKhatma && activeKhatmaCurrentPage !== null
+      ? getQuranPagePosition(activeKhatmaCurrentPage, activeKhatmaTotalPages)
+      : null;
+  const todayReadingRange = useMemo(
+    () =>
+      isSelectedRealToday
+        ? computeTodayReadingRange(quranSessions, activeKhatma, actualTodayKey)
+        : null,
+    [isSelectedRealToday, quranSessions, activeKhatma, actualTodayKey]
+  );
+  const quranStreak = useMemo(
+    () => calculateQuranStreak(quranSessions, actualTodayDate),
+    [quranSessions, actualTodayDate]
+  );
   const quranUnitLabel =
     quranTarget >= 3 && quranTarget <= 10 ? 'صفحات' : 'صفحة';
   const quranSubtitle =
@@ -1317,9 +1355,16 @@ export default function WeeklyProgressCard({
   const fastingAriaLabel = isSelectedForbiddenFast
     ? 'الصيام: يوم لا يُصام'
     : `الصيام: ${toArabicNumbers(fastedWeekCount)} من ٧ أيام`;
-  const quranAriaLabel = `القرآن: ${toArabicNumbers(quranPages)} من ${toArabicNumbers(
-    quranTarget
-  )} ${quranUnitLabel}`;
+  const quranAriaLabel =
+    isSelectedRealToday && activeKhatma && activeKhatmaCurrentPage !== null
+      ? `القرآن: ${toArabicNumbers(quranPages)} من ${toArabicNumbers(
+          quranTarget
+        )} ${quranUnitLabel}، الصفحة ${toArabicNumbers(
+          activeKhatmaCurrentPage
+        )} من ${toArabicNumbers(activeKhatmaTotalPages)}`
+      : `القرآن: ${toArabicNumbers(quranPages)} من ${toArabicNumbers(
+          quranTarget
+        )} ${quranUnitLabel}`;
 
   const navBtnStyle: React.CSSProperties = {
     backgroundColor: isDark ? palette.cardBg : palette.heroCardBg,
@@ -2129,7 +2174,11 @@ export default function WeeklyProgressCard({
         <CardShell
           isInteractive={isInteractive}
           hasChildButtons={Boolean(
-            isSelectedRealToday && (onQuickAddQuranPages || onQuickAddQuranPage)
+            isSelectedRealToday &&
+              (onQuickAddQuranPages ||
+                onQuickAddQuranPage ||
+                onEditQuranPage ||
+                (onUndoLastQuranAdd && lastQuranAddedPages && lastQuranAddedPages > 0))
           )}
           onPress={() => handleCardPress('quran')}
           ariaLabel={quranAriaLabel}
@@ -2193,19 +2242,42 @@ export default function WeeklyProgressCard({
               )}
             </div>
 
-            {/* Milestone Node Track (5 prayer milestones when Khatma is active, or 4 default page nodes) */}
+            {/* Milestone Node Track (5 prayer milestones ف/ظ/ع/م/ش when Khatma is active, or 4 default page nodes) */}
             <div className="relative flex items-center justify-between py-0.5">
               <div
                 aria-hidden="true"
                 className="absolute inset-x-1 h-px"
                 style={{ backgroundColor: hexToRgba(palette.amber, 0.28) }}
               />
-              {(quranPerPrayer !== null ? [1, 2, 3, 4, 5] : [1, 2, 3, 4]).map((step, _, arr) => {
+              {(quranPerPrayer !== null ? [1, 2, 3, 4, 5] : [1, 2, 3, 4]).map((step, idx, arr) => {
                 const threshold = Math.min(
                   quranTarget,
                   Math.ceil((quranTarget * step) / arr.length)
                 );
                 const reached = quranPages >= threshold;
+                if (quranPerPrayer !== null) {
+                  const shortLabel = QURAN_PRAYER_SHORT_LABELS[idx];
+                  const fullLabel = QURAN_PRAYER_FULL_NAMES[idx];
+                  return (
+                    <span
+                      key={`q-step-${step}`}
+                      title={`ورد ${fullLabel}: ${reached ? 'مكتمل' : 'متبقي'}`}
+                      aria-label={`ورد ${fullLabel}: ${reached ? 'مكتمل' : 'متبقي'}`}
+                      className="relative z-10 w-5 h-5 rounded-full border flex items-center justify-center text-[9px] font-bold leading-none shrink-0 select-none transition-colors"
+                      style={{
+                        backgroundColor: reached ? palette.amber : palette.elevatedCardBg,
+                        borderColor: reached
+                          ? palette.amber
+                          : hexToRgba(palette.amber, 0.45),
+                        color: reached
+                          ? palette.textOnSolidEmerald
+                          : palette.textSecondary,
+                      }}
+                    >
+                      {shortLabel}
+                    </span>
+                  );
+                }
                 return (
                   <span
                     key={`q-step-${step}`}
@@ -2220,6 +2292,69 @@ export default function WeeklyProgressCard({
                 );
               })}
             </div>
+            {isSelectedRealToday && activeKhatma && activeKhatmaCurrentPage !== null && (
+              <div className="space-y-0.5 min-w-0">
+                <div className="flex items-center justify-between gap-1 text-[11px] font-semibold tabular-nums min-w-0">
+                  {onEditQuranPage ? (
+                    <button
+                      type="button"
+                      data-testid="quran-current-page"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onEditQuranPage(activeKhatmaCurrentPage);
+                      }}
+                      title="اضغط لتعديل رقم الصفحة أو اختيار السورة والجزء"
+                      className="truncate text-right bg-transparent border-0 p-0 cursor-pointer hover:underline focus-visible:outline focus-visible:outline-1 focus-visible:outline-current rounded-sm"
+                      style={{ color: isDark ? colors.dark.goldText : colors.light.goldText }}
+                    >
+                      الصفحة {toArabicNumbers(activeKhatmaCurrentPage)} من {toArabicNumbers(activeKhatmaTotalPages)}
+                    </button>
+                  ) : (
+                    <span
+                      data-testid="quran-current-page"
+                      className="truncate"
+                      style={{ color: isDark ? colors.dark.goldText : colors.light.goldText }}
+                    >
+                      الصفحة {toArabicNumbers(activeKhatmaCurrentPage)} من {toArabicNumbers(activeKhatmaTotalPages)}
+                    </span>
+                  )}
+                  {activeKhatmaPct !== null && quranPages > 0 && (
+                    <span
+                      className="text-[10px] font-medium shrink-0"
+                      style={{ color: palette.textMuted }}
+                    >
+                      {toArabicNumbers(activeKhatmaPct)}٪
+                    </span>
+                  )}
+                </div>
+                {activeKhatmaPosition && (
+                  <div
+                    className="flex items-center justify-between gap-1 text-[10px] font-medium min-w-0"
+                    style={{ color: palette.textSecondary }}
+                  >
+                    <span className="truncate">{activeKhatmaPosition.shortMetaLabel}</span>
+                    {todayReadingRange && (
+                      <span
+                        data-testid="quran-today-range"
+                        className="shrink-0 tabular-nums"
+                        style={{ color: palette.textMuted }}
+                      >
+                        {todayReadingRange.compactLabel}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+            {isSelectedRealToday && quranStreak.currentStreak > 0 && (
+              <span
+                data-testid="quran-streak-badge"
+                className="text-[10px] font-medium block truncate tabular-nums"
+                style={{ color: palette.accentText }}
+              >
+                {quranStreak.label}
+              </span>
+            )}
             {quranSlotHint && (
               <span
                 className="text-[10px] font-medium block truncate"
@@ -2229,6 +2364,26 @@ export default function WeeklyProgressCard({
               </span>
             )}
           </div>
+
+          {isSelectedRealToday && onUndoLastQuranAdd && lastQuranAddedPages && lastQuranAddedPages > 0 && (
+            <button
+              type="button"
+              data-testid="quran-undo-btn"
+              onClick={(e) => {
+                e.stopPropagation();
+                onUndoLastQuranAdd();
+              }}
+              className="w-full py-1 px-2 rounded-lg border text-[10px] font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer"
+              style={{
+                backgroundColor: hexToRgba(palette.danger, isDark ? 0.14 : 0.08),
+                borderColor: hexToRgba(palette.danger, 0.35),
+                color: palette.danger,
+              }}
+            >
+              <Undo2 className="w-3 h-3 shrink-0" aria-hidden="true" />
+              <span>تراجع عن آخر إضافة (+{toArabicNumbers(lastQuranAddedPages)})</span>
+            </button>
+          )}
 
           {isSelectedRealToday && (onQuickAddQuranPages || onQuickAddQuranPage) && (
             activeKhatma && quranPerPrayer !== null && onQuickAddQuranPages ? (

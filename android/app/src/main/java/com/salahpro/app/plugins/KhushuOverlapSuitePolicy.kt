@@ -556,12 +556,37 @@ object KhushuOverlapSuitePolicy {
     }
 
     /**
-     * Decision #4: Exact suite completion notification wording.
+     * Resolves the execution queue for a suite start request.
+     * - null/blank rawTestId -> full suite (T1, T2, T3, T4)
+     * - valid T1..T4 -> single-element queue [testId]
+     * - invalid non-blank value -> null (caller returns error)
      */
-    fun formatSuiteNotificationText(verdicts: List<OverlapVerdict>): String {
+    fun resolveQueueForRequest(rawTestId: String?): List<OverlapTestId>? {
+        val clean = rawTestId?.trim()
+        if (clean.isNullOrEmpty()) {
+            return listOf(
+                OverlapTestId.T1,
+                OverlapTestId.T2,
+                OverlapTestId.T3,
+                OverlapTestId.T4
+            )
+        }
+        val parsed = OverlapTestId.fromString(clean) ?: return null
+        return listOf(parsed)
+    }
+
+    /**
+     * Decision #4: Exact suite completion notification wording.
+     * Unselected tests (when running a single test) are counted under "لم يُنفَّذ", never as PASS.
+     */
+    fun formatSuiteNotificationText(
+        verdicts: List<OverlapVerdict>,
+        notSelectedCount: Int = 0
+    ): String {
         val passed = verdicts.count { it == OverlapVerdict.PASS }
         val failed = verdicts.count { it == OverlapVerdict.FAIL }
-        val notRun = verdicts.count { it == OverlapVerdict.BLOCKED || it == OverlapVerdict.INVALID }
+        val notRun = verdicts.count { it == OverlapVerdict.BLOCKED || it == OverlapVerdict.INVALID } +
+            notSelectedCount.coerceAtLeast(0)
         return "نجح $passed، فشل $failed، لم يُنفَّذ $notRun"
     }
 

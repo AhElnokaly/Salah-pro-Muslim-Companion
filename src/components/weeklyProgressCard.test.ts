@@ -693,5 +693,165 @@ describe('WeeklyProgressCard — shared strip, prohibited Sunnah alert, forbidde
     });
     assert.equal(notifsWithBackup[0]?.id, 'backup-reminder');
   });
+
+  test('displays active Khatma current page on Quran card for today and updates dynamically', () => {
+    const today = new Date(2026, 11, 12, 10, 0, 0);
+    const todayKey = formatDateKey(today);
+    const pastKey = formatDateKey(subtractDays(today, 1));
+    const startStr = formatDateKey(addDays(today, -2));
+
+    const renderWithPage = (currentPage: number, initialSelectedDateKey?: string, quranToday = 0) =>
+      renderToStaticMarkup(
+        React.createElement(WeeklyProgressCard, {
+          prayerLogs: {},
+          fastingLogs: {},
+          dhikrLogs: {},
+          quranSessions:
+            quranToday > 0
+              ? [
+                  {
+                    id: 'q-page-test',
+                    date: todayKey,
+                    sessionType: 'read',
+                    unitType: 'pages',
+                    unitValue: quranToday,
+                  },
+                ]
+              : [],
+          khatmat: [
+            {
+              id: 'khatma-page-test',
+              name: 'ختمتي المباركة',
+              startDate: startStr,
+              durationDays: 30,
+              currentPage,
+              totalPages: 604,
+              status: 'active',
+            },
+          ],
+          prayerTimes: SAMPLE_TIMES,
+          referenceDate: today,
+          initialSelectedDateKey,
+          appStyle: 'glass-dark',
+          onNavigateTab: () => {},
+          onQuickAddQuranPages: () => {},
+        })
+      );
+
+    const htmlAt60 = renderWithPage(60);
+    assert.ok(htmlAt60.includes('الصفحة ٦٠ من ٦٠٤'));
+    assert.ok(htmlAt60.includes('data-testid="quran-current-page"'));
+    assert.equal(EMOJI_RE.test(htmlAt60), false);
+
+    const htmlAt64 = renderWithPage(64, undefined, 4);
+    assert.ok(htmlAt64.includes('الصفحة ٦٤ من ٦٠٤'));
+    assert.ok(htmlAt64.includes('١١٪'));
+
+    const htmlPastDay = renderWithPage(64, pastKey, 4);
+    assert.equal(htmlPastDay.includes('data-testid="quran-current-page"'), false);
+
+    const htmlNoKhatma = renderToStaticMarkup(
+      React.createElement(WeeklyProgressCard, {
+        prayerLogs: {},
+        fastingLogs: {},
+        dhikrLogs: {},
+        prayerTimes: SAMPLE_TIMES,
+        referenceDate: today,
+        appStyle: 'faith-bright',
+        onNavigateTab: () => {},
+        onQuickAddQuranPage: () => {},
+      })
+    );
+    assert.equal(htmlNoKhatma.includes('data-testid="quran-current-page"'), false);
+  });
+
+  test('renders prayer milestone letters, Surah/Juz, today range, streak, undo button, and clickable page edit without emojis', () => {
+    const today = new Date(2026, 11, 12, 16, 0, 0);
+    const todayKey = formatDateKey(today);
+    const yesterdayKey = formatDateKey(subtractDays(today, 1));
+    const twoDaysAgoKey = formatDateKey(subtractDays(today, 2));
+    const startStr = formatDateKey(subtractDays(today, 2));
+
+    const html = renderToStaticMarkup(
+      React.createElement(WeeklyProgressCard, {
+        prayerLogs: {},
+        fastingLogs: {},
+        dhikrLogs: {},
+        quranSessions: [
+          {
+            id: 'q-1',
+            date: twoDaysAgoKey,
+            sessionType: 'read',
+            unitType: 'pages',
+            unitValue: 8,
+            khatmaId: 'khatma-1',
+          },
+          {
+            id: 'q-2',
+            date: yesterdayKey,
+            sessionType: 'read',
+            unitType: 'pages',
+            unitValue: 10,
+            khatmaId: 'khatma-1',
+          },
+          {
+            id: 'q-3',
+            date: todayKey,
+            sessionType: 'read',
+            unitType: 'pages',
+            unitValue: 5,
+            khatmaId: 'khatma-1',
+          },
+        ],
+        khatmat: [
+          {
+            id: 'khatma-1',
+            name: 'ختمتي المباركة',
+            startDate: startStr,
+            durationDays: 30,
+            currentPage: 65,
+            totalPages: 604,
+            status: 'active',
+          },
+        ],
+        prayerTimes: SAMPLE_TIMES,
+        referenceDate: today,
+        appStyle: 'glass-dark',
+        onNavigateTab: () => {},
+        onQuickAddQuranPages: () => {},
+        onUndoLastQuranAdd: () => {},
+        lastQuranAddedPages: 4,
+        onEditQuranPage: () => {},
+      })
+    );
+
+    // #5 Prayer slot initials ف، ظ، ع، م، ش
+    for (const letter of ['ف', 'ظ', 'ع', 'م', 'ش']) {
+      assert.ok(html.includes(`>${letter}</span>`), `Expected prayer letter ${letter}`);
+    }
+    assert.ok(html.includes('aria-label="ورد الفجر:'));
+    assert.ok(html.includes('aria-label="ورد العشاء:'));
+
+    // #1 Surah name & Madani Juz next to page 65 (Al-Imran, Juz 4)
+    assert.ok(html.includes('آل عمران · ج ٤'));
+
+    // #4 Today reading range (61 to 65)
+    assert.ok(html.includes('data-testid="quran-today-range"'));
+    assert.ok(html.includes('اليوم: ص ٦١–٦٥'));
+
+    // #12 Quran reading streak (3 consecutive days)
+    assert.ok(html.includes('data-testid="quran-streak-badge"'));
+    assert.ok(html.includes('٣'));
+
+    // #2 Undo button
+    assert.ok(html.includes('data-testid="quran-undo-btn"'));
+    assert.ok(html.includes('تراجع عن آخر إضافة (+٤)'));
+
+    // #6 Clickable page number renders as <button>
+    assert.match(html, /<button[^>]*data-testid="quran-current-page"/);
+
+    // Zero emojis enforced
+    assert.equal(EMOJI_RE.test(html), false);
+  });
 });
 

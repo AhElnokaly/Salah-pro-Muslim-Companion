@@ -1,7 +1,20 @@
-import React from 'react';
-import { Sliders, User, Sparkles, Heart, Minus, Plus } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Sliders, User, Sparkles, Heart, Minus, Plus, Calculator, Clock } from 'lucide-react';
 import { AppSettings, PrayerName } from '../../types';
+import { DEFAULT_APP_SETTINGS } from '../../config/defaultSettings';
 import { toArabicNumbers } from '../../utils/hijri';
+import {
+  EmptyFilteredGroupNotice,
+  SettingExpandableCard,
+  SettingGroupToolbar,
+} from './ui/SettingExpandableCard';
+import { useSettingsCardExtras } from './SettingsContext';
+import {
+  areAllCardsExpanded,
+  createInitialExpandedState,
+  setAllExpandedCards,
+  toggleExpandedCard,
+} from './settingsCardState';
 
 interface PrayerSettingsTabProps {
   settings: AppSettings;
@@ -9,11 +22,50 @@ interface PrayerSettingsTabProps {
   embedded?: boolean;
 }
 
+const CALC_METHOD_LABELS: Record<string, string> = {
+  Egypt: 'الهيئة المصرية العامة للمساحة',
+  UmmAlQura: 'جامعة أم القرى (مكة المكرمة)',
+  MWL: 'رابطة العالم الإسلامي',
+  ISNA: 'أمريكا الشمالية (ISNA)',
+  Karachi: 'جامعة العلوم بكراتشي',
+  Tehran: 'جامعة طهران',
+  Gulf: 'منطقة الخليج العربي',
+};
+
+const PRAYER_KEYS = ['userName', 'calcMethod', 'madhab', 'gender', 'offsets'] as const;
+
 export default function PrayerSettingsTab({
   settings,
   setSettings,
   embedded = false,
 }: PrayerSettingsTabProps) {
+  const [expanded, setExpanded] = useState(() => createInitialExpandedState(PRAYER_KEYS));
+  const extras = useSettingsCardExtras();
+
+  useEffect(() => {
+    if (!extras.focusTarget) return;
+    if ((PRAYER_KEYS as readonly string[]).includes(extras.focusTarget.cardKey)) {
+      setExpanded((prev) => ({ ...prev, [extras.focusTarget!.cardKey]: true }));
+    }
+  }, [extras.focusTarget?.nonce, extras.focusTarget?.cardKey]);
+
+  const allExpanded = areAllCardsExpanded(expanded, PRAYER_KEYS);
+
+  const handleToggleAll = () => {
+    setExpanded(setAllExpandedCards(PRAYER_KEYS, !allExpanded));
+  };
+
+  const handleResetPrayerSection = () => {
+    setSettings((prev) => ({
+      ...prev,
+      userName: '',
+      calcMethod: DEFAULT_APP_SETTINGS.calcMethod,
+      madhab: DEFAULT_APP_SETTINGS.madhab,
+      gender: DEFAULT_APP_SETTINGS.gender,
+      prayerOffsets: { ...DEFAULT_APP_SETTINGS.prayerOffsets },
+    }));
+  };
+
   const handleUpdateOffset = (prayer: PrayerName | 'Sunrise', amount: number) => {
     const currentOffsets = settings.prayerOffsets || {
       Fajr: 0,
@@ -33,8 +85,12 @@ export default function PrayerSettingsTab({
     }));
   };
 
+  const offsetsSum = Object.values(settings.prayerOffsets || {}).filter((v) => v !== 0).length;
+  const offsetsSummary =
+    offsetsSum > 0 ? `${toArabicNumbers(offsetsSum)} مواقيت معدّلة` : 'قياسي (بدون تعديل)';
+
   return (
-    <div className="space-y-4" dir="rtl">
+    <div className="space-y-3" dir="rtl">
       {!embedded && (
         <div className="flex items-center gap-2.5">
           <div className="w-9 h-9 rounded-[var(--radius-row)] bg-accent/10 border border-accent/20 flex items-center justify-center shrink-0">
@@ -42,74 +98,101 @@ export default function PrayerSettingsTab({
           </div>
           <div>
             <h2 className="text-base sm:text-lg font-black text-text-primary">إعدادات الصلاة والمذهب</h2>
-            <p className="text-xs text-text-muted font-medium">طريقة الحساب الفلكي، مذهب العصر، ومستند الرخصة</p>
+            <p className="text-xs text-text-muted font-medium">اضغط على أي بطاقة لعرض الشرح والتفاصيل</p>
           </div>
         </div>
       )}
 
-      {/* Calc Method, Madhab, and Gender Card */}
-      <div className="bg-surface-card rounded-[var(--radius-card)] p-4 sm:p-5 border border-line space-y-5">
-        {/* Personal Name Field */}
-        <div className="space-y-2 pb-4 border-b border-line">
-          <label
-            htmlFor="user-name-input"
-            className="text-xs font-black text-text-secondary block"
-          >
-            اسمك الشخصي (اختياري)
-          </label>
-          <input
-            id="user-name-input"
-            type="text"
-            value={settings.userName || ''}
-            onChange={(e) =>
-              setSettings((prev) => ({
-                ...prev,
-                userName: e.target.value,
-              }))
-            }
-            placeholder="مثلاً: أحمد أو سارة"
-            maxLength={24}
-            className="w-full min-h-11 bg-surface-raised border border-line text-text-primary placeholder:text-text-muted rounded-[var(--radius-row)] px-4 py-2.5 text-xs font-bold outline-none focus:ring-2 focus:ring-accent/40"
-          />
-          <p className="text-[11px] text-text-muted font-medium">
-            يُستخدم فقط لمخاطبتك بلطف في التحية والتذكيرات الشخصية داخل التطبيق.
-          </p>
-        </div>
+      <SettingGroupToolbar
+        title="إعدادات الصلاة والمذهب"
+        countLabel={`${toArabicNumbers(PRAYER_KEYS.length)} إعدادات`}
+        allExpanded={allExpanded}
+        onToggleAll={handleToggleAll}
+        showEnabledFilter
+        onResetSection={handleResetPrayerSection}
+      />
 
-        {/* Calculation Method Selection */}
-        <div className="space-y-2">
-          <label
-            htmlFor="calc-method-select"
-            className="text-xs font-black text-text-secondary block"
-          >
-            طريقة الحساب الرياضي للمواقيت
-          </label>
-          <select
-            id="calc-method-select"
-            value={settings.calcMethod}
-            onChange={(e) => setSettings((prev) => ({ ...prev, calcMethod: e.target.value }))}
-            className="w-full min-h-11 bg-surface-raised border border-line text-text-primary rounded-[var(--radius-row)] px-4 py-2.5 text-xs font-bold outline-none focus:ring-2 focus:ring-accent/40 cursor-pointer"
-          >
-            <option value="Egypt">الهيئة المصرية العامة للمساحة</option>
-            <option value="UmmAlQura">جامعة أم القرى (مكة المكرمة)</option>
-            <option value="MWL">رابطة العالم الإسلامي</option>
-            <option value="ISNA">الجمعية الإسلامية لأمريكا الشمالية (ISNA)</option>
-            <option value="Karachi">جامعة العلوم الإسلامية بكراتشي</option>
-            <option value="Tehran">معهد الجيوفيزياء بجامعة طهران</option>
-            <option value="Gulf">منطقة الخليج العربي</option>
-          </select>
-          <p className="text-[11px] text-text-muted font-medium">
-            تغيير طريقة الحساب يؤثر على أوقات الفجر والظهر والعشاء تلقائياً بناءً على الموقع.
-          </p>
-        </div>
+      <div className="space-y-2.5">
+        {extras.enabledOnly && settings.gender !== 'female' && (
+          <EmptyFilteredGroupNotice onShowAll={() => extras.setEnabledOnly(false)} />
+        )}
 
-        {/* Asr Madhab Selection */}
-        <div className="space-y-2 pt-3 border-t border-line">
-          <label className="text-xs font-black text-text-secondary block">مذهب صلاة العصر</label>
+        {/* 1. Personal Name */}
+        <SettingExpandableCard
+          title="الاسم الشخصي"
+          settingId="prayer:userName"
+          valueLabel={settings.userName?.trim() ? settings.userName.trim() : 'غير محدد (اختياري)'}
+          icon={User}
+          expanded={expanded.userName}
+          onExpandedChange={() => setExpanded((prev) => toggleExpandedCard(prev, 'userName'))}
+          description="يُستخدم فقط لمخاطبتك بلطف في التحية والتذكيرات الشخصية داخل التطبيق، ويُحفظ محلياً على جهازك فقط."
+        >
+          <div className="space-y-2">
+            <label htmlFor="user-name-input" className="text-[11px] font-bold text-text-secondary block">
+              أدخل اسمك (اختياري)
+            </label>
+            <input
+              id="user-name-input"
+              type="text"
+              value={settings.userName || ''}
+              onChange={(e) =>
+                setSettings((prev) => ({
+                  ...prev,
+                  userName: e.target.value,
+                }))
+              }
+              placeholder="مثلاً: أحمد أو سارة"
+              maxLength={24}
+              className="w-full min-h-11 bg-surface-raised border border-line text-text-primary placeholder:text-text-muted rounded-[var(--radius-row)] px-4 py-2.5 text-xs font-bold outline-none focus:ring-2 focus:ring-accent/40"
+            />
+          </div>
+        </SettingExpandableCard>
+
+        {/* 2. Calculation Method */}
+        <SettingExpandableCard
+          title="طريقة الحساب الرياضي للمواقيت"
+          settingId="prayer:calcMethod"
+          valueLabel={CALC_METHOD_LABELS[settings.calcMethod] || settings.calcMethod}
+          icon={Calculator}
+          expanded={expanded.calcMethod}
+          onExpandedChange={() => setExpanded((prev) => toggleExpandedCard(prev, 'calcMethod'))}
+          description="تحدد زاوية الفجر والعشاء المعتمدة فلكياً في بلدك. تغيير طريقة الحساب يحدّث أوقات الصلوات تلقائياً بناءً على إحداثياتك."
+        >
+          <div className="space-y-2">
+            <label htmlFor="calc-method-select" className="text-[11px] font-bold text-text-secondary block">
+              الجهة المعتمدة للحساب
+            </label>
+            <select
+              id="calc-method-select"
+              value={settings.calcMethod}
+              onChange={(e) => setSettings((prev) => ({ ...prev, calcMethod: e.target.value }))}
+              className="w-full min-h-11 bg-surface-raised border border-line text-text-primary rounded-[var(--radius-row)] px-4 py-2.5 text-xs font-bold outline-none focus:ring-2 focus:ring-accent/40 cursor-pointer"
+            >
+              <option value="Egypt">الهيئة المصرية العامة للمساحة</option>
+              <option value="UmmAlQura">جامعة أم القرى (مكة المكرمة)</option>
+              <option value="MWL">رابطة العالم الإسلامي</option>
+              <option value="ISNA">الجمعية الإسلامية لأمريكا الشمالية (ISNA)</option>
+              <option value="Karachi">جامعة العلوم الإسلامية بكراتشي</option>
+              <option value="Tehran">معهد الجيوفيزياء بجامعة طهران</option>
+              <option value="Gulf">منطقة الخليج العربي</option>
+            </select>
+          </div>
+        </SettingExpandableCard>
+
+        {/* 3. Asr Madhab */}
+        <SettingExpandableCard
+          title="مذهب صلاة العصر"
+          settingId="prayer:madhab"
+          valueLabel={settings.madhab === 'hanafi' ? 'المذهب الحنفي' : 'الجمهور (الشافعي والمالكي والحنبلي)'}
+          icon={Clock}
+          expanded={expanded.madhab}
+          onExpandedChange={() => setExpanded((prev) => toggleExpandedCard(prev, 'madhab'))}
+          description="يُستخدم لتحديد وقت دخول صلاة العصر: عند مثْل ظل الشيء (الجمهور) أو عند مثْلي ظل الشيء (الحنفي)."
+        >
           <div className="grid grid-cols-2 gap-2.5">
             {[
               { id: 'standard', title: 'الجمهور', desc: 'الشافعي، المالكي، الحنبلي' },
-              { id: 'hanafi', title: 'المذهب الحنفي', desc: 'عند مثل الظل الثاني للشيء' },
+              { id: 'hanafi', title: 'المذهب الحنفي', desc: 'عند مثْلي الظل للشيء' },
             ].map((item) => {
               const isSelected = settings.madhab === item.id;
               return (
@@ -129,13 +212,22 @@ export default function PrayerSettingsTab({
               );
             })}
           </div>
-        </div>
+        </SettingExpandableCard>
 
-        {/* Gender Selection Section (Single Source of Truth) */}
-        <div className="space-y-2.5 pt-3 border-t border-line">
-          <label className="text-xs font-black text-text-secondary block">
-            جنس ومستند المستخدم (لحساب الرخصة والعذر الشرعي)
-          </label>
+        {/* 4. Gender / Fiqh Excuse Mode */}
+        <SettingExpandableCard
+          title="الوضع الفقهي (رخصة العذر الشرعي)"
+          settingId="prayer:gender"
+          icon={Heart}
+          checked={settings.gender === 'female'}
+          onToggle={(isFemale) => setSettings((prev) => ({ ...prev, gender: isFemale ? 'female' : 'male' }))}
+          toggleOnLabel="المرأة · الرخصة مفعّلة"
+          toggleOffLabel="الرجل · الحساب العادي"
+          toggleAriaLabel="تفعيل وضع المرأة ورخصة العذر الشرعي"
+          expanded={expanded.gender}
+          onExpandedChange={() => setExpanded((prev) => toggleExpandedCard(prev, 'gender'))}
+          description="عند تفعيل وضع المرأة، يتيح لكِ التطبيق تسجيل الصلوات كـ «عذر شرعي رخصة» أثناء أيام العذر دون التأثير سلباً على نسب الإتمام أو تتابع السلاسل الإيمانية."
+        >
           <div className="grid grid-cols-2 gap-2.5">
             {[
               { id: 'male' as const, title: 'ذكر', desc: 'الحساب العادي للفرائض والسنن', Icon: User },
@@ -168,79 +260,79 @@ export default function PrayerSettingsTab({
             <div className="p-3 bg-accent/10 border border-accent/25 rounded-[var(--radius-row)] text-xs text-text-primary leading-relaxed font-medium flex items-start gap-2 text-right">
               <Sparkles className="w-4 h-4 text-accent-text shrink-0 mt-0.5" />
               <span>
-                <strong>رخصة العذر الشرعي مفعّلة:</strong> يتيح لكِ التطبيق تسجيل صلواتكِ كـ «عذر شرعي رخصة» في لوحة التحكم أثناء أيام العذر دون التأثير سلباً على نسب الإتمام أو تتابع السلاسل الإيمانية.
+                <strong>رخصة العذر الشرعي مفعّلة:</strong> يمكنكِ تسجيل أيام العذر من لوحة التحكم مع الحفاظ على سجل التزامكِ.
               </span>
             </div>
           )}
-        </div>
-      </div>
+        </SettingExpandableCard>
 
-      {/* Manual Prayer Offsets Adjust */}
-      <div className="bg-surface-card rounded-[var(--radius-card)] p-4 sm:p-5 border border-line space-y-4">
-        <div className="flex items-center gap-2">
-          <Sliders className="w-4 h-4 text-accent-text shrink-0" />
-          <h3 className="text-sm font-black text-text-primary">التعديل اليدوي للمواقيت (بالدقائق)</h3>
-        </div>
-        <p className="text-xs text-text-muted leading-relaxed font-medium">
-          إذا لاحظت اختلافاً بسيطاً عن التوقيت المحلي لمدينتك، يمكنك زيادة الدقائق أو إنقاصها لكل صلاة بشكل مستقل ليتطابق تماماً.
-        </p>
+        {/* 5. Manual Prayer Offsets */}
+        <SettingExpandableCard
+          title="التعديل اليدوي للمواقيت (بالدقائق)"
+          settingId="prayer:offsets"
+          valueLabel={offsetsSummary}
+          icon={Sliders}
+          expanded={expanded.offsets}
+          onExpandedChange={() => setExpanded((prev) => toggleExpandedCard(prev, 'offsets'))}
+          description="إذا لاحظت اختلافاً بسيطاً عن التوقيت المحلي لمسجدك، يمكنك زيادة الدقائق أو إنقاصها لكل صلاة بشكل مستقل ليتطابق تماماً."
+        >
+          <div className="space-y-2">
+            {(['Fajr', 'Sunrise', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'] as (PrayerName | 'Sunrise')[]).map((prayer) => {
+              const arabicName =
+                prayer === 'Fajr'
+                  ? 'الفجر'
+                  : prayer === 'Sunrise'
+                  ? 'الشروق'
+                  : prayer === 'Dhuhr'
+                  ? 'الظهر'
+                  : prayer === 'Asr'
+                  ? 'العصر'
+                  : prayer === 'Maghrib'
+                  ? 'المغرب'
+                  : 'العشاء';
 
-        <div className="space-y-2.5 pt-1">
-          {(['Fajr', 'Sunrise', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'] as (PrayerName | 'Sunrise')[]).map((prayer) => {
-            const arabicName =
-              prayer === 'Fajr'
-                ? 'الفجر'
-                : prayer === 'Sunrise'
-                ? 'الشروق'
-                : prayer === 'Dhuhr'
-                ? 'الظهر'
-                : prayer === 'Asr'
-                ? 'العصر'
-                : prayer === 'Maghrib'
-                ? 'المغرب'
-                : 'العشاء';
+              const val = (settings.prayerOffsets && settings.prayerOffsets[prayer as PrayerName]) || 0;
 
-            const val = (settings.prayerOffsets && settings.prayerOffsets[prayer as PrayerName]) || 0;
-
-            return (
-              <div
-                key={prayer}
-                className="flex items-center justify-between px-3.5 py-2.5 bg-surface-raised rounded-[var(--radius-row)] border border-line"
-              >
-                <span className="text-xs font-black text-text-primary">{arabicName}</span>
-                <div className="flex items-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => handleUpdateOffset(prayer, -1)}
-                    aria-label={`إنقاص دقيقة من توقيت صلاة ${arabicName}`}
-                    className="w-10 h-10 rounded-[var(--radius-row)] bg-surface-card hover:bg-surface-page border border-line text-text-primary font-black flex items-center justify-center cursor-pointer transition-colors"
-                  >
-                    <Minus className="w-4 h-4" />
-                  </button>
-                  <span
-                    className={`text-xs font-black tabular-nums min-w-12 text-center whitespace-nowrap ${
-                      val > 0
-                        ? 'text-accent-text'
-                        : val < 0
-                        ? 'text-danger'
-                        : 'text-text-muted'
-                    }`}
-                  >
-                    {val > 0 ? `+${toArabicNumbers(val)}` : val === 0 ? '٠' : toArabicNumbers(val)} د
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleUpdateOffset(prayer, 1)}
-                    aria-label={`زيادة دقيقة إلى توقيت صلاة ${arabicName}`}
-                    className="w-10 h-10 rounded-[var(--radius-row)] bg-surface-card hover:bg-surface-page border border-line text-text-primary font-black flex items-center justify-center cursor-pointer transition-colors"
-                  >
-                    <Plus className="w-4 h-4" />
-                  </button>
+              return (
+                <div
+                  key={prayer}
+                  className="flex items-center justify-between px-3 py-2 bg-surface-raised rounded-[var(--radius-row)] border border-line"
+                >
+                  <span className="text-xs font-black text-text-primary">{arabicName}</span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleUpdateOffset(prayer, -1)}
+                      aria-label={`إنقاص دقيقة من توقيت صلاة ${arabicName}`}
+                      className="w-10 h-10 rounded-[var(--radius-row)] bg-surface-card hover:bg-surface-page border border-line text-text-primary font-black flex items-center justify-center cursor-pointer transition-colors"
+                    >
+                      <Minus className="w-4 h-4" />
+                    </button>
+                    <span
+                      className={`text-xs font-black tabular-nums min-w-12 text-center whitespace-nowrap ${
+                        val > 0
+                          ? 'text-accent-text'
+                          : val < 0
+                          ? 'text-danger'
+                          : 'text-text-muted'
+                      }`}
+                    >
+                      {val > 0 ? `+${toArabicNumbers(val)}` : val === 0 ? '٠' : toArabicNumbers(val)} د
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleUpdateOffset(prayer, 1)}
+                      aria-label={`زيادة دقيقة إلى توقيت صلاة ${arabicName}`}
+                      className="w-10 h-10 rounded-[var(--radius-row)] bg-surface-card hover:bg-surface-page border border-line text-text-primary font-black flex items-center justify-center cursor-pointer transition-colors"
+                    >
+                      <Plus className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        </SettingExpandableCard>
       </div>
     </div>
   );

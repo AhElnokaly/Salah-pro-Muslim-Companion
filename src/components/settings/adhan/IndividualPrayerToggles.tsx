@@ -5,6 +5,7 @@ import ToggleSwitch from '../../ui/ToggleSwitch';
 interface IndividualPrayerTogglesProps {
   settings: AppSettings;
   onToggleAdhan: (prayer: PrayerName) => void;
+  embedded?: boolean;
 }
 
 const PRAYERS_LIST: { id: PrayerName; label: string }[] = [
@@ -19,7 +20,32 @@ const PRAYERS_LIST: { id: PrayerName; label: string }[] = [
 export const IndividualPrayerToggles: React.FC<IndividualPrayerTogglesProps> = ({
   settings,
   onToggleAdhan,
+  embedded = false,
 }) => {
+  const rows = (
+    <div className={embedded ? 'space-y-2' : 'space-y-2.5 pt-1'}>
+      {PRAYERS_LIST.map(({ id, label }) => {
+        const isEnabled = settings.adhanEnabled[id];
+        return (
+          <div
+            key={id}
+            className="flex items-center justify-between p-3 bg-surface-raised rounded-[var(--radius-row)] border border-line gap-3"
+          >
+            <span className="text-xs font-black text-text-primary">{label}</span>
+            <ToggleSwitch
+              checked={isEnabled}
+              onChange={() => onToggleAdhan(id)}
+              size="sm"
+              ariaLabel={label}
+            />
+          </div>
+        );
+      })}
+    </div>
+  );
+
+  if (embedded) return rows;
+
   return (
     <div className="bg-surface-card rounded-[var(--radius-card)] p-4 sm:p-5 border border-line space-y-4">
       <div className="space-y-1">
@@ -28,26 +54,7 @@ export const IndividualPrayerToggles: React.FC<IndividualPrayerTogglesProps> = (
           يمكنك كتم الأذان لبعض الفرائض وتشغيلها لفرائض أخرى (مثال: تشغيله للفجر والمغرب فقط).
         </p>
       </div>
-
-      <div className="space-y-2.5 pt-1">
-        {PRAYERS_LIST.map(({ id, label }) => {
-          const isEnabled = settings.adhanEnabled[id];
-          return (
-            <div
-              key={id}
-              className="flex items-center justify-between p-3.5 bg-surface-raised rounded-[var(--radius-row)] border border-line gap-3"
-            >
-              <span className="text-xs font-black text-text-primary">{label}</span>
-              <ToggleSwitch
-                checked={isEnabled}
-                onChange={() => onToggleAdhan(id)}
-                size="sm"
-                ariaLabel={label}
-              />
-            </div>
-          );
-        })}
-      </div>
+      {rows}
     </div>
   );
 };

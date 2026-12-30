@@ -193,4 +193,121 @@ object KhushuRestoreDecision {
         return actualFilter == INTERRUPTION_FILTER_ALARMS ||
             actualFilter == INTERRUPTION_FILTER_NONE
     }
+
+    /**
+     * Returns true when restore must wait briefly after calling setInterruptionFilter(targetFilter)
+     * before writing AudioManager.ringerMode, so Android/One UI finishes exiting active DND.
+     */
+    fun shouldWaitForDndExitSettle(
+        currentFilter: Int,
+        targetFilter: Int,
+        ringerUntouchedForDnd: Boolean
+    ): Boolean {
+        if (ringerUntouchedForDnd) return false
+        return isDndActiveFilter(currentFilter) && !isDndActiveFilter(targetFilter)
+    }
+
+    /**
+     * Single bounded retry policy: schedule a retry whenever a non-aborted restore fails read-back
+     * (including source="alarm", "alarm_retry", "boot_pending", and "expired_heal").
+     */
+    fun shouldScheduleRestoreRetry(
+        source: String,
+        verified: Boolean,
+        reason: String? = null
+    ): Boolean {
+        if (verified) return false
+        if (reason != null && (
+                reason.startsWith("retry_aborted_") ||
+                reason == "already_inactive" ||
+                reason == "retry_already_matched"
+            )
+        ) {
+            return false
+        }
+        return source == "alarm" ||
+            source == "alarm_retry" ||
+            source == "boot_pending" ||
+            source == "expired_heal"
+    }
+
+    /**
+     * Guard decision executed before an alarm_retry attempt mutates device audio state.
+     */
+    enum class RestoreRetryAction {
+        EXECUTE,
+        SKIP_NEW_SESSION_ACTIVE,
+        SKIP_NO_PENDING_RESTORE,
+        SKIP_ALREADY_MATCHED,
+        SKIP_USER_SET_DND,
+        SKIP_USER_CHANGED_RINGER
+    }
+
+    fun decideRestoreRetryGuard(
+        source: String,
+        isActiveNow: Boolean,
+        hasPendingManualRestore: Boolean,
+        requestedRinger: Int,
+        requestedFilter: Int,
+        liveRinger: Int,
+        liveFilter: Int,
+        lastAttemptRinger: Int?,
+        lastAttemptFilterVerified: Boolean,
+        dndAccess: Boolean,
+        sdkInt: Int,
+        ringerUntouchedForDnd: Boolean
+    ): RestoreRetryAction {
+        if (source != "alarm_retry") return RestoreRetryAction.EXECUTE
+        if (isActiveNow) return RestoreRetryAction.SKIP_NEW_SESSION_ACTIVE
+        if (!hasPendingManualRestore) return RestoreRetryAction.SKIP_NO_PENDING_RESTORE
+
+        if (isRestoreStateMatched(
+                requestedRinger = requestedRinger,
+                requestedFilter = requestedFilter,
+                actualRinger = liveRinger,
+                actualFilter = liveFilter,
+                dndAccess = dndAccess,
+                sdkInt = sdkInt,
+                ringerUntouchedForDnd = ringerUntouchedForDnd
+            )
+        ) {
+            return RestoreRetryAction.SKIP_ALREADY_MATCHED
+        }
+
+        // If our prior restore already exited DND and now DND is active again, the user turned DND on.
+        if (lastAttemptFilterVerified &&
+            !isDndActiveFilter(requestedFilter) &&
+            isDndActiveFilter(liveFilter)
+        ) {
+            return RestoreRetryAction.SKIP_USER_SET_DND
+        }
+
+        // Best-effort manual ringer change detection: if ringer changed from the value we left behind
+        // on the last failed attempt (and isn't already our target), do not overwrite the user's choice.
+        // Limitation: if the user manually picked the exact same mode we left behind (e.g. SILENT(0)),
+        // Android offers no API to distinguish that from an OS-dropped restore write.
+        if (!ringerUntouchedForDnd &&
+            lastAttemptRinger != null &&
+            lastAttemptRinger >= 0 &&
+            liveRinger >= 0 &&
+            liveRinger != lastAttemptRinger &&
+            liveRinger != requestedRinger
+        ) {
+            return RestoreRetryAction.SKIP_USER_CHANGED_RINGER
+        }
+
+        return RestoreRetryAction.EXECUTE
+    }
+
+    /**
+     * After a failed restore attempt, keep the manual restore fallback notification visible
+     * unless the retry was aborted because the user took control or a new session started.
+     */
+    fun shouldKeepFallbackNotification(
+        verified: Boolean,
+        retryAction: RestoreRetryAction = RestoreRetryAction.EXECUTE
+    ): Boolean {
+        return !verified && retryAction == RestoreRetryAction.EXECUTE
+    }
 }
+

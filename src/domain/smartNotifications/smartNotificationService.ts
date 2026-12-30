@@ -229,6 +229,27 @@ export function saveSmartNotificationsSettings(settings: SmartNotificationsSetti
   }
 }
 
+/**
+ * Keeps the Smart Notification readingPortion.currentPage unified with the active Khatma page.
+ * Avoids redundant writes/events when already equal.
+ */
+export function syncSmartReadingPortionFromKhatma(khatmaCurrentPage: number): boolean {
+  const safePage = Math.max(1, Math.min(604, Math.floor(khatmaCurrentPage || 1)));
+  const current = getSmartNotificationsSettings();
+  if (current.readingPortion.currentPage === safePage) {
+    return false;
+  }
+  const updated: SmartNotificationsSettings = {
+    ...current,
+    readingPortion: {
+      ...current.readingPortion,
+      currentPage: safePage,
+    },
+  };
+  saveSmartNotificationsSettings(updated);
+  return true;
+}
+
 export interface ReadingPortionInfo {
   startPage: number;
   endPage: number;

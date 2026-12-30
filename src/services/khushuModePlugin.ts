@@ -183,6 +183,7 @@ export interface OverlapSuiteState {
   finishedAt?: number;
   currentIndex: number;
   queue: OverlapTestId[];
+  selectedTestId?: OverlapTestId | null;
   usedPrayerSlotKeys?: string[];
   verdicts: OverlapVerdict[];
   stopReason?: string | null;
@@ -222,7 +223,7 @@ export interface KhushuModePluginInterface {
   }>;
   deactivate(): Promise<KhushuDeactivateResult>;
   getStatus(): Promise<KhushuStatusResult>;
-  startOverlapSuite(options?: { commitHash?: string }): Promise<OverlapSuiteStartResult>;
+  startOverlapSuite(options?: { commitHash?: string; testId?: OverlapTestId }): Promise<OverlapSuiteStartResult>;
   cancelOverlapSuite(options?: { reason?: string }): Promise<OverlapSuiteCancelResult>;
   getOverlapSuiteStatus(): Promise<OverlapSuiteStatusResult>;
   clearOverlapSuiteResults(): Promise<{ cleared: boolean; error?: string }>;
@@ -350,7 +351,7 @@ class KhushuModeWebFallback implements KhushuModePluginInterface {
     };
   }
 
-  async startOverlapSuite(options?: { commitHash?: string }): Promise<OverlapSuiteStartResult> {
+  async startOverlapSuite(options?: { commitHash?: string; testId?: OverlapTestId }): Promise<OverlapSuiteStartResult> {
     if (khushuPluginBridgeForTesting?.startOverlapSuite) {
       return khushuPluginBridgeForTesting.startOverlapSuite(options);
     }

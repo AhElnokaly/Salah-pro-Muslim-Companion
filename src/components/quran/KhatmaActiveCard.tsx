@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Book,
   Plus,
@@ -16,12 +16,26 @@ import {
   Heart,
   CheckCircle2,
   X,
+  Undo2,
+  Calendar,
+  Flame,
+  TrendingDown,
 } from 'lucide-react';
 import { QuranKhatma, QuranSession } from '../../types';
 import { toArabicNumbers, formatArabicDayCount } from '../../utils/hijri';
 import { formatDateKey } from '../../utils/prayerDayBoundary';
-import { addQuranPages } from '../../domain/worshipLogging';
+import { safeUUID } from '../../utils/uuid';
+import { addQuranPages, deleteQuranSession } from '../../domain/worshipLogging';
 import { AdaptiveKhatmaCalculator } from '../../domain/quran/AdaptiveKhatmaCalculator';
+import {
+  calculateQuranStreak,
+  calculateRecentReadingPace,
+  calculateSmartDailyRedistribution,
+  computeTodayReadingRange,
+  estimateKhatmaCompletionDate,
+  formatPagesArabic,
+  getQuranPagePosition,
+} from '../../domain/quran/quranProgressHelpers';
 
 interface KhatmaActiveCardProps {
   activeKhatma?: QuranKhatma;
@@ -51,6 +65,14 @@ export default function KhatmaActiveCard({
   setCelebrationKhatma,
 }: KhatmaActiveCardProps) {
   const [showArchiveConfirm, setShowArchiveConfirm] = useState(false);
+  const [lastQuickAdd, setLastQuickAdd] = useState<{ sessionId: string; pages: number } | null>(null);
+  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    };
+  }, []);
 
   if (!activeKhatma) {
     return (
@@ -103,16 +125,56 @@ export default function KhatmaActiveCard({
   const neededDaysFromToday = Math.ceil(remainingPages / originalDailyGoal);
   const extraDaysNeeded = Math.max(1, neededDaysFromToday - daysRemaining);
 
+  const todayStr = formatDateKey(now);
+  const pagePosition = getQuranPagePosition(activeKhatma.currentPage, activeKhatma.totalPages);
+  const todayReadingRange = computeTodayReadingRange(quranSessions, activeKhatma, todayStr);
+  const readTodayCount = todayReadingRange?.pagesReadToday ?? 0;
+
+  // Determine current prayer slot (1..5) based on clock hour as calm fallback
+  const hourNow = new Date().getHours();
+  const currentPrayerSlotIndex =
+    hourNow >= 19 ? 5 : hourNow >= 17 ? 4 : hourNow >= 15 ? 3 : hourNow >= 12 ? 2 : 1;
+
+  const redistribution = calculateSmartDailyRedistribution({
+    dailyTarget: suggestedPages,
+    readToday: readTodayCount,
+    currentPrayerSlotIndex,
+    remainingDays: daysRemaining,
+    remainingTotalPages: remainingPages,
+  });
+
+  const recentPace = calculateRecentReadingPace(
+    quranSessions,
+    new Date(),
+    7,
+    suggestedPages,
+    remainingPages
+  );
+
+  const effectiveEstimatePace =
+    recentPace.activeDays >= 3 && recentPace.averagePerDay >= 1
+      ? recentPace.averagePerDay
+      : suggestedPages;
+  const estimatedCompletion = estimateKhatmaCompletionDate(
+    remainingPages,
+    effectiveEstimatePace,
+    new Date()
+  );
+
+  const quranStreak = calculateQuranStreak(quranSessions, new Date());
+
   const handleQuickAdd = (pagesToAdd: number) => {
-    const todayStr = formatDateKey(new Date());
+    const todayKey = formatDateKey(new Date());
+    const sessionId = safeUUID();
     const res = addQuranPages(
       { quranSessions, khatmat: [activeKhatma] },
-      todayStr,
+      todayKey,
       {
+        sessionId,
         pages: pagesToAdd,
         khatmaId: activeKhatma.id,
         syncActiveKhatma: true,
-        todayStr,
+        todayStr: todayKey,
       }
     );
     if (!res.ok) return;
@@ -122,6 +184,12 @@ export default function KhatmaActiveCard({
     if (updatedK) {
       setKhatmat(prev => prev.map(k => (k.id === activeKhatma.id ? updatedK : k)));
     }
+
+    setLastQuickAdd({ sessionId, pages: pagesToAdd });
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    undoTimerRef.current = setTimeout(() => {
+      setLastQuickAdd(null);
+    }, 8000);
 
     if (res.khatmaCompletion) {
       const { khatma: completedK, attribution } = res.khatmaCompletion;
@@ -135,8 +203,21 @@ export default function KhatmaActiveCard({
     }
   };
 
-  const formatPagesLabel = (count: number) =>
-    `${toArabicNumbers(count)} ${count >= 3 && count <= 10 ? 'صفحات' : 'صفحة'}`;
+  const handleUndoLastAdd = () => {
+    if (!lastQuickAdd) return;
+    const res = deleteQuranSession({ quranSessions, khatmat: [activeKhatma] }, lastQuickAdd.sessionId);
+    if (res.ok) {
+      setQuranSessions(res.state.quranSessions);
+      const revertedK = res.state.khatmat?.[0];
+      if (revertedK) {
+        setKhatmat(prev => prev.map(k => (k.id === activeKhatma.id ? revertedK : k)));
+      }
+    }
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    setLastQuickAdd(null);
+  };
+
+  const formatPagesLabel = (count: number) => formatPagesArabic(count);
 
   return (
     <div className="bg-surface-card rounded-[var(--radius-card)] p-5 sm:p-6 border border-line space-y-5 shadow-sm">
@@ -145,21 +226,32 @@ export default function KhatmaActiveCard({
           <h3 className="text-lg sm:text-xl font-extrabold text-text-primary truncate">
             {activeKhatma.name}
           </h3>
-          <p className="text-xs text-text-muted">
-            مدة الختمة:{' '}
-            <span className="font-bold text-text-secondary">
-              {formatArabicDayCount(activeKhatma.durationDays)}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-muted">
+            <span>
+              مدة الختمة:{' '}
+              <span className="font-bold text-text-secondary">
+                {formatArabicDayCount(activeKhatma.durationDays)}
+              </span>
             </span>
-          </p>
+            {quranStreak.currentStreak > 0 && (
+              <span
+                data-testid="khatma-quran-streak"
+                className="inline-flex items-center gap-1 font-bold text-emerald-700 dark:text-emerald-400"
+              >
+                <Flame className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{quranStreak.label}</span>
+              </span>
+            )}
+          </div>
         </div>
         <div className="p-3 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 rounded-[var(--radius-row)] shrink-0">
           <BookOpen className="w-6 h-6" />
         </div>
       </div>
 
-      {/* Visual Progress Bar */}
+      {/* Visual Progress Bar + Surah / Juz / Today Range */}
       <div className="space-y-2">
-        <div className="flex justify-between items-center text-xs sm:text-sm gap-2">
+        <div className="flex justify-between items-center text-xs sm:text-sm gap-2 flex-wrap">
           <span className="font-bold text-emerald-700 dark:text-emerald-400">
             نسبة الإنجاز: {toArabicNumbers(Math.round((activeKhatma.currentPage / activeKhatma.totalPages) * 100))}%
           </span>
@@ -173,6 +265,25 @@ export default function KhatmaActiveCard({
             style={{ width: `${(activeKhatma.currentPage / activeKhatma.totalPages) * 100}%` }}
           />
         </div>
+        <div className="flex items-center justify-between gap-2 text-xs flex-wrap">
+          <span className="font-bold text-text-primary tabular-nums" data-testid="khatma-surah-juz">
+            {pagePosition.detailLabel}
+          </span>
+          {todayReadingRange && (
+            <span className="font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
+              {todayReadingRange.label}
+            </span>
+          )}
+        </div>
+        {estimatedCompletion && (
+          <div
+            data-testid="khatma-estimated-completion"
+            className="flex items-center gap-1.5 text-[11px] font-semibold text-text-secondary pt-0.5"
+          >
+            <Calendar className="w-3.5 h-3.5 text-gold-text shrink-0" aria-hidden="true" />
+            <span>{estimatedCompletion.summaryText}</span>
+          </div>
+        )}
       </div>
 
       {/* Daily Target Calculation & Smart Catch-up */}
@@ -261,9 +372,80 @@ export default function KhatmaActiveCard({
           </div>
         )}
 
-        {/* Quick Add Buttons */}
-        <div className="space-y-1.5">
-          <span className="text-xs font-bold text-text-secondary block">تسجيل إنجاز سريع:</span>
+        {/* #10: Smart Redistribution for remaining prayers today */}
+        {redistribution && (
+          <div
+            data-testid="khatma-redistribution-banner"
+            className="p-3 bg-sky-500/[0.08] border border-sky-500/25 rounded-[var(--radius-row)] text-xs text-text-primary space-y-2"
+          >
+            <p className="leading-relaxed font-medium text-text-secondary">{redistribution.message}</p>
+            <button
+              type="button"
+              onClick={() => {
+                setKhatmat(prev =>
+                  prev.map(k =>
+                    k.id === activeKhatma.id
+                      ? { ...k, durationDays: k.durationDays + redistribution.softDaysAdded }
+                      : k
+                  )
+                );
+                setShowCatchUpSuccessToast(true);
+              }}
+              className="py-1.5 px-3 bg-surface-card hover:bg-surface-page border border-sky-500/30 text-sky-700 dark:text-sky-300 font-bold rounded-[var(--radius-row)] text-[11px] cursor-pointer transition-colors"
+            >
+              ترحيل الفائض (+يوم واحد مريح)
+            </button>
+          </div>
+        )}
+
+        {/* #11: Real 7-Day Reading Pace vs Daily Target */}
+        {recentPace.isSignificantlyBelowGoal && recentPace.comfortableDurationDays && (
+          <div
+            data-testid="khatma-pace-comparison"
+            className="p-3 bg-surface-raised border border-line rounded-[var(--radius-row)] text-xs space-y-2"
+          >
+            <div className="flex items-start gap-2">
+              <TrendingDown className="w-4 h-4 text-amber-600 dark:text-amber-300 shrink-0 mt-0.5" aria-hidden="true" />
+              <p className="text-text-secondary leading-relaxed">
+                متوسط قراءتك الفعلي آخر ٧ أيام:{' '}
+                <span className="font-bold text-text-primary tabular-nums">
+                  {formatPagesLabel(Math.round(recentPace.activeDays >= 3 ? recentPace.averagePerDay : recentPace.averagePerActiveDay))} / يوم
+                </span>{' '}
+                مقابل هدفك الحالي ({formatPagesLabel(suggestedPages)} / يوم).
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const newDuration = diffDays + (recentPace.comfortableDurationDays ?? 1);
+                setKhatmat(prev =>
+                  prev.map(k => (k.id === activeKhatma.id ? { ...k, durationDays: newDuration } : k))
+                );
+                setShowCatchUpSuccessToast(true);
+              }}
+              className="w-full py-2 px-3 bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-bold rounded-[var(--radius-row)] text-[11px] cursor-pointer transition-colors"
+            >
+              ضبط مدة الختمة على معدلي المريح ({formatArabicDayCount(diffDays + recentPace.comfortableDurationDays)})
+            </button>
+          </div>
+        )}
+
+        {/* Quick Add Buttons + #2 Quick Undo */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-bold text-text-secondary block">تسجيل إنجاز سريع:</span>
+            {lastQuickAdd && (
+              <button
+                type="button"
+                data-testid="khatma-undo-btn"
+                onClick={handleUndoLastAdd}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[var(--radius-row)] bg-danger/10 hover:bg-danger/20 border border-danger/30 text-danger text-[11px] font-bold cursor-pointer transition-colors"
+              >
+                <Undo2 className="w-3 h-3 shrink-0" aria-hidden="true" />
+                <span>تراجع (+{toArabicNumbers(lastQuickAdd.pages)})</span>
+              </button>
+            )}
+          </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <button
               type="button"

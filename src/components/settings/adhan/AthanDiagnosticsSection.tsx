@@ -79,10 +79,11 @@ import {
 import { DiagRunState, DiagResult } from '../../../diagnostics/tests/diagTypes';
 import { safeGetJSON } from '../../../utils/storage';
 import { AlarmConfig, AppSettings } from '../../../types';
-import { KhushuMode, OverlapSuiteStatusResult } from '../../../services/khushuModePlugin';
+import { KhushuMode, OverlapSuiteStatusResult, OverlapTestId } from '../../../services/khushuModePlugin';
 import {
   formatOverlapNotificationSummary,
   formatOverlapSuiteReport,
+  getUnselectedOverlapTestIds,
   OVERLAP_SUITE_LABELS,
   previewOverlapSuiteSlots,
   T2_COVERAGE_NOTE,
@@ -273,15 +274,22 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
     [diagnostics?.savedAlarms]
   );
 
-  const handleStartOverlapSuite = async () => {
+  const handleStartOverlapSuite = async (testId?: OverlapTestId) => {
     setOverlapError(null);
     setOverlapBusy(true);
     try {
-      const res = await KhushuMode.startOverlapSuite({ commitHash: APP_VERSION.commitHash });
+      const payload = testId
+        ? { commitHash: APP_VERSION.commitHash, testId }
+        : { commitHash: APP_VERSION.commitHash };
+      const res = await KhushuMode.startOverlapSuite(payload);
       if (!res.started) {
         setOverlapError(res.error || 'تعذر بدء مجموعة اختبارات تداخل الخشوع.');
       } else {
-        setToastMessage?.('بدأت مجموعة اختبارات تداخل الخشوع (T1–T4).');
+        setToastMessage?.(
+          testId
+            ? `بدأ اختبار تداخل الخشوع المنفرد (${testId}).`
+            : 'بدأت مجموعة اختبارات تداخل الخشوع (T1–T4).'
+        );
       }
       const nextStatus = await KhushuMode.getOverlapSuiteStatus().catch(() => null);
       if (nextStatus) setOverlapStatus(nextStatus);
@@ -1758,47 +1766,77 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
                     {overlapSlotPreviews.map((p) => (
                       <div
                         key={p.testId}
-                        className="p-2 rounded-[var(--radius-row)] border border-line bg-surface-raised/40 text-[11px] space-y-0.5"
+                        className="p-2 rounded-[var(--radius-row)] border border-line bg-surface-raised/40 text-[11px] flex flex-col justify-between gap-1.5"
                       >
-                        <div className="font-bold text-text-primary">
-                          {OVERLAP_SUITE_LABELS[p.testId].title}
-                        </div>
-                        {p.blockedReason ? (
-                          <div className="text-gold-text">BLOCKED: {p.blockedReason}</div>
-                        ) : (
-                          <div className="text-text-secondary">
-                            {p.prayerName} ← {p.alarmName} ({p.alarmDurationMinutes}د)
+                        <div className="space-y-0.5">
+                          <div className="font-bold text-text-primary">
+                            {OVERLAP_SUITE_LABELS[p.testId].title}
                           </div>
-                        )}
+                          {p.blockedReason ? (
+                            <div className="text-gold-text">BLOCKED: {p.blockedReason}</div>
+                          ) : (
+                            <div className="text-text-secondary">
+                              {p.prayerName} ← {p.alarmName} ({p.alarmDurationMinutes}د)
+                            </div>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          disabled={overlapBusy || batchRunning || (!!runnerState && runnerState.phase !== 'reported' && runnerState.phase !== 'cancelled')}
+                          onClick={() => handleStartOverlapSuite(p.testId)}
+                          className="self-start min-h-7 py-1 px-2 border border-accent/40 bg-accent/10 hover:bg-accent/20 disabled:opacity-40 text-accent-text font-bold text-[10px] rounded-[var(--radius-row)] transition flex items-center gap-1 cursor-pointer"
+                        >
+                          <Play className="w-3 h-3" />
+                          <span>تشغيل {p.testId} فقط</span>
+                        </button>
                       </div>
                     ))}
                   </div>
                 )}
 
                 {/* Live status when running or summary when finished */}
-                {overlapStatus?.state && (
-                  <div className="p-2.5 rounded-[var(--radius-row)] border border-line bg-surface-raised/60 text-[11px] space-y-1">
-                    <div className="flex items-center justify-between flex-wrap gap-2">
-                      <span className="font-bold text-text-primary">
-                        الحالة: <span className="font-mono">{overlapStatus.state.status}</span>
-                      </span>
-                      {overlapStatus.state.verdicts?.length > 0 && (
-                        <span className="font-bold text-accent-text">
-                          {formatOverlapNotificationSummary(overlapStatus.state.verdicts)}
+                {overlapStatus?.state && (() => {
+                  const unselectedOverlapIds = getUnselectedOverlapTestIds(overlapStatus.state);
+                  const isSingleRun =
+                    overlapStatus.state.queue?.length === 1;
+                  return (
+                    <div className="p-2.5 rounded-[var(--radius-row)] border border-line bg-surface-raised/60 text-[11px] space-y-1">
+                      <div className="flex items-center justify-between flex-wrap gap-2">
+                        <span className="font-bold text-text-primary">
+                          الحالة: <span className="font-mono">{overlapStatus.state.status}</span>
+                          {isSingleRun && (
+                            <span className="mr-2 text-text-secondary">
+                              (نطاق التشغيل: {overlapStatus.state.queue[0]} فقط)
+                            </span>
+                          )}
                         </span>
+                        {overlapStatus.state.verdicts?.length > 0 && (
+                          <span className="font-bold text-accent-text">
+                            {formatOverlapNotificationSummary(
+                              overlapStatus.state.verdicts,
+                              unselectedOverlapIds.length
+                            )}
+                          </span>
+                        )}
+                      </div>
+                      {unselectedOverlapIds.length > 0 && (
+                        <div className="text-text-secondary">
+                          لم يُنفَّذ (غير محدد):{' '}
+                          <span className="font-mono">{unselectedOverlapIds.join(', ')}</span>
+                        </div>
+                      )}
+                      {overlapStatus.state.activeTest && (
+                        <div className="text-text-secondary">
+                          قيد التنفيذ: <span className="font-mono font-bold">{overlapStatus.state.activeTest.testId}</span> ({overlapStatus.state.activeTest.phase})
+                          {overlapStatus.state.activeTest.slot ? ` — ${overlapStatus.state.activeTest.slot.prayerName} ← ${overlapStatus.state.activeTest.slot.alarmName}` : ''}
+                        </div>
+                      )}
+                      {overlapStatus.state.stopReason && (
+                        <div className="text-danger">سبب التوقف: {overlapStatus.state.stopReason}</div>
                       )}
                     </div>
-                    {overlapStatus.state.activeTest && (
-                      <div className="text-text-secondary">
-                        قيد التنفيذ: <span className="font-mono font-bold">{overlapStatus.state.activeTest.testId}</span> ({overlapStatus.state.activeTest.phase})
-                        {overlapStatus.state.activeTest.slot ? ` — ${overlapStatus.state.activeTest.slot.prayerName} ← ${overlapStatus.state.activeTest.slot.alarmName}` : ''}
-                      </div>
-                    )}
-                    {overlapStatus.state.stopReason && (
-                      <div className="text-danger">سبب التوقف: {overlapStatus.state.stopReason}</div>
-                    )}
-                  </div>
-                )}
+                  );
+                })()}
 
                 {/* Action button */}
                 <div className="flex items-center gap-2">
@@ -1806,7 +1844,7 @@ export const AthanDiagnosticsSection: React.FC<AthanDiagnosticsSectionProps> = (
                     <button
                       type="button"
                       disabled={overlapBusy || batchRunning || (!!runnerState && runnerState.phase !== 'reported' && runnerState.phase !== 'cancelled')}
-                      onClick={handleStartOverlapSuite}
+                      onClick={() => handleStartOverlapSuite()}
                       className="flex-1 min-h-9 py-1.5 px-3 bg-accent hover:bg-accent/90 disabled:opacity-40 text-white font-bold text-xs rounded-[var(--radius-row)] transition flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Play className="w-3.5 h-3.5" />

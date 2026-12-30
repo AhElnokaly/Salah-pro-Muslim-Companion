@@ -244,7 +244,8 @@ class KhushuModePlugin : Plugin() {
     fun startOverlapSuite(call: PluginCall) {
         try {
             val commitHash = call.getString("commitHash") ?: "unknown"
-            val result = KhushuOverlapSuiteReceiver.startSuite(context, commitHash)
+            val testId = call.getString("testId")
+            val result = KhushuOverlapSuiteReceiver.startSuite(context, commitHash, testId)
             call.resolve(JSObject.fromJSONObject(result))
         } catch (e: Exception) {
             Log.e(TAG, "Failed to start overlap suite", e)

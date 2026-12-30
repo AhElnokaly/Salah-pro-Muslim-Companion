@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Bell,
   Clock,
@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import {
   SmartNotificationsSettings,
+  DEFAULT_SMART_NOTIFICATIONS_SETTINGS,
   QURAN_RECITERS,
 } from '../../domain/smartNotifications/smartNotificationTypes';
 import {
@@ -32,15 +33,72 @@ import {
 } from '../../domain/smartNotifications/smartNotificationService';
 import { requestPushPermission } from '../../utils/pushNotificationService';
 import { toArabicNumbers } from '../../utils/hijri';
-import ToggleSwitch from '../ui/ToggleSwitch';
+import {
+  EmptyFilteredGroupNotice,
+  SettingExpandableCard,
+  SettingGroupToolbar,
+} from './ui/SettingExpandableCard';
+import { useSettingsCardExtras } from './SettingsContext';
+import {
+  areAllCardsExpanded,
+  createInitialExpandedState,
+  setAllExpandedCards,
+  toggleExpandedCard,
+} from './settingsCardState';
 
 interface SmartNotificationsSettingsTabProps {
   embedded?: boolean;
 }
 
+const DELIVERY_KEYS = ['separateChannels', 'dailyDigest', 'autoSuppress', 'quietHours'] as const;
+const CHANNEL_KEYS = ['ongoingPrayerBar', 'readingPortion', 'listeningPortion', 'contextualAdhkar'] as const;
+const ALL_KEYS = [...DELIVERY_KEYS, ...CHANNEL_KEYS] as const;
+
 export default function SmartNotificationsSettingsTab({ embedded = false }: SmartNotificationsSettingsTabProps) {
   const [settings, setSettings] = useState<SmartNotificationsSettings>(() => getSmartNotificationsSettings());
+  const [expanded, setExpanded] = useState(() => createInitialExpandedState(ALL_KEYS));
+  const extras = useSettingsCardExtras();
   const [savedSuccess, setSavedSuccess] = useState(false);
+
+  useEffect(() => {
+    if (!extras.focusTarget) return;
+    if ((ALL_KEYS as readonly string[]).includes(extras.focusTarget.cardKey)) {
+      setExpanded((prev) => ({ ...prev, [extras.focusTarget!.cardKey]: true }));
+    }
+  }, [extras.focusTarget?.nonce, extras.focusTarget?.cardKey]);
+
+  const handleResetDeliveryGroup = () => {
+    setSettings((prev) => {
+      const next = {
+        ...prev,
+        deliveryControl: { ...DEFAULT_SMART_NOTIFICATIONS_SETTINGS.deliveryControl },
+      };
+      saveSmartNotificationsSettings(next);
+      return next;
+    });
+  };
+
+  const handleResetChannelsGroup = () => {
+    setSettings((prev) => {
+      const next = {
+        ...prev,
+        ongoingPrayerBar: { ...DEFAULT_SMART_NOTIFICATIONS_SETTINGS.ongoingPrayerBar },
+        readingPortion: {
+          ...DEFAULT_SMART_NOTIFICATIONS_SETTINGS.readingPortion,
+          currentPage: prev.readingPortion.currentPage,
+          streakDays: prev.readingPortion.streakDays,
+        },
+        listeningPortion: {
+          ...DEFAULT_SMART_NOTIFICATIONS_SETTINGS.listeningPortion,
+          surahNumber: prev.listeningPortion.surahNumber,
+          startAyah: prev.listeningPortion.startAyah,
+        },
+        contextualAdhkar: { ...DEFAULT_SMART_NOTIFICATIONS_SETTINGS.contextualAdhkar },
+      };
+      saveSmartNotificationsSettings(next);
+      return next;
+    });
+  };
   const [permissionStatus, setPermissionStatus] = useState<NotificationPermission>(() => {
     if (typeof window !== 'undefined' && 'Notification' in window) {
       return Notification.permission;
@@ -89,6 +147,22 @@ export default function SmartNotificationsSettingsTab({ embedded = false }: Smar
   };
 
   const digestPreview = getDailyDigestSummary(settings);
+  const allExpanded = areAllCardsExpanded(expanded, ALL_KEYS);
+
+  const deliveryAllExpanded = areAllCardsExpanded(expanded, DELIVERY_KEYS);
+  const channelsAllExpanded = areAllCardsExpanded(expanded, CHANNEL_KEYS);
+  const deliveryEnabledCount = [
+    settings.deliveryControl.separateChannels,
+    settings.deliveryControl.dailyDigestEnabled,
+    settings.deliveryControl.autoSuppressCompleted,
+    settings.deliveryControl.quietHoursEnabled,
+  ].filter(Boolean).length;
+  const channelsEnabledCount = [
+    settings.ongoingPrayerBar.enabled,
+    settings.readingPortion.enabled,
+    settings.listeningPortion.enabled,
+    settings.contextualAdhkar.enabled,
+  ].filter(Boolean).length;
 
   return (
     <div
@@ -98,17 +172,17 @@ export default function SmartNotificationsSettingsTab({ embedded = false }: Smar
     >
       {/* Title & Header */}
       {!embedded ? (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 sm:p-5 rounded-[var(--radius-card)] bg-surface-card border border-line">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-[var(--radius-card)] bg-surface-card border border-line">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-[var(--radius-row)] bg-accent/10 border border-accent/20 text-accent-text flex items-center justify-center shrink-0">
               <Bell className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-base sm:text-lg font-black text-text-primary flex items-center gap-2 flex-wrap">
-                <span>الإشعارات الذكية والورد اليومي</span>
+              <h2 className="text-base sm:text-lg font-black text-text-primary">
+                الإشعارات الذكية والورد اليومي
               </h2>
               <p className="text-xs text-text-muted mt-0.5 font-medium">
-                تخصيص شريط الصلاة الحي الدائم، ورد القراءة اليومي، ورد الاستماع الصوتي، وأذكار اليوم
+                بدّل المفتاح مباشرة أو اضغط على البطاقة للتفاصيل
               </p>
             </div>
           </div>
@@ -134,7 +208,7 @@ export default function SmartNotificationsSettingsTab({ embedded = false }: Smar
         </div>
       ) : (
         <div className="flex items-center justify-between gap-2 px-1 flex-wrap">
-          <span className="text-xs font-bold text-text-muted">شريط الصلاة الدائم، الأوراد اليومية، وأذكار الصباح والمساء</span>
+          <span className="text-xs font-bold text-text-muted">اضغط على أي بطاقة لعرض الشرح وضبط المواعيد</span>
           {permissionStatus === 'granted' ? (
             <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-[var(--radius-row)] bg-accent/10 text-accent-text border border-accent/25 text-xs font-bold whitespace-nowrap">
               <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
@@ -162,267 +236,258 @@ export default function SmartNotificationsSettingsTab({ embedded = false }: Smar
         </div>
       )}
 
-      {/* 0. ANTI-SPAM & NOTIFICATION CONSOLIDATION CONTROLS */}
-      <div className="p-4 sm:p-5 rounded-[var(--radius-card)] bg-surface-card border border-accent/25 space-y-4">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-[var(--radius-row)] bg-accent/12 border border-accent/25 text-accent-text flex items-center justify-center shrink-0">
-              <SlidersHorizontal className="w-5 h-5" aria-hidden="true" />
-            </div>
-            <div className="min-w-0">
-              <h3 className="font-black text-text-primary text-sm">
-                تنظيم الإشعارات وتقليل الإزعاج
-              </h3>
-              <p className="text-xs text-text-muted mt-0.5 font-medium">
-                أبقِ الأذان والمنبهات فورية، وجمّع التذكيرات الاختيارية في هدوء بدون تكرار
-              </p>
-            </div>
-          </div>
-        </div>
+      {/* Group 1: Delivery Control & Anti-Spam */}
+      <section className="space-y-2.5">
+        <SettingGroupToolbar
+          title="تنظيم الإشعارات وتقليل الإزعاج"
+          countLabel={`${toArabicNumbers(deliveryEnabledCount)} من ${toArabicNumbers(DELIVERY_KEYS.length)} مفعّلة`}
+          allExpanded={deliveryAllExpanded}
+          showEnabledFilter
+          onResetSection={handleResetDeliveryGroup}
+          onToggleAll={() =>
+            setExpanded((prev) => ({
+              ...prev,
+              ...setAllExpandedCards(DELIVERY_KEYS, !deliveryAllExpanded),
+            }))
+          }
+        />
 
-        <div className="space-y-3 pt-2 border-t border-line">
-          {/* Rule 1: Separate Channels */}
-          <div className="flex items-center justify-between gap-3 py-1">
-            <div className="min-w-0">
-              <span className="text-xs font-extrabold text-text-primary block">
-                فصل القنوات (الأذان فوري، والباقي هادئ)
+        {extras.enabledOnly && deliveryEnabledCount === 0 && (
+          <EmptyFilteredGroupNotice onShowAll={() => extras.setEnabledOnly(false)} />
+        )}
+
+        {/* Separate Channels */}
+        <SettingExpandableCard
+          title="فصل القنوات (الأذان فوري والباقي هادئ)"
+          settingId="smart:separateChannels"
+          icon={SlidersHorizontal}
+          checked={settings.deliveryControl.separateChannels}
+          onToggle={(checked) =>
+            updateSetting('deliveryControl', (prev) => ({
+              ...prev,
+              separateChannels: checked,
+            }))
+          }
+          toggleId="toggle-separate-channels"
+          toggleAriaLabel="تفعيل فصل قنوات الإشعارات"
+          expanded={expanded.separateChannels}
+          onExpandedChange={() => setExpanded((prev) => toggleExpandedCard(prev, 'separateChannels'))}
+          description="تبقى تنبيهات الصلاة والمنبهات فورية دائماً ولا تخضع للحد اليومي أو ساعات الهدوء، بينما تُنظّم التذكيرات الاختيارية بهدوء."
+        />
+
+        {/* Daily Digest */}
+        <SettingExpandableCard
+          title="ملخص يومي واحد بدل التنبيهات المتفرقة"
+          settingId="smart:dailyDigest"
+          valueLabel={
+            settings.deliveryControl.dailyDigestEnabled
+              ? `مفعّل · ${toArabicNumbers(settings.deliveryControl.dailyDigestTime)}`
+              : 'متوقف'
+          }
+          icon={Bell}
+          checked={settings.deliveryControl.dailyDigestEnabled}
+          onToggle={(checked) =>
+            updateSetting('deliveryControl', (prev) => ({
+              ...prev,
+              dailyDigestEnabled: checked,
+            }))
+          }
+          toggleId="toggle-daily-digest"
+          toggleAriaLabel="تفعيل الملخص اليومي الموحد"
+          expanded={expanded.dailyDigest}
+          onExpandedChange={() => setExpanded((prev) => toggleExpandedCard(prev, 'dailyDigest'))}
+          description="رسالة واحدة يومياً تجمع الأذكار وورد القراءة والاستماع في موعد مناسب بدون تكرار أو إزعاج."
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-[var(--radius-row)] bg-surface-raised border border-line text-xs">
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <span className="font-bold text-text-primary block truncate">
+                {digestPreview.body}
               </span>
-              <span className="text-[11px] text-text-muted font-medium block mt-0.5">
-                تنبيهات الصلاة والمنبهات لا تخضع للحد اليومي أو ساعات الهدوء
+              <span className="text-[11px] text-text-muted font-medium tabular-nums block">
+                موعد الملخص اليومي: {toArabicNumbers(settings.deliveryControl.dailyDigestTime)}
               </span>
             </div>
-            <ToggleSwitch
-              id="toggle-separate-channels"
-              checked={settings.deliveryControl.separateChannels}
-              onChange={(checked) =>
-                updateSetting('deliveryControl', (prev) => ({
-                  ...prev,
-                  separateChannels: checked,
-                }))
-              }
-              ariaLabel="تفعيل فصل قنوات الإشعارات"
-            />
-          </div>
-
-          {/* Rule 2: Unified Daily Digest */}
-          <div className="pt-3 border-t border-line space-y-2.5">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <span className="text-xs font-extrabold text-text-primary block">
-                  ملخص يومي واحد بدل التنبيهات المتفرقة
-                </span>
-                <span className="text-[11px] text-text-muted font-medium block mt-0.5">
-                  رسالة واحدة تجمع الأذكار وورد القراءة والاستماع في موعد مناسب
-                </span>
-              </div>
-              <ToggleSwitch
-                id="toggle-daily-digest"
-                checked={settings.deliveryControl.dailyDigestEnabled}
-                onChange={(checked) =>
+            <div className="flex items-center gap-2 shrink-0">
+              <input
+                type="time"
+                aria-label="موعد الملخص اليومي"
+                value={settings.deliveryControl.dailyDigestTime}
+                onChange={(e) =>
                   updateSetting('deliveryControl', (prev) => ({
                     ...prev,
-                    dailyDigestEnabled: checked,
+                    dailyDigestTime: e.target.value,
                   }))
                 }
-                ariaLabel="تفعيل الملخص اليومي الموحد"
+                className="min-h-10 px-2.5 py-1 rounded-lg border border-line bg-surface-card font-bold tabular-nums text-text-primary text-xs outline-none focus:ring-2 focus:ring-accent/40"
               />
+              <button
+                type="button"
+                onClick={() => handleTestNotification('daily_digest')}
+                className="min-h-10 px-3 py-1 rounded-lg bg-accent/12 hover:bg-accent/20 text-accent-text border border-accent/25 font-bold cursor-pointer flex items-center gap-1 whitespace-nowrap"
+              >
+                <Send className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>معاينة</span>
+              </button>
             </div>
-
-            {settings.deliveryControl.dailyDigestEnabled && (
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-[var(--radius-row)] bg-surface-raised border border-line text-xs">
-                <div className="min-w-0 flex-1 space-y-0.5">
-                  <span className="font-bold text-text-primary block truncate">
-                    {digestPreview.body}
-                  </span>
-                  <span className="text-[11px] text-text-muted font-medium tabular-nums block">
-                    موعد الملخص اليومي: {toArabicNumbers(settings.deliveryControl.dailyDigestTime)}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <input
-                    type="time"
-                    aria-label="موعد الملخص اليومي"
-                    value={settings.deliveryControl.dailyDigestTime}
-                    onChange={(e) =>
-                      updateSetting('deliveryControl', (prev) => ({
-                        ...prev,
-                        dailyDigestTime: e.target.value,
-                      }))
-                    }
-                    className="min-h-9 px-2.5 py-1 rounded-lg border border-line bg-surface-card font-bold tabular-nums text-text-primary text-xs outline-none focus:ring-2 focus:ring-accent/40"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => handleTestNotification('daily_digest')}
-                    className="min-h-9 px-2.5 py-1 rounded-lg bg-accent/12 hover:bg-accent/20 text-accent-text border border-accent/25 font-bold cursor-pointer flex items-center gap-1 whitespace-nowrap"
-                  >
-                    <Send className="w-3 h-3 shrink-0" aria-hidden="true" />
-                    <span>معاينة</span>
-                  </button>
-                </div>
-              </div>
-            )}
           </div>
+        </SettingExpandableCard>
 
-          {/* Rule 3: Smart Auto-Suppression */}
-          <div className="pt-3 border-t border-line flex items-center justify-between gap-3">
-            <div className="flex items-start gap-2 min-w-0">
-              <CheckCheck className="w-4 h-4 text-accent-text shrink-0 mt-0.5" aria-hidden="true" />
-              <div className="min-w-0">
-                <span className="text-xs font-extrabold text-text-primary block">
-                  إسكات تلقائي ذكي للمنجَز
-                </span>
-                <span className="text-[11px] text-text-muted font-medium block mt-0.5">
-                  لا نرسل تذكيراً بورد أو ذكر أو صلاة قمت بتوثيقها اليوم بالفعل
-                </span>
-              </div>
-            </div>
-            <ToggleSwitch
-              id="toggle-auto-suppress"
-              checked={settings.deliveryControl.autoSuppressCompleted}
-              onChange={(checked) =>
-                updateSetting('deliveryControl', (prev) => ({
-                  ...prev,
-                  autoSuppressCompleted: checked,
-                }))
-              }
-              ariaLabel="تفعيل الإسكات التلقائي للمهام المنجزة"
-            />
-          </div>
+        {/* Smart Auto-Suppression */}
+        <SettingExpandableCard
+          title="إسكات تلقائي ذكي للمنجَز"
+          settingId="smart:autoSuppress"
+          icon={CheckCheck}
+          checked={settings.deliveryControl.autoSuppressCompleted}
+          onToggle={(checked) =>
+            updateSetting('deliveryControl', (prev) => ({
+              ...prev,
+              autoSuppressCompleted: checked,
+            }))
+          }
+          toggleId="toggle-auto-suppress"
+          toggleAriaLabel="تفعيل الإسكات التلقائي للمهام المنجزة"
+          expanded={expanded.autoSuppress}
+          onExpandedChange={() => setExpanded((prev) => toggleExpandedCard(prev, 'autoSuppress'))}
+          description="يتجنب التطبيق إرسال تذكير بورد أو ذكر أو صلاة قمت بتوثيق إنجازها اليوم بالفعل."
+        />
 
-          {/* Rule 4: Quiet Hours + Daily Optional Cap */}
-          <div className="pt-3 border-t border-line space-y-3">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-start gap-2 min-w-0">
-                <MoonStar className="w-4 h-4 text-gold-text shrink-0 mt-0.5" aria-hidden="true" />
-                <div className="min-w-0">
-                  <span className="text-xs font-extrabold text-text-primary block">
-                    ساعات الهدوء وحد يومي للتنبيهات الاختيارية
-                  </span>
-                  <span className="text-[11px] text-text-muted font-medium block mt-0.5">
-                    إيقاف التذكيرات الاختيارية وقت النوم مع سقف واضح لعددها يومياً
-                  </span>
-                </div>
-              </div>
-              <ToggleSwitch
-                id="toggle-quiet-hours"
-                checked={settings.deliveryControl.quietHoursEnabled}
-                onChange={(checked) =>
+        {/* Quiet Hours + Daily Cap */}
+        <SettingExpandableCard
+          title="ساعات الهدوء والحد اليومي الاختياري"
+          settingId="smart:quietHours"
+          valueLabel={
+            settings.deliveryControl.quietHoursEnabled
+              ? `مفعّل · حد ${toArabicNumbers(settings.deliveryControl.maxDailyOptional)} يومياً`
+              : `متوقف · حد ${toArabicNumbers(settings.deliveryControl.maxDailyOptional)} يومياً`
+          }
+          icon={MoonStar}
+          iconClassName="bg-gold/10 text-gold-text border-gold/25"
+          checked={settings.deliveryControl.quietHoursEnabled}
+          onToggle={(checked) =>
+            updateSetting('deliveryControl', (prev) => ({
+              ...prev,
+              quietHoursEnabled: checked,
+            }))
+          }
+          toggleId="toggle-quiet-hours"
+          toggleActiveColor="bg-gold"
+          toggleAriaLabel="تفعيل ساعات الهدوء"
+          expanded={expanded.quietHours}
+          onExpandedChange={() => setExpanded((prev) => toggleExpandedCard(prev, 'quietHours'))}
+          description="إيقاف التذكيرات الاختيارية وقت النوم مع تحديد سقف واضح لعددها يومياً."
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+            <div>
+              <label className="block text-text-secondary mb-1 font-bold">
+                بداية الهدوء
+              </label>
+              <input
+                type="time"
+                value={settings.deliveryControl.quietHoursStart}
+                onChange={(e) =>
                   updateSetting('deliveryControl', (prev) => ({
                     ...prev,
-                    quietHoursEnabled: checked,
+                    quietHoursStart: e.target.value,
                   }))
                 }
-                activeColor="bg-gold"
-                ariaLabel="تفعيل ساعات الهدوء"
+                className="w-full min-h-10 p-2 rounded-[var(--radius-row)] border border-line bg-surface-raised font-bold tabular-nums text-text-primary outline-none focus:ring-2 focus:ring-accent/40"
               />
             </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-              {settings.deliveryControl.quietHoursEnabled && (
-                <>
-                  <div>
-                    <label className="block text-text-secondary mb-1 font-bold">
-                      بداية الهدوء
-                    </label>
-                    <input
-                      type="time"
-                      value={settings.deliveryControl.quietHoursStart}
-                      onChange={(e) =>
+            <div>
+              <label className="block text-text-secondary mb-1 font-bold">
+                نهاية الهدوء
+              </label>
+              <input
+                type="time"
+                value={settings.deliveryControl.quietHoursEnd}
+                onChange={(e) =>
+                  updateSetting('deliveryControl', (prev) => ({
+                    ...prev,
+                    quietHoursEnd: e.target.value,
+                  }))
+                }
+                className="w-full min-h-10 p-2 rounded-[var(--radius-row)] border border-line bg-surface-raised font-bold tabular-nums text-text-primary outline-none focus:ring-2 focus:ring-accent/40"
+              />
+            </div>
+            <div>
+              <label className="block text-text-secondary mb-1 font-bold">
+                أقصى عدد اختياري يومياً
+              </label>
+              <div className="grid grid-cols-4 gap-1.5">
+                {([1, 2, 3, 5] as const).map((cap) => {
+                  const active = settings.deliveryControl.maxDailyOptional === cap;
+                  return (
+                    <button
+                      key={cap}
+                      type="button"
+                      onClick={() =>
                         updateSetting('deliveryControl', (prev) => ({
                           ...prev,
-                          quietHoursStart: e.target.value,
+                          maxDailyOptional: cap,
                         }))
                       }
-                      className="w-full min-h-10 p-2 rounded-[var(--radius-row)] border border-line bg-surface-raised font-bold tabular-nums text-text-primary outline-none focus:ring-2 focus:ring-accent/40"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-text-secondary mb-1 font-bold">
-                      نهاية الهدوء
-                    </label>
-                    <input
-                      type="time"
-                      value={settings.deliveryControl.quietHoursEnd}
-                      onChange={(e) =>
-                        updateSetting('deliveryControl', (prev) => ({
-                          ...prev,
-                          quietHoursEnd: e.target.value,
-                        }))
-                      }
-                      className="w-full min-h-10 p-2 rounded-[var(--radius-row)] border border-line bg-surface-raised font-bold tabular-nums text-text-primary outline-none focus:ring-2 focus:ring-accent/40"
-                    />
-                  </div>
-                </>
-              )}
-
-              <div className={settings.deliveryControl.quietHoursEnabled ? '' : 'sm:col-span-3'}>
-                <label className="block text-text-secondary mb-1 font-bold">
-                  أقصى عدد اختياري يومياً
-                </label>
-                <div className="grid grid-cols-4 gap-1.5">
-                  {([1, 2, 3, 5] as const).map((cap) => {
-                    const active = settings.deliveryControl.maxDailyOptional === cap;
-                    return (
-                      <button
-                        key={cap}
-                        type="button"
-                        onClick={() =>
-                          updateSetting('deliveryControl', (prev) => ({
-                            ...prev,
-                            maxDailyOptional: cap,
-                          }))
-                        }
-                        className={`min-h-10 rounded-[var(--radius-row)] border text-xs font-black tabular-nums cursor-pointer transition-colors ${
-                          active
-                            ? 'bg-accent border-accent text-white'
-                            : 'bg-surface-raised border-line text-text-secondary hover:text-text-primary'
-                        }`}
-                      >
-                        {toArabicNumbers(cap)}
-                      </button>
-                    );
-                  })}
-                </div>
+                      className={`min-h-10 rounded-[var(--radius-row)] border text-xs font-black tabular-nums cursor-pointer transition-colors ${
+                        active
+                          ? 'bg-accent border-accent text-white'
+                          : 'bg-surface-raised border-line text-text-secondary hover:text-text-primary'
+                      }`}
+                    >
+                      {toArabicNumbers(cap)}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </div>
-        </div>
-      </div>
+        </SettingExpandableCard>
+      </section>
 
-      {/* 1. ONGOING PRAYER BAR */}
-      <div className="p-4 sm:p-5 rounded-[var(--radius-card)] bg-surface-card border border-line space-y-4">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-[var(--radius-row)] bg-info/10 border border-info/25 text-info flex items-center justify-center shrink-0">
-              <Clock className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <h3 className="font-black text-text-primary text-sm">
-                شريط الصلاة الحي الدائم (Ongoing Prayer Bar)
-              </h3>
-              <p className="text-xs text-text-muted mt-0.5 font-medium">
-                إشعار مستمر في ستارة الهاتف وشاشة القفل يعرض الصلاة القادمة وعدها التنازلي الحي
-              </p>
-            </div>
-          </div>
+      {/* Group 2: Smart Notification Channels */}
+      <section className="space-y-2.5">
+        <SettingGroupToolbar
+          title="قنوات الأوراد والتنبيهات الذكية"
+          countLabel={`${toArabicNumbers(channelsEnabledCount)} من ${toArabicNumbers(CHANNEL_KEYS.length)} مفعّلة`}
+          allExpanded={channelsAllExpanded}
+          showEnabledFilter
+          onResetSection={handleResetChannelsGroup}
+          onToggleAll={() =>
+            setExpanded((prev) => ({
+              ...prev,
+              ...setAllExpandedCards(CHANNEL_KEYS, !channelsAllExpanded),
+            }))
+          }
+        />
 
-          <ToggleSwitch
-            id="toggle-ongoing-bar-setting"
-            checked={settings.ongoingPrayerBar.enabled}
-            onChange={(checked) =>
-              updateSetting('ongoingPrayerBar', (prev) => ({
-                ...prev,
-                enabled: checked,
-              }))
-            }
-            activeColor="bg-info"
-            ariaLabel="تفعيل شريط الصلاة الحي الدائم"
-          />
-        </div>
+        {extras.enabledOnly && channelsEnabledCount === 0 && (
+          <EmptyFilteredGroupNotice onShowAll={() => extras.setEnabledOnly(false)} />
+        )}
 
-        {settings.ongoingPrayerBar.enabled && (
-          <div className="pt-3 border-t border-line space-y-3">
+        {/* 1. ONGOING PRAYER BAR */}
+        <SettingExpandableCard
+          title="شريط الصلاة الحي الدائم"
+          settingId="smart:ongoingPrayerBar"
+          valueLabel={
+            settings.ongoingPrayerBar.enabled
+              ? `مفعّل · ${settings.ongoingPrayerBar.showSeconds ? 'مع الثواني' : 'بالدقائق'}`
+              : 'متوقف'
+          }
+          icon={Clock}
+          iconClassName="bg-info/10 text-info border-info/25"
+          checked={settings.ongoingPrayerBar.enabled}
+          onToggle={(checked) =>
+            updateSetting('ongoingPrayerBar', (prev) => ({
+              ...prev,
+              enabled: checked,
+            }))
+          }
+          toggleId="toggle-ongoing-bar-setting"
+          toggleActiveColor="bg-info"
+          toggleAriaLabel="تفعيل شريط الصلاة الحي الدائم"
+          expanded={expanded.ongoingPrayerBar}
+          onExpandedChange={() => setExpanded((prev) => toggleExpandedCard(prev, 'ongoingPrayerBar'))}
+          description="إشعار مستمر في ستارة الهاتف وشاشة القفل يعرض الصلاة القادمة وعدها التنازلي الحي والتاريخ الهجري."
+        >
+          <div className="space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
               <label className="flex items-center gap-2.5 p-3 rounded-[var(--radius-row)] bg-surface-raised border border-line cursor-pointer">
                 <input
@@ -436,9 +501,7 @@ export default function SmartNotificationsSettingsTab({ embedded = false }: Smar
                   }
                   className="w-4 h-4 rounded accent-info"
                 />
-                <span className="font-bold text-text-primary">
-                  عرض الثواني في العد التنازلي
-                </span>
+                <span className="font-bold text-text-primary">عرض الثواني في العد التنازلي</span>
               </label>
 
               <label className="flex items-center gap-2.5 p-3 rounded-[var(--radius-row)] bg-surface-raised border border-line cursor-pointer">
@@ -453,58 +516,47 @@ export default function SmartNotificationsSettingsTab({ embedded = false }: Smar
                   }
                   className="w-4 h-4 rounded accent-info"
                 />
-                <span className="font-bold text-text-primary">
-                  عرض التاريخ الهجري كاملاً بجوار اسم المدينة
-                </span>
+                <span className="font-bold text-text-primary">عرض التاريخ الهجري كاملاً</span>
               </label>
             </div>
 
-            <div className="flex justify-end pt-1">
+            <div className="flex justify-end">
               <button
                 type="button"
                 onClick={() => handleTestNotification('ongoing_prayer')}
                 className="min-h-10 flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-row)] bg-info/10 text-info border border-info/25 hover:bg-info/15 text-xs font-bold transition-colors cursor-pointer"
               >
                 <Send className="w-3.5 h-3.5" />
-                <span>إرسال إشعار تجريبي للشريط الحي</span>
+                <span>إرسال إشعار تجريبي</span>
               </button>
             </div>
           </div>
-        )}
-      </div>
+        </SettingExpandableCard>
 
-      {/* 2. DAILY QURAN READING PORTION */}
-      <div className="p-4 sm:p-5 rounded-[var(--radius-card)] bg-surface-card border border-line space-y-4">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-[var(--radius-row)] bg-accent/10 border border-accent/20 text-accent-text flex items-center justify-center shrink-0">
-              <BookOpen className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <h3 className="font-black text-text-primary text-sm">
-                ورد القراءة اليومي المصغر (Reading Portion)
-              </h3>
-              <p className="text-xs text-text-muted mt-0.5 font-medium">
-                تنبيه يومي يحدد لك أرقام الصفحات بدقة وسورة التلاوة لتختم القرآن في موعدك
-              </p>
-            </div>
-          </div>
-
-          <ToggleSwitch
-            id="toggle-reading-portion-setting"
-            checked={settings.readingPortion.enabled}
-            onChange={(checked) =>
-              updateSetting('readingPortion', (prev) => ({
-                ...prev,
-                enabled: checked,
-              }))
-            }
-            ariaLabel="تفعيل ورد القراءة اليومي المصغر"
-          />
-        </div>
-
-        {settings.readingPortion.enabled && (
-          <div className="pt-3 border-t border-line space-y-4">
+        {/* 2. DAILY QURAN READING PORTION */}
+        <SettingExpandableCard
+          title="ورد القراءة اليومي المصغر"
+          settingId="smart:readingPortion"
+          valueLabel={
+            settings.readingPortion.enabled
+              ? `مفعّل · ${toArabicNumbers(settings.readingPortion.dailyPagesGoal)} صفحات · ${toArabicNumbers(settings.readingPortion.scheduledTime)}`
+              : 'متوقف'
+          }
+          icon={BookOpen}
+          checked={settings.readingPortion.enabled}
+          onToggle={(checked) =>
+            updateSetting('readingPortion', (prev) => ({
+              ...prev,
+              enabled: checked,
+            }))
+          }
+          toggleId="toggle-reading-portion-setting"
+          toggleAriaLabel="تفعيل ورد القراءة اليومي المصغر"
+          expanded={expanded.readingPortion}
+          onExpandedChange={() => setExpanded((prev) => toggleExpandedCard(prev, 'readingPortion'))}
+          description="تنبيه يومي يحدد لك أرقام الصفحات بدقة وسورة التلاوة لتختم القرآن الكريم في موعدك."
+        >
+          <div className="space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
               <div>
                 <label className="block text-text-secondary mb-1.5 font-bold">
@@ -530,7 +582,7 @@ export default function SmartNotificationsSettingsTab({ embedded = false }: Smar
 
               <div>
                 <label className="block text-text-secondary mb-1.5 font-bold">
-                  رقم الصفحة الحالية (١ - ٦٠٤)
+                  الصفحة الحالية (١ - ٦٠٤)
                 </label>
                 <input
                   type="number"
@@ -565,11 +617,11 @@ export default function SmartNotificationsSettingsTab({ embedded = false }: Smar
               </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               <div className="flex items-center gap-2 text-xs font-bold text-gold-text tabular-nums">
                 <Flame className="w-4 h-4 shrink-0" />
                 <span>
-                  رصيد التزامك المتواصل: {toArabicNumbers(settings.readingPortion.streakDays || 0)} أيام متتابعة
+                  رصيد التزامك المتواصل: {toArabicNumbers(settings.readingPortion.streakDays || 0)} أيام
                 </span>
               </div>
               <button
@@ -578,46 +630,38 @@ export default function SmartNotificationsSettingsTab({ embedded = false }: Smar
                 className="min-h-10 flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-row)] bg-accent/10 text-accent-text border border-accent/25 hover:bg-accent/15 text-xs font-bold transition-colors cursor-pointer self-start sm:self-auto"
               >
                 <Send className="w-3.5 h-3.5" />
-                <span>إرسال إشعار تجريبي لورد القراءة</span>
+                <span>إرسال إشعار تجريبي</span>
               </button>
             </div>
           </div>
-        )}
-      </div>
+        </SettingExpandableCard>
 
-      {/* 3. DAILY QURAN LISTENING PORTION */}
-      <div className="p-4 sm:p-5 rounded-[var(--radius-card)] bg-surface-card border border-line space-y-4">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-[var(--radius-row)] bg-gold/10 border border-gold/25 text-gold-text flex items-center justify-center shrink-0">
-              <Volume2 className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <h3 className="font-black text-text-primary text-sm">
-                ورد الاستماع القرآني اليومي (Listening Portion)
-              </h3>
-              <p className="text-xs text-text-muted mt-0.5 font-medium">
-                مقطع صوتي عذب مكون من خمس آيات للتدبر السريع بصوت قارئك المفضل
-              </p>
-            </div>
-          </div>
-
-          <ToggleSwitch
-            id="toggle-listening-portion-setting"
-            checked={settings.listeningPortion.enabled}
-            onChange={(checked) =>
-              updateSetting('listeningPortion', (prev) => ({
-                ...prev,
-                enabled: checked,
-              }))
-            }
-            activeColor="bg-gold"
-            ariaLabel="تفعيل ورد الاستماع القرآني اليومي"
-          />
-        </div>
-
-        {settings.listeningPortion.enabled && (
-          <div className="pt-3 border-t border-line space-y-4">
+        {/* 3. DAILY QURAN LISTENING PORTION */}
+        <SettingExpandableCard
+          title="ورد الاستماع القرآني اليومي"
+          settingId="smart:listeningPortion"
+          valueLabel={
+            settings.listeningPortion.enabled
+              ? `مفعّل · ${toArabicNumbers(settings.listeningPortion.versesPerPortion)} آيات · ${toArabicNumbers(settings.listeningPortion.scheduledTime)}`
+              : 'متوقف'
+          }
+          icon={Volume2}
+          iconClassName="bg-gold/10 text-gold-text border-gold/25"
+          checked={settings.listeningPortion.enabled}
+          onToggle={(checked) =>
+            updateSetting('listeningPortion', (prev) => ({
+              ...prev,
+              enabled: checked,
+            }))
+          }
+          toggleId="toggle-listening-portion-setting"
+          toggleActiveColor="bg-gold"
+          toggleAriaLabel="تفعيل ورد الاستماع القرآني اليومي"
+          expanded={expanded.listeningPortion}
+          onExpandedChange={() => setExpanded((prev) => toggleExpandedCard(prev, 'listeningPortion'))}
+          description="مقطع صوتي قصير للتدبر اليومي السريع بصوت قارئك المفضل."
+        >
+          <div className="space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
               <div>
                 <label className="block text-text-secondary mb-1.5 font-bold">
@@ -680,53 +724,45 @@ export default function SmartNotificationsSettingsTab({ embedded = false }: Smar
               </div>
             </div>
 
-            <div className="flex justify-end pt-1">
+            <div className="flex justify-end">
               <button
                 type="button"
                 onClick={() => handleTestNotification('listening')}
                 className="min-h-10 flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-row)] bg-gold/10 text-gold-text border border-gold/25 hover:bg-gold/15 text-xs font-bold transition-colors cursor-pointer"
               >
                 <Send className="w-3.5 h-3.5" />
-                <span>إرسال إشعار تجريبي لورد الاستماع</span>
+                <span>إرسال إشعار تجريبي</span>
               </button>
             </div>
           </div>
-        )}
-      </div>
+        </SettingExpandableCard>
 
-      {/* 4. CONTEXTUAL MORNING & EVENING ADHKAR */}
-      <div className="p-4 sm:p-5 rounded-[var(--radius-card)] bg-surface-card border border-line space-y-4">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-[var(--radius-row)] bg-gold/10 border border-gold/25 text-gold-text flex items-center justify-center shrink-0">
-              <Moon className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <h3 className="font-black text-text-primary text-sm">
-                أذكار الصباح والمساء المقتبسة (Contextual Adhkar)
-              </h3>
-              <p className="text-xs text-text-muted mt-0.5 font-medium">
-                تضمين نص أول دعاء في الإشعار مباشرة (مثل «أمسينا وأمسى الملك لله») للترديد الفوري
-              </p>
-            </div>
-          </div>
-
-          <ToggleSwitch
-            id="toggle-adhkar-portion-setting"
-            checked={settings.contextualAdhkar.enabled}
-            onChange={(checked) =>
-              updateSetting('contextualAdhkar', (prev) => ({
-                ...prev,
-                enabled: checked,
-              }))
-            }
-            activeColor="bg-gold"
-            ariaLabel="تفعيل أذكار الصباح والمساء المقتبسة"
-          />
-        </div>
-
-        {settings.contextualAdhkar.enabled && (
-          <div className="pt-3 border-t border-line space-y-4">
+        {/* 4. CONTEXTUAL MORNING & EVENING ADHKAR */}
+        <SettingExpandableCard
+          title="أذكار الصباح والمساء المقتبسة"
+          settingId="smart:contextualAdhkar"
+          valueLabel={
+            settings.contextualAdhkar.enabled
+              ? `مفعّل · ${toArabicNumbers(settings.contextualAdhkar.morningTime)} / ${toArabicNumbers(settings.contextualAdhkar.eveningTime)}`
+              : 'متوقف'
+          }
+          icon={Moon}
+          iconClassName="bg-gold/10 text-gold-text border-gold/25"
+          checked={settings.contextualAdhkar.enabled}
+          onToggle={(checked) =>
+            updateSetting('contextualAdhkar', (prev) => ({
+              ...prev,
+              enabled: checked,
+            }))
+          }
+          toggleId="toggle-adhkar-portion-setting"
+          toggleActiveColor="bg-gold"
+          toggleAriaLabel="تفعيل أذكار الصباح والمساء المقتبسة"
+          expanded={expanded.contextualAdhkar}
+          onExpandedChange={() => setExpanded((prev) => toggleExpandedCard(prev, 'contextualAdhkar'))}
+          description="تضمين نص أول دعاء في الإشعار مباشرة (مثل «أمسينا وأمسى الملك لله») للترديد الفوري بدون فتح التطبيق."
+        >
+          <div className="space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div>
                 <label className="block text-text-secondary mb-1.5 font-bold">
@@ -776,22 +812,33 @@ export default function SmartNotificationsSettingsTab({ embedded = false }: Smar
                 className="w-4 h-4 rounded accent-gold"
               />
               <span className="font-bold text-text-primary">
-                تضمين نص الدعاء في الإشعار للترديد السريع بدون فتح التطبيق
+                تضمين نص الدعاء في الإشعار للترديد السريع
               </span>
             </label>
 
-            <div className="flex justify-end pt-1">
+            <div className="flex justify-end">
               <button
                 type="button"
                 onClick={() => handleTestNotification('adhkar')}
                 className="min-h-10 flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-row)] bg-gold/10 text-gold-text border border-gold/25 hover:bg-gold/15 text-xs font-bold transition-colors cursor-pointer"
               >
                 <Send className="w-3.5 h-3.5" />
-                <span>إرسال إشعار تجريبي للأذكار</span>
+                <span>إرسال إشعار تجريبي</span>
               </button>
             </div>
           </div>
-        )}
+        </SettingExpandableCard>
+      </section>
+
+      {/* Subtle Bottom Expand/Collapse All trigger when scrolling */}
+      <div className="flex justify-center pt-1">
+        <button
+          type="button"
+          onClick={() => setExpanded(setAllExpandedCards(ALL_KEYS, !allExpanded))}
+          className="min-h-9 px-3 text-[11px] font-bold text-text-muted hover:text-accent-text cursor-pointer transition-colors"
+        >
+          {allExpanded ? 'طي جميع بطاقات الإشعارات' : 'توسيع جميع بطاقات الإشعارات'}
+        </button>
       </div>
 
       {/* Floating Save Notice */}

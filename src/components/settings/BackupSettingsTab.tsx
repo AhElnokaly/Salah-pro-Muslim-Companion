@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { RotateCcw, Download, Upload, FileUp, Info } from 'lucide-react';
 import {
   AppSettings,
@@ -22,6 +22,14 @@ import {
   commitBackupAtomically,
   validateAndPrepareBackup,
 } from '../../utils/backupImport';
+import { SettingExpandableCard, SettingGroupToolbar } from './ui/SettingExpandableCard';
+import { useSettingsCardExtras } from './SettingsContext';
+import {
+  areAllCardsExpanded,
+  createInitialExpandedState,
+  setAllExpandedCards,
+  toggleExpandedCard,
+} from './settingsCardState';
 
 interface BackupSettingsTabProps {
   settings: AppSettings;
@@ -52,6 +60,8 @@ interface BackupSettingsTabProps {
   embedded?: boolean;
 }
 
+const BACKUP_KEYS = ['export', 'import', 'version'] as const;
+
 export default function BackupSettingsTab({
   settings,
   setSettings,
@@ -80,10 +90,21 @@ export default function BackupSettingsTab({
   audioVolume = 1,
   embedded = false,
 }: BackupSettingsTabProps) {
+  const [expanded, setExpanded] = useState(() => createInitialExpandedState(BACKUP_KEYS));
+  const extras = useSettingsCardExtras();
   const [backupText, setBackupText] = useState('');
   const [importText, setImportText] = useState('');
   const [showImportResult, setShowImportResult] = useState('');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!extras.focusTarget) return;
+    if ((BACKUP_KEYS as readonly string[]).includes(extras.focusTarget.cardKey)) {
+      setExpanded((prev) => ({ ...prev, [extras.focusTarget!.cardKey]: true }));
+    }
+  }, [extras.focusTarget?.nonce, extras.focusTarget?.cardKey]);
+
+  const allExpanded = areAllCardsExpanded(expanded, BACKUP_KEYS);
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -179,7 +200,6 @@ export default function BackupSettingsTab({
     try {
       const rawText = contentToImport !== undefined ? contentToImport : importText;
 
-      // 1. Parse and validate the entire payload in memory before touching storage or React state.
       const preparedResult = validateAndPrepareBackup(rawText);
       if (preparedResult.ok === false) {
         setShowImportResult(preparedResult.error);
@@ -191,7 +211,6 @@ export default function BackupSettingsTab({
         return;
       }
 
-      // 2. Write all target keys atomically with snapshot & rollback on any write failure.
       const prepared = preparedResult.value;
       const commitResult = commitBackupAtomically(prepared, localStorage);
       if (commitResult.ok === false) {
@@ -199,7 +218,6 @@ export default function BackupSettingsTab({
         return;
       }
 
-      // 3. Apply React state updates and side-effect events only after all storage writes succeed.
       const { stateUpdates } = prepared;
       if (stateUpdates.settings) setSettings(stateUpdates.settings);
       if (stateUpdates.prayerLogs) setPrayerLogs(stateUpdates.prayerLogs);
@@ -254,7 +272,7 @@ export default function BackupSettingsTab({
   };
 
   return (
-    <div className="space-y-4" dir="rtl">
+    <div className="space-y-3" dir="rtl">
       {!embedded && (
         <div className="flex items-center gap-2.5">
           <div className="w-9 h-9 rounded-[var(--radius-row)] bg-accent/10 border border-accent/20 flex items-center justify-center shrink-0">
@@ -267,118 +285,129 @@ export default function BackupSettingsTab({
         </div>
       )}
 
-      {/* Backup Action Card */}
-      <div className="bg-surface-card rounded-[var(--radius-card)] p-4 sm:p-5 border border-line space-y-4">
-        <div className="flex items-center gap-2">
-          <Download className="w-4 h-4 text-accent-text shrink-0" />
-          <h3 className="text-sm font-black text-text-primary">إنشاء نسخة احتياطية وتصديرها</h3>
-        </div>
-        <p className="text-xs text-text-muted leading-relaxed font-medium">
-          يتم حفظ جميع سجلات الصيام والصلاة والقرآن والأدعية محلياً على هاتفك. نوصي بتنزيل ملف النسخة الاحتياطية دورياً لحماية سجلاتك من الضياع.
-        </p>
+      <SettingGroupToolbar
+        title="النسخ الاحتياطي والإصدار"
+        countLabel={`${toArabicNumbers(BACKUP_KEYS.length)} خيارات`}
+        allExpanded={allExpanded}
+        onToggleAll={() => setExpanded(setAllExpandedCards(BACKUP_KEYS, !allExpanded))}
+      />
 
-        <button
-          type="button"
-          onClick={handleExportData}
-          className="w-full min-h-11 py-3 bg-accent hover:bg-accent/90 text-white font-black rounded-[var(--radius-row)] text-xs flex items-center justify-center gap-2 cursor-pointer transition-colors"
+      <div className="space-y-2.5">
+        {/* 1. Export Backup */}
+        <SettingExpandableCard
+          title="إنشاء نسخة احتياطية وتصديرها"
+          settingId="backup:export"
+          valueLabel="تنزيل ملف JSON لجميع سجلاتك"
+          icon={Download}
+          expanded={expanded.export}
+          onExpandedChange={() => setExpanded((prev) => toggleExpandedCard(prev, 'export'))}
+          description="يتم حفظ جميع سجلات الصيام والصلاة والقرآن والأدعية محلياً على هاتفك. نوصي بتنزيل ملف النسخة الاحتياطية دورياً لحماية بياناتك."
         >
-          <Download className="w-4 h-4" />
-          <span>تحميل وتصدير النسخة الاحتياطية (.json)</span>
-        </button>
+          <div className="space-y-3">
+            <button
+              type="button"
+              onClick={handleExportData}
+              className="w-full min-h-11 py-3 bg-accent hover:bg-accent/90 text-white font-black rounded-[var(--radius-row)] text-xs flex items-center justify-center gap-2 cursor-pointer transition-colors"
+            >
+              <Download className="w-4 h-4" />
+              <span>تحميل وتصدير النسخة الاحتياطية (.json)</span>
+            </button>
 
-        {backupText && (
-          <div className="space-y-2 pt-2">
-            <span className="text-[11px] font-black text-text-muted block">نص النسخ المرمز البديل:</span>
-            <textarea
-              readOnly
-              rows={4}
-              value={backupText}
-              onClick={(e) => (e.target as HTMLTextAreaElement).select()}
-              className="w-full bg-surface-raised border border-line rounded-[var(--radius-row)] p-3 text-[11px] font-mono text-start text-text-primary outline-none"
-            />
-            <span className="text-[11px] text-accent-text font-bold block text-right">
-              تم تجهيز النص، يمكنك نسخه وحفظه في أي ملف نصي آمن.
-            </span>
+            {backupText && (
+              <div className="space-y-2">
+                <span className="text-[11px] font-black text-text-muted block">نص النسخ المرمز البديل:</span>
+                <textarea
+                  readOnly
+                  rows={4}
+                  value={backupText}
+                  onClick={(e) => (e.target as HTMLTextAreaElement).select()}
+                  className="w-full bg-surface-raised border border-line rounded-[var(--radius-row)] p-3 text-[11px] font-mono text-start text-text-primary outline-none"
+                />
+                <span className="text-[11px] text-accent-text font-bold block text-right">
+                  تم تجهيز النص، يمكنك نسخه وحفظه في أي ملف نصي آمن.
+                </span>
+              </div>
+            )}
           </div>
-        )}
-      </div>
+        </SettingExpandableCard>
 
-      {/* Import / Restore Card */}
-      <div className="bg-surface-card rounded-[var(--radius-card)] p-4 sm:p-5 border border-line space-y-4">
-        <div className="flex items-center gap-2">
-          <Upload className="w-4 h-4 text-gold-text shrink-0" />
-          <h3 className="text-sm font-black text-text-primary">استيراد واسترجاع السجلات السابقة</h3>
-        </div>
-        <p className="text-xs text-text-muted leading-relaxed font-medium">
-          لاستعادة بياناتك على جهاز جديد أو متصفح آخر، يمكنك اختيار ملف النسخة الاحتياطية (.json) مباشرة من جهازك أو لصق النص المرمز في الحقل أدناه:
-        </p>
-
-        <input
-          type="file"
-          ref={fileInputRef}
-          accept=".json,application/json"
-          onChange={handleFileSelect}
-          className="hidden"
-        />
-
-        <button
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          className="w-full min-h-11 py-3 bg-gold/10 hover:bg-gold/15 text-gold-text border border-gold/30 font-black rounded-[var(--radius-row)] text-xs flex items-center justify-center gap-2 cursor-pointer transition-colors"
+        {/* 2. Import / Restore */}
+        <SettingExpandableCard
+          title="استيراد واسترجاع السجلات السابقة"
+          settingId="backup:import"
+          valueLabel="من ملف JSON أو لصق النص"
+          icon={Upload}
+          iconClassName="bg-gold/10 text-gold-text border-gold/25"
+          expanded={expanded.import}
+          onExpandedChange={() => setExpanded((prev) => toggleExpandedCard(prev, 'import'))}
+          description="لاستعادة بياناتك على جهاز جديد أو متصفح آخر، اختر ملف النسخة الاحتياطية (.json) أو الصق النص المرمز أدناه."
         >
-          <FileUp className="w-4 h-4 shrink-0" />
-          <span>اختيار ملف النسخة الاحتياطية (.json) من جهازك</span>
-        </button>
+          <div className="space-y-3">
+            <input
+              type="file"
+              ref={fileInputRef}
+              accept=".json,application/json"
+              onChange={handleFileSelect}
+              className="hidden"
+            />
 
-        <div className="flex items-center gap-2 my-1">
-          <div className="h-px bg-line flex-1" />
-          <span className="text-[11px] text-text-muted font-bold">أو لصق النص يدوياً</span>
-          <div className="h-px bg-line flex-1" />
-        </div>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="w-full min-h-11 py-3 bg-gold/10 hover:bg-gold/15 text-gold-text border border-gold/30 font-black rounded-[var(--radius-row)] text-xs flex items-center justify-center gap-2 cursor-pointer transition-colors"
+            >
+              <FileUp className="w-4 h-4 shrink-0" />
+              <span>اختيار ملف النسخة الاحتياطية (.json) من جهازك</span>
+            </button>
 
-        <textarea
-          rows={4}
-          value={importText}
-          onChange={(e) => setImportText(e.target.value)}
-          placeholder="ألصق هنا النص البرمجي الكامل للنسخة الاحتياطية..."
-          className="w-full bg-surface-raised border border-line rounded-[var(--radius-row)] p-3.5 text-xs font-mono text-start text-text-primary outline-none focus:ring-2 focus:ring-accent/40"
+            <div className="flex items-center gap-2">
+              <div className="h-px bg-line flex-1" />
+              <span className="text-[11px] text-text-muted font-bold">أو لصق النص يدوياً</span>
+              <div className="h-px bg-line flex-1" />
+            </div>
+
+            <textarea
+              rows={4}
+              value={importText}
+              onChange={(e) => setImportText(e.target.value)}
+              placeholder="ألصق هنا النص البرمجي الكامل للنسخة الاحتياطية..."
+              className="w-full bg-surface-raised border border-line rounded-[var(--radius-row)] p-3.5 text-xs font-mono text-start text-text-primary outline-none focus:ring-2 focus:ring-accent/40"
+            />
+
+            <button
+              type="button"
+              onClick={() => handleImportData()}
+              className="w-full min-h-11 py-3 bg-gold hover:bg-gold/90 text-white font-black rounded-[var(--radius-row)] text-xs flex items-center justify-center gap-2 cursor-pointer transition-colors"
+            >
+              <Upload className="w-4 h-4" />
+              <span>تأكيد استعادة واستيراد البيانات الآن</span>
+            </button>
+
+            {showImportResult && (
+              <p
+                className={`p-3 rounded-[var(--radius-row)] text-xs font-black text-center border ${
+                  showImportResult.includes('بنجاح')
+                    ? 'bg-accent/10 text-accent-text border-accent/25'
+                    : 'bg-danger/10 text-danger border-danger/25'
+                }`}
+              >
+                {showImportResult}
+              </p>
+            )}
+          </div>
+        </SettingExpandableCard>
+
+        {/* 3. Installed Version Info */}
+        <SettingExpandableCard
+          title="معلومات الإصدار المثبت"
+          settingId="backup:version"
+          valueLabel={`v${CURRENT_RELEASE.version} · بناء ${toArabicNumbers(CURRENT_RELEASE.buildNumber)}`}
+          icon={Info}
+          iconClassName="bg-surface-raised text-text-muted border-line"
+          expanded={expanded.version}
+          onExpandedChange={() => setExpanded((prev) => toggleExpandedCard(prev, 'version'))}
+          description="فحص التحديثات الجديدة وسجل الإصدارات متاح دائماً من صفحة تفاصيل الإصدار في مركز الإعدادات."
         />
-
-        <button
-          type="button"
-          onClick={() => handleImportData()}
-          className="w-full min-h-11 py-3 bg-gold hover:bg-gold/90 text-white font-black rounded-[var(--radius-row)] text-xs flex items-center justify-center gap-2 cursor-pointer transition-colors"
-        >
-          <Upload className="w-4 h-4" />
-          <span>تأكيد استعادة واستيراد البيانات الآن</span>
-        </button>
-
-        {showImportResult && (
-          <p
-            className={`p-3 rounded-[var(--radius-row)] text-xs font-black text-center border ${
-              showImportResult.includes('بنجاح')
-                ? 'bg-accent/10 text-accent-text border-accent/25'
-                : 'bg-danger/10 text-danger border-danger/25'
-            }`}
-          >
-            {showImportResult}
-          </p>
-        )}
-      </div>
-
-      {/* Compact App Version Info Note (Updates managed in VersionInfoModal from Sidebar) */}
-      <div className="bg-surface-card rounded-[var(--radius-card)] p-4 border border-line flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-2 text-xs text-text-secondary font-medium">
-          <Info className="w-4 h-4 text-text-muted shrink-0" />
-          <span>
-            الإصدار المثبت:{' '}
-            <strong className="font-mono text-text-primary">v{CURRENT_RELEASE.version}</strong>{' '}
-            (بناء {toArabicNumbers(CURRENT_RELEASE.buildNumber)})
-          </span>
-        </div>
-        <span className="text-[11px] text-text-muted font-bold">
-          فحص التحديثات وسجل الإصدارات متاح من القائمة الجانبية
-        </span>
       </div>
     </div>
   );

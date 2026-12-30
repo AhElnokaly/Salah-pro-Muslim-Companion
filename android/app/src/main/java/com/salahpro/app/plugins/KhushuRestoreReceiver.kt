@@ -50,6 +50,9 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
         const val KEY_RINGER_UNTOUCHED_FOR_DND = "khushu_ringer_untouched_for_dnd"
         const val KEY_PENDING_MANUAL_RESTORE = "khushu_pending_manual_restore"
         const val KEY_RESTORE_RETRY_COUNT = "khushu_restore_retry_count"
+        const val KEY_RESTORE_LAST_ACTUAL_RINGER = "khushu_restore_last_actual_ringer"
+        const val KEY_RESTORE_LAST_ACTUAL_FILTER = "khushu_restore_last_actual_filter"
+        const val KEY_RESTORE_LAST_FILTER_VERIFIED = "khushu_restore_last_filter_verified"
         const val KHUSHU_RESTORE_REQUEST_CODE = 998877 // Constant, deterministic request code (No index collision)
         const val CUSTOM_ALARM_DEFERRED_KHUSHU_REQUEST_CODE = 998878 // Dedicated request code for deferred custom alarm Khushu
         const val KHUSHU_NOTIF_RESTORE_REQUEST_CODE = 998880 // Dedicated request code for notification button so it won't overwrite alarm PI
@@ -588,6 +591,9 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
                         .putBoolean(KEY_IS_ACTIVE, true)
                         .putBoolean(KEY_PENDING_MANUAL_RESTORE, false)
                         .putInt(KEY_RESTORE_RETRY_COUNT, 0)
+                        .remove(KEY_RESTORE_LAST_ACTUAL_RINGER)
+                        .remove(KEY_RESTORE_LAST_ACTUAL_FILTER)
+                        .remove(KEY_RESTORE_LAST_FILTER_VERIFIED)
                         .putString(KEY_MODE, m)
                         .putInt(KEY_DURATION_MINUTES, dur)
                         .putLong(KEY_ACTIVATED_AT, now)
@@ -896,20 +902,108 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
         fun restoreOriginalState(
             context: Context,
             source: String = "manual",
-            allowPendingRestore: Boolean = false
+            allowPendingRestore: Boolean = false,
+            attemptNumber: Int? = null,
+            preDndExitFilter: Int? = null
         ): KhushuRestoreResult {
             // Decision #1: Manual cancel ends ALL overlapping sources, including a pending deferred alarm.
             if (source == "manual") {
                 cancelDeferredKhushu(context)
             }
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val effectiveAttempt = attemptNumber ?: prefs.getInt(KEY_RESTORE_RETRY_COUNT, 0)
             val isActive = prefs.getBoolean(KEY_IS_ACTIVE, false)
-            val hasPending = KhushuRestoreDecision.shouldAllowPendingRestore(source, allowPendingRestore) &&
-                prefs.getBoolean(KEY_PENDING_MANUAL_RESTORE, false)
+            val rawPending = prefs.getBoolean(KEY_PENDING_MANUAL_RESTORE, false)
+            val allowPending = KhushuRestoreDecision.shouldAllowPendingRestore(source, allowPendingRestore)
+            val hasPending = allowPending && rawPending
+
+            val nm = context.getSystemService(NotificationManager::class.java)
+            val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            val dndAccess = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                nm?.isNotificationPolicyAccessGranted == true
+            } else true
+            val originalFilter = prefs.getInt(KEY_ORIGINAL_FILTER, NotificationManager.INTERRUPTION_FILTER_ALL)
+            val originalRinger = prefs.getInt(KEY_ORIGINAL_RINGER, AudioManager.RINGER_MODE_NORMAL)
+            val ringerUntouchedForDnd = prefs.getBoolean(KEY_RINGER_UNTOUCHED_FOR_DND, false)
+
+            // Retry guard: never override a new Khushu activation, user-set DND, or a user-changed ringer mode.
+            if (source == "alarm_retry") {
+                val liveRinger = try { audioManager?.ringerMode ?: -1 } catch (_: Exception) { -1 }
+                val liveFilter = try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        nm?.currentInterruptionFilter ?: -1
+                    } else -1
+                } catch (_: Exception) { -1 }
+                val lastActualRinger = if (prefs.contains(KEY_RESTORE_LAST_ACTUAL_RINGER)) {
+                    prefs.getInt(KEY_RESTORE_LAST_ACTUAL_RINGER, -1)
+                } else null
+                val lastFilterVerified = prefs.getBoolean(KEY_RESTORE_LAST_FILTER_VERIFIED, false)
+
+                val retryAction = KhushuRestoreDecision.decideRestoreRetryGuard(
+                    source = source,
+                    isActiveNow = isActive,
+                    hasPendingManualRestore = rawPending,
+                    requestedRinger = originalRinger,
+                    requestedFilter = originalFilter,
+                    liveRinger = liveRinger,
+                    liveFilter = liveFilter,
+                    lastAttemptRinger = lastActualRinger,
+                    lastAttemptFilterVerified = lastFilterVerified,
+                    dndAccess = dndAccess,
+                    sdkInt = Build.VERSION.SDK_INT,
+                    ringerUntouchedForDnd = ringerUntouchedForDnd
+                )
+                if (retryAction != KhushuRestoreDecision.RestoreRetryAction.EXECUTE) {
+                    val abortReason = when (retryAction) {
+                        KhushuRestoreDecision.RestoreRetryAction.SKIP_NEW_SESSION_ACTIVE -> "retry_aborted_new_session"
+                        KhushuRestoreDecision.RestoreRetryAction.SKIP_NO_PENDING_RESTORE -> "already_inactive"
+                        KhushuRestoreDecision.RestoreRetryAction.SKIP_ALREADY_MATCHED -> "retry_already_matched"
+                        KhushuRestoreDecision.RestoreRetryAction.SKIP_USER_SET_DND -> "retry_aborted_user_set_dnd"
+                        KhushuRestoreDecision.RestoreRetryAction.SKIP_USER_CHANGED_RINGER -> "retry_aborted_user_changed_ringer"
+                        KhushuRestoreDecision.RestoreRetryAction.EXECUTE -> ""
+                    }
+                    Log.d(TAG, "Skipping alarm_retry (attempt=$effectiveAttempt, action=$retryAction, liveRinger=$liveRinger, liveFilter=$liveFilter)")
+                    try {
+                        AthanAlarmPlugin.logNativeEvent(
+                            context,
+                            "KHUSHU_RESTORE_RETRY_ABORTED",
+                            "source=$source, attempt=$effectiveAttempt, action=$retryAction, reason=$abortReason, liveRinger=$liveRinger, liveFilter=$liveFilter, requestedRinger=$originalRinger, requestedFilter=$originalFilter, lastActualRinger=$lastActualRinger, lastFilterVerified=$lastFilterVerified, ringerUntouched=$ringerUntouchedForDnd"
+                        )
+                    } catch (_: Exception) {}
+
+                    if (retryAction != KhushuRestoreDecision.RestoreRetryAction.SKIP_NEW_SESSION_ACTIVE &&
+                        retryAction != KhushuRestoreDecision.RestoreRetryAction.SKIP_NO_PENDING_RESTORE
+                    ) {
+                        prefs.edit()
+                            .putBoolean(KEY_PENDING_MANUAL_RESTORE, false)
+                            .putInt(KEY_RESTORE_RETRY_COUNT, 0)
+                            .remove(KEY_RINGER_UNTOUCHED_FOR_DND)
+                            .remove(KEY_RESTORE_LAST_ACTUAL_RINGER)
+                            .remove(KEY_RESTORE_LAST_ACTUAL_FILTER)
+                            .remove(KEY_RESTORE_LAST_FILTER_VERIFIED)
+                            .apply()
+                        cancelRestoreRetryAlarm(context)
+                        try {
+                            nm?.cancel(KHUSHU_RESTORE_FALLBACK_NOTIFICATION_ID)
+                        } catch (_: Exception) {}
+                        WidgetRenderHelper.updateAllHemmatyWidgets(context)
+                    }
+
+                    return KhushuRestoreResult(
+                        executed = false,
+                        verified = retryAction == KhushuRestoreDecision.RestoreRetryAction.SKIP_ALREADY_MATCHED,
+                        requestedRinger = originalRinger,
+                        actualRinger = liveRinger,
+                        requestedFilter = originalFilter,
+                        actualFilter = liveFilter,
+                        pendingManualRestore = if (retryAction == KhushuRestoreDecision.RestoreRetryAction.SKIP_NEW_SESSION_ACTIVE) rawPending else false,
+                        reason = abortReason
+                    )
+                }
+            }
+
             if (!isActive && !hasPending) {
                 Log.d(TAG, "Khushu mode was already inactive, skipping duplicate restore")
-                val nm = context.getSystemService(NotificationManager::class.java)
-                val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
                 val actualRinger = try {
                     audioManager?.ringerMode ?: -1
                 } catch (_: Exception) { -1 }
@@ -922,58 +1016,52 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
                 return KhushuRestoreResult(
                     executed = false,
                     verified = true,
-                    requestedRinger = prefs.getInt(KEY_ORIGINAL_RINGER, AudioManager.RINGER_MODE_NORMAL),
+                    requestedRinger = originalRinger,
                     actualRinger = actualRinger,
-                    requestedFilter = prefs.getInt(KEY_ORIGINAL_FILTER, NotificationManager.INTERRUPTION_FILTER_ALL),
+                    requestedFilter = originalFilter,
                     actualFilter = actualFilter,
-                    pendingManualRestore = prefs.getBoolean(KEY_PENDING_MANUAL_RESTORE, false),
+                    pendingManualRestore = rawPending,
                     reason = "already_inactive"
                 )
             }
 
-            val originalFilter = prefs.getInt(KEY_ORIGINAL_FILTER, NotificationManager.INTERRUPTION_FILTER_ALL)
-            val originalRinger = prefs.getInt(KEY_ORIGINAL_RINGER, AudioManager.RINGER_MODE_NORMAL)
-            val ringerUntouchedForDnd = prefs.getBoolean(KEY_RINGER_UNTOUCHED_FOR_DND, false)
-
-            val nm = context.getSystemService(NotificationManager::class.java)
-            val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-            val dndAccess = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                nm?.isNotificationPolicyAccessGranted == true
-            } else true
             val deviceInfo = deviceDiagInfo()
             val errors = mutableListOf<String>()
 
             // Capture full audio state BEFORE restore calls
             val beforeState = captureAudioStateLog(audioManager, nm)
+            val liveBeforeRinger = try { audioManager?.ringerMode ?: -1 } catch (_: Exception) { -1 }
+            val liveBeforeFilter = try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    nm?.currentInterruptionFilter ?: -1
+                } else -1
+            } else -1
+            val beforeVolRing = try { audioManager?.getStreamVolume(AudioManager.STREAM_RING) ?: -1 } catch (_: Exception) { -1 }
             val obsSuiteRunning = KhushuOverlapSuiteStore.isRunning(context)
-            val obsBeforeRinger = if (obsSuiteRunning) {
-                try { audioManager?.ringerMode ?: -1 } catch (_: Exception) { -1 }
-            } else -1
-            val obsBeforeFilter = if (obsSuiteRunning) {
-                try {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                        nm?.currentInterruptionFilter ?: -1
-                    } else -1
-                } catch (_: Exception) { -1 }
-            } else -1
+            val obsBeforeRinger = if (obsSuiteRunning) liveBeforeRinger else -1
+            val obsBeforeFilter = if (obsSuiteRunning) (preDndExitFilter ?: liveBeforeFilter) else -1
             try {
                 AthanAlarmPlugin.logNativeEvent(
                     context,
                     "khushu_restore_before",
-                    "source=$source, requestedRinger=$originalRinger, requestedFilter=$originalFilter, dndAccess=$dndAccess, $deviceInfo, $beforeState"
+                    "source=$source, attempt=$effectiveAttempt, preDndExitFilter=$preDndExitFilter, requestedRinger=$originalRinger, requestedFilter=$originalFilter, dndAccess=$dndAccess, $deviceInfo, $beforeState"
                 )
             } catch (e: Exception) {
                 Log.w(TAG, "Failed logging khushu_restore_before", e)
             }
 
-            // 1. Restore Do Not Disturb (DND) filter if permitted (unchanged behavior)
+            // 1. Restore Do Not Disturb (DND) filter if permitted (skip redundant write if already matching)
             val filterStatus: String
             if (nm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 filterStatus = try {
                     if (nm.isNotificationPolicyAccessGranted) {
-                        nm.setInterruptionFilter(originalFilter)
-                        Log.d(TAG, "Restored interruption filter to: $originalFilter")
-                        "attempted"
+                        if (liveBeforeFilter != originalFilter) {
+                            nm.setInterruptionFilter(originalFilter)
+                            Log.d(TAG, "Restored interruption filter to: $originalFilter")
+                            "attempted"
+                        } else {
+                            "already_matched"
+                        }
                     } else {
                         Log.w(TAG, "Notification policy access not granted during restore")
                         errors.add("filter_no_dnd_access")
@@ -990,15 +1078,17 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
 
             // 2. Restore AudioManager ringer mode ONLY if Khushu actually touched it (Decision #3)
             val ringerStatus: String
+            var ringerWriteException: Exception? = null
             if (ringerUntouchedForDnd) {
                 Log.d(TAG, "Skipping ringer restore because DND was already active at first activation")
                 ringerStatus = "skipped_dnd_active_at_start"
             } else if (audioManager != null) {
                 ringerStatus = try {
                     audioManager.ringerMode = originalRinger
-                    Log.d(TAG, "Restored audio ringer mode to: $originalRinger")
+                    Log.d(TAG, "Restored audio ringer mode to: $originalRinger (attempt=$effectiveAttempt)")
                     "attempted"
                 } catch (e: Exception) {
+                    ringerWriteException = e
                     Log.e(TAG, "Failed to restore audio ringer mode", e)
                     errors.add("ringer=${e.javaClass.simpleName}:${e.message ?: "no_message"}")
                     "error"
@@ -1017,6 +1107,12 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
                     nm?.currentInterruptionFilter ?: -1
                 } else -1
             } catch (_: Exception) { -1 }
+            val afterVolRing = try { audioManager?.getStreamVolume(AudioManager.STREAM_RING) ?: -1 } catch (_: Exception) { -1 }
+            val afterMuteRing = try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    audioManager?.isStreamMute(AudioManager.STREAM_RING) ?: false
+                } else false
+            } catch (_: Exception) { false }
             val afterState = captureAudioStateLog(audioManager, nm)
             val errorStr = if (errors.isEmpty()) null else errors.joinToString("; ")
 
@@ -1028,6 +1124,20 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
                 dndAccess = dndAccess,
                 ringerUntouchedForDnd = ringerUntouchedForDnd
             )
+            val filterMatched = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || !dndAccess || actualFilter == originalFilter
+
+            // Log every ringer write (target, exception, read-back ringer/filter/volume, attempt number)
+            if (!ringerUntouchedForDnd) {
+                try {
+                    val excDetail = ringerWriteException?.let { "${it.javaClass.simpleName}:${it.message ?: "no_message"}" } ?: "none"
+                    AthanAlarmPlugin.logNativeEvent(
+                        context,
+                        "KHUSHU_RINGER_WRITE",
+                        "source=$source, attempt=$effectiveAttempt, targetRinger=$originalRinger, beforeRinger=$liveBeforeRinger, beforeFilter=$liveBeforeFilter, preDndExitFilter=$preDndExitFilter, beforeVolRing=$beforeVolRing, ringerStatus=$ringerStatus, exception=$excDetail, afterRinger=$actualRinger, afterFilter=$actualFilter, afterVolRing=$afterVolRing, afterMuteRing=$afterMuteRing, matched=${actualRinger == originalRinger}, verified=$verified",
+                        ringerWriteException
+                    )
+                } catch (_: Exception) {}
+            }
 
             try {
                 if (obsSuiteRunning) {
@@ -1044,7 +1154,8 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
                 }
             } catch (_: Exception) {}
 
-            // 3. Mark session inactive in prefs; keep KEY_PENDING_MANUAL_RESTORE=true and KEY_RINGER_UNTOUCHED_FOR_DND when read-back differs
+            // 3. Mark session inactive in prefs; keep KEY_PENDING_MANUAL_RESTORE=true, KEY_RINGER_UNTOUCHED_FOR_DND,
+            //    and last-attempt read-back snapshot when read-back differs so retries respect user overrides.
             val editor = prefs.edit()
                 .putBoolean(KEY_IS_ACTIVE, false)
                 .putBoolean(KEY_PENDING_MANUAL_RESTORE, !verified)
@@ -1055,7 +1166,15 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
             if (verified) {
                 editor
                     .remove(KEY_RINGER_UNTOUCHED_FOR_DND)
+                    .remove(KEY_RESTORE_LAST_ACTUAL_RINGER)
+                    .remove(KEY_RESTORE_LAST_ACTUAL_FILTER)
+                    .remove(KEY_RESTORE_LAST_FILTER_VERIFIED)
                     .putInt(KEY_RESTORE_RETRY_COUNT, 0)
+            } else {
+                editor
+                    .putInt(KEY_RESTORE_LAST_ACTUAL_RINGER, actualRinger)
+                    .putInt(KEY_RESTORE_LAST_ACTUAL_FILTER, actualFilter)
+                    .putBoolean(KEY_RESTORE_LAST_FILTER_VERIFIED, filterMatched)
             }
             editor.apply()
 
@@ -1063,7 +1182,7 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
             if (verified) {
                 cancelRestoreRetryAlarm(context)
             }
-            Log.d(TAG, "Khushu restore executed (verified=$verified, restoredRinger=$actualRinger, requestedRinger=$originalRinger)")
+            Log.d(TAG, "Khushu restore executed (attempt=$effectiveAttempt, verified=$verified, restoredRinger=$actualRinger, requestedRinger=$originalRinger)")
 
             // 4. Never log KHUSHU_RESTORED (success) unless read-back actually matches the requested target
             try {

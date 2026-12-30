@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import {
   formatOverlapNotificationSummary,
   formatOverlapSuiteReport,
+  getUnselectedOverlapTestIds,
   previewOverlapSuiteSlots,
   T2_COVERAGE_NOTE,
   T4_DND_LABEL,
@@ -245,3 +246,94 @@ test('formatOverlapSuiteReport prints athan stop reason/source and ringerUntouch
   assert.ok(report.includes('reason=user_stop, source=notification_stop'));
   assert.ok(report.includes('ringerUntouched=true'));
 });
+
+test('single-test run marks unselected tests as NOT_RUN and never as PASS', () => {
+  const singleState = {
+    suiteId: 'overlap_single',
+    status: 'COMPLETED',
+    commitHash: 'abc1234',
+    startedAt: min(0),
+    currentIndex: 1,
+    queue: ['T1'] as const,
+    selectedTestId: 'T1' as const,
+    verdicts: ['PASS'] as const,
+  };
+
+  const unselected = getUnselectedOverlapTestIds({
+    ...singleState,
+    queue: [...singleState.queue],
+    verdicts: [...singleState.verdicts],
+  });
+  assert.deepEqual(unselected, ['T2', 'T3', 'T4']);
+
+  assert.equal(
+    formatOverlapNotificationSummary(['PASS'], unselected.length),
+    'نجح 1، فشل 0، لم يُنفَّذ 3'
+  );
+
+  const report = formatOverlapSuiteReport(
+    [
+      {
+        suiteId: 'overlap_single',
+        testId: 'T1',
+        verdict: 'PASS',
+        brokenConditions: [],
+        summary: 'نجح T1',
+        commitHash: 'abc1234',
+        recordedAtMs: min(30),
+      },
+    ],
+    {
+      ...singleState,
+      queue: [...singleState.queue],
+      verdicts: [...singleState.verdicts],
+    }
+  );
+
+  assert.ok(report.includes('نطاق التشغيل: اختبار منفرد (T1)'));
+  assert.ok(report.includes('الملخص: نجح 1، فشل 0، لم يُنفَّذ 3'));
+  assert.ok(report.includes('الاختبارات غير المحددة (لم تُنفَّذ): T2, T3, T4'));
+  assert.ok(report.includes('--- T1 | الحكم: PASS |'));
+  assert.ok(report.includes('--- T2 | الحكم: لم يُنفَّذ (NOT_RUN - غير محدد) ---'));
+  assert.ok(report.includes('--- T3 | الحكم: لم يُنفَّذ (NOT_RUN - غير محدد) ---'));
+  assert.ok(report.includes('--- T4 | الحكم: لم يُنفَّذ (NOT_RUN - غير محدد) ---'));
+  assert.ok(!report.includes('--- T2 | الحكم: PASS'));
+  assert.ok(!report.includes('--- T3 | الحكم: PASS'));
+  assert.ok(!report.includes('--- T4 | الحكم: PASS'));
+});
+
+test('single-test run with empty results still emits NOT_RUN lines for unselected tests', () => {
+  const report = formatOverlapSuiteReport([], {
+    suiteId: 'overlap_empty_single',
+    status: 'RUNNING',
+    commitHash: 'abc1234',
+    startedAt: min(0),
+    currentIndex: 0,
+    queue: ['T3'],
+    selectedTestId: 'T3',
+    verdicts: [],
+  });
+
+  assert.ok(report.includes('نطاق التشغيل: اختبار منفرد (T3)'));
+  assert.ok(report.includes('--- T1 | الحكم: لم يُنفَّذ (NOT_RUN - غير محدد) ---'));
+  assert.ok(report.includes('--- T2 | الحكم: لم يُنفَّذ (NOT_RUN - غير محدد) ---'));
+  assert.ok(report.includes('--- T4 | الحكم: لم يُنفَّذ (NOT_RUN - غير محدد) ---'));
+  assert.ok(!report.includes('--- T3 | الحكم: لم يُنفَّذ'));
+});
+
+test('full-suite run has no unselected tests and no NOT_RUN lines', () => {
+  const fullState = {
+    suiteId: 'overlap_full',
+    status: 'COMPLETED',
+    commitHash: 'abc1234',
+    startedAt: min(0),
+    currentIndex: 4,
+    queue: ['T1', 'T2', 'T3', 'T4'] as Array<'T1' | 'T2' | 'T3' | 'T4'>,
+    verdicts: ['PASS', 'PASS', 'PASS', 'PASS'] as Array<'PASS' | 'FAIL' | 'BLOCKED' | 'INVALID'>,
+  };
+  assert.deepEqual(getUnselectedOverlapTestIds(fullState), []);
+  const report = formatOverlapSuiteReport([], fullState);
+  assert.ok(!report.includes('NOT_RUN - غير محدد'));
+  assert.ok(!report.includes('نطاق التشغيل: اختبار منفرد'));
+});
+

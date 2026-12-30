@@ -13,6 +13,7 @@ export interface AdhanVolumeControlsProps {
   setAudioVolume: React.Dispatch<React.SetStateAction<number>>;
   autoPlayAthan: boolean;
   setAutoPlayAthan: React.Dispatch<React.SetStateAction<boolean>>;
+  hideAutoPlayToggle?: boolean;
 }
 
 export const AdhanVolumeControls: React.FC<AdhanVolumeControlsProps> = ({
@@ -20,6 +21,7 @@ export const AdhanVolumeControls: React.FC<AdhanVolumeControlsProps> = ({
   setAudioVolume,
   autoPlayAthan,
   setAutoPlayAthan,
+  hideAutoPlayToggle = false,
 }) => {
   return (
     <>
@@ -52,21 +54,23 @@ export const AdhanVolumeControls: React.FC<AdhanVolumeControlsProps> = ({
       </div>
 
       {/* Auto Play Toggle */}
-      <div className="flex items-center justify-between p-3.5 bg-surface-raised rounded-[var(--radius-row)] border border-line gap-3">
-        <div className="space-y-0.5 flex-1 min-w-0">
-          <span className="text-xs font-black text-text-primary block">
-            الأذان التلقائي فور دخول الوقت
-          </span>
-          <span className="text-[11px] text-text-muted font-medium block">
-            تشغيل صوت الأذان كاملاً في المتصفح فور حلول وقت الفريضة.
-          </span>
+      {!hideAutoPlayToggle && (
+        <div className="flex items-center justify-between p-3.5 bg-surface-raised rounded-[var(--radius-row)] border border-line gap-3">
+          <div className="space-y-0.5 flex-1 min-w-0">
+            <span className="text-xs font-black text-text-primary block">
+              الأذان التلقائي فور دخول الوقت
+            </span>
+            <span className="text-[11px] text-text-muted font-medium block">
+              تشغيل صوت الأذان كاملاً في المتصفح فور حلول وقت الفريضة.
+            </span>
+          </div>
+          <ToggleSwitch
+            checked={autoPlayAthan}
+            onChange={(checked) => setAutoPlayAthan(checked)}
+            ariaLabel="الأذان التلقائي فور دخول الوقت"
+          />
         </div>
-        <ToggleSwitch
-          checked={autoPlayAthan}
-          onChange={(checked) => setAutoPlayAthan(checked)}
-          ariaLabel="الأذان التلقائي فور دخول الوقت"
-        />
-      </div>
+      )}
     </>
   );
 };

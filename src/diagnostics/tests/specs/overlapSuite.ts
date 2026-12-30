@@ -174,10 +174,21 @@ export function previewOverlapSuiteSlots(
 /**
  * Decision #4: Exact suite completion notification summary wording.
  */
-export function formatOverlapNotificationSummary(verdicts: OverlapVerdict[]): string {
+export function getUnselectedOverlapTestIds(state?: OverlapSuiteState | null): OverlapTestId[] {
+  if (!state?.queue || state.queue.length === 0) return [];
+  const selected = new Set(state.queue);
+  return OVERLAP_SUITE_TEST_IDS.filter((id) => !selected.has(id));
+}
+
+export function formatOverlapNotificationSummary(
+  verdicts: OverlapVerdict[],
+  notSelectedCount: number = 0
+): string {
   const passed = verdicts.filter((v) => v === 'PASS').length;
   const failed = verdicts.filter((v) => v === 'FAIL').length;
-  const notRun = verdicts.filter((v) => v === 'BLOCKED' || v === 'INVALID').length;
+  const notRun =
+    verdicts.filter((v) => v === 'BLOCKED' || v === 'INVALID').length +
+    Math.max(0, notSelectedCount);
   return `نجح ${passed}، فشل ${failed}، لم يُنفَّذ ${notRun}`;
 }
 
@@ -219,13 +230,21 @@ export function formatOverlapSuiteReport(
 ): string {
   const lines: string[] = [];
 
+  const unselectedIds = getUnselectedOverlapTestIds(state);
+
   if (state) {
     lines.push(`حالة المجموعة: ${state.status} | suiteId=${state.suiteId} | commit=${state.commitHash}`);
+    if (state.queue && state.queue.length > 0 && state.queue.length < OVERLAP_SUITE_TEST_IDS.length) {
+      lines.push(`نطاق التشغيل: اختبار منفرد (${state.queue.join(', ')})`);
+    }
     if (state.callDetectionMode) {
       lines.push(`آلية كشف المكالمات: ${state.callDetectionMode} (بدون READ_PHONE_STATE)`);
     }
     if (state.verdicts && state.verdicts.length > 0) {
-      lines.push(`الملخص: ${formatOverlapNotificationSummary(state.verdicts)}`);
+      lines.push(`الملخص: ${formatOverlapNotificationSummary(state.verdicts, unselectedIds.length)}`);
+    }
+    if (unselectedIds.length > 0) {
+      lines.push(`الاختبارات غير المحددة (لم تُنفَّذ): ${unselectedIds.join(', ')}`);
     }
     if (state.stopReason) {
       lines.push(`سبب التوقف: ${state.stopReason}`);
@@ -240,6 +259,9 @@ export function formatOverlapSuiteReport(
 
   if (!results || results.length === 0) {
     lines.push('لا توجد نتائج مسجّلة لمجموعة اختبارات تداخل الخشوع بعد.');
+    for (const id of unselectedIds) {
+      lines.push(`--- ${id} | الحكم: لم يُنفَّذ (NOT_RUN - غير محدد) ---`);
+    }
     return lines.join('\n');
   }
 
@@ -362,6 +384,11 @@ export function formatOverlapSuiteReport(
             : '')
       );
     }
+  }
+
+  for (const id of unselectedIds) {
+    lines.push('');
+    lines.push(`--- ${id} | الحكم: لم يُنفَّذ (NOT_RUN - غير محدد) ---`);
   }
 
   return lines.join('\n');

@@ -60,7 +60,7 @@ class KhushuOverlapSuiteReceiver : BroadcastReceiver() {
             KhushuOverlapSuitePolicy.OverlapTestId.T4
         )
 
-        fun startSuite(context: Context, commitHash: String): JSONObject {
+        fun startSuite(context: Context, commitHash: String, testIdRaw: String? = null): JSONObject {
             val appCtx = context.applicationContext
             if (KhushuOverlapSuiteStore.isRunning(appCtx)) {
                 return JSONObject().apply {
@@ -68,6 +68,15 @@ class KhushuOverlapSuiteReceiver : BroadcastReceiver() {
                     put("error", "مجموعة اختبارات التداخل قيد التشغيل بالفعل.")
                 }
             }
+
+            val resolvedQueue = KhushuOverlapSuitePolicy.resolveQueueForRequest(testIdRaw)
+            if (resolvedQueue == null) {
+                return JSONObject().apply {
+                    put("started", false)
+                    put("error", "معرّف اختبار غير صالح: ${testIdRaw?.trim()} (المتاح: T1, T2, T3, T4).")
+                }
+            }
+            val selectedTestId = if (resolvedQueue.size == 1) resolvedQueue.first().name else null
 
             cancelAllSuiteAlarms(appCtx)
             KhushuOverlapSuiteStore.setCleanupPhase(appCtx, false)
@@ -77,7 +86,7 @@ class KhushuOverlapSuiteReceiver : BroadcastReceiver() {
             val cleanCommit = commitHash.trim().ifEmpty { "unknown" }
 
             val queue = JSONArray()
-            SUITE_ORDER.forEach { queue.put(it.name) }
+            resolvedQueue.forEach { queue.put(it.name) }
 
             val state = JSONObject().apply {
                 put("suiteId", suiteId)
@@ -86,6 +95,7 @@ class KhushuOverlapSuiteReceiver : BroadcastReceiver() {
                 put("startedAt", nowMs)
                 put("currentIndex", 0)
                 put("queue", queue)
+                put("selectedTestId", selectedTestId ?: JSONObject.NULL)
                 put("usedPrayerSlotKeys", JSONArray())
                 put("verdicts", JSONArray())
                 put("stopReason", JSONObject.NULL)
@@ -531,15 +541,21 @@ class KhushuOverlapSuiteReceiver : BroadcastReceiver() {
             KhushuOverlapSuiteStore.setCleanupPhase(context, false)
 
             val verdicts = verdictsFromJson(state.optJSONArray("verdicts") ?: JSONArray())
+            val queueLength = (state.optJSONArray("queue") ?: JSONArray()).length()
+            val notSelectedCount = (SUITE_ORDER.size - queueLength).coerceAtLeast(0)
             state.put("status", "COMPLETED")
             state.put("finishedAt", System.currentTimeMillis())
             state.remove("activeTest")
             KhushuOverlapSuiteStore.saveState(context, state)
 
-            postCompletionNotification(context, verdicts)
+            postCompletionNotification(context, verdicts, notSelectedCount)
         }
 
-        private fun postCompletionNotification(context: Context, verdicts: List<KhushuOverlapSuitePolicy.OverlapVerdict>) {
+        private fun postCompletionNotification(
+            context: Context,
+            verdicts: List<KhushuOverlapSuitePolicy.OverlapVerdict>,
+            notSelectedCount: Int = 0
+        ) {
             try {
                 val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -561,7 +577,7 @@ class KhushuOverlapSuiteReceiver : BroadcastReceiver() {
                     (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
                 val openPI = PendingIntent.getActivity(context, SUITE_NOTIFICATION_ID, openIntent, flags)
 
-                val text = KhushuOverlapSuitePolicy.formatSuiteNotificationText(verdicts)
+                val text = KhushuOverlapSuitePolicy.formatSuiteNotificationText(verdicts, notSelectedCount)
                 val notification = NotificationCompat.Builder(context, SUITE_CHANNEL_ID)
                     .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
                     .setContentTitle("اكتملت اختبارات تداخل الخشوع")
@@ -1385,7 +1401,8 @@ class KhushuOverlapSuiteReceiver : BroadcastReceiver() {
                 state.put("verdicts", verdicts)
                 state.remove("activeTest")
                 KhushuOverlapSuiteStore.saveState(context, state)
-                postCompletionNotification(context, verdictsFromJson(verdicts))
+                val notSelectedCount = (SUITE_ORDER.size - queue.length()).coerceAtLeast(0)
+                postCompletionNotification(context, verdictsFromJson(verdicts), notSelectedCount)
                 return
             }
         }

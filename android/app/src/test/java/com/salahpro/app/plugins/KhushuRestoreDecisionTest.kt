@@ -218,4 +218,224 @@ class KhushuRestoreDecisionTest {
         )
         assertTrue(KhushuRestoreDecision.shouldAllowPendingRestore("boot_pending", explicitAllowPendingRestore = false))
     }
+
+    @Test
+    fun dndExitSettle_waitsOnlyWhenExitingActiveDndAndRingerWasTouched() {
+        assertTrue(
+            KhushuRestoreDecision.shouldWaitForDndExitSettle(
+                currentFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALARMS,
+                targetFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALL,
+                ringerUntouchedForDnd = false
+            )
+        )
+        assertTrue(
+            KhushuRestoreDecision.shouldWaitForDndExitSettle(
+                currentFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_PRIORITY,
+                targetFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALL,
+                ringerUntouchedForDnd = false
+            )
+        )
+        // User-set DND (ringerUntouched=true) never mutates ringer, so no settle wait is needed
+        assertFalse(
+            KhushuRestoreDecision.shouldWaitForDndExitSettle(
+                currentFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALARMS,
+                targetFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALL,
+                ringerUntouchedForDnd = true
+            )
+        )
+        // Silent-only mode (ALL -> ALL) does not exit DND
+        assertFalse(
+            KhushuRestoreDecision.shouldWaitForDndExitSettle(
+                currentFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALL,
+                targetFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALL,
+                ringerUntouchedForDnd = false
+            )
+        )
+        // Restoring back into active DND (ALARMS -> PRIORITY) is not exiting DND
+        assertFalse(
+            KhushuRestoreDecision.shouldWaitForDndExitSettle(
+                currentFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALARMS,
+                targetFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_PRIORITY,
+                ringerUntouchedForDnd = false
+            )
+        )
+    }
+
+    @Test
+    fun firstWriteFails_thenRetrySucceeds_usesSingleBoundedRetryIncludingAlarm() {
+        // Attempt 0 (source="alarm") fails read-back -> retry MUST be scheduled
+        assertTrue(KhushuRestoreDecision.shouldScheduleRestoreRetry("alarm", verified = false, reason = "readback_mismatch"))
+        assertEquals(60_000L, KhushuRestoreDecision.decideRetryBackoffMs(attemptCount = 0))
+        assertTrue(KhushuRestoreDecision.shouldKeepFallbackNotification(verified = false))
+
+        // Attempt 1 (source="alarm_retry") arrives with phone still SILENT(0), ALL(1) -> guard allows EXECUTE
+        val guard = KhushuRestoreDecision.decideRestoreRetryGuard(
+            source = "alarm_retry",
+            isActiveNow = false,
+            hasPendingManualRestore = true,
+            requestedRinger = 2,
+            requestedFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALL,
+            liveRinger = 0,
+            liveFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALL,
+            lastAttemptRinger = 0,
+            lastAttemptFilterVerified = true,
+            dndAccess = true,
+            sdkInt = 34,
+            ringerUntouchedForDnd = false
+        )
+        assertEquals(KhushuRestoreDecision.RestoreRetryAction.EXECUTE, guard)
+
+        // Retry write succeeds -> no further retry, fallback notification cleared
+        assertFalse(KhushuRestoreDecision.shouldScheduleRestoreRetry("alarm_retry", verified = true))
+        assertFalse(KhushuRestoreDecision.shouldKeepFallbackNotification(verified = true))
+    }
+
+    @Test
+    fun allRetryAttemptsFail_stopsAfterMaxRetriesAndKeepsFallbackNotification() {
+        val scheduledBackoffs = mutableListOf<Long>()
+        var retryCount = 0
+        while (true) {
+            val shouldSchedule = KhushuRestoreDecision.shouldScheduleRestoreRetry(
+                source = if (retryCount == 0) "alarm" else "alarm_retry",
+                verified = false,
+                reason = "readback_mismatch"
+            )
+            assertTrue(shouldSchedule)
+            val backoff = KhushuRestoreDecision.decideRetryBackoffMs(retryCount) ?: break
+            scheduledBackoffs.add(backoff)
+            retryCount++
+        }
+
+        assertEquals(listOf(60_000L, 180_000L, 600_000L), scheduledBackoffs)
+        assertEquals(KhushuRestoreDecision.MAX_RESTORE_RETRIES, retryCount)
+        assertEquals(null, KhushuRestoreDecision.decideRetryBackoffMs(retryCount))
+        // After final failed attempt, manual restore fallback notification must remain visible
+        assertTrue(KhushuRestoreDecision.shouldKeepFallbackNotification(verified = false))
+    }
+
+    @Test
+    fun newActivationDuringRetry_abortsRetryWithoutOverridingOrRescheduling() {
+        val action = KhushuRestoreDecision.decideRestoreRetryGuard(
+            source = "alarm_retry",
+            isActiveNow = true,
+            hasPendingManualRestore = false,
+            requestedRinger = 2,
+            requestedFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALL,
+            liveRinger = 0,
+            liveFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALARMS,
+            lastAttemptRinger = 0,
+            lastAttemptFilterVerified = true,
+            dndAccess = true,
+            sdkInt = 34,
+            ringerUntouchedForDnd = false
+        )
+        assertEquals(KhushuRestoreDecision.RestoreRetryAction.SKIP_NEW_SESSION_ACTIVE, action)
+        assertFalse(
+            KhushuRestoreDecision.shouldScheduleRestoreRetry(
+                source = "alarm_retry",
+                verified = false,
+                reason = "retry_aborted_new_session"
+            )
+        )
+        assertFalse(KhushuRestoreDecision.shouldKeepFallbackNotification(verified = false, retryAction = action))
+    }
+
+    @Test
+    fun userSetDnd_isNeverOverriddenByRetry() {
+        // Case A: User had DND active at first activation (ringerUntouchedForDnd=true)
+        assertTrue(
+            KhushuRestoreDecision.isRestoreStateMatched(
+                requestedRinger = 2,
+                requestedFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_PRIORITY,
+                actualRinger = 0,
+                actualFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_PRIORITY,
+                dndAccess = true,
+                sdkInt = 34,
+                ringerUntouchedForDnd = true
+            )
+        )
+        assertFalse(
+            KhushuRestoreDecision.shouldWaitForDndExitSettle(
+                currentFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_PRIORITY,
+                targetFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALL,
+                ringerUntouchedForDnd = true
+            )
+        )
+
+        // Case B: Prior restore exited DND (filterVerified=true), then user turned DND ON before retry
+        val action = KhushuRestoreDecision.decideRestoreRetryGuard(
+            source = "alarm_retry",
+            isActiveNow = false,
+            hasPendingManualRestore = true,
+            requestedRinger = 2,
+            requestedFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALL,
+            liveRinger = 0,
+            liveFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_PRIORITY,
+            lastAttemptRinger = 0,
+            lastAttemptFilterVerified = true,
+            dndAccess = true,
+            sdkInt = 34,
+            ringerUntouchedForDnd = false
+        )
+        assertEquals(KhushuRestoreDecision.RestoreRetryAction.SKIP_USER_SET_DND, action)
+        assertFalse(
+            KhushuRestoreDecision.shouldScheduleRestoreRetry(
+                source = "alarm_retry",
+                verified = false,
+                reason = "retry_aborted_user_set_dnd"
+            )
+        )
+    }
+
+    @Test
+    fun manualRingerChangeBeforeRetry_abortsRetryInsteadOfOverwriting() {
+        // Last failed attempt left SILENT(0); user moved to VIBRATE(1) before retry
+        val changedToVibrate = KhushuRestoreDecision.decideRestoreRetryGuard(
+            source = "alarm_retry",
+            isActiveNow = false,
+            hasPendingManualRestore = true,
+            requestedRinger = 2,
+            requestedFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALL,
+            liveRinger = 1,
+            liveFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALL,
+            lastAttemptRinger = 0,
+            lastAttemptFilterVerified = true,
+            dndAccess = true,
+            sdkInt = 34,
+            ringerUntouchedForDnd = false
+        )
+        assertEquals(KhushuRestoreDecision.RestoreRetryAction.SKIP_USER_CHANGED_RINGER, changedToVibrate)
+        assertFalse(
+            KhushuRestoreDecision.shouldScheduleRestoreRetry(
+                source = "alarm_retry",
+                verified = false,
+                reason = "retry_aborted_user_changed_ringer"
+            )
+        )
+
+        // User already moved back to NORMAL(2) and ALL(1) -> already matched, no write needed
+        val alreadyNormal = KhushuRestoreDecision.decideRestoreRetryGuard(
+            source = "alarm_retry",
+            isActiveNow = false,
+            hasPendingManualRestore = true,
+            requestedRinger = 2,
+            requestedFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALL,
+            liveRinger = 2,
+            liveFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALL,
+            lastAttemptRinger = 0,
+            lastAttemptFilterVerified = true,
+            dndAccess = true,
+            sdkInt = 34,
+            ringerUntouchedForDnd = false
+        )
+        assertEquals(KhushuRestoreDecision.RestoreRetryAction.SKIP_ALREADY_MATCHED, alreadyNormal)
+        assertFalse(
+            KhushuRestoreDecision.shouldScheduleRestoreRetry(
+                source = "alarm_retry",
+                verified = false,
+                reason = "retry_already_matched"
+            )
+        )
+    }
 }
+

@@ -51,6 +51,9 @@ import { DashboardKhushuModals } from './khushu/DashboardKhushuModals';
 import { useDashboardTimeAndPrayers } from './dashboard/useDashboardTimeAndPrayers';
 import { useDashboardBlockSharedProps } from './dashboard/useDashboardBlockSharedProps';
 import { addQuranPages } from '../domain/worshipLogging/addQuranPages';
+import { deleteQuranSession } from '../domain/worshipLogging/deleteQuranSession';
+import { UpdatePageModal } from './quran/QuranModals';
+import { safeUUID } from '../utils/uuid';
 import { BACKDROP_IMAGES } from './dashboard/dashboardBackdropImages';
 export { BACKDROP_IMAGES };
 
@@ -119,6 +122,16 @@ export default function Dashboard({
   const [futurePrayerWarning, setFuturePrayerWarning] = useState<PrayerName | null>(null);
   const [showPushControlCenter, setShowPushControlCenter] = useState<boolean>(false);
   const [dismissedBackupBanner, setDismissedBackupBanner] = useState(false);
+  const [lastQuranAdd, setLastQuranAdd] = useState<{ sessionId: string; pages: number } | null>(null);
+  const [isDashboardQuranPageModalOpen, setIsDashboardQuranPageModalOpen] = useState(false);
+  const [dashboardQuranPageInput, setDashboardQuranPageInput] = useState(0);
+  const undoTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  React.useEffect(() => {
+    return () => {
+      if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    };
+  }, []);
 
   const {
     now,
@@ -373,7 +386,9 @@ export default function Dashboard({
   const handleQuickAddQuranPages = (pagesToAdd: number = 1) => {
     if (!setQuranSessions) return;
     const activeKhatma = khatmat.find((k) => k.status === 'active');
+    const sessionId = safeUUID();
     const res = addQuranPages({ quranSessions, khatmat }, todayStr, {
+      sessionId,
       pages: pagesToAdd,
       sessionType: 'read',
       khatmaId: activeKhatma?.id,
@@ -385,6 +400,55 @@ export default function Dashboard({
     if (setKhatmat && res.state.khatmat) {
       setKhatmat(res.state.khatmat);
     }
+    setLastQuranAdd({ sessionId, pages: pagesToAdd });
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    undoTimerRef.current = setTimeout(() => {
+      setLastQuranAdd(null);
+    }, 8000);
+  };
+
+  const handleUndoLastQuranAdd = () => {
+    if (!lastQuranAdd || !setQuranSessions) return;
+    const res = deleteQuranSession({ quranSessions, khatmat }, lastQuranAdd.sessionId);
+    if (res.ok) {
+      setQuranSessions(res.state.quranSessions);
+      if (setKhatmat && res.state.khatmat) {
+        setKhatmat(res.state.khatmat);
+      }
+    }
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    setLastQuranAdd(null);
+  };
+
+  const handleDashboardUpdateQuranPage = (e: React.FormEvent) => {
+    e.preventDefault();
+    const activeKhatma = khatmat.find((k) => k.status === 'active');
+    if (!activeKhatma || !setQuranSessions) {
+      setIsDashboardQuranPageModalOpen(false);
+      return;
+    }
+    const total = activeKhatma.totalPages > 0 ? activeKhatma.totalPages : 604;
+    const val = isNaN(dashboardQuranPageInput) ? activeKhatma.currentPage : dashboardQuranPageInput;
+    const clampedPage = Math.min(total, Math.max(0, val));
+    const delta = clampedPage - activeKhatma.currentPage;
+    if (delta === 0) {
+      setIsDashboardQuranPageModalOpen(false);
+      return;
+    }
+    const res = addQuranPages({ quranSessions, khatmat }, todayStr, {
+      pages: delta,
+      khatmaId: activeKhatma.id,
+      isCorrection: true,
+      syncActiveKhatma: true,
+      todayStr,
+    });
+    if (res.ok) {
+      setQuranSessions(res.state.quranSessions);
+      if (setKhatmat && res.state.khatmat) {
+        setKhatmat(res.state.khatmat);
+      }
+    }
+    setIsDashboardQuranPageModalOpen(false);
   };
 
   return (
@@ -473,6 +537,16 @@ export default function Dashboard({
         khatmat={khatmat}
         onQuickAddQuranPage={setQuranSessions ? () => handleQuickAddQuranPages(1) : undefined}
         onQuickAddQuranPages={setQuranSessions ? handleQuickAddQuranPages : undefined}
+        onUndoLastQuranAdd={lastQuranAdd ? handleUndoLastQuranAdd : undefined}
+        lastQuranAddedPages={lastQuranAdd?.pages ?? null}
+        onEditQuranPage={
+          setQuranSessions
+            ? (page) => {
+                setDashboardQuranPageInput(page);
+                setIsDashboardQuranPageModalOpen(true);
+              }
+            : undefined
+        }
         onOpenAdhkarCategory={onNavigateToAdhkarCategory}
       />
 
@@ -655,6 +729,15 @@ export default function Dashboard({
         onOpenAthkar={() => {
           if (setActiveTab) setActiveTab('adhkar');
         }}
+      />
+
+      {/* In-Place Quran Page / Surah / Juz Quick Edit Modal */}
+      <UpdatePageModal
+        isOpen={isDashboardQuranPageModalOpen}
+        onClose={() => setIsDashboardQuranPageModalOpen(false)}
+        newPageVal={dashboardQuranPageInput}
+        setNewPageVal={setDashboardQuranPageInput}
+        onUpdatePage={handleDashboardUpdateQuranPage}
       />
     </div>
   );

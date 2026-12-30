@@ -1,9 +1,17 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Clock, Moon, CheckCircle2, AlertCircle, ChevronLeft } from 'lucide-react';
 import { RamadanQadaTracker, PendingQadaPrayer } from '../../types';
 import { AppModalVariant } from '../shared/AppModal';
 import { toArabicNumbers } from '../../utils/hijri';
 import { scheduleSalahSubtabEvent } from '../weeklyProgressNavigation';
+import { SettingExpandableCard, SettingGroupToolbar } from './ui/SettingExpandableCard';
+import { useSettingsCardExtras } from './SettingsContext';
+import {
+  areAllCardsExpanded,
+  createInitialExpandedState,
+  setAllExpandedCards,
+  toggleExpandedCard,
+} from './settingsCardState';
 
 interface QadaSettingsTabProps {
   ramadanQada: RamadanQadaTracker;
@@ -23,15 +31,24 @@ const PRAYER_NAMES_AR: Record<string, string> = {
   Isha: 'العشاء',
 };
 
-/**
- * Single Source of Truth (SSOT) Summary Hub for Qada records.
- * Actual mutations occur exclusively in the canonical Fasting tab and Salah > Qada subtab.
- */
+const QADA_KEYS = ['fastingQada', 'prayerQada'] as const;
+
 export default function QadaSettingsTab({
   ramadanQada,
   pendingQadaPrayers,
   embedded = false,
 }: QadaSettingsTabProps) {
+  const [expanded, setExpanded] = useState(() => createInitialExpandedState(QADA_KEYS));
+  const extras = useSettingsCardExtras();
+  const allExpanded = areAllCardsExpanded(expanded, QADA_KEYS);
+
+  useEffect(() => {
+    if (!extras.focusTarget) return;
+    if ((QADA_KEYS as readonly string[]).includes(extras.focusTarget.cardKey)) {
+      setExpanded((prev) => ({ ...prev, [extras.focusTarget!.cardKey]: true }));
+    }
+  }, [extras.focusTarget?.nonce, extras.focusTarget?.cardKey]);
+
   const handleGoToFastingQada = () => {
     window.dispatchEvent(new CustomEvent('change-main-tab', { detail: { tab: 'fasting' } }));
   };
@@ -41,8 +58,18 @@ export default function QadaSettingsTab({
     scheduleSalahSubtabEvent('qada');
   };
 
+  const fastingSummary =
+    ramadanQada.trackMode === 'fasting'
+      ? `وضع الصيام · ${toArabicNumbers(ramadanQada.daysOwed)} متبقية · ${toArabicNumbers(ramadanQada.daysCompleted)} مقضية`
+      : `وضع الفدية · ${toArabicNumbers(ramadanQada.fidyaCompleted || 0)} مسكين`;
+
+  const prayerSummary =
+    pendingQadaPrayers.length === 0
+      ? 'لا توجد صلوات فائتة'
+      : `${toArabicNumbers(pendingQadaPrayers.length)} صلوات فائتة مسجلة`;
+
   return (
-    <div className="space-y-4" dir="rtl">
+    <div className="space-y-3" dir="rtl">
       {!embedded && (
         <div className="flex items-center gap-2.5">
           <div className="w-9 h-9 rounded-[var(--radius-row)] bg-accent/10 border border-accent/20 flex items-center justify-center shrink-0">
@@ -55,114 +82,122 @@ export default function QadaSettingsTab({
         </div>
       )}
 
-      {/* Section A: Ramadan Fasting Qada Summary (Read-only SSOT Hub) */}
-      <div className="bg-surface-card rounded-[var(--radius-card)] p-4 sm:p-5 border border-line space-y-4">
-        <div className="flex items-center justify-between border-b border-line pb-3 gap-2">
-          <div className="flex items-center gap-2">
-            <Moon className="w-4 h-4 text-gold-text shrink-0" />
-            <h3 className="text-sm font-black text-text-primary">قضاء صيام رمضان</h3>
-          </div>
-          <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-[var(--radius-row)] bg-surface-raised border border-line text-text-secondary">
-            {ramadanQada.trackMode === 'fasting' ? 'وضع الصيام' : 'وضع الفدية'}
-          </span>
-        </div>
+      <SettingGroupToolbar
+        title="سجلات القضاء والفوائت"
+        countLabel={`${toArabicNumbers(QADA_KEYS.length)} أقسام`}
+        allExpanded={allExpanded}
+        onToggleAll={() => setExpanded(setAllExpandedCards(QADA_KEYS, !allExpanded))}
+      />
 
-        {ramadanQada.trackMode === 'fasting' ? (
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="p-3.5 bg-surface-raised rounded-[var(--radius-row)] border border-line text-right space-y-1">
-              <span className="text-[11px] font-bold text-text-muted block">الأيام المتبقية في ذمتك</span>
-              <span className="text-2xl font-black text-gold-text tabular-nums">
-                {toArabicNumbers(ramadanQada.daysOwed)}{' '}
-                <span className="text-xs font-bold">أيام</span>
-              </span>
-            </div>
-            <div className="p-3.5 bg-surface-raised rounded-[var(--radius-row)] border border-line text-right space-y-1">
-              <span className="text-[11px] font-bold text-text-muted block">عدد الأيام المقضية</span>
-              <span className="text-2xl font-black text-accent-text tabular-nums">
-                {toArabicNumbers(ramadanQada.daysCompleted)}{' '}
-                <span className="text-xs font-bold">أيام</span>
-              </span>
-            </div>
-          </div>
-        ) : (
-          <div className="p-3.5 bg-surface-raised rounded-[var(--radius-row)] border border-line flex items-center justify-between">
-            <div className="space-y-0.5">
-              <span className="text-xs font-black text-text-primary block">فدية إطعام مسكين</span>
-              <span className="text-[11px] text-text-muted font-medium block">للعاجز عن الصوم بعذر دائم</span>
-            </div>
-            <span className="text-2xl font-black text-accent-text tabular-nums">
-              {toArabicNumbers(ramadanQada.fidyaCompleted || 0)}{' '}
-              <span className="text-xs font-bold">مسكين</span>
-            </span>
-          </div>
-        )}
-
-        <button
-          type="button"
-          onClick={handleGoToFastingQada}
-          className="w-full min-h-11 py-2.5 px-4 bg-accent hover:bg-accent/90 text-white font-black text-xs rounded-[var(--radius-row)] transition-colors cursor-pointer flex items-center justify-center gap-2"
+      <div className="space-y-2.5">
+        {/* Section A: Ramadan Fasting Qada */}
+        <SettingExpandableCard
+          title="قضاء صيام رمضان"
+          settingId="qada:fastingQada"
+          valueLabel={fastingSummary}
+          icon={Moon}
+          iconClassName="bg-gold/10 text-gold-text border-gold/25"
+          expanded={expanded.fastingQada}
+          onExpandedChange={() => setExpanded((prev) => toggleExpandedCard(prev, 'fastingQada'))}
+          description="ملخص الأيام المتبقية والمقضية من رمضان أو الفدية. التعديل والإضافة يتمان حصرياً من صفحة الصيام المعتمدة."
         >
-          <span>إدارة قضاء الصيام في صفحة الصيام</span>
-          <ChevronLeft className="w-4 h-4 shrink-0" />
-        </button>
-      </div>
-
-      {/* Section B: Missed Prayers Qada Summary (Read-only SSOT Hub) */}
-      <div className="bg-surface-card rounded-[var(--radius-card)] p-4 sm:p-5 border border-line space-y-4">
-        <div className="flex items-center justify-between border-b border-line pb-3 gap-2">
-          <div className="flex items-center gap-2">
-            <Clock className="w-4 h-4 text-danger shrink-0" />
-            <h3 className="text-sm font-black text-text-primary">قضاء الصلوات والفرائض الفائتة</h3>
-          </div>
-          <span className="text-xs font-black text-text-secondary tabular-nums">
-            {toArabicNumbers(pendingQadaPrayers.length)} فائتة
-          </span>
-        </div>
-
-        {pendingQadaPrayers.length === 0 ? (
-          <div className="p-5 bg-surface-raised rounded-[var(--radius-row)] text-center space-y-1.5 border border-dashed border-line">
-            <CheckCircle2 className="w-6 h-6 text-accent-text mx-auto" />
-            <span className="text-xs font-black text-text-primary block">
-              الحمد لله، لا توجد عليك أي صلاة فائتة في السجل
-            </span>
-            <span className="text-[11px] text-text-muted block">
-              سجل الفوائت خالٍ حالياً، ويمكنك المراجعة أو الإضافة من صفحة الصلاة.
-            </span>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {pendingQadaPrayers.slice(0, 5).map((qada) => (
-              <div
-                key={qada.id}
-                className="p-3 bg-danger/10 border border-danger/25 rounded-[var(--radius-row)] flex items-center justify-between gap-2"
-              >
-                <div className="flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 text-danger shrink-0" />
-                  <span className="text-xs font-extrabold text-text-primary">
-                    قضاء صلاة {PRAYER_NAMES_AR[qada.prayerName] || qada.prayerName}
-                  </span>
-                </div>
-                <span className="text-[11px] text-text-muted font-bold tabular-nums">
-                  {toArabicNumbers(qada.date)}
+          {ramadanQada.trackMode === 'fasting' ? (
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="p-3 bg-surface-raised rounded-[var(--radius-row)] border border-line text-right space-y-1">
+                <span className="text-[11px] font-bold text-text-muted block">الأيام المتبقية في ذمتك</span>
+                <span className="text-xl font-black text-gold-text tabular-nums">
+                  {toArabicNumbers(ramadanQada.daysOwed)}{' '}
+                  <span className="text-xs font-bold">أيام</span>
                 </span>
               </div>
-            ))}
-            {pendingQadaPrayers.length > 5 && (
-              <p className="text-[11px] text-text-muted font-bold text-center">
-                وعدد {toArabicNumbers(pendingQadaPrayers.length - 5)} صلوات أخرى في السجل الكامل
-              </p>
-            )}
-          </div>
-        )}
+              <div className="p-3 bg-surface-raised rounded-[var(--radius-row)] border border-line text-right space-y-1">
+                <span className="text-[11px] font-bold text-text-muted block">عدد الأيام المقضية</span>
+                <span className="text-xl font-black text-accent-text tabular-nums">
+                  {toArabicNumbers(ramadanQada.daysCompleted)}{' '}
+                  <span className="text-xs font-bold">أيام</span>
+                </span>
+              </div>
+            </div>
+          ) : (
+            <div className="p-3 bg-surface-raised rounded-[var(--radius-row)] border border-line flex items-center justify-between">
+              <div className="space-y-0.5">
+                <span className="text-xs font-black text-text-primary block">فدية إطعام مسكين</span>
+                <span className="text-[11px] text-text-muted font-medium block">للعاجز عن الصوم بعذر دائم</span>
+              </div>
+              <span className="text-xl font-black text-accent-text tabular-nums">
+                {toArabicNumbers(ramadanQada.fidyaCompleted || 0)}{' '}
+                <span className="text-xs font-bold">مسكين</span>
+              </span>
+            </div>
+          )}
 
-        <button
-          type="button"
-          onClick={handleGoToSalahQada}
-          className="w-full min-h-11 py-2.5 px-4 bg-surface-raised hover:border-accent/40 text-accent-text border border-line font-black text-xs rounded-[var(--radius-row)] transition-colors cursor-pointer flex items-center justify-center gap-2"
+          <button
+            type="button"
+            onClick={handleGoToFastingQada}
+            className="w-full min-h-11 py-2.5 px-4 bg-accent hover:bg-accent/90 text-white font-black text-xs rounded-[var(--radius-row)] transition-colors cursor-pointer flex items-center justify-center gap-2"
+          >
+            <span>إدارة قضاء الصيام في صفحة الصيام</span>
+            <ChevronLeft className="w-4 h-4 shrink-0" />
+          </button>
+        </SettingExpandableCard>
+
+        {/* Section B: Missed Prayers Qada */}
+        <SettingExpandableCard
+          title="قضاء الصلوات والفرائض الفائتة"
+          settingId="qada:prayerQada"
+          valueLabel={prayerSummary}
+          icon={Clock}
+          iconClassName={
+            pendingQadaPrayers.length > 0
+              ? 'bg-danger/10 text-danger border-danger/25'
+              : 'bg-accent/10 text-accent-text border-accent/25'
+          }
+          expanded={expanded.prayerQada}
+          onExpandedChange={() => setExpanded((prev) => toggleExpandedCard(prev, 'prayerQada'))}
+          description="عرض سريع لآخر الصلوات الفائتة المسجلة في ذمتك، ويمكنك إتمامها أو تعديلها من قسم القضاء داخل صفحة الصلاة."
         >
-          <span>فتح سجل الفوائت والقضاء في صفحة الصلاة</span>
-          <ChevronLeft className="w-4 h-4 shrink-0" />
-        </button>
+          {pendingQadaPrayers.length === 0 ? (
+            <div className="p-4 bg-surface-raised rounded-[var(--radius-row)] text-center space-y-1.5 border border-dashed border-line">
+              <CheckCircle2 className="w-6 h-6 text-accent-text mx-auto" />
+              <span className="text-xs font-black text-text-primary block">
+                الحمد لله، لا توجد عليك أي صلاة فائتة في السجل
+              </span>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {pendingQadaPrayers.slice(0, 5).map((qada) => (
+                <div
+                  key={qada.id}
+                  className="p-3 bg-danger/10 border border-danger/25 rounded-[var(--radius-row)] flex items-center justify-between gap-2"
+                >
+                  <div className="flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 text-danger shrink-0" />
+                    <span className="text-xs font-extrabold text-text-primary">
+                      قضاء صلاة {PRAYER_NAMES_AR[qada.prayerName] || qada.prayerName}
+                    </span>
+                  </div>
+                  <span className="text-[11px] text-text-muted font-bold tabular-nums">
+                    {toArabicNumbers(qada.date)}
+                  </span>
+                </div>
+              ))}
+              {pendingQadaPrayers.length > 5 && (
+                <p className="text-[11px] text-text-muted font-bold text-center">
+                  وعدد {toArabicNumbers(pendingQadaPrayers.length - 5)} صلوات أخرى في السجل الكامل
+                </p>
+              )}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={handleGoToSalahQada}
+            className="w-full min-h-11 py-2.5 px-4 bg-surface-raised hover:border-accent/40 text-accent-text border border-line font-black text-xs rounded-[var(--radius-row)] transition-colors cursor-pointer flex items-center justify-center gap-2"
+          >
+            <span>فتح سجل الفوائت والقضاء في صفحة الصلاة</span>
+            <ChevronLeft className="w-4 h-4 shrink-0" />
+          </button>
+        </SettingExpandableCard>
       </div>
     </div>
   );
