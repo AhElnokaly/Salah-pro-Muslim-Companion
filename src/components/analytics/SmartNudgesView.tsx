@@ -4,7 +4,6 @@
  */
 
 import React from 'react';
-import { motion } from 'motion/react';
 import { ThumbsUp, Target, ChevronLeft, Lightbulb } from 'lucide-react';
 import type { FeaturePraiseInfo, FeatureNudgeInfo } from '../../utils/analyticsEngine';
 import { ICON_MAP } from './analyticsIcons';
@@ -19,34 +18,28 @@ interface SmartNudgesViewProps {
 export default function SmartNudgesView({
   topPraise,
   smartNudges,
-  onSelectTab
+  onSelectTab,
 }: SmartNudgesViewProps) {
   return (
-    <motion.div
-      key="nudges-view"
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -10 }}
-      className="space-y-6"
-    >
+    <div className="space-y-5">
       {/* Praise for top feature */}
       {topPraise && (
-        <div className="bg-gradient-to-r from-amber-500/15 via-emerald-500/10 to-teal-500/15 dark:from-amber-950/40 dark:to-emerald-950/30 p-5 rounded-3xl border border-amber-500/30 shadow-md space-y-3 relative overflow-hidden">
+        <div className="bg-surface-card p-4 sm:p-5 rounded-[var(--radius-card)] border border-gold/35 space-y-3">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div className="flex items-start gap-3.5">
-              <div className="p-3 bg-amber-500/20 text-amber-600 dark:text-amber-300 rounded-2xl border border-amber-400/40 shrink-0">
-                <ThumbsUp className="w-6 h-6 animate-bounce" />
+            <div className="flex items-start gap-3.5 min-w-0">
+              <div className="w-11 h-11 bg-gold/15 text-gold-text rounded-[var(--radius-row)] border border-gold/30 flex items-center justify-center shrink-0">
+                <ThumbsUp className="w-5 h-5" />
               </div>
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-black bg-amber-400 text-slate-950 px-2.5 py-0.5 rounded-lg">
+              <div className="space-y-1 min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-black text-gold-text">
                     {topPraise.badgeLabel}
                   </span>
-                  <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
+                  <h3 className="text-sm sm:text-base font-black text-text-primary">
                     {topPraise.praiseTitle}
                   </h3>
                 </div>
-                <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-200 font-bold leading-relaxed">
+                <p className="text-xs sm:text-sm text-text-secondary font-medium leading-relaxed">
                   {topPraise.praiseMessage}
                 </p>
               </div>
@@ -55,10 +48,10 @@ export default function SmartNudgesView({
             <button
               type="button"
               onClick={() => onSelectTab(topPraise.feature.id)}
-              className="py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-black text-xs rounded-2xl shadow-xs transition-all cursor-pointer flex items-center gap-2 shrink-0 self-stretch sm:self-auto justify-center"
+              className="min-h-11 py-2.5 px-4 bg-accent hover:opacity-95 active:scale-[0.98] text-text-on-accent font-black text-xs rounded-[var(--radius-row)] transition-opacity cursor-pointer flex items-center gap-2 shrink-0 self-stretch sm:self-auto justify-center"
             >
-              <span>متابعة ميزتك المفضلة ({topPraise.feature.name})</span>
-              <ChevronLeft className="w-4 h-4" />
+              <span>متابعة {topPraise.feature.name}</span>
+              <ChevronLeft className="w-4 h-4 shrink-0" />
             </button>
           </div>
         </div>
@@ -66,15 +59,22 @@ export default function SmartNudgesView({
 
       {/* Smart Nudges */}
       {smartNudges.length > 0 && (
-        <div className="bg-gradient-to-br from-indigo-900/10 via-purple-900/10 to-slate-900/5 dark:from-indigo-950/40 dark:to-purple-950/30 p-5 rounded-3xl border border-indigo-500/20 space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Target className="w-5 h-5 text-indigo-500 animate-pulse" />
-              <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
-                توجيهات مخصصة للمزايا الأقل استخداماً 🎯
-              </h3>
+        <div className="bg-surface-card p-4 sm:p-5 rounded-[var(--radius-card)] border border-line space-y-4">
+          <div className="flex items-center justify-between gap-2 border-b border-line pb-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-[var(--radius-row)] bg-info/10 border border-info/25 flex items-center justify-center shrink-0">
+                <Target className="w-4 h-4 text-info" />
+              </div>
+              <div>
+                <h3 className="text-sm sm:text-base font-black text-text-primary">
+                  توجيهات مخصصة للمزايا الأقل استخداماً
+                </h3>
+                <p className="text-[11px] text-text-muted font-medium">
+                  اقتراحات ذكية لتعزيز المواظبة اليومية
+                </p>
+              </div>
             </div>
-            <span className="text-[10px] font-black text-indigo-600 dark:text-indigo-300 bg-indigo-100 dark:bg-indigo-950/80 px-2.5 py-1 rounded-full border border-indigo-200 dark:border-indigo-800">
+            <span className="text-[11px] font-black text-info whitespace-nowrap shrink-0">
               توجيه مخصص
             </span>
           </div>
@@ -85,24 +85,24 @@ export default function SmartNudgesView({
               return (
                 <div
                   key={idx}
-                  className="bg-white dark:bg-[#111720] rounded-2xl p-4.5 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col justify-between space-y-3 hover:border-indigo-400 transition-all group"
+                  className="bg-surface-raised rounded-[var(--radius-row)] p-4 border border-line flex flex-col justify-between space-y-3 hover:border-accent/40 transition-colors"
                 >
                   <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <span className={`p-2 rounded-xl border ${nudge.feature.color.bg} ${nudge.feature.color.border}`}>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className={`p-2 rounded-[var(--radius-row)] border shrink-0 ${nudge.feature.color.bg} ${nudge.feature.color.border}`}>
                           <IconComp className={`w-4 h-4 ${nudge.feature.color.text}`} />
                         </span>
-                        <h4 className="text-xs font-black text-slate-900 dark:text-slate-100">
+                        <h4 className="text-xs font-black text-text-primary truncate">
                           {nudge.nudgeTitle}
                         </h4>
                       </div>
-                      <span className="text-[9.5px] font-extrabold text-indigo-600 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/80 px-2 py-0.5 rounded-md">
+                      <span className="text-[10.5px] font-bold text-info whitespace-nowrap shrink-0">
                         {nudge.badgeText}
                       </span>
                     </div>
 
-                    <p className="text-[11px] text-slate-600 dark:text-slate-300 font-medium leading-relaxed">
+                    <p className="text-[11px] text-text-secondary font-medium leading-relaxed">
                       {nudge.nudgeMessage}
                     </p>
                   </div>
@@ -110,10 +110,10 @@ export default function SmartNudgesView({
                   <button
                     type="button"
                     onClick={() => onSelectTab(nudge.targetTab)}
-                    className="w-full mt-2 py-2.5 px-3 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-black text-[11px] rounded-xl shadow-xs transition-all active:scale-95 cursor-pointer flex items-center justify-between gap-1.5 group-hover:shadow-md"
+                    className="w-full min-h-10 mt-2 py-2.5 px-3 bg-accent hover:opacity-95 text-text-on-accent font-black text-xs rounded-[var(--radius-row)] transition-opacity active:scale-[0.98] cursor-pointer flex items-center justify-between gap-1.5"
                   >
-                    <span>{nudge.buttonLabel}</span>
-                    <ChevronLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
+                    <span className="truncate">{nudge.buttonLabel}</span>
+                    <ChevronLeft className="w-4 h-4 shrink-0" />
                   </button>
                 </div>
               );
@@ -121,6 +121,6 @@ export default function SmartNudgesView({
           </div>
         </div>
       )}
-    </motion.div>
+    </div>
   );
 }

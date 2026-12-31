@@ -60,4 +60,19 @@ describe('AdaptiveKhatmaCalculator (No-Guilt Engine)', () => {
     // 104 pages / 30 days = 4 pages/day -> Light tier
     assert.match(lightResult.encouragementMessage, /صفحتان بعد كل صلاة|ورْدٌ لطيف/);
   });
+
+  test('starts accurately from page 0 with all 604 pages remaining', () => {
+    const result = AdaptiveKhatmaCalculator.calculatePlan({
+      totalPages: 604,
+      startPage: 1,
+      currentPage: 0,
+      targetDays: 30,
+      daysPassed: 0,
+    });
+
+    assert.equal(result.remainingPages, 604);
+    assert.equal(result.remainingDays, 30);
+    assert.equal(result.recommendedPagesPerDay, 21);
+  });
 });
+

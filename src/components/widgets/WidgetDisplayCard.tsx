@@ -9,10 +9,20 @@ import { SimulatorCustomWidget } from './simulator/SimulatorCustomWidget';
 import { SimulatorTimelineGridTeal } from './simulator/SimulatorTimelineGridTeal';
 import { SimulatorSpecialtyWidgets } from './simulator/SimulatorSpecialtyWidgets';
 
+import { WidgetType, WidgetTheme } from './WidgetControls';
+
 export interface WidgetDisplayProps {
-  widgetType: 'custom' | 'timeline' | 'grid' | 'teal' | 'analog' | 'compact' | 'dhikr' | 'qibla' | 'calendar';
+  widgetType: WidgetType;
+  widgetTheme?: WidgetTheme;
   cardSize?: 'compact' | 'medium' | 'large';
   showKhushuBtn?: boolean;
+  showMarkPrayedBtn?: boolean;
+  showLiveChronometer?: boolean;
+  prayedTodayMap?: Record<string, boolean>;
+  currentObligatoryPrayer?: string;
+  onToggleMarkPrayed?: (prayerKey?: string) => void;
+  currentDhikrText?: string;
+  onCycleDhikr?: () => void;
   getWidgetThemeClass: () => string;
   showDate: boolean;
   dayNameArabic: string;
@@ -32,6 +42,7 @@ export interface WidgetDisplayProps {
   showProgressBar: boolean;
   timeRemainingStr: string;
   getFormattedTimeRemaining: (tStr: string) => string;
+  getChronometerClock?: (tStr: string) => string;
   getPrayerProgressPercent: () => number;
   getArabicName: (p: string) => string;
   showDhikr: boolean;
@@ -47,8 +58,16 @@ export interface WidgetDisplayProps {
 
 export default function WidgetDisplayCard({
   widgetType,
+  widgetTheme = 'dark-blue',
   cardSize = 'medium',
   showKhushuBtn = true,
+  showMarkPrayedBtn = true,
+  showLiveChronometer = true,
+  prayedTodayMap,
+  currentObligatoryPrayer,
+  onToggleMarkPrayed,
+  currentDhikrText,
+  onCycleDhikr,
   getWidgetThemeClass,
   showDate,
   dayNameArabic,
@@ -68,6 +87,7 @@ export default function WidgetDisplayCard({
   showProgressBar,
   timeRemainingStr,
   getFormattedTimeRemaining,
+  getChronometerClock,
   getPrayerProgressPercent,
   getArabicName,
   showDhikr,
@@ -88,8 +108,16 @@ export default function WidgetDisplayCard({
       {widgetType === 'custom' && (
         <SimulatorCustomWidget
           themeClass={themeClass}
+          widgetTheme={widgetTheme}
           cardSize={cardSize}
           showKhushuBtn={showKhushuBtn}
+          showMarkPrayedBtn={showMarkPrayedBtn}
+          showLiveChronometer={showLiveChronometer}
+          prayedTodayMap={prayedTodayMap}
+          currentObligatoryPrayer={currentObligatoryPrayer}
+          onToggleMarkPrayed={onToggleMarkPrayed}
+          currentDhikrText={currentDhikrText}
+          onCycleDhikr={onCycleDhikr}
           showDate={showDate}
           dayNameArabic={dayNameArabic}
           currentDayDigit={currentDayDigit}
@@ -108,6 +136,7 @@ export default function WidgetDisplayCard({
           showProgressBar={showProgressBar}
           timeRemainingStr={timeRemainingStr}
           getFormattedTimeRemaining={getFormattedTimeRemaining}
+          getChronometerClock={getChronometerClock}
           getPrayerProgressPercent={getPrayerProgressPercent}
           getArabicName={getArabicName}
           showDhikr={showDhikr}

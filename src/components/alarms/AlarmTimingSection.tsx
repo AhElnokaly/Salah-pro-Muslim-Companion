@@ -4,16 +4,16 @@
  */
 
 import React from 'react';
-import { Sparkles, Clock } from 'lucide-react';
-import type { 
-  AlarmTimingType, 
-  PrayerAlarmRelation, 
-  RelativePrayerTarget 
+import { Sparkles, Clock, Hourglass, Landmark, HandHeart } from 'lucide-react';
+import type {
+  AlarmTimingType,
+  PrayerAlarmRelation,
+  RelativePrayerTarget,
 } from '../../types';
-import { 
-  ALL_PRAYER_NAMES, 
-  FIVE_PRAYERS_ONLY, 
-  getArabicPrayerOrEventName 
+import {
+  ALL_PRAYER_NAMES,
+  FIVE_PRAYERS_ONLY,
+  getArabicPrayerOrEventName,
 } from '../../utils/alarmUtils';
 import { toArabicNumbers } from '../../utils/hijri';
 import { MINUTE_PRESETS } from './alarmModalConstants';
@@ -57,50 +57,50 @@ export const AlarmTimingSection: React.FC<AlarmTimingSectionProps> = ({
     <>
       {/* Timing Type Segmented Tabs */}
       <div className="space-y-1.5">
-        <label className="text-xs font-black text-slate-700 dark:text-slate-300 block">
+        <label className="text-xs font-black text-text-primary block">
           طريقة احتساب الموعد:
         </label>
-        <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 dark:bg-slate-800/90 rounded-2xl border border-slate-200/60 dark:border-slate-700/60">
+        <div className="grid grid-cols-2 gap-1.5 p-1 bg-surface-raised rounded-[var(--radius-row)] border border-line">
           <button
             type="button"
             onClick={() => setTimingType('prayer_relative')}
-            className={`py-2 px-3 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+            className={`min-h-10 py-2 px-3 rounded-[var(--radius-row)] text-xs font-black flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
               timingType === 'prayer_relative'
-                ? 'bg-emerald-600 text-white shadow-xs'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                ? 'bg-accent text-white'
+                : 'text-text-secondary hover:text-text-primary'
             }`}
           >
             <Sparkles className="w-3.5 h-3.5" />
-            مرتبط بمواقيت الصلاة
+            <span>مرتبط بمواقيت الصلاة</span>
           </button>
           <button
             type="button"
             onClick={() => setTimingType('fixed')}
-            className={`py-2 px-3 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+            className={`min-h-10 py-2 px-3 rounded-[var(--radius-row)] text-xs font-black flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
               timingType === 'fixed'
-                ? 'bg-emerald-600 text-white shadow-xs'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                ? 'bg-accent text-white'
+                : 'text-text-secondary hover:text-text-primary'
             }`}
           >
             <Clock className="w-3.5 h-3.5" />
-            وقت محدد بالساعة
+            <span>وقت محدد بالساعة</span>
           </button>
         </div>
       </div>
 
       {/* Prayer Relative Settings Section */}
       {timingType === 'prayer_relative' ? (
-        <div className="space-y-4 p-4 rounded-2xl bg-slate-50/80 dark:bg-[#161f2a]/70 border border-slate-200/80 dark:border-slate-800">
+        <div className="space-y-4 p-4 rounded-[var(--radius-card)] bg-surface-raised border border-line">
           {/* Prayers Selection */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-black text-slate-700 dark:text-slate-300">
+              <span className="text-xs font-black text-text-primary">
                 الصلوات المستهدفة:
               </span>
               <button
                 type="button"
                 onClick={() => setPrayers(prayers.length === 5 ? ALL_PRAYER_NAMES : FIVE_PRAYERS_ONLY)}
-                className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                className="text-[11px] font-bold text-accent-text hover:underline cursor-pointer"
               >
                 {prayers.length === 5 ? '+ إضافة الشروق' : 'الصلوات الخمس فقط'}
               </button>
@@ -113,10 +113,10 @@ export const AlarmTimingSection: React.FC<AlarmTimingSectionProps> = ({
                     key={p}
                     type="button"
                     onClick={() => handleTogglePrayer(p)}
-                    className={`py-2 px-1 text-center rounded-xl text-xs font-black border transition-all cursor-pointer ${
+                    className={`min-h-10 py-2 px-1 text-center rounded-[var(--radius-row)] text-xs font-black border transition-colors cursor-pointer ${
                       isSelected
-                        ? 'bg-emerald-600 border-emerald-600 text-white shadow-xs'
-                        : 'bg-white dark:bg-[#1a232e] border-slate-200 dark:border-slate-750 text-slate-600 dark:text-slate-400 hover:border-emerald-300'
+                        ? 'bg-accent border-accent text-white'
+                        : 'bg-surface-card border-line text-text-secondary hover:border-accent/40'
                     }`}
                   >
                     {getArabicPrayerOrEventName(p)}
@@ -128,28 +128,32 @@ export const AlarmTimingSection: React.FC<AlarmTimingSectionProps> = ({
 
           {/* Relation: Before / After / At */}
           <div className="space-y-2">
-            <span className="text-xs font-black text-slate-700 dark:text-slate-300 block">
+            <span className="text-xs font-black text-text-primary block">
               علاقة المنبه بموعد الصلاة:
             </span>
             <div className="grid grid-cols-3 gap-2">
-              {[
-                { val: 'before' as PrayerAlarmRelation, label: 'قبل الصلاة ⏳' },
-                { val: 'at' as PrayerAlarmRelation, label: 'عند الأذان 🕌' },
-                { val: 'after' as PrayerAlarmRelation, label: 'بعد الصلاة 🤲' },
-              ].map((rel) => {
+              {(
+                [
+                  { val: 'before' as PrayerAlarmRelation, label: 'قبل الصلاة', Icon: Hourglass },
+                  { val: 'at' as PrayerAlarmRelation, label: 'عند الأذان', Icon: Landmark },
+                  { val: 'after' as PrayerAlarmRelation, label: 'بعد الصلاة', Icon: HandHeart },
+                ] as const
+              ).map((rel) => {
                 const isSelected = relation === rel.val;
+                const IconComp = rel.Icon;
                 return (
                   <button
                     key={rel.val}
                     type="button"
                     onClick={() => setRelation(rel.val)}
-                    className={`py-2 px-2 text-center rounded-xl text-xs font-black border transition-all cursor-pointer ${
+                    className={`min-h-10 py-2 px-2 text-center rounded-[var(--radius-row)] text-xs font-black border transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 ${
                       isSelected
-                        ? 'bg-emerald-600 border-emerald-600 text-white shadow-xs'
-                        : 'bg-white dark:bg-[#1a232e] border-slate-200 dark:border-slate-750 text-slate-600 dark:text-slate-400 hover:border-emerald-300'
+                        ? 'bg-accent border-accent text-white'
+                        : 'bg-surface-card border-line text-text-secondary hover:border-accent/40'
                     }`}
                   >
-                    {rel.label}
+                    <IconComp className="w-3.5 h-3.5 shrink-0" />
+                    <span>{rel.label}</span>
                   </button>
                 );
               })}
@@ -158,12 +162,12 @@ export const AlarmTimingSection: React.FC<AlarmTimingSectionProps> = ({
 
           {/* Offset Minutes (When not 'at') */}
           {relation !== 'at' && (
-            <div className="space-y-2 pt-1 border-t border-slate-200/50 dark:border-slate-800/60">
+            <div className="space-y-2 pt-2 border-t border-line">
               <div className="flex items-center justify-between text-xs font-black">
-                <span className="text-slate-700 dark:text-slate-300">
+                <span className="text-text-primary">
                   الفارق الزمني ({relation === 'before' ? 'قبل الموعد بـ' : 'بعد الموعد بـ'}):
                 </span>
-                <span className="text-sm font-black text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 px-2.5 py-0.5 rounded-lg border border-emerald-200/60 dark:border-emerald-800/40">
+                <span className="text-sm font-black text-accent-text bg-accent/10 px-2.5 py-0.5 rounded-lg border border-accent/25 tabular-nums">
                   {toArabicNumbers(offsetMinutes)} دقيقة
                 </span>
               </div>
@@ -175,7 +179,7 @@ export const AlarmTimingSection: React.FC<AlarmTimingSectionProps> = ({
                 step="1"
                 value={offsetMinutes}
                 onChange={(e) => setOffsetMinutes(parseInt(e.target.value) || 1)}
-                className="w-full accent-emerald-600 h-2 bg-slate-200 dark:bg-slate-700 rounded-lg cursor-pointer"
+                className="w-full accent-accent h-2 bg-surface-card rounded-lg cursor-pointer"
               />
 
               <div className="flex gap-1.5 overflow-x-auto pb-0.5 pt-1 no-scrollbar">
@@ -184,10 +188,10 @@ export const AlarmTimingSection: React.FC<AlarmTimingSectionProps> = ({
                     key={m}
                     type="button"
                     onClick={() => setOffsetMinutes(m)}
-                    className={`shrink-0 text-[11px] font-bold px-2.5 py-1 rounded-lg border transition-colors cursor-pointer ${
+                    className={`shrink-0 text-[11px] font-bold px-2.5 py-1 rounded-lg border transition-colors cursor-pointer tabular-nums ${
                       offsetMinutes === m
-                        ? 'bg-emerald-600 border-emerald-600 text-white'
-                        : 'bg-white dark:bg-[#1a232e] border-slate-200 dark:border-slate-750 text-slate-600 dark:text-slate-300 hover:border-emerald-400'
+                        ? 'bg-accent border-accent text-white'
+                        : 'bg-surface-card border-line text-text-secondary hover:border-accent/40'
                     }`}
                   >
                     {toArabicNumbers(m)} د
@@ -199,8 +203,8 @@ export const AlarmTimingSection: React.FC<AlarmTimingSectionProps> = ({
         </div>
       ) : (
         /* Fixed Clock Time Section */
-        <div className="space-y-2 p-4 rounded-2xl bg-slate-50/80 dark:bg-[#161f2a]/70 border border-slate-200/80 dark:border-slate-800">
-          <label className="text-xs font-black text-slate-700 dark:text-slate-300 block">
+        <div className="space-y-2 p-4 rounded-[var(--radius-card)] bg-surface-raised border border-line">
+          <label className="text-xs font-black text-text-primary block">
             حدد الوقت بالساعة والدقيقة:
           </label>
           <div className="flex items-center gap-3">
@@ -209,9 +213,9 @@ export const AlarmTimingSection: React.FC<AlarmTimingSectionProps> = ({
               required
               value={timeStr}
               onChange={(e) => setTimeStr(e.target.value)}
-              className="flex-1 bg-white dark:bg-[#1a232e] border border-slate-200 dark:border-slate-750 rounded-2xl py-2.5 px-4 text-base font-black text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 transition-all font-mono"
+              className="flex-1 min-h-11 bg-surface-card border border-line rounded-[var(--radius-row)] py-2.5 px-4 text-base font-black text-text-primary focus:outline-none focus:ring-2 focus:ring-accent/40 focus:border-accent transition-colors font-mono tabular-nums"
             />
-            <span className="text-xs font-bold text-slate-400">
+            <span className="text-xs font-bold text-text-muted whitespace-nowrap">
               نظام ٢٤ ساعة
             </span>
           </div>

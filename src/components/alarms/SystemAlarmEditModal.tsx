@@ -4,16 +4,48 @@
  */
 
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Check, Bell, Clock, Moon, BookOpen, Headphones, Sparkles, Volume2, Play, Square } from 'lucide-react';
-import { PushNotificationSettings } from '../../utils/pushNotificationService';
+import { createPortal } from 'react-dom';
+import {
+  X,
+  Check,
+  Bell,
+  Clock,
+  Moon,
+  BookOpen,
+  Headphones,
+  Sparkles,
+  Volume2,
+  VolumeX,
+  Play,
+  Square,
+  Send,
+  AlertTriangle,
+  Plus,
+  Trash2,
+} from 'lucide-react';
+import type { AlarmNotifyMode, AlarmSoundType } from '../../types';
+import {
+  PushNotificationSettings,
+  PeriodicDhikrMode,
+  CustomDhikrItem,
+  isTimeStringInQuietHours,
+  sendPushNotification,
+} from '../../utils/pushNotificationService';
 import { SmartNotificationsSettings } from '../../domain/smartNotifications/smartNotificationTypes';
-import { SOUND_OPTIONS } from './alarmModalConstants';
+import { triggerSmartNotificationTest } from '../../domain/smartNotifications/smartNotificationService';
+import { toArabicNumbers } from '../../utils/hijri';
 import { playSpiritualSound, stopSpiritualSound } from '../../utils/spiritualAudio';
+import { NON_ATHAN_SOUND_OPTIONS } from './alarmModalConstants';
+import {
+  PERIODIC_DHIKR_PRESETS,
+  DHIKR_PRESET_DEFAULT_SOUND,
+  FRIDAY_KAHF_TIME_PRESETS,
+  buildPeriodicDhikrTimeSlots,
+} from '../../domain/notifications/systemAlarmsBuilder';
+import ToggleSwitch from '../ui/ToggleSwitch';
 
 export type SystemAlarmItemKey =
   | 'prayerAthan'
-  | 'prayerPreAlert'
-  | 'prayerPostAlert'
   | 'adhkarMorning'
   | 'adhkarEvening'
   | 'adhkarPeriodic'
@@ -37,9 +69,17 @@ interface SystemAlarmEditModalProps {
   onClose: () => void;
   pushSettings: PushNotificationSettings;
   smartSettings: SmartNotificationsSettings;
+  audioVolume?: number;
   onSavePushSettings: (updated: PushNotificationSettings) => void;
   onSaveSmartSettings: (updated: SmartNotificationsSettings) => void;
 }
+
+const NOTIFY_MODE_OPTIONS: { mode: AlarmNotifyMode; label: string }[] = [
+  { mode: 'both', label: 'صوت واهتزاز' },
+  { mode: 'sound', label: 'صوت فقط' },
+  { mode: 'vibrate', label: 'اهتزاز فقط' },
+  { mode: 'silent', label: 'صامت' },
+];
 
 export default function SystemAlarmEditModal({
   isOpen,
@@ -47,52 +87,54 @@ export default function SystemAlarmEditModal({
   onClose,
   pushSettings,
   smartSettings,
+  audioVolume = 0.85,
   onSavePushSettings,
   onSaveSmartSettings,
 }: SystemAlarmEditModalProps) {
-  // Temporary form state
-  const [preAlertMinutes, setPreAlertMinutes] = useState<number>(pushSettings.preAlertMinutes || 15);
-  const [preAlertSound, setPreAlertSound] = useState<string>(pushSettings.preAlertSound || 'reminder');
-  const [postAlertMinutes, setPostAlertMinutes] = useState<number>(pushSettings.postAlertMinutes || 15);
-  const [postAlertSound, setPostAlertSound] = useState<string>(pushSettings.postAlertSound || 'reminder');
   const [morningTime, setMorningTime] = useState<string>(pushSettings.morningTime || '07:00');
   const [eveningTime, setEveningTime] = useState<string>(pushSettings.eveningTime || '16:30');
   const [periodicIntervalHours, setPeriodicIntervalHours] = useState<number>(pushSettings.periodicIntervalHours || 2);
+  const [periodicScheduleStyle, setPeriodicScheduleStyle] = useState<'interval' | 'flow'>(pushSettings.periodicScheduleStyle || 'interval');
+  const [periodicHapticFirst, setPeriodicHapticFirst] = useState<boolean>(Boolean(pushSettings.periodicHapticFirst));
+  const [periodicDhikrMode, setPeriodicDhikrMode] = useState<PeriodicDhikrMode>(pushSettings.periodicDhikrMode || 'rotate');
+  const [periodicCustomText, setPeriodicCustomText] = useState<string>(pushSettings.periodicCustomText || 'سبحان الله وبحمده، سبحان الله العظيم');
+  const [customDhikrList, setCustomDhikrList] = useState<CustomDhikrItem[]>(pushSettings.customDhikrList || []);
+  const [selectedCustomDhikrId, setSelectedCustomDhikrId] = useState<string | undefined>(pushSettings.selectedCustomDhikrId);
+  const [newCustomDhikrText, setNewCustomDhikrText] = useState<string>('');
+  const [newCustomDhikrSound, setNewCustomDhikrSound] = useState<AlarmSoundType>('tasbeeh');
+  const [fridayKahfTime, setFridayKahfTime] = useState<string>(pushSettings.fridayKahfTime || '09:00');
   const [sleepTime, setSleepTime] = useState<string>(pushSettings.sleepTime || '22:30');
   const [quietStart, setQuietStart] = useState<string>(pushSettings.quietStart || '23:00');
   const [quietEnd, setQuietEnd] = useState<string>(pushSettings.quietEnd || '04:30');
+  const [quietAllowAthan, setQuietAllowAthan] = useState<boolean>(pushSettings.quietAllowAthan ?? true);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(pushSettings.soundEnabled ?? true);
   const [vibrateEnabled, setVibrateEnabled] = useState<boolean>(pushSettings.vibrateEnabled ?? true);
 
-  // Audio preview testing state
+  // Per-alarm melody & notifyMode state
+  const [selectedSoundType, setSelectedSoundType] = useState<AlarmSoundType>('reminder');
+  const [selectedNotifyMode, setSelectedNotifyMode] = useState<AlarmNotifyMode>('both');
   const [testPlaying, setTestPlaying] = useState<boolean>(false);
+  const [testProgress, setTestProgress] = useState<{ current: number; duration: number }>({ current: 0, duration: 0 });
+  const [testNotifStatus, setTestNotifStatus] = useState<string | null>(null);
+
   const testAudioRef = useRef<HTMLAudioElement | null>(null);
 
-  const handleTestSound = (sound: string, testTitle: string) => {
-    if (testPlaying) {
+  const stopTestPlayback = () => {
+    if (testAudioRef.current) {
       stopSpiritualSound(testAudioRef);
-      setTestPlaying(false);
-      return;
+    } else {
+      stopSpiritualSound();
     }
-    setTestPlaying(true);
-    playSpiritualSound(
-      sound,
-      testTitle,
-      0.8,
-      testAudioRef,
-      'sound'
-    );
+    setTestPlaying(false);
+    setTestProgress({ current: 0, duration: 0 });
   };
 
   const handleClose = () => {
-    if (testPlaying) {
-      stopSpiritualSound(testAudioRef);
-      setTestPlaying(false);
-    }
+    stopTestPlayback();
+    setTestNotifStatus(null);
     onClose();
   };
 
-  // Smart settings form state
   const [showSeconds, setShowSeconds] = useState<boolean>(smartSettings.ongoingPrayerBar.showSeconds ?? true);
   const [showHijriDate, setShowHijriDate] = useState<boolean>(smartSettings.ongoingPrayerBar.showHijriDate ?? true);
   const [showLocation, setShowLocation] = useState<boolean>(smartSettings.ongoingPrayerBar.showLocation ?? true);
@@ -101,21 +143,54 @@ export default function SystemAlarmEditModal({
   const [listeningTime, setListeningTime] = useState<string>(smartSettings.listeningPortion.scheduledTime || '20:00');
   const [listeningVerses, setListeningVerses] = useState<number>(smartSettings.listeningPortion.versesPerPortion || 5);
 
+  const getInitialSoundAndMode = (
+    key: SystemAlarmItemKey | null,
+    ps: PushNotificationSettings
+  ): { sound: AlarmSoundType; mode: AlarmNotifyMode } => {
+    switch (key) {
+      case 'adhkarMorning':
+        return { sound: ps.morningSoundType || 'reminder', mode: ps.morningNotifyMode || 'both' };
+      case 'adhkarEvening':
+        return { sound: ps.eveningSoundType || 'reminder', mode: ps.eveningNotifyMode || 'both' };
+      case 'adhkarPeriodic':
+        return { sound: ps.periodicSoundType || 'baqiyat', mode: ps.periodicNotifyMode || 'both' };
+      case 'fridayKahf':
+        return { sound: ps.fridayKahfSoundType || 'salawat', mode: ps.fridayKahfNotifyMode || 'both' };
+      case 'sleepAdhkar':
+        return { sound: ps.sleepSoundType || 'ayat_kursi', mode: ps.sleepNotifyMode || 'both' };
+      case 'readingPortion':
+        return { sound: ps.readingSoundType || 'reminder', mode: ps.readingNotifyMode || 'both' };
+      case 'listeningPortion':
+        return { sound: ps.listeningSoundType || 'reminder', mode: ps.listeningNotifyMode || 'both' };
+      default:
+        return { sound: 'reminder', mode: 'both' };
+    }
+  };
+
   useEffect(() => {
     if (isOpen) {
-      setPreAlertMinutes(pushSettings.preAlertMinutes || 15);
-      setPreAlertSound(pushSettings.preAlertSound || 'reminder');
-      setPostAlertMinutes(pushSettings.postAlertMinutes || 15);
-      setPostAlertSound(pushSettings.postAlertSound || 'reminder');
       setMorningTime(pushSettings.morningTime || '07:00');
       setEveningTime(pushSettings.eveningTime || '16:30');
       setPeriodicIntervalHours(pushSettings.periodicIntervalHours || 2);
+      setPeriodicScheduleStyle(pushSettings.periodicScheduleStyle || 'interval');
+      setPeriodicHapticFirst(Boolean(pushSettings.periodicHapticFirst));
+      setPeriodicDhikrMode(pushSettings.periodicDhikrMode || 'rotate');
+      setPeriodicCustomText(pushSettings.periodicCustomText || 'سبحان الله وبحمده، سبحان الله العظيم');
+      setCustomDhikrList(pushSettings.customDhikrList || []);
+      setSelectedCustomDhikrId(pushSettings.selectedCustomDhikrId);
+      setNewCustomDhikrText('');
+      setFridayKahfTime(pushSettings.fridayKahfTime || '09:00');
       setSleepTime(pushSettings.sleepTime || '22:30');
       setQuietStart(pushSettings.quietStart || '23:00');
       setQuietEnd(pushSettings.quietEnd || '04:30');
+      setQuietAllowAthan(pushSettings.quietAllowAthan ?? true);
       setSoundEnabled(pushSettings.soundEnabled ?? true);
       setVibrateEnabled(pushSettings.vibrateEnabled ?? true);
-      setTestPlaying(false);
+
+      const initial = getInitialSoundAndMode(alarmKey, pushSettings);
+      setSelectedSoundType(initial.sound);
+      setSelectedNotifyMode(initial.mode);
+      setTestNotifStatus(null);
 
       setShowSeconds(smartSettings.ongoingPrayerBar.showSeconds ?? true);
       setShowHijriDate(smartSettings.ongoingPrayerBar.showHijriDate ?? true);
@@ -124,28 +199,84 @@ export default function SystemAlarmEditModal({
       setReadingPages(smartSettings.readingPortion.dailyPagesGoal || 2);
       setListeningTime(smartSettings.listeningPortion.scheduledTime || '20:00');
       setListeningVerses(smartSettings.listeningPortion.versesPerPortion || 5);
-    } else {
-      if (testAudioRef.current) {
-        stopSpiritualSound(testAudioRef);
-      }
-      setTestPlaying(false);
     }
-  }, [isOpen, pushSettings, smartSettings]);
+  }, [isOpen, alarmKey, pushSettings, smartSettings]);
+
+  // Stop test audio ONLY when the modal closes, switches alarm item, or unmounts —
+  // never when parent pushSettings/smartSettings refresh during playback.
+  useEffect(() => {
+    if (!isOpen) {
+      stopTestPlayback();
+    }
+    return () => {
+      stopSpiritualSound(testAudioRef);
+    };
+  }, [isOpen, alarmKey]);
 
   if (!isOpen || !alarmKey) return null;
 
+  const hasPerAlarmSoundSelector =
+    alarmKey === 'adhkarMorning' ||
+    alarmKey === 'adhkarEvening' ||
+    alarmKey === 'adhkarPeriodic' ||
+    alarmKey === 'fridayKahf' ||
+    alarmKey === 'sleepAdhkar' ||
+    alarmKey === 'readingPortion' ||
+    alarmKey === 'listeningPortion';
+
+  const buildSoundOverrides = (): Partial<PushNotificationSettings> => {
+    switch (alarmKey) {
+      case 'adhkarMorning':
+        return { morningSoundType: selectedSoundType, morningNotifyMode: selectedNotifyMode };
+      case 'adhkarEvening':
+        return { eveningSoundType: selectedSoundType, eveningNotifyMode: selectedNotifyMode };
+      case 'adhkarPeriodic':
+        return { periodicSoundType: selectedSoundType, periodicNotifyMode: selectedNotifyMode };
+      case 'fridayKahf':
+        return { fridayKahfSoundType: selectedSoundType, fridayKahfNotifyMode: selectedNotifyMode };
+      case 'sleepAdhkar':
+        return { sleepSoundType: selectedSoundType, sleepNotifyMode: selectedNotifyMode };
+      case 'readingPortion':
+        return { readingSoundType: selectedSoundType, readingNotifyMode: selectedNotifyMode };
+      case 'listeningPortion':
+        return { listeningSoundType: selectedSoundType, listeningNotifyMode: selectedNotifyMode };
+      default:
+        return {};
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (testPlaying) {
-      stopSpiritualSound(testAudioRef);
-      setTestPlaying(false);
-    }
+    stopTestPlayback();
+
+    const soundOverrides = buildSoundOverrides();
+    const updatedPush: PushNotificationSettings = {
+      ...pushSettings,
+      morningTime,
+      eveningTime,
+      periodicIntervalHours,
+      periodicScheduleStyle,
+      periodicHapticFirst,
+      periodicDhikrMode,
+      periodicCustomText: periodicCustomText.trim() || 'سبحان الله وبحمده، سبحان الله العظيم',
+      customDhikrList,
+      selectedCustomDhikrId,
+      fridayKahfTime,
+      sleepTime,
+      quietStart,
+      quietEnd,
+      quietAllowAthan,
+      soundEnabled,
+      vibrateEnabled,
+      ...soundOverrides,
+    };
+
     if (
       alarmKey === 'ongoingPrayerBar' ||
       alarmKey === 'readingPortion' ||
       alarmKey === 'listeningPortion'
     ) {
-      const updated: SmartNotificationsSettings = {
+      const updatedSmart: SmartNotificationsSettings = {
         ...smartSettings,
         ongoingPrayerBar: {
           ...smartSettings.ongoingPrayerBar,
@@ -164,24 +295,10 @@ export default function SystemAlarmEditModal({
           versesPerPortion: listeningVerses,
         },
       };
-      onSaveSmartSettings(updated);
+      onSavePushSettings(updatedPush);
+      onSaveSmartSettings(updatedSmart);
     } else {
-      const updated: PushNotificationSettings = {
-        ...pushSettings,
-        preAlertMinutes,
-        preAlertSound,
-        postAlertMinutes,
-        postAlertSound,
-        morningTime,
-        eveningTime,
-        periodicIntervalHours,
-        sleepTime,
-        quietStart,
-        quietEnd,
-        soundEnabled,
-        vibrateEnabled,
-      };
-      onSavePushSettings(updated);
+      onSavePushSettings(updatedPush);
     }
     onClose();
   };
@@ -192,102 +309,203 @@ export default function SystemAlarmEditModal({
         return {
           title: 'تنبيه الأذان (الصلوات الخمس)',
           subtitle: 'يطلق الأذان والتنبيه عند دخول موعد الصلاة المحدد بدقة وفق موقعك.',
-          icon: <Bell className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />,
-        };
-      case 'prayerPreAlert':
-        return {
-          title: 'تنبيه ما قبل الصلاة (الاستعداد والوضوء)',
-          subtitle: 'تذكير مسبق قبل حلول موعد الأذان للاستعداد والتطهر وإدراك تكبيرة الإحرام.',
-          icon: <Clock className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />,
-        };
-      case 'prayerPostAlert':
-        return {
-          title: 'تنبيه ما بعد الصلاة (الأذكار والسنن)',
-          subtitle: 'تذكير بأذكار ختام الصلاة المأثورة وصلاة السنن الرواتب.',
-          icon: <Sparkles className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />,
+          icon: <Bell className="w-5 h-5 text-accent-text" />,
         };
       case 'adhkarMorning':
         return {
           title: 'تنبيه أذكار الصباح',
           subtitle: 'تذكير يومي لبدء اليوم بذكر الله وحفظه.',
-          icon: <Clock className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />,
+          icon: <Clock className="w-5 h-5 text-accent-text" />,
         };
       case 'adhkarEvening':
         return {
           title: 'تنبيه أذكار المساء',
           subtitle: 'تذكير يومي بأذكار المساء في وقت العصر أو الغروب.',
-          icon: <Clock className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />,
+          icon: <Clock className="w-5 h-5 text-accent-text" />,
         };
       case 'adhkarPeriodic':
         return {
           title: 'تذكير دوري بالأذكار والتسبيح',
-          subtitle: 'إشعارات لطيفة خفيفة بالصلاة على النبي ﷺ والتسبيح على مدار اليوم.',
-          icon: <Sparkles className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />,
+          subtitle: 'إشعارات متكررة بأذكار مختارة على مدار اليوم وفق الفاصل المحدد.',
+          icon: <Sparkles className="w-5 h-5 text-accent-text" />,
         };
       case 'fridayKahf':
         return {
           title: 'تذكير سورة الكهف يوم الجمعة',
-          subtitle: 'إشعار صباح كل يوم جمعة لقراءة سورة الكهف والإكثار من الصلاة على النبي ﷺ.',
-          icon: <BookOpen className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />,
+          subtitle: 'إشعار كل يوم جمعة لقراءة سورة الكهف والإكثار من الصلاة على النبي ﷺ.',
+          icon: <BookOpen className="w-5 h-5 text-accent-text" />,
         };
       case 'sleepAdhkar':
         return {
           title: 'أذكار النوم وسورة الملك',
           subtitle: 'تذكير ليلي بأذكار النوم وقراءة سورة الملك المنجية من عذاب القبر.',
-          icon: <Moon className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />,
+          icon: <Moon className="w-5 h-5 text-accent-text" />,
         };
       case 'quietHours':
         return {
           title: 'ساعات الهدوء وكتم التنبيهات',
-          subtitle: 'إيقاف الإشعارات غير الحرجة خلال ساعات النوم والراحة.',
-          icon: <Moon className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />,
+          subtitle: 'إيقاف الإشعارات غير الحرجة تلقائياً خلال ساعات النوم والراحة.',
+          icon: <Moon className="w-5 h-5 text-accent-text" />,
         };
       case 'ongoingPrayerBar':
         return {
           title: 'الإشعار الدائم لشريط الصلاة (Ongoing Bar)',
           subtitle: 'تثبيت شريط مباشر في مركز الإشعارات يعرض الصلاة الحالية والقادمة والعد التنازلي.',
-          icon: <Bell className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />,
+          icon: <Bell className="w-5 h-5 text-accent-text" />,
         };
       case 'readingPortion':
         return {
           title: 'ورد قراءة القرآن الكريم',
           subtitle: 'تذكير يومي ذكي لقراءة وردك من المصحف الشريف.',
-          icon: <BookOpen className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />,
+          icon: <BookOpen className="w-5 h-5 text-accent-text" />,
         };
       case 'listeningPortion':
         return {
           title: 'ورد استماع القرآن الكريم',
           subtitle: 'تذكير يومي للاستماع لآيات بينات بصوت القارئ المفضل لديك.',
-          icon: <Headphones className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />,
+          icon: <Headphones className="w-5 h-5 text-accent-text" />,
         };
       default:
         return {
           title: 'تعديل التنبيه',
           subtitle: 'إعدادات وخيارات التنبيه',
-          icon: <Bell className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />,
+          icon: <Bell className="w-5 h-5 text-accent-text" />,
         };
     }
   };
 
   const { title, subtitle, icon } = getTitleAndDesc();
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
-      <div 
-        className="w-full max-w-lg bg-white dark:bg-[#151c27] rounded-3xl shadow-2xl border border-slate-200/90 dark:border-slate-800 flex flex-col overflow-hidden text-right max-h-[90vh]"
+  const formatPreviewTime = (sec: number) => {
+    if (!Number.isFinite(sec) || sec <= 0) return '0:00';
+    const s = Math.floor(sec);
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return `${m}:${r.toString().padStart(2, '0')}`;
+  };
+
+  const handleToggleTestSound = () => {
+    if (testPlaying) {
+      stopTestPlayback();
+      return;
+    }
+    if (selectedSoundType === 'silent' || selectedNotifyMode === 'silent' || selectedNotifyMode === 'vibrate') {
+      return;
+    }
+    setTestPlaying(true);
+    setTestProgress({ current: 0, duration: 0 });
+    playSpiritualSound(
+      selectedSoundType,
+      title,
+      audioVolume,
+      testAudioRef,
+      selectedNotifyMode,
+      {
+        onTimeUpdate: (current, duration) => {
+          setTestProgress({ current, duration });
+        },
+        onEnded: () => {
+          setTestPlaying(false);
+          setTestProgress({ current: 0, duration: 0 });
+        },
+        onError: () => {
+          setTestPlaying(false);
+          setTestProgress({ current: 0, duration: 0 });
+        },
+      }
+    );
+  };
+
+  const handleTestNotificationNow = async () => {
+    setTestNotifStatus(null);
+    if (alarmKey === 'ongoingPrayerBar') {
+      const ok = await triggerSmartNotificationTest('ongoing_prayer', {
+        ...smartSettings,
+        ongoingPrayerBar: {
+          ...smartSettings.ongoingPrayerBar,
+          showSeconds,
+          showHijriDate,
+          showLocation,
+        },
+      });
+      setTestNotifStatus(ok ? 'تم تحديث شريط الصلاة التجريبي بنجاح.' : 'تعذر إرسال التنبيه — تأكد من منح إذن الإشعارات.');
+      return;
+    }
+
+    const previewBody =
+      alarmKey === 'adhkarPeriodic'
+        ? (periodicDhikrMode === 'custom'
+            ? periodicCustomText
+            : PERIODIC_DHIKR_PRESETS.find((p) => p.mode === periodicDhikrMode)?.phrase || subtitle)
+        : subtitle;
+
+    const ok = await sendPushNotification(title, {
+      body: previewBody,
+      soundType: selectedSoundType,
+    });
+    if (selectedSoundType !== 'silent' && selectedNotifyMode !== 'silent' && selectedNotifyMode !== 'vibrate') {
+      setTestPlaying(true);
+      setTestProgress({ current: 0, duration: 0 });
+      playSpiritualSound(selectedSoundType, title, audioVolume, testAudioRef, selectedNotifyMode, {
+        onTimeUpdate: (current, duration) => setTestProgress({ current, duration }),
+        onEnded: () => {
+          setTestPlaying(false);
+          setTestProgress({ current: 0, duration: 0 });
+        },
+        onError: () => {
+          setTestPlaying(false);
+          setTestProgress({ current: 0, duration: 0 });
+        },
+      });
+    }
+    setTestNotifStatus(
+      ok
+        ? 'تم إرسال إشعار تجريبي إلى مركز الإشعارات.'
+        : 'تم تشغيل الصوت التجريبي (أو الإشعار مكتوم بسبب ساعات الهدوء / عدم توفر إذن النظام).'
+    );
+  };
+
+  const currentEditedTime =
+    alarmKey === 'adhkarMorning'
+      ? morningTime
+      : alarmKey === 'adhkarEvening'
+        ? eveningTime
+        : alarmKey === 'fridayKahf'
+          ? fridayKahfTime
+          : alarmKey === 'sleepAdhkar'
+            ? sleepTime
+            : alarmKey === 'readingPortion'
+              ? readingTime
+              : alarmKey === 'listeningPortion'
+                ? listeningTime
+                : null;
+
+  const isSelectedTimeQuiet = Boolean(
+    currentEditedTime && isTimeStringInQuietHours(currentEditedTime, pushSettings)
+  );
+
+  const periodicSlotsPreview =
+    alarmKey === 'adhkarPeriodic'
+      ? buildPeriodicDhikrTimeSlots(periodicIntervalHours, periodicScheduleStyle)
+      : [];
+
+  const modalContent = (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+      <div
+        className="w-full max-w-lg bg-surface-card rounded-[var(--radius-card)] shadow-2xl border border-line flex flex-col overflow-hidden text-right max-h-[90vh]"
         dir="rtl"
       >
         {/* Header */}
-        <div className="shrink-0 p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <div className="shrink-0 p-4 sm:p-5 border-b border-line bg-surface-raised flex items-center justify-between">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/60 flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-[var(--radius-row)] bg-accent/10 border border-accent/25 flex items-center justify-center shrink-0">
               {icon}
             </div>
             <div className="min-w-0">
-              <h2 className="text-base sm:text-lg font-black text-slate-800 dark:text-slate-100 truncate">
+              <h2 className="text-base sm:text-lg font-black text-text-primary truncate">
                 {title}
               </h2>
-              <p className="text-xs text-slate-400 truncate">
+              <p className="text-xs text-text-muted truncate">
                 {subtitle}
               </p>
             </div>
@@ -296,7 +514,7 @@ export default function SystemAlarmEditModal({
             type="button"
             onClick={handleClose}
             aria-label="إغلاق"
-            className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors cursor-pointer"
+            className="min-h-10 min-w-10 p-2 text-text-muted hover:text-text-primary hover:bg-surface-card rounded-[var(--radius-row)] flex items-center justify-center transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -304,329 +522,479 @@ export default function SystemAlarmEditModal({
 
         {/* Content Form */}
         <form id="system-alarm-form" onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
-          {/* A. Pre-Alert Minutes & Sound */}
-          {alarmKey === 'prayerPreAlert' && (
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                  التنبيه قبل الصلاة بـ:
-                </label>
-                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-                  {[5, 10, 15, 20, 25, 30].map((mins) => (
-                    <button
-                      key={mins}
-                      type="button"
-                      onClick={() => setPreAlertMinutes(mins)}
-                      className={`py-2 px-2 rounded-xl text-xs font-black border transition-all cursor-pointer ${
-                        preAlertMinutes === mins
-                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
-                          : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-emerald-500'
-                      }`}
-                    >
-                      {mins} دقيقة
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Pre-Alert Sound Picker */}
-              <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-black text-slate-700 dark:text-slate-300">
-                    نغمة التنبيه / الصوت:
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleTestSound(preAlertSound, 'تنبيه قبل الصلاة')}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-black transition-colors cursor-pointer ${
-                      testPlaying
-                        ? 'bg-rose-500 text-white animate-pulse'
-                        : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100'
-                    }`}
-                  >
-                    {testPlaying ? (
-                      <>
-                        <Square className="w-3.5 h-3.5 fill-current" />
-                        <span>إيقاف التجربة</span>
-                      </>
-                    ) : (
-                      <>
-                        <Play className="w-3.5 h-3.5 fill-current" />
-                        <span>تجربة الصوت</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto pr-0.5">
-                  {SOUND_OPTIONS.map((opt) => {
-                    const isSelected = preAlertSound === opt.type;
-                    return (
-                      <button
-                        key={opt.type}
-                        type="button"
-                        onClick={() => setPreAlertSound(opt.type)}
-                        className={`p-2.5 rounded-xl text-right border transition-all flex flex-col justify-center cursor-pointer ${
-                          isSelected
-                            ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-500 text-emerald-900 dark:text-emerald-200 font-black shadow-xs'
-                            : 'bg-slate-50 dark:bg-[#1a232e] border-slate-200/70 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-emerald-300'
-                        }`}
-                      >
-                        <div className="text-xs font-black">{opt.label}</div>
-                        <div className="text-[10px] text-slate-400 font-normal mt-0.5">{opt.desc}</div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* B. Post-Alert Minutes & Sound */}
-          {alarmKey === 'prayerPostAlert' && (
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                  التنبيه بعد الصلاة بـ:
-                </label>
-                <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
-                  {[5, 10, 15, 20, 30].map((mins) => (
-                    <button
-                      key={mins}
-                      type="button"
-                      onClick={() => setPostAlertMinutes(mins)}
-                      className={`py-2 px-2 rounded-xl text-xs font-black border transition-all cursor-pointer ${
-                        postAlertMinutes === mins
-                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
-                          : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-emerald-500'
-                      }`}
-                    >
-                      {mins} دقيقة
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Post-Alert Sound Picker */}
-              <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-black text-slate-700 dark:text-slate-300">
-                    نغمة التنبيه / الصوت:
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleTestSound(postAlertSound, 'تنبيه بعد الصلاة')}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-black transition-colors cursor-pointer ${
-                      testPlaying
-                        ? 'bg-rose-500 text-white animate-pulse'
-                        : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100'
-                    }`}
-                  >
-                    {testPlaying ? (
-                      <>
-                        <Square className="w-3.5 h-3.5 fill-current" />
-                        <span>إيقاف التجربة</span>
-                      </>
-                    ) : (
-                      <>
-                        <Play className="w-3.5 h-3.5 fill-current" />
-                        <span>تجربة الصوت</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto pr-0.5">
-                  {SOUND_OPTIONS.map((opt) => {
-                    const isSelected = postAlertSound === opt.type;
-                    return (
-                      <button
-                        key={opt.type}
-                        type="button"
-                        onClick={() => setPostAlertSound(opt.type)}
-                        className={`p-2.5 rounded-xl text-right border transition-all flex flex-col justify-center cursor-pointer ${
-                          isSelected
-                            ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-500 text-emerald-900 dark:text-emerald-200 font-black shadow-xs'
-                            : 'bg-slate-50 dark:bg-[#1a232e] border-slate-200/70 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-emerald-300'
-                        }`}
-                      >
-                        <div className="text-xs font-black">{opt.label}</div>
-                        <div className="text-[10px] text-slate-400 font-normal mt-0.5">{opt.desc}</div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* C. Morning Time */}
           {alarmKey === 'adhkarMorning' && (
             <div className="space-y-2">
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+              <label className="block text-xs font-bold text-text-secondary">
                 موعد أذكار الصباح:
               </label>
               <input
                 type="time"
                 value={morningTime}
                 onChange={(e) => setMorningTime(e.target.value)}
-                className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-800 dark:text-slate-100 font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="w-full min-h-11 px-4 py-2.5 rounded-[var(--radius-row)] border border-line bg-surface-raised text-text-primary font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-accent/40"
               />
             </div>
           )}
 
-          {/* D. Evening Time */}
           {alarmKey === 'adhkarEvening' && (
             <div className="space-y-2">
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+              <label className="block text-xs font-bold text-text-secondary">
                 موعد أذكار المساء:
               </label>
               <input
                 type="time"
                 value={eveningTime}
                 onChange={(e) => setEveningTime(e.target.value)}
-                className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-800 dark:text-slate-100 font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="w-full min-h-11 px-4 py-2.5 rounded-[var(--radius-row)] border border-line bg-surface-raised text-text-primary font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-accent/40"
               />
             </div>
           )}
 
-          {/* E. Periodic Interval */}
           {alarmKey === 'adhkarPeriodic' && (
-            <div className="space-y-3">
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                تكرار التذكير كل:
-              </label>
-              <div className="grid grid-cols-4 gap-2">
-                {[1, 2, 3, 4, 6].map((hours) => (
+            <div className="space-y-4">
+              {/* Schedule Style: Fixed Interval vs Organic Flow Mode */}
+              <div className="space-y-2">
+                <label className="block text-xs font-black text-text-primary">
+                  أسلوب توزيع التذكيرات:
+                </label>
+                <div className="grid grid-cols-2 gap-2">
                   <button
-                    key={hours}
                     type="button"
-                    onClick={() => setPeriodicIntervalHours(hours)}
-                    className={`py-2 px-3 rounded-xl text-xs font-black border transition-all cursor-pointer ${
-                      periodicIntervalHours === hours
-                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
-                        : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-emerald-500'
+                    onClick={() => setPeriodicScheduleStyle('interval')}
+                    className={`min-h-10 py-2 px-3 rounded-[var(--radius-row)] text-xs font-black border transition-colors cursor-pointer ${
+                      periodicScheduleStyle === 'interval'
+                        ? 'bg-accent text-white border-accent'
+                        : 'bg-surface-raised border-line text-text-secondary hover:border-accent/40'
                     }`}
                   >
-                    {hours === 1 ? 'ساعة' : hours === 2 ? 'ساعتين' : `${hours} ساعات`}
+                    فاصل ثابت بالساعات
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPeriodicScheduleStyle('flow')}
+                    className={`min-h-10 py-2 px-3 rounded-[var(--radius-row)] text-xs font-black border transition-colors cursor-pointer ${
+                      periodicScheduleStyle === 'flow'
+                        ? 'bg-accent text-white border-accent'
+                        : 'bg-surface-raised border-line text-text-secondary hover:border-accent/40'
+                    }`}
+                  >
+                    انسيابي ذكي (Flow)
+                  </button>
+                </div>
+                {periodicScheduleStyle === 'flow' && (
+                  <p className="text-[11px] font-medium text-text-muted leading-relaxed">
+                    يوزّع الأذكار بلطف في محطات طبيعية خلال اليوم (الصباح، الضحى، الظهر، العصر، المغرب، والمساء) دون إزعاج كل رأس ساعة.
+                  </p>
+                )}
+              </div>
+
+              {periodicScheduleStyle === 'interval' && (
+                <div className="space-y-2">
+                  <label className="block text-xs font-bold text-text-secondary">
+                    تكرار التذكير كل:
+                  </label>
+                  <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                    {[1, 2, 3, 4, 6].map((hours) => (
+                      <button
+                        key={hours}
+                        type="button"
+                        onClick={() => setPeriodicIntervalHours(hours)}
+                        className={`min-h-10 py-2 px-3 rounded-[var(--radius-row)] text-xs font-black border transition-colors cursor-pointer tabular-nums ${
+                          periodicIntervalHours === hours
+                            ? 'bg-accent text-white border-accent'
+                            : 'bg-surface-raised border-line text-text-secondary hover:border-accent/40'
+                        }`}
+                      >
+                        {hours === 1 ? 'ساعة' : hours === 2 ? 'ساعتين' : `${toArabicNumbers(hours)} ساعات`}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Haptic-First Gentle Alert Toggle */}
+              <div className="p-3 bg-surface-raised rounded-[var(--radius-row)] border border-line flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-xs font-black text-text-primary">
+                    تنبيه هادئ بالاهتزاز فقط (Haptic-First)
+                  </div>
+                  <div className="text-[11px] text-text-muted mt-0.5 leading-snug">
+                    نبضة خفيفة تذكّرك بالذكر بدون صوت مفاجئ أثناء العمل أو الاجتماعات
+                  </div>
+                </div>
+                <ToggleSwitch
+                  checked={periodicHapticFirst}
+                  onChange={(next) => {
+                    setPeriodicHapticFirst(next);
+                    if (next) {
+                      setSelectedNotifyMode('vibrate');
+                    } else if (selectedNotifyMode === 'vibrate') {
+                      setSelectedNotifyMode('both');
+                    }
+                  }}
+                  ariaLabel="تفعيل التنبيه الهادئ بالاهتزاز فقط"
+                />
+              </div>
+
+              {/* Dhikr Idea / Content Presets */}
+              <div className="space-y-2">
+                <label className="block text-xs font-black text-text-primary">
+                  نوع الذكر / الفكرة:
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {PERIODIC_DHIKR_PRESETS.map((preset) => {
+                    const active = periodicDhikrMode === preset.mode;
+                    return (
+                      <button
+                        key={preset.mode}
+                        type="button"
+                        onClick={() => {
+                          setPeriodicDhikrMode(preset.mode);
+                          if (preset.mode !== 'custom') {
+                            const suggested = DHIKR_PRESET_DEFAULT_SOUND[preset.mode];
+                            if (suggested) {
+                              setSelectedSoundType(suggested);
+                              if (selectedNotifyMode === 'silent') {
+                                setSelectedNotifyMode('both');
+                              }
+                            }
+                          }
+                        }}
+                        className={`p-2.5 rounded-[var(--radius-row)] text-right border transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-accent/10 border-accent text-accent-text'
+                            : 'bg-surface-raised border-line text-text-primary hover:border-accent/40'
+                        }`}
+                      >
+                        <div className="text-xs font-black">{preset.label}</div>
+                        {preset.mode !== 'custom' && (
+                          <div className="text-[11px] text-text-muted mt-0.5 line-clamp-1">
+                            {preset.phrase}
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Custom Dhikr List & Add New Dhikr */}
+              <div className="p-3 bg-surface-raised rounded-[var(--radius-row)] border border-line space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-black text-text-primary">
+                    أذكارك المضافة ({toArabicNumbers(customDhikrList.length)})
+                  </span>
+                  <span className="text-[10px] text-text-muted font-bold">
+                    تُدرج تلقائياً في التبديل اليومي
+                  </span>
+                </div>
+
+                {customDhikrList.length > 0 && (
+                  <div className="space-y-1.5 max-h-36 overflow-y-auto pr-0.5">
+                    {customDhikrList.map((item) => {
+                      const isPicked = periodicDhikrMode === 'custom' && selectedCustomDhikrId === item.id;
+                      const soundLabel = NON_ATHAN_SOUND_OPTIONS.find((s) => s.type === item.soundType)?.label;
+                      return (
+                        <div
+                          key={item.id}
+                          className={`flex items-center justify-between gap-2 p-2 rounded-[var(--radius-row)] border transition-colors ${
+                            isPicked
+                              ? 'bg-accent/10 border-accent text-accent-text'
+                              : 'bg-surface-card border-line text-text-primary'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPeriodicDhikrMode('custom');
+                              setSelectedCustomDhikrId(item.id);
+                              setPeriodicCustomText(item.text);
+                              if (item.soundType) {
+                                setSelectedSoundType(item.soundType);
+                              }
+                            }}
+                            className="flex-1 min-w-0 text-right cursor-pointer"
+                          >
+                            <div className="text-xs font-bold truncate">{item.text}</div>
+                            {soundLabel && (
+                              <div className="text-[10px] text-text-muted mt-0.5">الصوت: {soundLabel}</div>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`حذف الذكر ${item.text}`}
+                            onClick={() => {
+                              const nextList = customDhikrList.filter((d) => d.id !== item.id);
+                              setCustomDhikrList(nextList);
+                              if (selectedCustomDhikrId === item.id) {
+                                setSelectedCustomDhikrId(nextList[0]?.id);
+                                if (nextList[0]) {
+                                  setPeriodicCustomText(nextList[0].text);
+                                }
+                              }
+                            }}
+                            className="min-h-8 min-w-8 p-1.5 rounded-[var(--radius-row)] text-text-muted hover:text-danger hover:bg-danger/10 transition-colors flex items-center justify-center cursor-pointer shrink-0"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div className="space-y-2 pt-1 border-t border-line/70">
+                  <label className="block text-[11px] font-bold text-text-secondary">
+                    إضافة ذكر جديد:
+                  </label>
+                  <input
+                    type="text"
+                    value={newCustomDhikrText}
+                    onChange={(e) => setNewCustomDhikrText(e.target.value)}
+                    placeholder="اكتب الذكر أو الدعاء الذي تود تكراره..."
+                    className="w-full min-h-10 px-3 py-2 rounded-[var(--radius-row)] border border-line bg-surface-card text-text-primary text-xs font-bold focus:outline-none focus:ring-2 focus:ring-accent/40"
+                  />
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <select
+                      value={newCustomDhikrSound}
+                      onChange={(e) => setNewCustomDhikrSound(e.target.value as AlarmSoundType)}
+                      aria-label="صوت الذكر الجديد"
+                      className="flex-1 min-h-10 px-2.5 py-1.5 rounded-[var(--radius-row)] border border-line bg-surface-card text-text-primary text-xs font-bold outline-none"
+                    >
+                      {NON_ATHAN_SOUND_OPTIONS.map((opt) => (
+                        <option key={`new_${opt.type}`} value={opt.type}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={!newCustomDhikrText.trim()}
+                      onClick={() => {
+                        const clean = newCustomDhikrText.trim();
+                        if (!clean) return;
+                        const entry: CustomDhikrItem = {
+                          id: `dhikr_${Date.now()}`,
+                          text: clean,
+                          soundType: newCustomDhikrSound,
+                        };
+                        const updated = [...customDhikrList, entry];
+                        setCustomDhikrList(updated);
+                        setPeriodicDhikrMode('custom');
+                        setSelectedCustomDhikrId(entry.id);
+                        setPeriodicCustomText(clean);
+                        setSelectedSoundType(newCustomDhikrSound);
+                        if (selectedNotifyMode === 'silent' && newCustomDhikrSound !== 'silent') {
+                          setSelectedNotifyMode('both');
+                        }
+                        setNewCustomDhikrText('');
+                      }}
+                      className="min-h-10 px-4 py-1.5 rounded-[var(--radius-row)] bg-accent hover:bg-accent/90 disabled:opacity-40 text-white text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    >
+                      <Plus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>إضافة للقائمة</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {periodicDhikrMode === 'custom' && customDhikrList.length === 0 && (
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-bold text-text-secondary">
+                    نص الذكر المخصص السريع:
+                  </label>
+                  <input
+                    type="text"
+                    value={periodicCustomText}
+                    onChange={(e) => setPeriodicCustomText(e.target.value)}
+                    placeholder="اكتب الذكر أو التذكير الذي تفضله..."
+                    className="w-full min-h-11 px-3.5 py-2 rounded-[var(--radius-row)] border border-line bg-surface-raised text-text-primary text-xs font-bold focus:outline-none focus:ring-2 focus:ring-accent/40"
+                  />
+                </div>
+              )}
+
+              {/* Active Time Slots Preview */}
+              <div className="p-3 bg-surface-raised rounded-[var(--radius-row)] border border-line space-y-2">
+                <span className="block text-[11px] font-black text-text-secondary">
+                  المواعيد المجدولة يومياً (تستثني ساعات الهدوء تلقائياً):
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {periodicSlotsPreview.map((slot) => {
+                    const mutedByQuiet = isTimeStringInQuietHours(slot, pushSettings);
+                    return (
+                      <span
+                        key={slot}
+                        className={`px-2 py-1 rounded-md text-[11px] font-bold tabular-nums border ${
+                          mutedByQuiet
+                            ? 'bg-surface-card border-line text-text-muted line-through opacity-60'
+                            : 'bg-accent/10 border-accent/25 text-accent-text'
+                        }`}
+                      >
+                        {toArabicNumbers(slot)}
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {alarmKey === 'fridayKahf' && (
+            <div className="space-y-3">
+              <div className="space-y-2">
+                <label className="block text-xs font-bold text-text-secondary">
+                  موعد تذكير سورة الكهف كل يوم جمعة:
+                </label>
+                <input
+                  type="time"
+                  value={fridayKahfTime}
+                  onChange={(e) => setFridayKahfTime(e.target.value)}
+                  className="w-full min-h-11 px-4 py-2.5 rounded-[var(--radius-row)] border border-line bg-surface-raised text-text-primary font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-accent/40"
+                />
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {FRIDAY_KAHF_TIME_PRESETS.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setFridayKahfTime(preset)}
+                    className={`flex-1 min-h-9 py-1.5 px-2.5 rounded-[var(--radius-row)] text-xs font-black border transition-colors cursor-pointer tabular-nums ${
+                      fridayKahfTime === preset
+                        ? 'bg-accent text-white border-accent'
+                        : 'bg-surface-raised border-line text-text-secondary hover:border-accent/40'
+                    }`}
+                  >
+                    {toArabicNumbers(preset)} ص
                   </button>
                 ))}
               </div>
             </div>
           )}
 
-          {/* F. Sleep Time */}
           {alarmKey === 'sleepAdhkar' && (
             <div className="space-y-2">
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+              <label className="block text-xs font-bold text-text-secondary">
                 موعد تذكير أذكار النوم:
               </label>
               <input
                 type="time"
                 value={sleepTime}
                 onChange={(e) => setSleepTime(e.target.value)}
-                className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-800 dark:text-slate-100 font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="w-full min-h-11 px-4 py-2.5 rounded-[var(--radius-row)] border border-line bg-surface-raised text-text-primary font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-accent/40"
               />
             </div>
           )}
 
-          {/* G. Quiet Hours */}
           {alarmKey === 'quietHours' && (
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                  بداية الهدوء:
-                </label>
-                <input
-                  type="time"
-                  value={quietStart}
-                  onChange={(e) => setQuietStart(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-800 dark:text-slate-100 font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                />
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-bold text-text-secondary">
+                    بداية الهدوء:
+                  </label>
+                  <input
+                    type="time"
+                    value={quietStart}
+                    onChange={(e) => setQuietStart(e.target.value)}
+                    className="w-full min-h-11 px-3 py-2 rounded-[var(--radius-row)] border border-line bg-surface-raised text-text-primary font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-accent/40"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-bold text-text-secondary">
+                    نهاية الهدوء:
+                  </label>
+                  <input
+                    type="time"
+                    value={quietEnd}
+                    onChange={(e) => setQuietEnd(e.target.value)}
+                    className="w-full min-h-11 px-3 py-2 rounded-[var(--radius-row)] border border-line bg-surface-raised text-text-primary font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-accent/40"
+                  />
+                </div>
               </div>
-              <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                  نهاية الهدوء:
-                </label>
-                <input
-                  type="time"
-                  value={quietEnd}
-                  onChange={(e) => setQuietEnd(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-800 dark:text-slate-100 font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500"
+
+              <div className="p-3.5 bg-surface-raised rounded-[var(--radius-row)] border border-line flex items-center justify-between gap-3 text-xs font-bold text-text-primary">
+                <div>
+                  <div>استثناء أذان الصلوات من الكتم</div>
+                  <div className="text-[11px] font-medium text-text-muted mt-0.5">
+                    يُبقي أذان الفجر والصلوات يعمل حتى داخل ساعات الهدوء
+                  </div>
+                </div>
+                <ToggleSwitch
+                  checked={quietAllowAthan}
+                  onChange={setQuietAllowAthan}
+                  ariaLabel="استثناء أذان الصلوات من الكتم"
                 />
               </div>
             </div>
           )}
 
-          {/* H. Ongoing Prayer Bar Options */}
           {alarmKey === 'ongoingPrayerBar' && (
-            <div className="space-y-3 p-3 bg-slate-50 dark:bg-slate-850/60 rounded-2xl border border-slate-200/80 dark:border-slate-750">
-              <h4 className="text-xs font-black text-slate-700 dark:text-slate-300">
+            <div className="space-y-3 p-3.5 bg-surface-raised rounded-[var(--radius-row)] border border-line">
+              <h4 className="text-xs font-black text-text-primary">
                 محتويات شريط الإشعار المستمر:
               </h4>
-              <div className="space-y-2">
-                <label className="flex items-center justify-between text-xs font-bold text-slate-600 dark:text-slate-400 cursor-pointer">
+              <div className="space-y-2.5">
+                <label className="flex items-center justify-between text-xs font-bold text-text-secondary cursor-pointer">
                   <span>إظهار العد التنازلي بالثواني الحية</span>
                   <input
                     type="checkbox"
                     checked={showSeconds}
                     onChange={(e) => setShowSeconds(e.target.checked)}
-                    className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500"
+                    className="w-4 h-4 rounded accent-accent"
                   />
                 </label>
-                <label className="flex items-center justify-between text-xs font-bold text-slate-600 dark:text-slate-400 cursor-pointer">
+                <label className="flex items-center justify-between text-xs font-bold text-text-secondary cursor-pointer">
                   <span>إظهار التاريخ الهجري</span>
                   <input
                     type="checkbox"
                     checked={showHijriDate}
                     onChange={(e) => setShowHijriDate(e.target.checked)}
-                    className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500"
+                    className="w-4 h-4 rounded accent-accent"
                   />
                 </label>
-                <label className="flex items-center justify-between text-xs font-bold text-slate-600 dark:text-slate-400 cursor-pointer">
+                <label className="flex items-center justify-between text-xs font-bold text-text-secondary cursor-pointer">
                   <span>إظهار المدينة والموقع الحالي</span>
                   <input
                     type="checkbox"
                     checked={showLocation}
                     onChange={(e) => setShowLocation(e.target.checked)}
-                    className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500"
+                    className="w-4 h-4 rounded accent-accent"
                   />
                 </label>
               </div>
             </div>
           )}
 
-          {/* I. Quran Reading Portion */}
           {alarmKey === 'readingPortion' && (
             <div className="space-y-4">
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                <label className="block text-xs font-bold text-text-secondary">
                   موعد التذكير اليومي:
                 </label>
                 <input
                   type="time"
                   value={readingTime}
                   onChange={(e) => setReadingTime(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-800 dark:text-slate-100 font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full min-h-11 px-4 py-2.5 rounded-[var(--radius-row)] border border-line bg-surface-raised text-text-primary font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-accent/40"
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                <label className="block text-xs font-bold text-text-secondary">
                   الهدف اليومي (عدد الصفحات):
                 </label>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   {[1, 2, 4, 10, 20].map((pages) => (
                     <button
                       key={pages}
                       type="button"
                       onClick={() => setReadingPages(pages)}
-                      className={`flex-1 py-2 rounded-xl text-xs font-black border transition-all cursor-pointer ${
+                      className={`flex-1 min-h-10 py-2 px-2 rounded-[var(--radius-row)] text-xs font-black border transition-colors cursor-pointer tabular-nums whitespace-nowrap ${
                         readingPages === pages
-                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
-                          : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                          ? 'bg-accent text-white border-accent'
+                          : 'bg-surface-raised border-line text-text-secondary hover:border-accent/40'
                       }`}
                     >
-                      {pages} {pages === 1 ? 'صفحة' : pages === 2 ? 'صفحتان' : 'صفحات'}
+                      {toArabicNumbers(pages)} {pages === 1 ? 'صفحة' : pages === 2 ? 'صفحتان' : 'صفحات'}
                     </button>
                   ))}
                 </div>
@@ -634,22 +1002,21 @@ export default function SystemAlarmEditModal({
             </div>
           )}
 
-          {/* J. Quran Listening Portion */}
           {alarmKey === 'listeningPortion' && (
             <div className="space-y-4">
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                <label className="block text-xs font-bold text-text-secondary">
                   موعد التذكير اليومي:
                 </label>
                 <input
                   type="time"
                   value={listeningTime}
                   onChange={(e) => setListeningTime(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-800 dark:text-slate-100 font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full min-h-11 px-4 py-2.5 rounded-[var(--radius-row)] border border-line bg-surface-raised text-text-primary font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-accent/40"
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                <label className="block text-xs font-bold text-text-secondary">
                   عدد الآيات لكل ورد:
                 </label>
                 <div className="flex items-center gap-2">
@@ -658,13 +1025,13 @@ export default function SystemAlarmEditModal({
                       key={v}
                       type="button"
                       onClick={() => setListeningVerses(v)}
-                      className={`flex-1 py-2 rounded-xl text-xs font-black border transition-all cursor-pointer ${
+                      className={`flex-1 min-h-10 py-2 rounded-[var(--radius-row)] text-xs font-black border transition-colors cursor-pointer tabular-nums ${
                         listeningVerses === v
-                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
-                          : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                          ? 'bg-accent text-white border-accent'
+                          : 'bg-surface-raised border-line text-text-secondary hover:border-accent/40'
                       }`}
                     >
-                      {v} آيات
+                      {toArabicNumbers(v)} آيات
                     </button>
                   ))}
                 </div>
@@ -672,46 +1039,189 @@ export default function SystemAlarmEditModal({
             </div>
           )}
 
-          {/* General Audio/Vibration Settings for Push */}
-          {alarmKey !== 'ongoingPrayerBar' && (
-            <div className="p-3 bg-slate-50 dark:bg-slate-850/60 rounded-2xl border border-slate-200/80 dark:border-slate-750 flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-300">
-              <div className="flex items-center gap-2">
-                <Volume2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                <span>تشغيل النغمة الصوتية للإشعار</span>
+          {/* Quiet Hours Conflict Warning */}
+          {isSelectedTimeQuiet && (
+            <div className="p-3 rounded-[var(--radius-row)] bg-gold/10 border border-gold/30 flex items-start gap-2.5 text-xs font-bold text-gold-text">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>
+                تنبيه: الموعد المختار يقع داخل ساعات الهدوء ({toArabicNumbers(pushSettings.quietStart)} – {toArabicNumbers(pushSettings.quietEnd)})، ولن يرن الإشعار ما لم تعدّل الموعد أو ساعات الهدوء.
+              </span>
+            </div>
+          )}
+
+          {/* Per-alarm Sound & Notify Mode Selector (Matches Custom Alarms) */}
+          {hasPerAlarmSoundSelector && (
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-black text-text-primary">
+                    نغمة التنبيه / الصوت:
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleToggleTestSound}
+                    className={`min-h-9 inline-flex items-center gap-1.5 px-3 py-1 rounded-[var(--radius-row)] text-xs font-black transition-colors cursor-pointer ${
+                      testPlaying
+                        ? 'bg-danger text-white'
+                        : 'bg-accent/10 border border-accent/25 text-accent-text hover:bg-accent/15'
+                    }`}
+                  >
+                    {testPlaying ? (
+                      <>
+                        <Square className="w-3.5 h-3.5 fill-current" />
+                        <span>إيقاف التجربة</span>
+                      </>
+                    ) : (
+                      <>
+                        <Play className="w-3.5 h-3.5 fill-current" />
+                        <span>تجربة الصوت</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {testPlaying && (
+                  <div className="p-2.5 rounded-[var(--radius-row)] bg-accent/10 border border-accent/25 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-accent-text tabular-nums">
+                      <span>جارٍ تشغيل المقطع كاملاً...</span>
+                      <span>
+                        {testProgress.duration > 0
+                          ? `${formatPreviewTime(testProgress.current)} / ${formatPreviewTime(testProgress.duration)}`
+                          : 'استماع كامل'}
+                      </span>
+                    </div>
+                    {testProgress.duration > 0 && (
+                      <div className="w-full h-1.5 rounded-full bg-surface-card overflow-hidden">
+                        <div
+                          className="h-full bg-accent transition-[width] duration-150"
+                          style={{ width: `${Math.min(100, (testProgress.current / testProgress.duration) * 100)}%` }}
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-52 overflow-y-auto pr-0.5">
+                  {NON_ATHAN_SOUND_OPTIONS.map((opt) => {
+                    const isSelected = selectedSoundType === opt.type;
+                    const IconComp = opt.type === 'silent' ? VolumeX : Volume2;
+                    return (
+                      <button
+                        key={opt.type}
+                        type="button"
+                        onClick={() => {
+                          if (testPlaying && selectedSoundType !== opt.type) {
+                            stopTestPlayback();
+                          }
+                          setSelectedSoundType(opt.type);
+                          if (opt.type === 'silent') {
+                            setSelectedNotifyMode('silent');
+                          } else if (selectedNotifyMode === 'silent') {
+                            setSelectedNotifyMode('both');
+                          }
+                        }}
+                        className={`p-2.5 rounded-[var(--radius-row)] text-right border transition-colors flex flex-col justify-center cursor-pointer ${
+                          isSelected
+                            ? 'bg-accent/10 border-accent text-accent-text font-black'
+                            : 'bg-surface-raised border-line text-text-primary hover:border-accent/40'
+                        }`}
+                      >
+                        <div className="text-xs font-black flex items-center gap-1.5">
+                          <IconComp className="w-3.5 h-3.5 shrink-0" />
+                          <span>{opt.label}</span>
+                        </div>
+                        <div className="text-[11px] text-text-muted font-normal mt-0.5 pr-5">{opt.desc}</div>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
+
+              <div className="space-y-2">
+                <span className="block text-xs font-black text-text-primary">
+                  وضع التنبيه:
+                </span>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {NOTIFY_MODE_OPTIONS.map((item) => {
+                    const active = selectedNotifyMode === item.mode;
+                    return (
+                      <button
+                        key={item.mode}
+                        type="button"
+                        onClick={() => setSelectedNotifyMode(item.mode)}
+                        className={`min-h-10 py-2 px-2.5 rounded-[var(--radius-row)] text-xs font-black border transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-accent text-white border-accent'
+                            : 'bg-surface-raised border-line text-text-secondary hover:border-accent/40'
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Global Sound & Vibration Toggles for System-Wide / Prayer / Quiet Hours */}
+          {(alarmKey === 'quietHours' || alarmKey === 'prayerAthan') && (
+            <div className="space-y-2.5">
+              <div className="p-3.5 bg-surface-raised rounded-[var(--radius-row)] border border-line flex items-center justify-between text-xs font-bold text-text-primary">
+                <div className="flex items-center gap-2">
+                  <Volume2 className="w-4 h-4 text-accent-text shrink-0" />
+                  <span>تشغيل النغمة الصوتية للتنبيهات</span>
+                </div>
+                <ToggleSwitch
+                  checked={soundEnabled}
+                  onChange={setSoundEnabled}
+                  ariaLabel="تشغيل النغمة الصوتية للتنبيهات"
+                />
+              </div>
+              <div className="p-3.5 bg-surface-raised rounded-[var(--radius-row)] border border-line flex items-center justify-between text-xs font-bold text-text-primary">
+                <span>تفعيل الاهتزاز مع الإشعارات</span>
+                <ToggleSwitch
+                  checked={vibrateEnabled}
+                  onChange={setVibrateEnabled}
+                  ariaLabel="تفعيل الاهتزاز مع الإشعارات"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Instant Test Notification Button */}
+          {alarmKey !== 'quietHours' && (
+            <div className="space-y-2 pt-1">
               <button
                 type="button"
-                role="switch"
-                dir="ltr"
-                aria-checked={soundEnabled}
-                onClick={() => setSoundEnabled(!soundEnabled)}
-                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors cursor-pointer ${
-                  soundEnabled ? 'bg-emerald-600' : 'bg-slate-300 dark:bg-slate-700'
-                }`}
+                onClick={handleTestNotificationNow}
+                className="w-full min-h-10 py-2 px-3 rounded-[var(--radius-row)] border border-line bg-surface-raised hover:border-accent/40 text-xs font-black text-text-primary transition-colors cursor-pointer flex items-center justify-center gap-1.5"
               >
-                <span
-                  className={`inline-block h-4 w-4 rounded-full bg-white shadow-md transform transition-transform ${
-                    soundEnabled ? 'translate-x-4' : 'translate-x-0'
-                  }`}
-                />
+                <Send className="w-3.5 h-3.5 text-accent-text shrink-0" />
+                <span>اختبار التنبيه الآن</span>
               </button>
+              {testNotifStatus && (
+                <p className="text-[11px] font-bold text-accent-text text-center">
+                  {testNotifStatus}
+                </p>
+              )}
             </div>
           )}
         </form>
 
         {/* Footer */}
-        <div className="shrink-0 p-4 sm:p-5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/90 dark:bg-[#161f2a]/90 flex items-center justify-end gap-2">
+        <div className="shrink-0 p-4 sm:p-5 border-t border-line bg-surface-raised flex items-center justify-end gap-2">
           <button
             type="button"
-            onClick={onClose}
-            className="px-4 py-2 rounded-xl text-xs font-black text-slate-600 dark:text-slate-400 hover:bg-slate-200/60 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            onClick={handleClose}
+            className="min-h-10 px-4 py-2 rounded-[var(--radius-row)] text-xs font-black text-text-secondary hover:bg-surface-card transition-colors cursor-pointer"
           >
             إلغاء
           </button>
           <button
             type="submit"
             form="system-alarm-form"
-            className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl text-xs font-black bg-emerald-600 hover:bg-emerald-700 text-white shadow-md transition-all active:scale-98 cursor-pointer"
+            className="min-h-11 inline-flex items-center gap-1.5 px-5 py-2 rounded-[var(--radius-row)] text-xs font-black bg-accent hover:bg-accent/90 text-white transition-colors cursor-pointer whitespace-nowrap"
           >
             <Check className="w-4 h-4" />
             <span>حفظ التعديلات</span>
@@ -720,4 +1230,10 @@ export default function SystemAlarmEditModal({
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(modalContent, document.body);
+  }
+
+  return modalContent;
 }

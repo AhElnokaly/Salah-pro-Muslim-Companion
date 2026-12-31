@@ -51,6 +51,7 @@ export function useSmartNotifications({
         readingPortion: { ...DEFAULT_SMART_NOTIFICATIONS_SETTINGS.readingPortion, ...saved.readingPortion },
         listeningPortion: { ...DEFAULT_SMART_NOTIFICATIONS_SETTINGS.listeningPortion, ...saved.listeningPortion },
         contextualAdhkar: { ...DEFAULT_SMART_NOTIFICATIONS_SETTINGS.contextualAdhkar, ...saved.contextualAdhkar },
+        deliveryControl: { ...DEFAULT_SMART_NOTIFICATIONS_SETTINGS.deliveryControl, ...saved.deliveryControl },
       };
     }
     return DEFAULT_SMART_NOTIFICATIONS_SETTINGS;
@@ -81,6 +82,31 @@ export function useSmartNotifications({
       safeSetJSON(STORAGE_KEY, next);
       return next;
     });
+  }, []);
+
+  // Stay in sync when active Khatma or settings tab updates readingPortion externally
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleExternalSettingsChange = (e: Event) => {
+      const detail = (e as CustomEvent<SmartNotificationsSettings>).detail;
+      if (!detail || typeof detail !== 'object') return;
+      setSettings((prev) => {
+        if (prev.readingPortion.currentPage === detail.readingPortion?.currentPage) {
+          return prev;
+        }
+        return {
+          ...prev,
+          readingPortion: {
+            ...prev.readingPortion,
+            currentPage: detail.readingPortion.currentPage,
+          },
+        };
+      });
+    };
+    window.addEventListener('smart-notifications-settings-changed', handleExternalSettingsChange);
+    return () => {
+      window.removeEventListener('smart-notifications-settings-changed', handleExternalSettingsChange);
+    };
   }, []);
 
   // Audio Playback state for Listening Portion

@@ -78,11 +78,31 @@ export interface ContextualAdhkarConfig {
   includeQuotes: boolean;
 }
 
+export interface NotificationDeliveryConfig {
+  /** Keep Athan and prayer alarms immediate while grouping optional reminders */
+  separateChannels: boolean;
+  /** Combine optional daily adhkar and Quran reminders into one daily digest */
+  dailyDigestEnabled: boolean;
+  /** Time (HH:MM) for the single unified daily digest */
+  dailyDigestTime: string;
+  /** Skip reminders for worship items already logged/completed today */
+  autoSuppressCompleted: boolean;
+  /** Silence optional reminders during configured rest/sleep hours */
+  quietHoursEnabled: boolean;
+  /** Quiet hours start (HH:MM, 24h) */
+  quietHoursStart: string;
+  /** Quiet hours end (HH:MM, 24h) */
+  quietHoursEnd: string;
+  /** Maximum optional non-alarm notifications per day */
+  maxDailyOptional: 1 | 2 | 3 | 5;
+}
+
 export interface SmartNotificationsSettings {
   ongoingPrayerBar: OngoingPrayerBarConfig;
   readingPortion: QuranReadingPortionConfig;
   listeningPortion: QuranListeningPortionConfig;
   contextualAdhkar: ContextualAdhkarConfig;
+  deliveryControl: NotificationDeliveryConfig;
 }
 
 export const DEFAULT_SMART_NOTIFICATIONS_SETTINGS: SmartNotificationsSettings = {
@@ -114,5 +134,15 @@ export const DEFAULT_SMART_NOTIFICATIONS_SETTINGS: SmartNotificationsSettings = 
     morningTime: '05:15',
     eveningTime: '16:56',
     includeQuotes: true,
+  },
+  deliveryControl: {
+    separateChannels: true,
+    dailyDigestEnabled: true,
+    dailyDigestTime: '08:30',
+    autoSuppressCompleted: true,
+    quietHoursEnabled: true,
+    quietHoursStart: '22:00',
+    quietHoursEnd: '05:00',
+    maxDailyOptional: 3,
   },
 };

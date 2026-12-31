@@ -10,15 +10,15 @@ export type FeedbackType = 'tap' | 'completed_dhikr' | 'completed_category';
 /**
  * Custom hook for audio and haptic feedback during dhikr recitation and tasbeeh
  */
-export function useAdhkarFeedback(soundEnabled: boolean = true) {
+export function useAdhkarFeedback(soundEnabled: boolean = false) {
   const triggerFeedback = useCallback(
     (type: FeedbackType = 'tap') => {
-      // Haptic feedback
+      // Gentle tick on every tap, distinctive pulse ONLY when completing a dhikr or category
       if (typeof navigator !== 'undefined' && navigator.vibrate) {
         try {
-          if (type === 'tap') navigator.vibrate(15);
-          else if (type === 'completed_dhikr') navigator.vibrate([45, 65, 45]);
-          else if (type === 'completed_category') navigator.vibrate([90, 55, 90, 55, 130]);
+          if (type === 'completed_category') navigator.vibrate([80, 50, 80, 50, 120]);
+          else if (type === 'completed_dhikr') navigator.vibrate([40, 60, 80]);
+          else navigator.vibrate(12);
         } catch {
           // Ignore vibration errors if not supported or disallowed
         }

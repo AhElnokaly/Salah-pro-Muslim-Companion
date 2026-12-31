@@ -1,5 +1,4 @@
-import React, { Suspense } from 'react';
-import { Loader2 } from 'lucide-react';
+import React, { Suspense, useEffect, useMemo, useRef } from 'react';
 import {
   TabId,
   SettingsSubTabId,
@@ -12,34 +11,36 @@ import {
   CustomDua,
   AlarmConfig,
   PrayerName,
+  VoluntaryPrayerLog,
 } from '../../types';
 import { safeLazy } from '../../utils/safeLazy';
 import Dashboard from '../Dashboard';
 import AdhkarTracker from '../AdhkarTracker';
+import IslamicCalendar from '../IslamicCalendar';
+import QiblaCompass from '../QiblaCompass';
 import { AthanDiagnosticsSection } from '../settings/adhan/AthanDiagnosticsSection';
+import { SmartTabSkeleton } from './SmartTabSkeleton';
 
 // Code-split Lazy Secondary Tabs & Features
 const QuranTracker = safeLazy(() => import('../QuranTracker'));
-const QiblaCompass = safeLazy(() => import('../QiblaCompass'));
 const MoreSettings = safeLazy(() => import('../MoreSettings'));
 const PrayerManager = safeLazy(() => import('../PrayerManager'));
 const FastingTracker = safeLazy(() => import('../FastingTracker'));
-const IslamicCalendar = safeLazy(() => import('../IslamicCalendar'));
 const WidgetSimulator = safeLazy(() => import('../WidgetSimulator'));
 const WorshipAlarms = safeLazy(() => import('../WorshipAlarms'));
 const KhushuQiyamTracker = safeLazy(() => import('../KhushuQiyamTracker'));
 const AnalyticsDashboard = safeLazy(() => import('../AnalyticsDashboard'));
 const MoonPhases = safeLazy(() => import('../MoonPhases'));
 
-// Minimal Loading Fallback
-export const TabLoadingFallback = () => (
-  <div className="flex flex-col items-center justify-center min-h-[45vh] p-8 text-center" dir="rtl">
-    <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/30 flex items-center justify-center text-indigo-600 dark:text-indigo-400 mb-3 shadow-xs">
-      <Loader2 className="w-6 h-6 animate-spin text-indigo-600 dark:text-indigo-400" />
-    </div>
-    <span className="text-xs font-bold text-slate-500 dark:text-slate-400">جاري التحميل...</span>
-  </div>
-);
+const PRIMARY_TAB_ORDER: Partial<Record<TabId, number>> = {
+  home: 0,
+  adhkar: 1,
+  qibla: 2,
+  calendar: 3,
+};
+
+// Re-export context-aware skeleton fallback for compatibility
+export const TabLoadingFallback = SmartTabSkeleton;
 
 export interface AppTabRouterProps {
   activeTab: TabId;
@@ -52,8 +53,8 @@ export interface AppTabRouterProps {
   setPrayerLogs: React.Dispatch<React.SetStateAction<Record<string, Record<string, PrayerLog>>>>;
   pendingQadaPrayers: PendingQadaPrayer[];
   setPendingQadaPrayers: React.Dispatch<React.SetStateAction<PendingQadaPrayer[]>>;
-  voluntaryPrayerLogs: Record<string, Record<string, boolean>>;
-  setVoluntaryPrayerLogs: React.Dispatch<React.SetStateAction<Record<string, Record<string, boolean>>>>;
+  voluntaryPrayerLogs: VoluntaryPrayerLog[];
+  setVoluntaryPrayerLogs: React.Dispatch<React.SetStateAction<VoluntaryPrayerLog[]>>;
   fastingLogs: Record<string, { fasted: boolean; type?: string }>;
   setFastingLogs: React.Dispatch<React.SetStateAction<Record<string, { fasted: boolean; type?: string }>>>;
   ramadanQada: RamadanQadaTracker;
@@ -74,6 +75,10 @@ export interface AppTabRouterProps {
   setAudioVolume: React.Dispatch<React.SetStateAction<number>>;
   targetAdhkarPrayer?: string;
   handleNavigateToAdhkarForPrayer: (prayerKey: string) => void;
+  targetAdhkarCategory?: { id: string; seq: number } | null;
+  handleNavigateToAdhkarCategory?: (categoryId: string, prayerKey?: import('../../utils/adhkarCalc').PrayerKey) => void;
+  targetCalendarDate?: { dateKey: string; seq: number } | null;
+  onOpenCalendarDay?: (dateKey: string) => void;
   handleInstallApp: () => void;
   isInstalled: boolean;
   times: Record<string, string>;
@@ -86,6 +91,9 @@ export interface AppTabRouterProps {
   now: Date;
   toArabicNumbers: (n: number | string) => string;
   setToastMessage?: (msg: string | null) => void;
+  onOpenTourModal?: () => void;
+  onOpenVersionModal?: () => void;
+  onShareApp?: () => void;
 }
 
 export const AppTabRouter: React.FC<AppTabRouterProps> = ({
@@ -121,6 +129,10 @@ export const AppTabRouter: React.FC<AppTabRouterProps> = ({
   setAudioVolume,
   targetAdhkarPrayer,
   handleNavigateToAdhkarForPrayer,
+  targetAdhkarCategory,
+  handleNavigateToAdhkarCategory,
+  targetCalendarDate,
+  onOpenCalendarDay,
   handleInstallApp,
   isInstalled,
   times,
@@ -133,23 +145,66 @@ export const AppTabRouter: React.FC<AppTabRouterProps> = ({
   now,
   toArabicNumbers,
   setToastMessage,
+  onOpenTourModal,
+  onOpenVersionModal,
+  onShareApp,
 }) => {
-  return (
-    <>
-      {activeTab !== 'home' && activeTab !== 'calendar' && activeTab !== 'qibla' && (
-        <button
-          onClick={() => setActiveTab('home')}
-          className="w-full flex items-center justify-between p-3 bg-white dark:bg-[#161d26] rounded-2xl border border-[#e2e8f0] dark:border-slate-800/80 text-xs font-black text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-all cursor-pointer shadow-xs"
-        >
-          <div className="flex items-center gap-2">
-            <span className="text-sm">↩️</span>
-            <span>العودة للرئيسية</span>
-          </div>
-          <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400">اللوحة الرئيسية ←</span>
-        </button>
-      )}
+  const prevTabRef = useRef<TabId>(activeTab);
+  const tabTransitionClass = useMemo(() => {
+    const prevTab = prevTabRef.current;
+    if (prevTab === activeTab) return '';
+    const prevPrimary = PRIMARY_TAB_ORDER[prevTab];
+    const nextPrimary = PRIMARY_TAB_ORDER[activeTab];
+    if (prevPrimary !== undefined && nextPrimary !== undefined) {
+      return nextPrimary > prevPrimary ? 'hemmaty-page-enter-forward' : 'hemmaty-page-enter-back';
+    }
+    if (activeTab === 'home') return 'hemmaty-page-enter-back';
+    if (prevTab === 'home') return 'hemmaty-page-enter-forward';
+    return 'hemmaty-page-enter-up';
+  }, [activeTab]);
 
-      {activeTab === 'home' && (
+  useEffect(() => {
+    prevTabRef.current = activeTab;
+  }, [activeTab]);
+
+  // Quiet idle background prefetch of high-frequency lazy tabs to avoid wait on navigation
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let cancelled = false;
+
+    const prefetchHighFrequencyTabs = () => {
+      if (cancelled) return;
+      Promise.allSettled([
+        import('../PrayerManager'),
+        import('../QuranTracker'),
+        import('../FastingTracker'),
+        import('../MoreSettings'),
+      ]);
+    };
+
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+
+    if (typeof win.requestIdleCallback === 'function') {
+      const idleId = win.requestIdleCallback(prefetchHighFrequencyTabs, { timeout: 3500 });
+      return () => {
+        cancelled = true;
+        win.cancelIdleCallback?.(idleId);
+      };
+    }
+
+    const timerId = window.setTimeout(prefetchHighFrequencyTabs, 2200);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timerId);
+    };
+  }, []);
+
+  return (
+    <div key={activeTab} className={tabTransitionClass}>
+          {activeTab === 'home' && (
         <Dashboard 
           settings={settings}
           setSettings={setSettings}
@@ -164,28 +219,44 @@ export const AppTabRouter: React.FC<AppTabRouterProps> = ({
           ramadanQada={ramadanQada}
           setRamadanQada={setRamadanQada}
           setActiveTab={setActiveTab}
+          onOpenCalendarDay={onOpenCalendarDay}
           onNavigateToAdhkarForPrayer={handleNavigateToAdhkarForPrayer}
+          onNavigateToAdhkarCategory={handleNavigateToAdhkarCategory}
           customDuas={customDuas}
           setCustomDuas={setCustomDuas}
           quranSessions={quranSessions}
+          setQuranSessions={setQuranSessions}
           khatmat={khatmat}
+          setKhatmat={setKhatmat}
           dhikrLogs={dhikrLogs}
           onInstallApp={handleInstallApp}
           isPwaInstalled={isInstalled}
         />
       )}
 
-      <Suspense fallback={<TabLoadingFallback />}>
+      <Suspense fallback={<SmartTabSkeleton activeTab={activeTab} onGoHome={() => setActiveTab('home')} />}>
         {activeTab === 'calendar' && (
           <div className="pb-12 space-y-6">
             <IslamicCalendar 
               settings={settings}
               setSettings={setSettings}
               prayerLogs={prayerLogs}
-              fastingLogs={fastingLogs}
-              dhikrLogs={dhikrLogs}
+              setPrayerLogs={setPrayerLogs}
+              pendingQadaPrayers={pendingQadaPrayers}
+              setPendingQadaPrayers={setPendingQadaPrayers}
+              voluntaryPrayerLogs={voluntaryPrayerLogs}
+              setVoluntaryPrayerLogs={setVoluntaryPrayerLogs}
+              fastingLogs={fastingLogs as Record<string, import('../../types').FastingLog>}
+              setFastingLogs={setFastingLogs as React.Dispatch<React.SetStateAction<Record<string, import('../../types').FastingLog>>>}
+              ramadanQada={ramadanQada}
+              setRamadanQada={setRamadanQada}
               quranSessions={quranSessions}
+              setQuranSessions={setQuranSessions}
               khatmat={khatmat}
+              setKhatmat={setKhatmat}
+              dhikrLogs={dhikrLogs}
+              setDhikrLogs={setDhikrLogs}
+              targetCalendarDate={targetCalendarDate}
               onNavigateTab={(tab) => setActiveTab(tab as TabId)}
             />
           </div>
@@ -228,6 +299,7 @@ export const AppTabRouter: React.FC<AppTabRouterProps> = ({
             currentPrayer={current}
             prayerTimes={times}
             targetPrayerKey={targetAdhkarPrayer}
+            targetCategoryId={targetAdhkarCategory}
             onNavigateTab={(tab) => {
               if (tab === 'settings' || tab === 'prayer' || tab === 'adhan') {
                 setActiveTab('settings');
@@ -287,6 +359,12 @@ export const AppTabRouter: React.FC<AppTabRouterProps> = ({
             setDhikrLogs={setDhikrLogs}
             customDuas={customDuas}
             setCustomDuas={setCustomDuas}
+            onNavigateTab={(tab) => setActiveTab(tab as TabId)}
+            onOpenTourModal={onOpenTourModal}
+            onOpenVersionModal={onOpenVersionModal}
+            onShareApp={onShareApp}
+            onInstallApp={handleInstallApp}
+            isInstalled={isInstalled}
           />
         )}
 
@@ -296,6 +374,12 @@ export const AppTabRouter: React.FC<AppTabRouterProps> = ({
               prayerTimes={times} 
               settings={settings}
               setSettings={setSettings}
+              prayerLogs={prayerLogs}
+              setPrayerLogs={setPrayerLogs}
+              dhikrLogs={dhikrLogs}
+              setDhikrLogs={setDhikrLogs}
+              fastingLogs={fastingLogs as Record<string, import('../../types').FastingLog>}
+              setFastingLogs={setFastingLogs as React.Dispatch<React.SetStateAction<Record<string, import('../../types').FastingLog>>>}
               currentPrayer={current}
               nextPrayer={next}
               timeRemainingStr={timeRemainingStr}
@@ -324,6 +408,8 @@ export const AppTabRouter: React.FC<AppTabRouterProps> = ({
             settings={settings}
             prayerLogs={prayerLogs}
             setPrayerLogs={setPrayerLogs}
+            voluntaryPrayerLogs={voluntaryPrayerLogs}
+            setVoluntaryPrayerLogs={setVoluntaryPrayerLogs}
             setCustomAlarms={setCustomAlarms}
             onNavigateTab={(tab) => setActiveTab(tab as TabId)}
           />
@@ -347,12 +433,12 @@ export const AppTabRouter: React.FC<AppTabRouterProps> = ({
           />
         )}
 
-        {activeTab === 'diagnostics' && (
-          <div className="pb-12 space-y-4">
-            <AthanDiagnosticsSection setToastMessage={setToastMessage} />
-          </div>
-        )}
-      </Suspense>
-    </>
+            {activeTab === 'diagnostics' && (
+              <div className="pb-12 space-y-4">
+                <AthanDiagnosticsSection setToastMessage={setToastMessage} showDoubleRingDetector />
+              </div>
+            )}
+          </Suspense>
+      </div>
   );
 };

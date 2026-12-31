@@ -6,8 +6,8 @@
 import { safeGetItem } from './storage';
 import { PrayerName } from '../types';
 
-export const DEFAULT_MUEZZIN_FAJR = 'fajr_default';
-export const DEFAULT_MUEZZIN_GENERAL = 'prayer_default';
+export const DEFAULT_MUEZZIN_FAJR = 'archive_036';
+export const DEFAULT_MUEZZIN_GENERAL = 'archive_044';
 
 const PRAYER_KEY_MAP: Record<string, string> = {
   'الفجر': 'Fajr',
@@ -24,7 +24,7 @@ const PRAYER_KEY_MAP: Record<string, string> = {
  * Resolves the active muezzin ID for a given prayer using the canonical precedence:
  * 1. Per-prayer explicit setting: safeGetItem(`salah_muezzin_${prayerKey}`)
  * 2. Category setting: (Fajr ? safeGetItem('salah_fajr_muezzin') : safeGetItem('salah_general_muezzin'))
- * 3. Default fallback: fajr_default / prayer_default
+ * 3. Default fallback: DEFAULT_MUEZZIN_FAJR (archive_036) / DEFAULT_MUEZZIN_GENERAL (archive_044)
  */
 export function resolveMuezzinId(
   prayerKey: PrayerName | string

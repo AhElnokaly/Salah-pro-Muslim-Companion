@@ -19,6 +19,8 @@ interface GenerateSpiritualNotificationsParams {
   setFastingLogs: React.Dispatch<React.SetStateAction<Record<string, FastingLog>>>;
   toArabicNumbers: (n: number | string) => string;
   setActiveTab?: (tab: DashboardTab | string) => void;
+  needsBackup?: boolean;
+  onExportBackup?: () => void;
 }
 
 export function generateSpiritualNotifications({
@@ -30,9 +32,26 @@ export function generateSpiritualNotifications({
   setRamadanQada,
   setFastingLogs,
   toArabicNumbers,
-  setActiveTab
+  setActiveTab,
+  needsBackup = false,
+  onExportBackup,
 }: GenerateSpiritualNotificationsParams): SpiritualNotification[] {
   const list: SpiritualNotification[] = [];
+
+  // 0. Periodic Local Backup Reminder
+  if (needsBackup && onExportBackup) {
+    list.push({
+      id: 'backup-reminder',
+      type: 'backup',
+      title: 'حفظ نسخة احتياطية لسجلك',
+      description: 'يُفضّل تصدير نسخة احتياطية محلية من سجل صلواتك وختماتك وأذكارك لتبقى بياناتك محفوظة دائماً.',
+      icon: '🛡️',
+      actionLabel: 'تصدير النسخة الاحتياطية الآن',
+      action: () => {
+        onExportBackup();
+      },
+    });
+  }
 
   // 1. Pending Qada Prayers - Smart Contextual Reminder
   if (pendingQadaPrayers.length > 0) {
@@ -49,7 +68,7 @@ export function generateSpiritualNotifications({
     list.push({
       id: 'qada-prayers',
       type: 'qada',
-      title: `اقتراح تذكرة: وقت مناسب لقضاء صلاة ${suggestedPrayerName}؟ 🤲`,
+      title: `اقتراح تذكرة: وقت مناسب لقضاء صلاة ${suggestedPrayerName}`,
       description: `لديك صلاة ${suggestedPrayerName} فائتة مسجلة. أسهل طريقة للقضاء هي قضاء صلاة مع كل صلاة حاضرة حتى تبرأ ذمتك.`,
       icon: '⏱️',
       actionLabel: `تسجيل قضاء صلاة ${suggestedPrayerName} الآن`,
@@ -187,7 +206,7 @@ export function generateSpiritualNotifications({
     title: 'أذكار الصباح والمساء',
     description: 'قال رسول الله ﷺ: "مثل الذي يذكر ربه والذي لا يذكر ربه، مثل الحي والميت". حظك اليومي من الأذكار ينير بصيرتك ويحفظ يومك.',
     icon: '📿',
-    actionLabel: 'تصفح الأذكار 📿',
+    actionLabel: 'تصفح الأذكار',
     action: () => {
       if (setActiveTab) setActiveTab('adhkar');
     }
@@ -199,7 +218,7 @@ export function generateSpiritualNotifications({
     title: 'وردك اليومي من القرآن',
     description: 'القرآن ربيع القلوب وجلاء الهموم والغموم، تلاوة صفحة واحدة يومياً بانتظام تنير بصيرتك وحياتك كلها ببركته.',
     icon: '📖',
-    actionLabel: 'تصفح القرآن 📖',
+    actionLabel: 'تصفح القرآن',
     action: () => {
       if (setActiveTab) setActiveTab('quran');
     }

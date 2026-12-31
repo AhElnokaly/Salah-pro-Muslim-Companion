@@ -73,11 +73,11 @@ export async function idbGetItem<T>(key: string, fallback: T): Promise<T> {
 
 export async function idbSetItem<T>(key: string, value: T): Promise<boolean> {
   // Always update localStorage as immediate fallback
-  safeSetJSON(key, value);
+  const localSaved = safeSetJSON(key, value);
 
   const db = await openDB();
   if (!db) {
-    return true;
+    return localSaved;
   }
 
   return new Promise((resolve) => {

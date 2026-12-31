@@ -4,7 +4,7 @@
  */
 
 import React from 'react';
-import { Heart, RotateCcw, CheckCircle2, Circle } from 'lucide-react';
+import { Heart, RotateCcw, CheckCircle2, Circle, Lightbulb } from 'lucide-react';
 import { toArabicNumbers } from '../../utils/hijri';
 import { KHUSHU_STEPS, KhushuStepItem } from './khushuConstants';
 
@@ -33,18 +33,27 @@ export const KhushuGuidelinesCard: React.FC<KhushuGuidelinesCardProps> = ({
 }) => {
   const filteredSteps = stepCategoryFilter === 'all'
     ? KHUSHU_STEPS
-    : KHUSHU_STEPS.filter(s => s.category === stepCategoryFilter);
+    : KHUSHU_STEPS.filter((s) => s.category === stepCategoryFilter);
+
+  const categoryTabs: Array<{ id: 'all' | 'preparation' | 'during' | 'post'; label: string }> = [
+    { id: 'all', label: `جميع الخطوات (${toArabicNumbers(KHUSHU_STEPS.length)})` },
+    { id: 'preparation', label: 'قبل الصلاة (التهيئة)' },
+    { id: 'during', label: 'أثناء الصلاة (الحضور)' },
+    { id: 'post', label: 'بعد الصلاة (المناجاة)' },
+  ];
 
   return (
-    <div className="bg-white dark:bg-[#161d26] rounded-3xl p-5 border border-slate-200/80 dark:border-slate-800/80 shadow-xs space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800/60 pb-3">
-        <div className="flex items-center gap-2">
-          <Heart className="w-5 h-5 text-rose-500 fill-rose-500/20" />
-          <div>
-            <h3 className="text-sm font-black text-slate-800 dark:text-white">
+    <div className="bg-surface-card rounded-[var(--radius-card)] p-4 sm:p-5 border border-line space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-line pb-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-9 h-9 rounded-[var(--radius-row)] bg-danger/10 border border-danger/25 flex items-center justify-center shrink-0">
+            <Heart className="w-4 h-4 text-danger" />
+          </div>
+          <div className="min-w-0">
+            <h3 className="text-sm font-black text-text-primary">
               دليل تحقيق الخشوع وحضور القلب في الصلاة
             </h3>
-            <p className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">
+            <p className="text-[11px] text-text-muted font-medium">
               خطوات وأسباب الخشوع المأثورة عن السلف الصالح لتذوق حلاوة الصلاة
             </p>
           </div>
@@ -52,14 +61,14 @@ export const KhushuGuidelinesCard: React.FC<KhushuGuidelinesCardProps> = ({
 
         <div className="flex items-center gap-2 flex-wrap">
           {/* Auto-reset Mode Selector */}
-          <div className="flex items-center bg-slate-100 dark:bg-slate-800/80 p-0.5 rounded-xl border border-slate-200 dark:border-slate-700/50 text-[10px]">
+          <div className="flex items-center bg-surface-raised p-1 rounded-[var(--radius-row)] border border-line text-[11px]">
             <button
               type="button"
               onClick={() => onModeChange('prayer')}
-              className={`px-2 py-0.5 rounded-lg font-bold transition-all cursor-pointer ${
+              className={`min-h-8 px-2.5 rounded-lg font-bold transition-colors cursor-pointer whitespace-nowrap ${
                 khushuResetMode === 'prayer'
-                  ? 'bg-indigo-600 text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-accent text-text-on-accent'
+                  : 'text-text-secondary hover:text-text-primary'
               }`}
             >
               تصفير كل صلاة
@@ -67,10 +76,10 @@ export const KhushuGuidelinesCard: React.FC<KhushuGuidelinesCardProps> = ({
             <button
               type="button"
               onClick={() => onModeChange('daily')}
-              className={`px-2 py-0.5 rounded-lg font-bold transition-all cursor-pointer ${
+              className={`min-h-8 px-2.5 rounded-lg font-bold transition-colors cursor-pointer whitespace-nowrap ${
                 khushuResetMode === 'daily'
-                  ? 'bg-indigo-600 text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-accent text-text-on-accent'
+                  : 'text-text-secondary hover:text-text-primary'
               }`}
             >
               تصفير يومي
@@ -78,7 +87,7 @@ export const KhushuGuidelinesCard: React.FC<KhushuGuidelinesCardProps> = ({
           </div>
 
           {/* Steps Counter */}
-          <span className="text-[10px] font-mono font-black text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 px-2 py-0.5 rounded-xl border border-emerald-200 dark:border-emerald-800">
+          <span className="text-xs font-black tabular-nums text-accent-text whitespace-nowrap px-1">
             {toArabicNumbers(completedKhushuSteps.size)} / {toArabicNumbers(KHUSHU_STEPS.length)}
           </span>
 
@@ -87,94 +96,68 @@ export const KhushuGuidelinesCard: React.FC<KhushuGuidelinesCardProps> = ({
             type="button"
             onClick={onResetKhushuSteps}
             title="تصفير القائمة الآن"
-            className="px-2 py-0.5 bg-slate-100 dark:bg-slate-800 hover:bg-rose-500/10 text-slate-600 dark:text-slate-300 hover:text-rose-500 rounded-xl text-[10px] font-bold border border-slate-200 dark:border-slate-700 transition-all flex items-center gap-1 cursor-pointer active:scale-95"
+            className="min-h-9 px-3 bg-surface-raised hover:bg-danger/10 text-text-secondary hover:text-danger rounded-[var(--radius-row)] text-[11px] font-bold border border-line transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 active:scale-[0.98]"
           >
-            <RotateCcw className="w-3 h-3" />
+            <RotateCcw className="w-3.5 h-3.5 shrink-0" />
             <span>تصفير</span>
           </button>
         </div>
       </div>
 
       {/* Step Categories Filter Buttons */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-[11px] font-bold">
-        <button
-          type="button"
-          onClick={() => setStepCategoryFilter('all')}
-          className={`px-3 py-1 rounded-xl transition-all cursor-pointer shrink-0 ${
-            stepCategoryFilter === 'all'
-              ? 'bg-indigo-600 text-white shadow-xs'
-              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
-          }`}
-        >
-          جميع الخطوات ({toArabicNumbers(KHUSHU_STEPS.length)})
-        </button>
-        <button
-          type="button"
-          onClick={() => setStepCategoryFilter('preparation')}
-          className={`px-3 py-1 rounded-xl transition-all cursor-pointer shrink-0 ${
-            stepCategoryFilter === 'preparation'
-              ? 'bg-indigo-600 text-white shadow-xs'
-              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
-          }`}
-        >
-          قبل الصلاة (التهيئة)
-        </button>
-        <button
-          type="button"
-          onClick={() => setStepCategoryFilter('during')}
-          className={`px-3 py-1 rounded-xl transition-all cursor-pointer shrink-0 ${
-            stepCategoryFilter === 'during'
-              ? 'bg-indigo-600 text-white shadow-xs'
-              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
-          }`}
-        >
-          أثناء الصلاة (الحضور)
-        </button>
-        <button
-          type="button"
-          onClick={() => setStepCategoryFilter('post')}
-          className={`px-3 py-1 rounded-xl transition-all cursor-pointer shrink-0 ${
-            stepCategoryFilter === 'post'
-              ? 'bg-indigo-600 text-white shadow-xs'
-              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
-          }`}
-        >
-          بعد الصلاة (المناجاة)
-        </button>
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs font-bold">
+        {categoryTabs.map((tab) => {
+          const active = stepCategoryFilter === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setStepCategoryFilter(tab.id)}
+              className={`min-h-9 px-3 rounded-[var(--radius-row)] transition-colors cursor-pointer shrink-0 whitespace-nowrap border ${
+                active
+                  ? 'bg-accent text-text-on-accent border-accent'
+                  : 'bg-surface-raised text-text-secondary border-line hover:text-text-primary'
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
       </div>
 
       {/* Khushu Steps Checklist */}
-      <div className="space-y-2">
+      <div className="space-y-2.5">
         {filteredSteps.map((step) => {
           const isDone = completedKhushuSteps.has(step.id);
+          const isExpanded = selectedStepDetail?.id === step.id;
           return (
             <div
               key={step.id}
-              className={`p-3.5 rounded-2xl border text-right transition-all space-y-2 ${
+              className={`p-3.5 rounded-[var(--radius-row)] border text-right transition-colors space-y-2.5 ${
                 isDone
-                  ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/60 text-slate-800 dark:text-slate-200'
-                  : 'bg-slate-50/60 dark:bg-slate-900/30 border-slate-100 dark:border-slate-800/60 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/40'
+                  ? 'bg-accent/10 border-accent/30 text-text-primary'
+                  : 'bg-surface-raised border-line text-text-secondary hover:border-accent/30'
               }`}
             >
               <div className="flex items-start justify-between gap-3">
                 <button
                   type="button"
                   onClick={() => onToggleKhushuStep(step.id)}
-                  className="flex items-start gap-2.5 flex-1 cursor-pointer text-right"
+                  className="flex items-start gap-2.5 flex-1 cursor-pointer text-right min-h-10"
                 >
                   <div className="mt-0.5 shrink-0">
                     {isDone ? (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                      <CheckCircle2 className="w-4 h-4 text-accent-text" />
                     ) : (
-                      <Circle className="w-4 h-4 text-slate-400" />
+                      <Circle className="w-4 h-4 text-text-muted" />
                     )}
                   </div>
 
                   <div className="space-y-0.5 min-w-0">
-                    <h4 className={`text-xs font-black ${isDone ? 'line-through opacity-80 text-emerald-900 dark:text-emerald-300' : 'text-slate-800 dark:text-white'}`}>
+                    <h4 className={`text-xs font-black ${isDone ? 'line-through opacity-75 text-accent-text' : 'text-text-primary'}`}>
                       {step.title}
                     </h4>
-                    <p className="text-[10.5px] text-slate-500 dark:text-slate-400 font-medium leading-normal">
+                    <p className="text-[11px] text-text-muted font-medium leading-relaxed">
                       {step.desc}
                     </p>
                   </div>
@@ -182,17 +165,21 @@ export const KhushuGuidelinesCard: React.FC<KhushuGuidelinesCardProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => setSelectedStepDetail(selectedStepDetail?.id === step.id ? null : step)}
-                  className="p-1 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950 rounded-lg text-[10px] font-extrabold shrink-0 cursor-pointer"
+                  onClick={() => setSelectedStepDetail(isExpanded ? null : step)}
+                  className="min-h-9 px-2.5 bg-surface-card border border-line text-accent-text hover:border-accent/40 rounded-[var(--radius-row)] text-[11px] font-bold shrink-0 whitespace-nowrap cursor-pointer flex items-center gap-1"
                 >
-                  {selectedStepDetail?.id === step.id ? 'إخفاء الفائدة' : 'فائدة نبوية 💡'}
+                  <Lightbulb className="w-3.5 h-3.5 shrink-0" />
+                  <span>{isExpanded ? 'إخفاء الفائدة' : 'فائدة نبوية'}</span>
                 </button>
               </div>
 
-              {selectedStepDetail?.id === step.id && (
-                <div className="p-3 bg-indigo-50/80 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 rounded-xl text-xs text-indigo-950 dark:text-indigo-200 font-medium leading-relaxed animate-fade-in">
-                  <span className="font-black block text-indigo-700 dark:text-indigo-300 mb-0.5">💡 أصل السنة والدليل:</span>
-                  {step.tip}
+              {isExpanded && (
+                <div className="p-3 bg-surface-card border border-line rounded-[var(--radius-row)] text-xs text-text-secondary font-medium leading-relaxed space-y-1">
+                  <span className="font-black text-gold-text flex items-center gap-1.5">
+                    <Lightbulb className="w-3.5 h-3.5 shrink-0" />
+                    <span>أصل السنة والدليل:</span>
+                  </span>
+                  <p>{step.tip}</p>
                 </div>
               )}
             </div>

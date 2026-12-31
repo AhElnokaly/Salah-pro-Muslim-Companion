@@ -1,7 +1,32 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
+import { App as CapacitorApp } from '@capacitor/app';
 import { KhushuMode, KhushuModeType } from '../services/khushuModePlugin';
 import { KhushuSettings } from '../domain/khushu/khushuTypes';
 import { KhushuStorage } from '../domain/khushu/khushuStorage';
+
+export const PENDING_MANUAL_RESTORE_BUTTON_LABEL = 'استعادة صوت الموبايل';
+
+export function shouldShowPendingManualRestore(
+  isActive: boolean,
+  pendingManualRestore?: boolean
+): boolean {
+  return !isActive && Boolean(pendingManualRestore);
+}
+
+export const MANUAL_UI_ORIGIN = 'manual_ui';
+
+export function invokeKhushuPluginActivate(params: {
+  mode: KhushuModeType;
+  durationMinutes: number;
+  origin?: string;
+}) {
+  return KhushuMode.activate({
+    mode: params.mode,
+    durationMinutes: params.durationMinutes,
+    origin: params.origin ?? MANUAL_UI_ORIGIN,
+  });
+}
 
 export function useKhushuMode() {
   const [isActive, setIsActive] = useState(false);
@@ -9,6 +34,7 @@ export function useKhushuMode() {
   const [currentDuration, setCurrentDuration] = useState(15);
   const [remainingSeconds, setRemainingSeconds] = useState(0);
   const [hasPermission, setHasPermission] = useState(true);
+  const [pendingManualRestore, setPendingManualRestore] = useState(false);
   const [isSupported, setIsSupported] = useState(true);
   const [loading, setLoading] = useState(false);
 
@@ -38,6 +64,7 @@ export function useKhushuMode() {
       setCurrentMode(status.mode);
       setCurrentDuration(status.durationMinutes);
       setRemainingSeconds(status.remainingSeconds);
+      setPendingManualRestore(Boolean(status.pendingManualRestore));
 
       // إذا بدأ الوضع للتو
       if (status.active && !wasActive) {
@@ -105,7 +132,11 @@ export function useKhushuMode() {
 
   // تفعيل وضع الخشوع
   const activate = useCallback(
-    async (durationMinutes?: number, modeOverride?: KhushuModeType): Promise<boolean> => {
+    async (
+      durationMinutes?: number,
+      modeOverride?: KhushuModeType,
+      origin: string = MANUAL_UI_ORIGIN
+    ): Promise<boolean> => {
       const mode = modeOverride || settings.preferredMode || 'silent';
       const duration = durationMinutes || settings.defaultDurationMinutes || 15;
 
@@ -124,13 +155,15 @@ export function useKhushuMode() {
           }
         }
 
-        const res = await KhushuMode.activate({
+        const res = await invokeKhushuPluginActivate({
           mode,
           durationMinutes: duration,
+          origin,
         });
 
         if (res.active) {
           setIsActive(true);
+          setPendingManualRestore(false);
           setCurrentMode(res.mode || mode);
           setCurrentDuration(res.durationMinutes || duration);
           setRemainingSeconds(duration * 60);
@@ -142,8 +175,15 @@ export function useKhushuMode() {
           await syncStatus();
         }
         return res.active;
-      } catch (e) {
+      } catch (e: any) {
         console.error('[useKhushuMode] activate error:', e);
+        if (typeof window !== 'undefined') {
+          const isScheduleFailed = e?.message?.includes('SCHEDULE_FAILED') || e?.code === 'SCHEDULE_FAILED';
+          const msg = isScheduleFailed
+            ? 'تعذر تفعيل وضع الخشوع: تعذر ضمان جدولة منبه استعادة الرنين بأمان'
+            : 'تعذر تفعيل وضع الخشوع: حدث خطأ أثناء تطبيق كتم الصوت';
+          window.dispatchEvent(new CustomEvent('khushu-activation-error', { detail: { message: msg, error: e } }));
+        }
         return false;
       } finally {
         setLoading(false);
@@ -157,13 +197,16 @@ export function useKhushuMode() {
     setLoading(true);
     try {
       const res = await KhushuMode.deactivate();
+      if (res.pendingManualRestore !== undefined) {
+        setPendingManualRestore(Boolean(res.pendingManualRestore));
+      }
       if (!res.active) {
         setIsActive(false);
         setShieldVisible(false);
         setRemainingSeconds(0);
         await syncStatus();
       }
-      return !res.active;
+      return !res.active && res.verified !== false;
     } catch (e) {
       console.error('[useKhushuMode] deactivate error:', e);
       return false;
@@ -198,15 +241,37 @@ export function useKhushuMode() {
       document.addEventListener('visibilitychange', handleVisibility);
     }
 
+    let cancelled = false;
+    let appStateHandle: PluginListenerHandle | null = null;
+    if (Capacitor.isNativePlatform()) {
+      CapacitorApp.addListener('appStateChange', (state) => {
+        if (state.isActive) {
+          syncStatus();
+        }
+      })
+        .then((handle) => {
+          if (cancelled) {
+            handle.remove().catch(() => {});
+          } else {
+            appStateHandle = handle;
+          }
+        })
+        .catch(() => {});
+    }
+
     // إذا كان وضع الخشوع نشطاً، يتم تحديث العداد كل ثانية
     // إذا كان خاملاً، يكفي فحص دوري خفيف (كل 30 ثانية) لتوفير طاقة المعالج والبطارية
     const pollInterval = isActive ? 1000 : 30000;
     const interval = setInterval(syncStatus, pollInterval);
 
     return () => {
+      cancelled = true;
       clearInterval(interval);
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', handleVisibility);
+      }
+      if (appStateHandle) {
+        appStateHandle.remove().catch(() => {});
       }
     };
   }, [syncStatus, checkPermission, isActive]);
@@ -220,6 +285,7 @@ export function useKhushuMode() {
     remainingSeconds,
     formatRemainingTime,
     hasPermission,
+    pendingManualRestore,
     isSupported,
     loading,
     isLoading: loading,

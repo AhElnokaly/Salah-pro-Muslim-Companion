@@ -1,12 +1,35 @@
-import React, { useState, useRef } from 'react';
-import { RotateCcw, Download, Upload, FileUp, Sparkles, RefreshCw, AlertCircle, CheckCircle2, ExternalLink, Loader2 } from 'lucide-react';
-import { AppSettings, PendingQadaPrayer, RamadanQadaTracker, PrayerLog, CustomDua, QuranSession, QuranKhatma, VoluntaryPrayerLog } from '../../types';
-import { safeSetItem, safeGetJSON, safeGetItem } from '../../utils/storage';
+import React, { useEffect, useState, useRef } from 'react';
+import { RotateCcw, Download, Upload, FileUp, Info } from 'lucide-react';
+import {
+  AppSettings,
+  PendingQadaPrayer,
+  RamadanQadaTracker,
+  PrayerLog,
+  CustomDua,
+  QuranSession,
+  QuranKhatma,
+  VoluntaryPrayerLog,
+} from '../../types';
+import { safeGetJSON, safeGetItem } from '../../utils/storage';
 import { formatDateKey } from '../../utils/prayerDayBoundary';
 import { getDashboardSectionsConfig } from '../dashboard/dashboardSections';
-import { checkForAppUpdates, UpdateCheckResult, compareSemver } from '../../services/updateChecker';
 import { CURRENT_RELEASE } from '../../data/changelog';
-import { downloadAndInstallAppUpdate } from '../../services/athanAlarmPlugin';
+import { sanitizeAlarmsForExport } from '../../utils/backupAlarmUtils';
+import { clearWorshipArchive } from '../../domain/worshipLogging';
+import { toArabicNumbers } from '../../utils/hijri';
+import {
+  MAX_BACKUP_BYTES,
+  commitBackupAtomically,
+  validateAndPrepareBackup,
+} from '../../utils/backupImport';
+import { SettingExpandableCard, SettingGroupToolbar } from './ui/SettingExpandableCard';
+import { useSettingsCardExtras } from './SettingsContext';
+import {
+  areAllCardsExpanded,
+  createInitialExpandedState,
+  setAllExpandedCards,
+  toggleExpandedCard,
+} from './settingsCardState';
 
 interface BackupSettingsTabProps {
   settings: AppSettings;
@@ -34,7 +57,10 @@ interface BackupSettingsTabProps {
   generalMuezzin?: string;
   setGeneralMuezzin?: (val: string) => void;
   audioVolume?: number;
+  embedded?: boolean;
 }
+
+const BACKUP_KEYS = ['export', 'import', 'version'] as const;
 
 export default function BackupSettingsTab({
   settings,
@@ -62,49 +88,46 @@ export default function BackupSettingsTab({
   generalMuezzin = 'makkah',
   setGeneralMuezzin,
   audioVolume = 1,
+  embedded = false,
 }: BackupSettingsTabProps) {
+  const [expanded, setExpanded] = useState(() => createInitialExpandedState(BACKUP_KEYS));
+  const extras = useSettingsCardExtras();
   const [backupText, setBackupText] = useState('');
   const [importText, setImportText] = useState('');
   const [showImportResult, setShowImportResult] = useState('');
-  const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
-  const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
-  const [isInstalling, setIsInstalling] = useState(false);
-  const [installProgress, setInstallProgress] = useState<number | null>(null);
-  const [installStatus, setInstallStatus] = useState<string>('');
-  const [installError, setInstallError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const handleCheckUpdate = async () => {
-    setIsCheckingUpdate(true);
-    setUpdateResult(null);
-    try {
-      const res = await checkForAppUpdates({ force: true });
-      setUpdateResult(res);
-    } catch {
-      setUpdateResult({
-        hasUpdate: false,
-        currentVersion: CURRENT_RELEASE.version,
-        error: 'تعذر الاتصال بـ GitHub. يرجى التحقق من اتصال الإنترنت.',
-        lastCheckedAt: Date.now(),
-      });
-    } finally {
-      setIsCheckingUpdate(false);
+  useEffect(() => {
+    if (!extras.focusTarget) return;
+    if ((BACKUP_KEYS as readonly string[]).includes(extras.focusTarget.cardKey)) {
+      setExpanded((prev) => ({ ...prev, [extras.focusTarget!.cardKey]: true }));
     }
-  };
+  }, [extras.focusTarget?.nonce, extras.focusTarget?.cardKey]);
+
+  const allExpanded = areAllCardsExpanded(expanded, BACKUP_KEYS);
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    e.target.value = '';
+    if (file.size > MAX_BACKUP_BYTES) {
+      setShowImportResult('حجم ملف النسخ الاحتياطي يتجاوز الحد الأقصى المسموح به (5 ميجابايت). لم يتم تغيير أي بيانات.');
+      return;
+    }
     const reader = new FileReader();
     reader.onload = (event) => {
-      const content = event.target?.result as string;
-      if (content) {
+      const content = event.target?.result;
+      if (typeof content === 'string') {
         setImportText(content);
         handleImportData(content);
+      } else {
+        setShowImportResult('تعذر قراءة محتوى الملف. لم يتم تغيير أي بيانات.');
       }
     };
+    reader.onerror = () => {
+      setShowImportResult('تعذر قراءة الملف المحدد. لم يتم تغيير أي بيانات.');
+    };
     reader.readAsText(file);
-    e.target.value = '';
   };
 
   const handleExportData = () => {
@@ -131,7 +154,7 @@ export default function BackupSettingsTab({
         quranJuzProgress: safeGetJSON('quran_juz_progress', []),
         quranRoutines: safeGetJSON('quran_routines', []),
         qiyamJournalHistory: safeGetJSON('qiyam_journal_history', []),
-        customAlarms: safeGetJSON('salah_custom_alarms', []),
+        customAlarms: sanitizeAlarmsForExport(safeGetJSON<any[]>('salah_custom_alarms', [])),
         spiritualAlerts: safeGetJSON('salah_alerts', null),
         soundModes: safeGetJSON('salah_sound_modes', null),
         audioPreferences: {
@@ -145,15 +168,15 @@ export default function BackupSettingsTab({
             Dhuhr: safeGetItem('salah_muezzin_Dhuhr') || '',
             Asr: safeGetItem('salah_muezzin_Asr') || '',
             Maghrib: safeGetItem('salah_muezzin_Maghrib') || '',
-            Isha: safeGetItem('salah_muezzin_Isha') || ''
-          }
+            Isha: safeGetItem('salah_muezzin_Isha') || '',
+          },
         },
         clockFace: safeGetItem('salah_clock_face') || 'classic',
         tasbihColor: safeGetItem('salah_tasbih_color') || 'indigo',
         dashboardSections: getDashboardSectionsConfig(),
         pushSettings: safeGetJSON('hemmaty_push_settings', null),
         featureAnalytics: safeGetJSON('rafiq_feature_analytics_v1', null),
-        womenExcuseActive: safeGetItem('rafiq_women_excuse_active_v1') === 'true'
+        womenExcuseActive: safeGetItem('rafiq_women_excuse_active_v1') === 'true',
       };
       const jsonStr = JSON.stringify(fullData, null, 2);
       setBackupText(jsonStr);
@@ -175,128 +198,73 @@ export default function BackupSettingsTab({
 
   const handleImportData = (contentToImport?: string) => {
     try {
-      const rawText = contentToImport || importText;
-      if (!rawText || !rawText.trim()) {
-        setShowImportResult('يرجى اختيار ملف أو لصق نص النسخ الاحتياطي أولاً.');
-        return;
-      }
-      const data = JSON.parse(rawText);
-      if (!data || typeof data !== 'object') {
-        setShowImportResult('الصيغة غير صحيحة. يرجى التأكد من نسخ ملف النسخ الاحتياطي الأصلي بالكامل.');
+      const rawText = contentToImport !== undefined ? contentToImport : importText;
+
+      const preparedResult = validateAndPrepareBackup(rawText);
+      if (preparedResult.ok === false) {
+        setShowImportResult(preparedResult.error);
         return;
       }
 
-      let restoredCount = 0;
-
-      if (data.settings) {
-        setSettings(data.settings);
-        safeSetItem('mc_settings', JSON.stringify(data.settings));
-        safeSetItem('salah_settings', JSON.stringify(data.settings));
-        restoredCount++;
-      }
-      if (data.prayerLogs) {
-        setPrayerLogs(data.prayerLogs);
-        safeSetItem('mc_prayer_logs', JSON.stringify(data.prayerLogs));
-        restoredCount++;
-      }
-      if (data.pendingQadaPrayers) {
-        setPendingQadaPrayers(data.pendingQadaPrayers);
-        safeSetItem('mc_pending_qada', JSON.stringify(data.pendingQadaPrayers));
-        restoredCount++;
-      }
-      if (data.voluntaryPrayerLogs && setVoluntaryPrayerLogs) {
-        setVoluntaryPrayerLogs(data.voluntaryPrayerLogs);
-        safeSetItem('mc_voluntary_prayer_logs', JSON.stringify(data.voluntaryPrayerLogs));
-        restoredCount++;
-      }
-      if (data.fastingLogs) {
-        setFastingLogs(data.fastingLogs);
-        safeSetItem('mc_fasting_logs', JSON.stringify(data.fastingLogs));
-        restoredCount++;
-      }
-      if (data.ramadanQada) {
-        setRamadanQada(data.ramadanQada);
-        safeSetItem('mc_ramadan_qada', JSON.stringify(data.ramadanQada));
-        restoredCount++;
-      }
-      if (data.quranSessions) {
-        setQuranSessions(data.quranSessions);
-        safeSetItem('mc_quran_sessions', JSON.stringify(data.quranSessions));
-        restoredCount++;
-      }
-      if (data.khatmat) {
-        setKhatmat(data.khatmat);
-        safeSetItem('mc_khatmat', JSON.stringify(data.khatmat));
-        restoredCount++;
-      }
-      if (data.dhikrLogs && setDhikrLogs) {
-        setDhikrLogs(data.dhikrLogs);
-        safeSetItem('mc_dhikr_logs', JSON.stringify(data.dhikrLogs));
-        restoredCount++;
-      }
-      if (data.customDuas) {
-        setCustomDuas(data.customDuas);
-        safeSetItem('mc_custom_duas', JSON.stringify(data.customDuas));
-        restoredCount++;
+      if (typeof localStorage === 'undefined') {
+        setShowImportResult('مساحة التخزين غير متاحة حالياً. لم يتم تغيير أي بيانات.');
+        return;
       }
 
-      if (data.customTasbeehs) {
-        safeSetItem('mc_custom_tasbeehs', JSON.stringify(data.customTasbeehs));
-        restoredCount++;
-      }
-      if (data.favoriteDhikrCategories) {
-        safeSetItem('mc_favorite_dhikr_categories', JSON.stringify(data.favoriteDhikrCategories));
-        restoredCount++;
-      }
-      if (data.favoriteDhikrs) {
-        safeSetItem('mc_favorite_dhikrs', JSON.stringify(data.favoriteDhikrs));
-        restoredCount++;
-      }
-      if (data.fridayChecklist) {
-        safeSetItem('mc_friday_checklist', JSON.stringify(data.fridayChecklist));
-        restoredCount++;
+      const prepared = preparedResult.value;
+      const commitResult = commitBackupAtomically(prepared, localStorage);
+      if (commitResult.ok === false) {
+        setShowImportResult(commitResult.error);
+        return;
       }
 
-      if (data.quranJuzProgress) {
-        safeSetItem('quran_juz_progress', JSON.stringify(data.quranJuzProgress));
-        restoredCount++;
+      const { stateUpdates } = prepared;
+      if (stateUpdates.settings) setSettings(stateUpdates.settings);
+      if (stateUpdates.prayerLogs) setPrayerLogs(stateUpdates.prayerLogs);
+      if (stateUpdates.pendingQadaPrayers) setPendingQadaPrayers(stateUpdates.pendingQadaPrayers);
+      if (stateUpdates.voluntaryPrayerLogs && setVoluntaryPrayerLogs) {
+        setVoluntaryPrayerLogs(stateUpdates.voluntaryPrayerLogs);
       }
-      if (data.quranRoutines) {
-        safeSetItem('quran_routines', JSON.stringify(data.quranRoutines));
-        restoredCount++;
+      if (stateUpdates.fastingLogs) setFastingLogs(stateUpdates.fastingLogs);
+      if (stateUpdates.ramadanQada) setRamadanQada(stateUpdates.ramadanQada);
+      if (stateUpdates.quranSessions) setQuranSessions(stateUpdates.quranSessions);
+      if (stateUpdates.khatmat) setKhatmat(stateUpdates.khatmat);
+      if (prepared.shouldClearWorshipArchive) {
+        clearWorshipArchive();
       }
-      if (data.qiyamJournalHistory) {
-        safeSetItem('qiyam_journal_history', JSON.stringify(data.qiyamJournalHistory));
-        restoredCount++;
-      }
-
-      if (data.customAlarms) {
-        safeSetItem('salah_custom_alarms', JSON.stringify(data.customAlarms));
+      if (stateUpdates.dhikrLogs && setDhikrLogs) setDhikrLogs(stateUpdates.dhikrLogs);
+      if (stateUpdates.customDuas) setCustomDuas(stateUpdates.customDuas);
+      if (stateUpdates.sanitizedAlarms) {
         try {
-          window.dispatchEvent(new CustomEvent('custom-alarms-changed', { detail: data.customAlarms }));
+          window.dispatchEvent(
+            new CustomEvent('custom-alarms-changed', { detail: stateUpdates.sanitizedAlarms })
+          );
         } catch (_e) {}
-        restoredCount++;
       }
-      if (data.spiritualAlerts) {
-        safeSetItem('salah_alerts', JSON.stringify(data.spiritualAlerts));
-        restoredCount++;
+      if (stateUpdates.fajrMuezzin && setFajrMuezzin) {
+        setFajrMuezzin(stateUpdates.fajrMuezzin);
+        try {
+          window.dispatchEvent(
+            new CustomEvent('salah-muezzin-changed', {
+              detail: { key: 'salah_fajr_muezzin', value: stateUpdates.fajrMuezzin },
+            })
+          );
+        } catch (_e) {}
       }
-      if (data.soundModes) {
-        safeSetItem('salah_sound_modes', JSON.stringify(data.soundModes));
-        restoredCount++;
-      }
-      if (data.audioPreferences) {
-        if (data.audioPreferences.fajrMuezzin && setFajrMuezzin) {
-          setFajrMuezzin(data.audioPreferences.fajrMuezzin);
-          safeSetItem('salah_fajr_muezzin', data.audioPreferences.fajrMuezzin);
-        }
-        if (data.audioPreferences.generalMuezzin && setGeneralMuezzin) {
-          setGeneralMuezzin(data.audioPreferences.generalMuezzin);
-          safeSetItem('salah_general_muezzin', data.audioPreferences.generalMuezzin);
-        }
+      if (stateUpdates.generalMuezzin && setGeneralMuezzin) {
+        setGeneralMuezzin(stateUpdates.generalMuezzin);
+        try {
+          window.dispatchEvent(
+            new CustomEvent('salah-muezzin-changed', {
+              detail: { key: 'salah_general_muezzin', value: stateUpdates.generalMuezzin },
+            })
+          );
+        } catch (_e) {}
       }
 
-      setShowImportResult(`تم استعادة البيانات بنجاح! (${restoredCount} أقسام مجمعة).`);
+      setShowImportResult(
+        `تم استعادة البيانات بنجاح (${toArabicNumbers(commitResult.restoredCount)} أقسام مجمعة).`
+      );
     } catch (e) {
       console.error('Error importing backup data:', e);
       setShowImportResult('حدث خطأ أثناء قراءة ملف النسخة الاحتياطية. يرجى التأكد من صحة النص.');
@@ -304,248 +272,142 @@ export default function BackupSettingsTab({
   };
 
   return (
-    <div className="space-y-6" dir="rtl">
-      <div className="flex items-center gap-2 mb-2">
-        <RotateCcw className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
-        <h2 className="text-lg font-black text-slate-800 dark:text-white">النسخ الاحتياطي واسترداد البيانات</h2>
-      </div>
-
-      {/* GitHub In-App Updates Card */}
-      <div className="bg-white dark:bg-[#161d26] rounded-3xl p-5 border border-[#e2e8f0] dark:border-slate-800/80 space-y-4 transition-colors duration-300 shadow-sm">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-              <Download className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="text-sm font-black text-slate-800 dark:text-white">تحديثات التطبيق (GitHub Releases)</h3>
-              <p className="text-[11px] text-slate-400 dark:text-slate-500 font-bold mt-0.5">
-                الإصدار المثبت: v{CURRENT_RELEASE.version} (بناء {CURRENT_RELEASE.buildNumber})
-              </p>
-            </div>
+    <div className="space-y-3" dir="rtl">
+      {!embedded && (
+        <div className="flex items-center gap-2.5">
+          <div className="w-9 h-9 rounded-[var(--radius-row)] bg-accent/10 border border-accent/20 flex items-center justify-center shrink-0">
+            <RotateCcw className="w-4.5 h-4.5 text-accent-text" />
           </div>
-
-          <button
-            type="button"
-            onClick={handleCheckUpdate}
-            disabled={isCheckingUpdate}
-            className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-black rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer shrink-0"
-          >
-            {isCheckingUpdate ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                <span>جارٍ الفحص...</span>
-              </>
-            ) : (
-              <>
-                <RefreshCw className="w-4 h-4" />
-                <span>فحص الآن</span>
-              </>
-            )}
-          </button>
-        </div>
-
-        {updateResult && (
-          <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
-            {updateResult.hasUpdate && updateResult.latestRelease && compareSemver(updateResult.latestRelease.version, updateResult.currentVersion) > 0 ? (
-              <div className="bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-500/30 p-4 rounded-2xl space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-black text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
-                    <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                    يتوفر إصدار أحدث: v{updateResult.latestRelease.version}
-                  </span>
-                  {updateResult.latestRelease.apkSizeFormatted && (
-                    <span className="text-[10px] font-mono text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-900/50 px-2 py-0.5 rounded-md">
-                      {updateResult.latestRelease.apkSizeFormatted}
-                    </span>
-                  )}
-                </div>
-                <p className="text-[11px] text-slate-600 dark:text-slate-300 font-medium whitespace-pre-line line-clamp-3">
-                  {updateResult.latestRelease.body || updateResult.latestRelease.name}
-                </p>
-
-                {/* Progress bar during download */}
-                {isInstalling && installProgress !== null && (
-                  <div className="space-y-1.5 pt-1">
-                    <div className="flex justify-between text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
-                      <span>{installStatus}</span>
-                      <span className="font-mono">{installProgress}%</span>
-                    </div>
-                    <div className="w-full h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
-                      <div
-                        className="h-full bg-emerald-500 transition-all duration-200 rounded-full"
-                        style={{ width: `${installProgress}%` }}
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {installError && (
-                  <div className="flex items-center gap-1.5 text-[10.5px] font-bold text-rose-600 dark:text-rose-400">
-                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                    <span>{installError}</span>
-                  </div>
-                )}
-
-                <div className="flex items-center gap-2 pt-1">
-                  {updateResult.latestRelease.apkDownloadUrl && (
-                    <button
-                      type="button"
-                      disabled={isInstalling}
-                      onClick={async () => {
-                        try {
-                          setIsInstalling(true);
-                          setInstallError(null);
-                          setInstallStatus('جارٍ التنزيل...');
-                          setInstallProgress(0);
-                          const res = await downloadAndInstallAppUpdate(
-                            updateResult.latestRelease!.apkDownloadUrl!,
-                            (p) => {
-                              setInstallProgress(p);
-                              setInstallStatus(`جارٍ التنزيل (${p}%)...`);
-                            }
-                          );
-                          if (!res.success && res.message) {
-                            setInstallError(res.message);
-                          } else {
-                            setInstallStatus('تم التنزيل! جارٍ التثبيت...');
-                          }
-                        } catch (e: any) {
-                          setInstallError('فشل التثبيت التلقائي');
-                        } finally {
-                          setIsInstalling(false);
-                        }
-                      }}
-                      className="flex-1 py-2 px-3 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-black text-xs rounded-xl shadow-sm text-center flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                    >
-                      {isInstalling ? (
-                        <>
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          <span>{installStatus || 'جارٍ التحديث...'}</span>
-                        </>
-                      ) : (
-                        <>
-                          <Download className="w-3.5 h-3.5" />
-                          <span>تثبيت التحديث مباشرة من التطبيق</span>
-                        </>
-                      )}
-                    </button>
-                  )}
-                  <a
-                    href={updateResult.latestRelease.htmlUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="py-2 px-3 bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-200 font-bold text-xs rounded-xl text-center flex items-center gap-1 transition-colors"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    <span>عرض في GitHub</span>
-                  </a>
-                </div>
-              </div>
-            ) : updateResult.error ? (
-              <div className="flex items-center gap-2 text-xs text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/20 p-3 rounded-2xl border border-amber-500/20 font-bold">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{updateResult.error}</span>
-              </div>
-            ) : (
-              <div className="flex items-center gap-2 text-xs text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/20 p-3 rounded-2xl border border-emerald-500/20 font-bold">
-                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-500" />
-                <span>تطبيقك محدث بالكامل بأحدث إصدار متوفر ({updateResult.currentVersion}) على GitHub.</span>
-              </div>
-            )}
+          <div>
+            <h2 className="text-base sm:text-lg font-black text-text-primary">النسخ الاحتياطي واسترداد البيانات</h2>
+            <p className="text-xs text-text-muted font-medium">حفظ واسترجاع السجلات والإعدادات بالكامل في ملف JSON</p>
           </div>
-        )}
-      </div>
-
-      {/* Backup Action Card */}
-      <div className="bg-white dark:bg-[#161d26] rounded-3xl p-5 border border-[#e2e8f0] dark:border-slate-800/80 space-y-4 transition-colors duration-300 shadow-sm">
-        <div className="flex items-center gap-1.5">
-          <Download className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-          <h3 className="text-sm font-black text-slate-800 dark:text-white">إنشاء نسخة احتياطية وتصديرها</h3>
         </div>
-        <p className="text-[10px] text-slate-400 dark:text-slate-500 leading-relaxed font-medium">
-          يتم حفظ جميع سجلات الصيام والصلاة والقرآن والأدعية محلياً على هاتفك. نوصي بتنزيل ملف النسخة الاحتياطية دورياً لحماية سجلاتك المباركة من الضياع عند مسح ذاكرة المتصفح.
-        </p>
+      )}
 
-        <button
-          type="button"
-          onClick={handleExportData}
-          className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold rounded-2xl text-xs flex items-center justify-center gap-2 cursor-pointer transition-colors"
+      <SettingGroupToolbar
+        title="النسخ الاحتياطي والإصدار"
+        countLabel={`${toArabicNumbers(BACKUP_KEYS.length)} خيارات`}
+        allExpanded={allExpanded}
+        onToggleAll={() => setExpanded(setAllExpandedCards(BACKUP_KEYS, !allExpanded))}
+      />
+
+      <div className="space-y-2.5">
+        {/* 1. Export Backup */}
+        <SettingExpandableCard
+          title="إنشاء نسخة احتياطية وتصديرها"
+          settingId="backup:export"
+          valueLabel="تنزيل ملف JSON لجميع سجلاتك"
+          icon={Download}
+          expanded={expanded.export}
+          onExpandedChange={() => setExpanded((prev) => toggleExpandedCard(prev, 'export'))}
+          description="يتم حفظ جميع سجلات الصيام والصلاة والقرآن والأدعية محلياً على هاتفك. نوصي بتنزيل ملف النسخة الاحتياطية دورياً لحماية بياناتك."
         >
-          <Download className="w-4 h-4" />
-          تحميل وتصدير النسخة الاحتياطية المباركة (.json)
-        </button>
+          <div className="space-y-3">
+            <button
+              type="button"
+              onClick={handleExportData}
+              className="w-full min-h-11 py-3 bg-accent hover:bg-accent/90 text-white font-black rounded-[var(--radius-row)] text-xs flex items-center justify-center gap-2 cursor-pointer transition-colors"
+            >
+              <Download className="w-4 h-4" />
+              <span>تحميل وتصدير النسخة الاحتياطية (.json)</span>
+            </button>
 
-        {backupText && (
-          <div className="space-y-2 pt-2">
-            <span className="text-[10px] font-black text-slate-400 dark:text-slate-500 uppercase">نص النسخ المرمز البديل:</span>
-            <textarea
-              readOnly
-              rows={4}
-              value={backupText}
-              onClick={(e) => (e.target as HTMLTextAreaElement).select()}
-              className="w-full bg-slate-50 dark:bg-[#111720] border border-slate-100 dark:border-slate-800 rounded-xl p-3 text-[10px] font-mono text-start"
+            {backupText && (
+              <div className="space-y-2">
+                <span className="text-[11px] font-black text-text-muted block">نص النسخ المرمز البديل:</span>
+                <textarea
+                  readOnly
+                  rows={4}
+                  value={backupText}
+                  onClick={(e) => (e.target as HTMLTextAreaElement).select()}
+                  className="w-full bg-surface-raised border border-line rounded-[var(--radius-row)] p-3 text-[11px] font-mono text-start text-text-primary outline-none"
+                />
+                <span className="text-[11px] text-accent-text font-bold block text-right">
+                  تم تجهيز النص، يمكنك نسخه وحفظه في أي ملف نصي آمن.
+                </span>
+              </div>
+            )}
+          </div>
+        </SettingExpandableCard>
+
+        {/* 2. Import / Restore */}
+        <SettingExpandableCard
+          title="استيراد واسترجاع السجلات السابقة"
+          settingId="backup:import"
+          valueLabel="من ملف JSON أو لصق النص"
+          icon={Upload}
+          iconClassName="bg-gold/10 text-gold-text border-gold/25"
+          expanded={expanded.import}
+          onExpandedChange={() => setExpanded((prev) => toggleExpandedCard(prev, 'import'))}
+          description="لاستعادة بياناتك على جهاز جديد أو متصفح آخر، اختر ملف النسخة الاحتياطية (.json) أو الصق النص المرمز أدناه."
+        >
+          <div className="space-y-3">
+            <input
+              type="file"
+              ref={fileInputRef}
+              accept=".json,application/json"
+              onChange={handleFileSelect}
+              className="hidden"
             />
-            <span className="text-[9px] text-emerald-600 font-bold block text-right">تم نسخ النص تلقائياً، يمكنك نسخه وحفظه في أي ملف نصي آمن.</span>
+
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="w-full min-h-11 py-3 bg-gold/10 hover:bg-gold/15 text-gold-text border border-gold/30 font-black rounded-[var(--radius-row)] text-xs flex items-center justify-center gap-2 cursor-pointer transition-colors"
+            >
+              <FileUp className="w-4 h-4 shrink-0" />
+              <span>اختيار ملف النسخة الاحتياطية (.json) من جهازك</span>
+            </button>
+
+            <div className="flex items-center gap-2">
+              <div className="h-px bg-line flex-1" />
+              <span className="text-[11px] text-text-muted font-bold">أو لصق النص يدوياً</span>
+              <div className="h-px bg-line flex-1" />
+            </div>
+
+            <textarea
+              rows={4}
+              value={importText}
+              onChange={(e) => setImportText(e.target.value)}
+              placeholder="ألصق هنا النص البرمجي الكامل للنسخة الاحتياطية..."
+              className="w-full bg-surface-raised border border-line rounded-[var(--radius-row)] p-3.5 text-xs font-mono text-start text-text-primary outline-none focus:ring-2 focus:ring-accent/40"
+            />
+
+            <button
+              type="button"
+              onClick={() => handleImportData()}
+              className="w-full min-h-11 py-3 bg-gold hover:bg-gold/90 text-white font-black rounded-[var(--radius-row)] text-xs flex items-center justify-center gap-2 cursor-pointer transition-colors"
+            >
+              <Upload className="w-4 h-4" />
+              <span>تأكيد استعادة واستيراد البيانات الآن</span>
+            </button>
+
+            {showImportResult && (
+              <p
+                className={`p-3 rounded-[var(--radius-row)] text-xs font-black text-center border ${
+                  showImportResult.includes('بنجاح')
+                    ? 'bg-accent/10 text-accent-text border-accent/25'
+                    : 'bg-danger/10 text-danger border-danger/25'
+                }`}
+              >
+                {showImportResult}
+              </p>
+            )}
           </div>
-        )}
-      </div>
+        </SettingExpandableCard>
 
-      {/* Import / Restore Card */}
-      <div className="bg-white dark:bg-[#161d26] rounded-3xl p-5 border border-[#e2e8f0] dark:border-slate-800/80 space-y-4 transition-colors duration-300 shadow-sm">
-        <div className="flex items-center gap-1.5">
-          <Upload className="w-4 h-4 text-amber-500" />
-          <h3 className="text-sm font-black text-slate-800 dark:text-white">استيراد واسترجاع السجلات السابقة</h3>
-        </div>
-        <p className="text-[10px] text-slate-400 dark:text-slate-500 leading-relaxed font-medium">
-          لاستعادة بياناتك على جهاز جديد أو متصفح آخر، يمكنك اختيار ملف النسخة الاحتياطية (.json) مباشرة من جهازك أو لصق النص المرمز في الحقل أدناه:
-        </p>
-
-        <input
-          type="file"
-          ref={fileInputRef}
-          accept=".json,application/json"
-          onChange={handleFileSelect}
-          className="hidden"
+        {/* 3. Installed Version Info */}
+        <SettingExpandableCard
+          title="معلومات الإصدار المثبت"
+          settingId="backup:version"
+          valueLabel={`v${CURRENT_RELEASE.version} · بناء ${toArabicNumbers(CURRENT_RELEASE.buildNumber)}`}
+          icon={Info}
+          iconClassName="bg-surface-raised text-text-muted border-line"
+          expanded={expanded.version}
+          onExpandedChange={() => setExpanded((prev) => toggleExpandedCard(prev, 'version'))}
+          description="فحص التحديثات الجديدة وسجل الإصدارات متاح دائماً من صفحة تفاصيل الإصدار في مركز الإعدادات."
         />
-
-        <button
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          className="w-full py-3 bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 font-extrabold rounded-2xl text-xs flex items-center justify-center gap-2 cursor-pointer transition-colors"
-        >
-          <FileUp className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-          اختيار ملف النسخة الاحتياطية (.json) من جهازك
-        </button>
-
-        <div className="flex items-center gap-2 my-2">
-          <div className="h-px bg-slate-200 dark:bg-slate-800 flex-1" />
-          <span className="text-[10px] text-slate-400 font-bold">أو لصق النص يدوياً</span>
-          <div className="h-px bg-slate-200 dark:bg-slate-800 flex-1" />
-        </div>
-
-        <textarea
-          rows={4}
-          value={importText}
-          onChange={(e) => setImportText(e.target.value)}
-          placeholder="ألصق هنا النص البرمجي الكامل للنسخة الاحتياطية..."
-          className="w-full bg-slate-50 dark:bg-[#111720] border border-[#e2e8f0]/80 dark:border-slate-800 rounded-2xl p-4 text-[10px] font-mono text-start outline-hidden focus:ring-2 focus:ring-indigo-500"
-        />
-
-        <button
-          type="button"
-          onClick={() => handleImportData()}
-          className="w-full py-3 bg-amber-500 hover:bg-amber-600 text-white font-extrabold rounded-2xl text-xs flex items-center justify-center gap-2 cursor-pointer transition-colors"
-        >
-          <Upload className="w-4 h-4" />
-          تأكيد استعادة واستيراد البيانات الآن
-        </button>
-
-        {showImportResult && (
-          <p className={`p-3 rounded-xl text-xs font-black text-center ${showImportResult.includes('بنجاح') ? 'bg-emerald-50 dark:bg-emerald-950/20 text-emerald-600 dark:text-emerald-450 border border-emerald-500/20' : 'bg-rose-50 dark:bg-rose-950/20 text-rose-500 border border-rose-500/20'}`}>
-            {showImportResult}
-          </p>
-        )}
       </div>
     </div>
   );

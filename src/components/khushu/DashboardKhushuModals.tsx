@@ -18,6 +18,7 @@ export interface DashboardKhushuModalsProps {
   khushuDuration: number;
   khushuRemainingSeconds: number;
   hasKhushuPermission: boolean;
+  pendingManualRestore?: boolean;
   khushuSettings: KhushuSettings;
   updateKhushuSettings: (newSettings: Partial<KhushuSettings>) => void;
   activateKhushu: (durationMinutes?: number, modeOverride?: KhushuModeType) => Promise<boolean>;
@@ -38,6 +39,7 @@ export const DashboardKhushuModals: React.FC<DashboardKhushuModalsProps> = ({
   khushuDuration,
   khushuRemainingSeconds,
   hasKhushuPermission,
+  pendingManualRestore = false,
   khushuSettings,
   updateKhushuSettings,
   activateKhushu,
@@ -60,6 +62,7 @@ export const DashboardKhushuModals: React.FC<DashboardKhushuModalsProps> = ({
         currentDuration={khushuDuration}
         remainingSeconds={khushuRemainingSeconds}
         hasPermission={hasKhushuPermission}
+        pendingManualRestore={pendingManualRestore}
         settings={khushuSettings}
         onUpdateSettings={updateKhushuSettings}
         onActivate={activateKhushu}

@@ -158,18 +158,18 @@ export const PrayerHeatmapStats: React.FC<PrayerHeatmapStatsProps> = ({
   }, [selectedDayStr, prayerLogs, voluntaryPrayerLogs]);
 
   return (
-    <div className="bg-white dark:bg-[#161d26] rounded-3xl p-5 border border-slate-200/90 dark:border-slate-800/80 shadow-md space-y-5 text-right font-sans transition-all">
+    <div className="bg-surface-card rounded-[var(--radius-card)] p-5 border border-line shadow-xs space-y-5 text-right font-sans transition-all">
       {/* Header Bar */}
-      <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-        <div className="flex items-center gap-2.5">
-          <div className="w-10 h-10 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold shadow-2xs">
+      <div className="flex items-center justify-between border-b border-line pb-3 gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-10 h-10 rounded-[var(--radius-row)] bg-accent/15 text-accent-text flex items-center justify-center font-bold shrink-0">
             <BarChart3 className="w-5 h-5" />
           </div>
-          <div>
-            <h3 className="text-base font-black text-slate-800 dark:text-white flex items-center gap-2">
-              <span>تقويم إحصائيات الصلاة (Heatmap)</span>
+          <div className="min-w-0">
+            <h3 className="text-sm sm:text-base font-black text-text-primary truncate">
+              تقويم إحصائيات الصلاة
             </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-[11px] text-text-muted font-semibold">
               تابع التزامك اليومي بالصلوات الخمس ونسب الإنجاز الشهرية
             </p>
           </div>
@@ -180,7 +180,7 @@ export const PrayerHeatmapStats: React.FC<PrayerHeatmapStatsProps> = ({
             type="button"
             onClick={onClose}
             aria-label="إغلاق إحصائيات الصلاة"
-            className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-700 dark:text-slate-400 flex items-center justify-center transition-colors cursor-pointer"
+            className="w-9 h-9 rounded-[var(--radius-row)] bg-surface-raised border border-line text-text-muted hover:text-text-primary flex items-center justify-center transition-colors cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -188,28 +188,28 @@ export const PrayerHeatmapStats: React.FC<PrayerHeatmapStatsProps> = ({
       </div>
 
       {/* Month Navigation Control */}
-      <div className="flex items-center justify-between bg-slate-50 dark:bg-slate-900/60 p-2.5 rounded-2xl border border-slate-200/60 dark:border-slate-800">
+      <div className="flex items-center justify-between bg-surface-raised p-2 rounded-[var(--radius-row)] border border-line gap-2">
         <button
           type="button"
           onClick={handlePrevMonth}
-          className="p-1.5 rounded-xl bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer border border-slate-200/50 dark:border-slate-700 flex items-center gap-1 text-xs font-bold"
+          className="py-1.5 px-2.5 min-h-[36px] rounded-lg bg-surface-card text-text-primary hover:bg-surface-page transition-colors cursor-pointer border border-line flex items-center gap-1 text-xs font-bold whitespace-nowrap"
         >
-          <ChevronRight className="w-4 h-4" />
+          <ChevronRight className="w-4 h-4 shrink-0" />
           <span>الشهر السابق</span>
         </button>
 
-        <div className="flex items-center gap-2 text-sm font-black text-slate-800 dark:text-slate-100">
-          <CalendarIcon className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+        <div className="flex items-center gap-1.5 text-xs sm:text-sm font-black text-text-primary">
+          <CalendarIcon className="w-4 h-4 text-accent-text shrink-0" />
           <span>{ARABIC_MONTH_NAMES[month]} {toArabicNumbers(year)}</span>
         </div>
 
         <button
           type="button"
           onClick={handleNextMonth}
-          className="p-1.5 rounded-xl bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer border border-slate-200/50 dark:border-slate-700 flex items-center gap-1 text-xs font-bold"
+          className="py-1.5 px-2.5 min-h-[36px] rounded-lg bg-surface-card text-text-primary hover:bg-surface-page transition-colors cursor-pointer border border-line flex items-center gap-1 text-xs font-bold whitespace-nowrap"
         >
           <span>الشهر التالي</span>
-          <ChevronLeft className="w-4 h-4" />
+          <ChevronLeft className="w-4 h-4 shrink-0" />
         </button>
       </div>
 

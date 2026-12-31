@@ -16,22 +16,22 @@ export const SearchDiscoverySection: React.FC<SearchDiscoverySectionProps> = ({
   onSelectCategoryExplore,
 }) => {
   return (
-    <div className="space-y-5 py-2">
+    <div className="space-y-5 py-1">
       {/* 1. Recent Searches */}
       {recentSearches.length > 0 && (
         <div className="space-y-2">
-          <div className="flex items-center justify-between text-xs font-black text-slate-500 dark:text-slate-400">
+          <div className="flex items-center justify-between text-xs font-black text-text-muted">
             <div className="flex items-center gap-1.5">
-              <History className="w-4 h-4 text-emerald-500" aria-hidden="true" />
+              <History className="w-4 h-4 text-accent-text shrink-0" aria-hidden="true" />
               <span>عمليات البحث الأخيرة</span>
             </div>
             <button
               type="button"
               onClick={onClearRecentSearches}
-              className="text-[10px] text-rose-500 hover:text-rose-600 flex items-center gap-1 font-extrabold cursor-pointer"
+              className="text-[11px] text-danger hover:underline flex items-center gap-1 font-bold cursor-pointer"
               aria-label="مسح سجل البحث الأخير بالكامل"
             >
-              <Trash2 className="w-3 h-3" />
+              <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
               <span>مسح السجل</span>
             </button>
           </div>
@@ -42,10 +42,10 @@ export const SearchDiscoverySection: React.FC<SearchDiscoverySectionProps> = ({
                 key={idx}
                 type="button"
                 onClick={() => onSelectTerm(term)}
-                className="px-3 py-1.5 bg-slate-100 dark:bg-slate-800/80 hover:bg-slate-200 dark:hover:bg-slate-700/80 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/60 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 active:scale-95"
+                className="min-h-9 px-3 py-1.5 bg-surface-raised hover:bg-surface-page text-text-primary border border-line rounded-[var(--radius-row)] text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5"
                 aria-label={`البحث عن: ${term}`}
               >
-                <History className="w-3 h-3 text-slate-400" aria-hidden="true" />
+                <History className="w-3 h-3 text-text-muted shrink-0" aria-hidden="true" />
                 <span>{term}</span>
               </button>
             ))}
@@ -55,8 +55,8 @@ export const SearchDiscoverySection: React.FC<SearchDiscoverySectionProps> = ({
 
       {/* 2. Popular Quick Suggestions */}
       <div className="space-y-2">
-        <div className="flex items-center gap-2 text-xs font-black text-slate-500 dark:text-slate-400">
-          <Zap className="w-4 h-4 text-amber-500 fill-current" aria-hidden="true" />
+        <div className="flex items-center gap-2 text-xs font-black text-text-muted">
+          <Zap className="w-4 h-4 text-gold-text shrink-0" aria-hidden="true" />
           <span>مقترحات البحث السريع الشائعة</span>
         </div>
 
@@ -66,10 +66,10 @@ export const SearchDiscoverySection: React.FC<SearchDiscoverySectionProps> = ({
               key={idx}
               type="button"
               onClick={() => onSelectTerm(sug)}
-              className="px-3 py-1.5 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 border border-emerald-500/20 rounded-xl text-xs font-extrabold transition-all cursor-pointer flex items-center gap-1.5 active:scale-95"
+              className="min-h-9 px-3 py-1.5 bg-accent/10 hover:bg-accent/15 text-accent-text border border-accent/25 rounded-[var(--radius-row)] text-xs font-black transition-colors cursor-pointer flex items-center gap-1.5"
               aria-label={`اقتراح سريع: ${sug}`}
             >
-              <Search className="w-3 h-3 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+              <Search className="w-3 h-3 shrink-0" aria-hidden="true" />
               <span>{sug}</span>
             </button>
           ))}
@@ -78,23 +78,23 @@ export const SearchDiscoverySection: React.FC<SearchDiscoverySectionProps> = ({
 
       {/* 3. Explore App Highlights Grid */}
       <div className="space-y-2">
-        <div className="flex items-center gap-2 text-xs font-black text-slate-500 dark:text-slate-400">
-          <Sparkles className="w-4 h-4 text-indigo-500" aria-hidden="true" />
+        <div className="flex items-center gap-2 text-xs font-black text-text-muted">
+          <Sparkles className="w-4 h-4 text-info shrink-0" aria-hidden="true" />
           <span>استكشف محتويات التطبيق الشاملة</span>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 text-start">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-right">
           <button
             type="button"
             onClick={() => onSelectCategoryExplore('quran', 'سورة')}
-            className="p-3 bg-slate-50 dark:bg-slate-800/50 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 border border-slate-200 dark:border-slate-700/50 rounded-2xl transition-all cursor-pointer"
+            className="min-h-11 p-3.5 bg-surface-raised hover:bg-surface-page border border-line rounded-[var(--radius-row)] transition-colors cursor-pointer text-right"
             aria-label="استكشاف سور وآيات القرآن الكريم"
           >
-            <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-black text-xs">
-              <BookOpen className="w-4 h-4" aria-hidden="true" />
+            <div className="flex items-center gap-2 text-gold-text font-black text-xs">
+              <BookOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>القرآن الكريم (١١٤ سورة)</span>
             </div>
-            <p className="text-[10px] text-slate-500 dark:text-slate-400 font-bold mt-1">
+            <p className="text-[11px] text-text-muted font-semibold mt-1">
               بحث في أسماء السور والآيات والمقاطع
             </p>
           </button>
@@ -102,14 +102,14 @@ export const SearchDiscoverySection: React.FC<SearchDiscoverySectionProps> = ({
           <button
             type="button"
             onClick={() => onSelectCategoryExplore('adhkar', 'أذكار')}
-            className="p-3 bg-slate-50 dark:bg-slate-800/50 hover:bg-indigo-50 dark:hover:bg-indigo-950/30 border border-slate-200 dark:border-slate-700/50 rounded-2xl transition-all cursor-pointer"
+            className="min-h-11 p-3.5 bg-surface-raised hover:bg-surface-page border border-line rounded-[var(--radius-row)] transition-colors cursor-pointer text-right"
             aria-label="استكشاف الأذكار والأدعية النبوية"
           >
-            <div className="flex items-center gap-2 text-indigo-600 dark:text-indigo-400 font-black text-xs">
-              <Sparkles className="w-4 h-4" aria-hidden="true" />
+            <div className="flex items-center gap-2 text-info font-black text-xs">
+              <Sparkles className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>الأذكار والأدعية (١٧٦+)</span>
             </div>
-            <p className="text-[10px] text-slate-500 dark:text-slate-400 font-bold mt-1">
+            <p className="text-[11px] text-text-muted font-semibold mt-1">
               أذكار الصباح، المساء، النوم، والأدعية
             </p>
           </button>
@@ -117,14 +117,14 @@ export const SearchDiscoverySection: React.FC<SearchDiscoverySectionProps> = ({
           <button
             type="button"
             onClick={() => onSelectCategoryExplore('prayers', 'صلاة')}
-            className="p-3 bg-slate-50 dark:bg-slate-800/50 hover:bg-amber-50 dark:hover:bg-amber-950/30 border border-slate-200 dark:border-slate-700/50 rounded-2xl transition-all cursor-pointer"
+            className="min-h-11 p-3.5 bg-surface-raised hover:bg-surface-page border border-line rounded-[var(--radius-row)] transition-colors cursor-pointer text-right"
             aria-label="استكشاف الصلوات والسنن والنوافل"
           >
-            <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400 font-black text-xs">
-              <Clock className="w-4 h-4" aria-hidden="true" />
+            <div className="flex items-center gap-2 text-accent-text font-black text-xs">
+              <Clock className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>الصلوات والسنن</span>
             </div>
-            <p className="text-[10px] text-slate-500 dark:text-slate-400 font-bold mt-1">
+            <p className="text-[11px] text-text-muted font-semibold mt-1">
               الفرائض، الضحى، قيام الليل، والوتر
             </p>
           </button>
@@ -132,14 +132,14 @@ export const SearchDiscoverySection: React.FC<SearchDiscoverySectionProps> = ({
           <button
             type="button"
             onClick={() => onSelectCategoryExplore('events', 'صيام')}
-            className="p-3 bg-slate-50 dark:bg-slate-800/50 hover:bg-cyan-50 dark:hover:bg-cyan-950/30 border border-slate-200 dark:border-slate-700/50 rounded-2xl transition-all cursor-pointer"
+            className="min-h-11 p-3.5 bg-surface-raised hover:bg-surface-page border border-line rounded-[var(--radius-row)] transition-colors cursor-pointer text-right"
             aria-label="استكشاف مواسم الصيام والتقويم الهجري"
           >
-            <div className="flex items-center gap-2 text-cyan-600 dark:text-cyan-400 font-black text-xs">
-              <Moon className="w-4 h-4" aria-hidden="true" />
+            <div className="flex items-center gap-2 text-accent-text font-black text-xs">
+              <Moon className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>الصيام والتقويم</span>
             </div>
-            <p className="text-[10px] text-slate-500 dark:text-slate-400 font-bold mt-1">
+            <p className="text-[11px] text-text-muted font-semibold mt-1">
               الأيام البيض، الإثنين والخميس، وعاشوراء
             </p>
           </button>

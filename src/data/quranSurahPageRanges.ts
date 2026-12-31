@@ -135,6 +135,10 @@ export const SURAH_PAGE_RANGES: SurahPageRange[] = [
  */
 export function getSurahForPage(page: number): string {
   const normalizedPage = Math.max(1, Math.min(604, page));
+  const startingHere = SURAH_PAGE_RANGES.find(
+    (s) => s.startPage === normalizedPage
+  );
+  if (startingHere) return startingHere.name;
   const found = SURAH_PAGE_RANGES.find(
     (s) => normalizedPage >= s.startPage && normalizedPage <= s.endPage
   );

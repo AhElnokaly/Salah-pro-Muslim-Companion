@@ -343,7 +343,7 @@ export function getMoonPhaseDetails(day: number): MoonPhaseDetails {
       enName: 'New Moon',
       illumination: 2,
       age: day,
-      icon: '🌑',
+      icon: 'new_moon',
       desc: 'بداية الشهر الهجري وولادة الهلال الجديد. يقع القمر بين الأرض والشمس.',
       fastingNote: 'استحباب تحري الهلال وسنة الدعاء عند رؤيته.'
     };
@@ -353,7 +353,7 @@ export function getMoonPhaseDetails(day: number): MoonPhaseDetails {
       enName: 'Waxing Crescent',
       illumination: Math.round((day / 15) * 50),
       age: day,
-      icon: '🌒',
+      icon: 'waxing_crescent',
       desc: 'يظهر قوس نحيل من الضوء الفضي في جهة الغرب بعد غروب الشمس.',
       fastingNote: 'بداية الشهر المبارك وأوقات الدعاء والابتهال.'
     };
@@ -363,7 +363,7 @@ export function getMoonPhaseDetails(day: number): MoonPhaseDetails {
       enName: 'First Quarter',
       illumination: 50,
       age: day,
-      icon: '🌓',
+      icon: 'first_quarter',
       desc: 'نصف القمر مضيء بحجم دقيق يمتد في سماء المساء.',
       fastingNote: 'اقتراب الانتصاف الهجري والاستعداد للعبادات.'
     };
@@ -373,7 +373,7 @@ export function getMoonPhaseDetails(day: number): MoonPhaseDetails {
       enName: 'Waxing Gibbous',
       illumination: Math.round(50 + ((day - 7) / 7) * 45),
       age: day,
-      icon: '🌔',
+      icon: 'waxing_gibbous',
       desc: 'اكتمل معظم وجه القمر بالضوء الباهر مع اقتراب ليلة البدر.',
       fastingNote: 'استحباب الاستعداد لصيام أيام البيض (١٣، ١٤، ١٥).'
     };
@@ -383,9 +383,9 @@ export function getMoonPhaseDetails(day: number): MoonPhaseDetails {
       enName: 'Full Moon',
       illumination: 100,
       age: day,
-      icon: '🌕',
+      icon: 'full_moon',
       desc: 'يكتمل نور القمر تماماً في كبد السماء ليلتي ١٤ و١٥.',
-      fastingNote: '✨ صيام أيام البيض مستحب مؤكد (١٣ - ١٤ - ١٥ من الشهر الهجري).'
+      fastingNote: 'صيام أيام البيض مستحب مؤكد (١٣ - ١٤ - ١٥ من الشهر الهجري).'
     };
   } else if (day >= 16 && day <= 19) {
     return {
@@ -393,7 +393,7 @@ export function getMoonPhaseDetails(day: number): MoonPhaseDetails {
       enName: 'Waning Gibbous',
       illumination: Math.round(95 - ((day - 15) / 7) * 45),
       age: day,
-      icon: '🌖',
+      icon: 'waning_gibbous',
       desc: 'يبدأ جانب من الضوء ينحسر تدريجياً بعد ليلة البدر.',
       fastingNote: 'فرصة للاستمرار في النوافل واستغلال بركة الشهر.'
     };
@@ -403,7 +403,7 @@ export function getMoonPhaseDetails(day: number): MoonPhaseDetails {
       enName: 'Third Quarter',
       illumination: 50,
       age: day,
-      icon: '🌗',
+      icon: 'last_quarter',
       desc: 'يضيء النصف الآخر من القمر ويشرق في وقت متأخر من الليل.',
       fastingNote: 'أوقات قيام الليل ومناجاة السحر تحت ضياء السحر.'
     };
@@ -413,7 +413,7 @@ export function getMoonPhaseDetails(day: number): MoonPhaseDetails {
       enName: 'Waning Crescent',
       illumination: Math.max(3, Math.round(50 - ((day - 22) / 7) * 45)),
       age: day,
-      icon: '🌘',
+      icon: 'waning_crescent',
       desc: 'قوس دقيق كالعرجون القديم يظهر قبل شروق الشمس بالفجر.',
       fastingNote: 'قرب نهاية الشهر واستحضار إحياء ختامه بالاستغفار.'
     };

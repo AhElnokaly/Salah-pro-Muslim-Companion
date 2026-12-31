@@ -55,7 +55,7 @@ export function useAdhanAudioLogic({ audioVolume }: UseAdhanAudioLogicProps) {
     getAudioStorageStats().then(setStorageStats).catch(console.error);
   };
 
-  useEffect(() => {
+  const refreshCustomAudios = () => {
     getCustomAudios()
       .then((tracks) => {
         setCustomMuezzins(tracks as MuezzinOption[]);
@@ -63,7 +63,16 @@ export function useAdhanAudioLogic({ audioVolume }: UseAdhanAudioLogicProps) {
       .catch((err) => {
         console.error('Failed to load custom muezzins in Settings:', err);
       });
+  };
+
+  useEffect(() => {
+    refreshCustomAudios();
     refreshStorageData();
+    const onCustomChanged = () => refreshCustomAudios();
+    window.addEventListener('hemmaty-custom-audios-changed', onCustomChanged);
+    return () => {
+      window.removeEventListener('hemmaty-custom-audios-changed', onCustomChanged);
+    };
   }, []);
 
   // Update volume on audioRef when audioVolume changes
@@ -128,7 +137,7 @@ export function useAdhanAudioLogic({ audioVolume }: UseAdhanAudioLogicProps) {
     try {
       const toDownload = defaultMuezzins.filter((m) => !downloadedTrackIds.has(m.id));
       if (toDownload.length === 0) {
-        setAudioSuccessMessage('جميع الأذانات الأساسية محفوظة أوفلاين بالفعل! ⚡');
+        setAudioSuccessMessage('جميع الأذانات الأساسية محفوظة أوفلاين بالفعل.');
         setIsBulkDownloading(false);
         return;
       }
@@ -144,7 +153,7 @@ export function useAdhanAudioLogic({ audioVolume }: UseAdhanAudioLogicProps) {
         setBulkProgress({ current: i + 1, total: toDownload.length });
       }
       refreshStorageData();
-      setAudioSuccessMessage(`تم تحميل وتخزين ${downloadedCount} صوت أذان بنجاح للعمل أوفلاين! ⚡`);
+      setAudioSuccessMessage(`تم تحميل وتخزين ${downloadedCount} صوت أذان بنجاح للعمل أوفلاين.`);
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : 'خطأ في الاتصال';
       setAudioError('حدث خطأ أثناء التحميل: ' + errMsg);
@@ -255,7 +264,7 @@ export function useAdhanAudioLogic({ audioVolume }: UseAdhanAudioLogicProps) {
 
           console.warn('Audio play error:', e);
           if (e.name === 'NotAllowedError') {
-            setAudioError('⚠️ يرجى الضغط على زر التشغيل ▶ لبدء الصوت (بسبب قيود التشغيل التلقائي بالمتصفح).');
+            setAudioError('يرجى الضغط على زر التشغيل لبدء الصوت (بسبب قيود التشغيل التلقائي بالمتصفح).');
           } else if (!isFallback) {
             const fallbackUrl = isFajr ? LOCAL_FALLBACK_AUDIO.fajr : LOCAL_FALLBACK_AUDIO.general;
             playAudioTrack(fallbackUrl, true);
@@ -318,6 +327,8 @@ export function useAdhanAudioLogic({ audioVolume }: UseAdhanAudioLogicProps) {
 
   return {
     muezzins,
+    customMuezzins,
+    refreshCustomAudios,
     playingAudio,
     audioIsPlaying,
     audioCurrentTime,

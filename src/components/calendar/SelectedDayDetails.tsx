@@ -4,20 +4,66 @@
  */
 
 import React from 'react';
-import { Plus, Minus } from 'lucide-react';
-import { AppSettings } from '../../types';
-import { 
-  toArabicNumbers, 
-  getHijriDate, 
-  formatGregorianFullDateArabic 
+import {
+  AlertTriangle,
+  Calendar,
+  ChevronLeft,
+  Minus,
+  Moon,
+  Plus,
+  Sparkles,
+  Star,
+} from 'lucide-react';
+import type {
+  AppSettings,
+  FastingLog,
+  PendingQadaPrayer,
+  PrayerLog,
+  QuranKhatma,
+  QuranSession,
+  RamadanQadaTracker,
+  VoluntaryPrayerLog,
+} from '../../types';
+import {
+  formatGregorianFullDateArabic,
+  getHijriDate,
+  toArabicNumbers,
 } from '../../utils/hijri';
 import { getMoonPhaseInfo } from '../../utils/moonPhases';
-import { getIslamicOccasion, isForbiddenFastDay, getFastingRecommendation } from './calendarHelpers';
+import { formatDateKey } from '../../utils/prayerDayBoundary';
+import {
+  getFastingRecommendation,
+  getIslamicOccasion,
+  isForbiddenFastDay,
+} from './calendarHelpers';
+import DayWorshipSection from './DayWorshipSection';
+
+const EMOJI_STRIP_RE = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu;
+
+function stripEmoji(text: string): string {
+  return text.replace(EMOJI_STRIP_RE, '').replace(/\s+/g, ' ').trim();
+}
 
 interface SelectedDayDetailsProps {
   selectedDate: Date;
   settings: AppSettings;
   setSettings: React.Dispatch<React.SetStateAction<AppSettings>>;
+  prayerLogs?: Record<string, Record<string, PrayerLog>>;
+  setPrayerLogs?: React.Dispatch<React.SetStateAction<Record<string, Record<string, PrayerLog>>>>;
+  pendingQadaPrayers?: PendingQadaPrayer[];
+  setPendingQadaPrayers?: React.Dispatch<React.SetStateAction<PendingQadaPrayer[]>>;
+  voluntaryPrayerLogs?: VoluntaryPrayerLog[];
+  setVoluntaryPrayerLogs?: React.Dispatch<React.SetStateAction<VoluntaryPrayerLog[]>>;
+  fastingLogs?: Record<string, FastingLog>;
+  setFastingLogs?: React.Dispatch<React.SetStateAction<Record<string, FastingLog>>>;
+  ramadanQada?: RamadanQadaTracker;
+  setRamadanQada?: React.Dispatch<React.SetStateAction<RamadanQadaTracker>>;
+  dhikrLogs?: Record<string, Record<string, number>>;
+  setDhikrLogs?: React.Dispatch<React.SetStateAction<Record<string, Record<string, number>>>>;
+  quranSessions?: QuranSession[];
+  setQuranSessions?: React.Dispatch<React.SetStateAction<QuranSession[]>>;
+  khatmat?: QuranKhatma[];
+  setKhatmat?: React.Dispatch<React.SetStateAction<QuranKhatma[]>>;
   onNavigateTab?: (tab: string) => void;
 }
 
@@ -25,10 +71,28 @@ export default function SelectedDayDetails({
   selectedDate,
   settings,
   setSettings,
-  onNavigateTab
+  prayerLogs = {},
+  setPrayerLogs,
+  pendingQadaPrayers = [],
+  setPendingQadaPrayers,
+  voluntaryPrayerLogs = [],
+  setVoluntaryPrayerLogs,
+  fastingLogs = {},
+  setFastingLogs,
+  ramadanQada = { daysOwed: 0, daysCompleted: 0, trackMode: 'fasting', fidyaTarget: 0, fidyaCompleted: 0 },
+  setRamadanQada,
+  dhikrLogs = {},
+  setDhikrLogs,
+  quranSessions = [],
+  setQuranSessions,
+  khatmat = [],
+  setKhatmat,
+  onNavigateTab,
 }: SelectedDayDetailsProps) {
+  const dateKey = formatDateKey(selectedDate);
   const selectedHijri = getHijriDate(selectedDate, settings.hijriOffset);
-  const selectedOccasion = getIslamicOccasion(selectedHijri.day, selectedHijri.month);
+  const rawOccasion = getIslamicOccasion(selectedHijri.day, selectedHijri.month);
+  const selectedOccasion = rawOccasion ? stripEmoji(rawOccasion) : null;
   const isSelectedForbidden = isForbiddenFastDay(selectedHijri.day, selectedHijri.month);
   const fastingRecommendation = getFastingRecommendation(
     selectedDate,
@@ -36,97 +100,108 @@ export default function SelectedDayDetails({
     selectedHijri.month,
     selectedHijri.monthName
   );
+  const moonInfo = getMoonPhaseInfo(selectedHijri.day);
 
   const handleDecreaseOffset = () => {
-    setSettings(prev => ({ ...prev, hijriOffset: Math.max(-2, prev.hijriOffset - 1) }));
+    setSettings((prev) => ({ ...prev, hijriOffset: Math.max(-2, prev.hijriOffset - 1) }));
   };
 
   const handleIncreaseOffset = () => {
-    setSettings(prev => ({ ...prev, hijriOffset: Math.min(2, prev.hijriOffset + 1) }));
+    setSettings((prev) => ({ ...prev, hijriOffset: Math.min(2, prev.hijriOffset + 1) }));
   };
 
   return (
-    <div className="bg-slate-50 dark:bg-[#161d26]/40 rounded-3xl p-4 border border-[#e2e8f0]/60 dark:border-slate-800/60 text-right space-y-3.5">
-      <div className="flex items-center justify-between border-b border-slate-200/40 dark:border-slate-800/30 pb-2">
-        <span className="text-[10px] font-black text-slate-400 dark:text-slate-500">تفاصيل اليوم المحدّد</span>
-        <span className="text-[9px] font-mono bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-400 px-2 py-0.5 rounded-md font-bold">
+    <section
+      id="selected-day-details"
+      className="bg-surface-card rounded-[var(--radius-card)] p-4 border border-line text-right space-y-4 min-w-0"
+    >
+      {/* Header */}
+      <div className="flex items-center justify-between gap-2 border-b border-line pb-3 flex-wrap">
+        <span className="text-xs font-bold text-text-secondary">تفاصيل اليوم المحدد</span>
+        <span className="text-xs font-semibold text-accent-text tabular-nums">
           {formatGregorianFullDateArabic(selectedDate)}
         </span>
       </div>
 
+      {/* Hijri Date & Contextual Info */}
       <div className="space-y-3">
-        {/* Hijri Date block */}
-        <div className="flex items-start gap-2.5">
-          <span className="text-base bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 p-1.5 rounded-xl block">📅</span>
-          <div className="space-y-0.5">
-            <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 block">التاريخ الهجري</span>
-            <span className="text-xs font-black text-slate-800 dark:text-white block">
-              {toArabicNumbers(selectedHijri.day)} {selectedHijri.monthName} {toArabicNumbers(selectedHijri.year)} هـ
+        <div className="flex items-start gap-2.5 min-w-0">
+          <span className="w-9 h-9 rounded-[var(--radius-row)] bg-surface-raised border border-line text-accent-text flex items-center justify-center shrink-0">
+            <Calendar className="w-4 h-4" />
+          </span>
+          <div className="min-w-0 space-y-0.5">
+            <span className="text-[13px] font-semibold text-text-muted block">التاريخ الهجري</span>
+            <span className="text-sm font-bold text-text-primary block">
+              {toArabicNumbers(selectedHijri.day)} {selectedHijri.monthName}{' '}
+              {toArabicNumbers(selectedHijri.year)} هـ
             </span>
           </div>
         </div>
 
-        {/* Moon Phase Block for Selected Day */}
-        {(() => {
-          const moonInfo = getMoonPhaseInfo(selectedHijri.day);
-          return (
-            <div className="p-3 bg-indigo-500/5 border border-indigo-500/10 rounded-2xl flex items-start justify-between gap-2.5">
-              <div className="flex items-start gap-2.5">
-                <span className="text-xl leading-none">{moonInfo.icon}</span>
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-black text-indigo-600 dark:text-indigo-400">
-                      طور القمر: {moonInfo.name}
-                    </span>
-                    <span className="text-[9px] bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 px-1.5 py-0.5 rounded-full font-bold">
-                      إضاءة {toArabicNumbers(moonInfo.illumination)}%
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-slate-600 dark:text-slate-300 font-medium leading-relaxed">
-                    {moonInfo.desc}
-                  </p>
-                </div>
+        {/* Moon Phase Block */}
+        <div className="p-3 rounded-[var(--radius-row)] bg-surface-raised border border-line flex items-start justify-between gap-2 flex-wrap">
+          <div className="flex items-start gap-2.5 min-w-0 flex-1">
+            <span className="w-8 h-8 rounded-[var(--radius-row)] bg-surface-card border border-line text-gold-text flex items-center justify-center shrink-0">
+              <Moon className="w-4 h-4" />
+            </span>
+            <div className="min-w-0 space-y-1">
+              <div className="flex items-center gap-1.5 flex-wrap text-xs">
+                <span className="font-bold text-text-primary">
+                  طور القمر: {moonInfo.name}
+                </span>
+                <span className="text-text-muted" aria-hidden="true">·</span>
+                <span className="text-[13px] font-semibold text-text-secondary tabular-nums">
+                  إضاءة {toArabicNumbers(moonInfo.illumination)}%
+                </span>
               </div>
-              {onNavigateTab && (
-                <button
-                  type="button"
-                  onClick={() => onNavigateTab('moon')}
-                  className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline shrink-0 flex items-center gap-0.5 mt-0.5 cursor-pointer"
-                >
-                  <span>أطوار القمر</span>
-                  <span>←</span>
-                </button>
-              )}
+              <p className="text-xs text-text-secondary leading-relaxed">
+                {moonInfo.desc}
+              </p>
             </div>
-          );
-        })()}
+          </div>
 
-        {/* Islamic Occasion block if exists */}
+          {onNavigateTab && (
+            <button
+              type="button"
+              onClick={() => onNavigateTab('moon')}
+              className="min-h-11 px-2.5 rounded-[var(--radius-row)] text-xs font-bold text-accent-text hover:underline shrink-0 flex items-center gap-1 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
+            >
+              <span>أطوار القمر</span>
+              <ChevronLeft className="w-3.5 h-3.5 shrink-0" />
+            </button>
+          )}
+        </div>
+
+        {/* Islamic Occasion */}
         {selectedOccasion && (
-          <div className="p-3 bg-emerald-500/5 border border-emerald-500/10 rounded-2xl flex items-start gap-2.5">
-            <span className="text-base">✨</span>
-            <div className="space-y-1">
-              <span className="text-[10px] font-black text-emerald-600 dark:text-emerald-400 block">مناسبة مباركة</span>
-              <p className="text-xs font-black text-slate-800 dark:text-white leading-relaxed">{selectedOccasion}</p>
+          <div className="p-3 rounded-[var(--radius-row)] bg-surface-raised border border-line flex items-start gap-2.5">
+            <Sparkles className="w-4 h-4 text-accent-text shrink-0 mt-0.5" />
+            <div className="min-w-0 space-y-0.5">
+              <span className="text-[13px] font-bold text-accent-text block">مناسبة مباركة</span>
+              <p className="text-xs font-bold text-text-primary leading-relaxed">
+                {selectedOccasion}
+              </p>
             </div>
           </div>
         )}
 
-        {/* Fasting recommendation block */}
+        {/* Fasting Recommendation / Prohibition */}
         {fastingRecommendation && (
-          <div className={`p-3 rounded-2xl border flex items-start gap-2.5 ${
-            isSelectedForbidden
-              ? 'bg-rose-500/5 border-rose-500/10'
-              : 'bg-amber-500/5 border-amber-500/10'
-          }`}>
-            <span className="text-base">{isSelectedForbidden ? '⚠️' : '🌟'}</span>
-            <div className="space-y-1">
-              <span className={`text-[10px] font-black block ${
-                isSelectedForbidden ? 'text-rose-600 dark:text-rose-400' : 'text-amber-600 dark:text-amber-400'
-              }`}>
+          <div className="p-3 rounded-[var(--radius-row)] bg-surface-raised border border-line flex items-start gap-2.5">
+            {isSelectedForbidden ? (
+              <AlertTriangle className="w-4 h-4 text-danger shrink-0 mt-0.5" />
+            ) : (
+              <Star className="w-4 h-4 text-gold-text shrink-0 mt-0.5" />
+            )}
+            <div className="min-w-0 space-y-0.5">
+              <span
+                className={`text-[13px] font-bold block ${
+                  isSelectedForbidden ? 'text-danger' : 'text-gold-text'
+                }`}
+              >
                 {isSelectedForbidden ? 'ملاحظة الفقه والعبادات' : 'صيام التطوع والسنن'}
               </span>
-              <p className="text-xs font-black text-slate-800 dark:text-white leading-relaxed">
+              <p className="text-xs font-bold text-text-primary leading-relaxed">
                 {fastingRecommendation}
               </p>
             </div>
@@ -134,34 +209,64 @@ export default function SelectedDayDetails({
         )}
       </div>
 
+      {/* Inline Worship Records & 7-Day Archive */}
+      <DayWorshipSection
+        dateKey={dateKey}
+        hijriDay={selectedHijri.day}
+        hijriMonth={selectedHijri.month}
+        settings={settings}
+        prayerLogs={prayerLogs}
+        setPrayerLogs={setPrayerLogs}
+        pendingQadaPrayers={pendingQadaPrayers}
+        setPendingQadaPrayers={setPendingQadaPrayers}
+        voluntaryPrayerLogs={voluntaryPrayerLogs}
+        setVoluntaryPrayerLogs={setVoluntaryPrayerLogs}
+        fastingLogs={fastingLogs}
+        setFastingLogs={setFastingLogs}
+        ramadanQada={ramadanQada}
+        setRamadanQada={setRamadanQada}
+        dhikrLogs={dhikrLogs}
+        setDhikrLogs={setDhikrLogs}
+        quranSessions={quranSessions}
+        setQuranSessions={setQuranSessions}
+        khatmat={khatmat}
+        setKhatmat={setKhatmat}
+        onNavigateTab={onNavigateTab}
+      />
+
       {/* Hijri Offset Quick Adjust Row */}
-      <div className="border-t border-slate-200/40 dark:border-slate-800/30 pt-3 flex items-center justify-between">
-        <div className="flex items-center gap-1.5">
-          <span className="text-[10px] font-black text-slate-450 dark:text-slate-500">مزامنة التقويم الهجري:</span>
-          <span className="text-[9px] text-slate-400 dark:text-slate-550 leading-relaxed">(لرؤية الهلال محلياً)</span>
+      <div className="border-t border-line pt-3 flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+          <span className="text-xs font-bold text-text-secondary">مزامنة التقويم الهجري</span>
+          <span className="text-[13px] text-text-muted">(لرؤية الهلال محلياً)</span>
         </div>
 
-        <div className="flex items-center gap-2" dir="ltr">
+        <div className="flex items-center gap-1.5 shrink-0" dir="ltr">
           <button
             type="button"
             onClick={handleDecreaseOffset}
             disabled={settings.hijriOffset === -2}
             aria-label="تأخير التاريخ الهجري يوم واحد"
-            className="w-6 h-6 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center text-xs font-bold disabled:opacity-35 cursor-pointer text-slate-700 dark:text-slate-300 transition-colors"
+            className="min-h-11 min-w-11 rounded-[var(--radius-row)] border border-line bg-surface-raised hover:border-text-muted flex items-center justify-center disabled:opacity-35 cursor-pointer text-text-primary transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
             title="تأخير يوم"
           >
-            <Minus className="w-3 h-3" />
+            <Minus className="w-3.5 h-3.5" />
           </button>
-          
-          <span className={`text-[10px] font-black min-w-16 text-center ${
-            settings.hijriOffset > 0 ? 'text-emerald-600 dark:text-emerald-400' : settings.hijriOffset < 0 ? 'text-rose-500 dark:text-rose-400' : 'text-slate-500 dark:text-slate-400'
-          }`}>
-            {settings.hijriOffset > 0 
-              ? `+${toArabicNumbers(settings.hijriOffset)} يوم` 
-              : settings.hijriOffset === 0 
-              ? 'مطابق للحساب' 
-              : `${toArabicNumbers(settings.hijriOffset)} يوم`
-            }
+
+          <span
+            className={`text-xs font-bold min-w-20 text-center tabular-nums ${
+              settings.hijriOffset > 0
+                ? 'text-accent-text'
+                : settings.hijriOffset < 0
+                ? 'text-danger'
+                : 'text-text-secondary'
+            }`}
+          >
+            {settings.hijriOffset > 0
+              ? `+${toArabicNumbers(settings.hijriOffset)} يوم`
+              : settings.hijriOffset === 0
+              ? 'مطابق للحساب'
+              : `${toArabicNumbers(settings.hijriOffset)} يوم`}
           </span>
 
           <button
@@ -169,13 +274,13 @@ export default function SelectedDayDetails({
             onClick={handleIncreaseOffset}
             disabled={settings.hijriOffset === 2}
             aria-label="تقديم التاريخ الهجري يوم واحد"
-            className="w-6 h-6 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center text-xs font-bold disabled:opacity-35 cursor-pointer text-slate-700 dark:text-slate-300 transition-colors"
+            className="min-h-11 min-w-11 rounded-[var(--radius-row)] border border-line bg-surface-raised hover:border-text-muted flex items-center justify-center disabled:opacity-35 cursor-pointer text-text-primary transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
             title="تقديم يوم"
           >
-            <Plus className="w-3 h-3" />
+            <Plus className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>
-    </div>
+    </section>
   );
 }

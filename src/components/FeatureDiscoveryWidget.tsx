@@ -4,7 +4,7 @@
  */
 
 import React, { useState } from 'react';
-import { Sparkles } from 'lucide-react';
+import { Sparkles, MessageSquare } from 'lucide-react';
 import { safeSetItem, safeRemoveItem, safeGetItem } from '../utils/storage';
 import { ALL_FEATURES } from '../data/featureDiscoveryData';
 import { DiscoveryBubble } from './discovery/DiscoveryBubble';
@@ -45,17 +45,17 @@ export default function FeatureDiscoveryWidget({
     safeRemoveItem('mc_discovery_bubble_dismissed');
   };
 
-  // If dismissed, render a subtle micro-badge option to restore if needed
   if (isBubbleDismissed) {
     return (
       <div className="flex justify-center py-1">
         <button
           type="button"
           onClick={restoreBubble}
-          className="text-[11px] font-extrabold text-slate-500 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-300 bg-slate-100 dark:bg-slate-800/80 hover:bg-slate-200 border border-slate-200/80 dark:border-slate-700/80 px-3 py-1.5 rounded-full transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs"
+          className="min-h-10 text-xs font-bold text-text-secondary hover:text-accent-text bg-surface-card hover:bg-surface-raised border border-line px-3.5 py-1.5 rounded-full transition-colors flex items-center gap-1.5 cursor-pointer"
         >
-          <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-          <span>إظهار فقاعة الاكتشاف والخدمات 💬</span>
+          <Sparkles className="w-3.5 h-3.5 text-gold shrink-0" />
+          <span>إظهار دليل الاكتشاف والخدمات</span>
+          <MessageSquare className="w-3.5 h-3.5 text-text-muted shrink-0" />
         </button>
       </div>
     );

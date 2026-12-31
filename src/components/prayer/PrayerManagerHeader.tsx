@@ -36,7 +36,7 @@ export const PrayerManagerHeader: React.FC<PrayerManagerHeaderProps> = ({
       <div 
         role="tablist" 
         aria-label="تبويبات إدارة ومواقيت الصلاة" 
-        className="flex bg-slate-100/90 dark:bg-slate-800/80 p-1 rounded-xl border border-slate-200/40 dark:border-slate-700/50 overflow-x-auto scrollbar-none gap-0.5 shrink-0"
+        className="flex bg-surface-raised p-1 rounded-[var(--radius-row)] border border-line overflow-x-auto scrollbar-none gap-1 shrink-0"
       >
         {tabs.map((tab) => {
           const Icon = tab.icon;
@@ -49,13 +49,13 @@ export const PrayerManagerHeader: React.FC<PrayerManagerHeaderProps> = ({
               aria-selected={isSelected}
               aria-label={tab.label}
               onClick={() => setActiveSubTab(tab.id)}
-              className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2.5 text-[11px] sm:text-xs font-black rounded-lg transition-all cursor-pointer whitespace-nowrap ${
+              className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 min-h-[38px] text-xs font-black rounded-lg transition-all cursor-pointer whitespace-nowrap border ${
                 isSelected
-                  ? 'bg-white dark:bg-[#111720] text-indigo-600 dark:text-indigo-400 shadow-sm font-black'
-                  : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-300'
+                  ? 'bg-surface-card text-accent-text border-line shadow-xs'
+                  : 'border-transparent text-text-muted hover:text-text-primary'
               }`}
             >
-              <Icon className="w-3.5 h-3.5" aria-hidden="true" />
+              <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>{tab.label}</span>
             </button>
           );
@@ -67,9 +67,9 @@ export const PrayerManagerHeader: React.FC<PrayerManagerHeaderProps> = ({
         <div 
           role="status"
           aria-live="polite"
-          className="p-3 bg-indigo-500/10 dark:bg-indigo-400/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20 rounded-2xl text-xs font-bold flex items-center gap-2 animate-pulse justify-center"
+          className="p-3 bg-accent/10 text-accent-text border border-accent/30 rounded-[var(--radius-card)] text-xs font-bold flex items-center gap-2 justify-center"
         >
-          <CheckCircle className="w-4.5 h-4.5 text-indigo-500" aria-hidden="true" />
+          <CheckCircle className="w-4 h-4 text-accent-text shrink-0" aria-hidden="true" />
           <span>{logSuccessMessage}</span>
         </div>
       )}

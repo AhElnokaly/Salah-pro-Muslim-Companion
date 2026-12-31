@@ -4,6 +4,8 @@
  */
 
 import { ADHKAR_DATA, isDhikrItemVisible, getDhikrItemRequiredCount } from './adhkarData';
+import type { PrayerTimes } from '../types';
+import { parseTimeToMinutes } from './prayerCalc';
 
 export type PrayerKey = 'fajr' | 'dhuhr' | 'asr' | 'maghrib' | 'isha';
 
@@ -112,4 +114,74 @@ export function getSevenStationsProgress(
     completedStationsCount,
     overallPercentage,
   };
+}
+
+export interface DueAdhkarAction {
+  id: 'morning' | 'evening' | 'sleep' | 'after_prayer';
+  prayerKey?: PrayerKey;
+  label: string;
+}
+
+function isSleepCategoryDone(dayLogs: Record<string, number>): boolean {
+  const sleepCat = ADHKAR_DATA.find((c) => c.id === 'sleep');
+  if (!sleepCat || sleepCat.items.length === 0) return false;
+  let completed = 0;
+  sleepCat.items.forEach((it) => {
+    if ((dayLogs[it.id] || 0) >= it.count) completed++;
+  });
+  if (dayLogs['sleep'] !== undefined && dayLogs['sleep'] >= sleepCat.items.length) {
+    completed = sleepCat.items.length;
+  }
+  return completed >= sleepCat.items.length;
+}
+
+export function getNextDueAdhkarAction(
+  dayLogs: Record<string, number> = {},
+  now: Date = new Date(),
+  prayerTimes?: PrayerTimes
+): DueAdhkarAction | null {
+  const { stations } = getSevenStationsProgress(dayLogs);
+  const doneById = new Map<AdhkarStation['id'], StationStatus>(
+    stations.map((st) => [st.id, st])
+  );
+
+  const nowMins = now.getHours() * 60 + now.getMinutes();
+  const fajrMins = prayerTimes?.Fajr ? parseTimeToMinutes(prayerTimes.Fajr) : 5 * 60;
+  const dhuhrMins = prayerTimes?.Dhuhr ? parseTimeToMinutes(prayerTimes.Dhuhr) : 12 * 60;
+  const asrMins = prayerTimes?.Asr ? parseTimeToMinutes(prayerTimes.Asr) : 15 * 60;
+  const maghribMins = prayerTimes?.Maghrib ? parseTimeToMinutes(prayerTimes.Maghrib) : 17 * 60 + 30;
+  const ishaMins = prayerTimes?.Isha ? parseTimeToMinutes(prayerTimes.Isha) : 19 * 60;
+  const sleepCutoffMins = Math.max(21 * 60, ishaMins + 30);
+
+  if (nowMins >= sleepCutoffMins || nowMins < fajrMins) {
+    return isSleepCategoryDone(dayLogs)
+      ? null
+      : { id: 'sleep', label: 'أذكار النوم' };
+  }
+
+  let candidateIds: AdhkarStation['id'][];
+  if (nowMins < dhuhrMins) {
+    candidateIds = ['morning', 'fajr'];
+  } else if (nowMins < asrMins) {
+    candidateIds = ['morning', 'dhuhr'];
+  } else if (nowMins < maghribMins) {
+    candidateIds = ['evening', 'asr'];
+  } else if (nowMins < ishaMins) {
+    candidateIds = ['evening', 'maghrib'];
+  } else {
+    candidateIds = ['isha', 'evening'];
+  }
+
+  for (const id of candidateIds) {
+    const station = doneById.get(id);
+    if (station && !station.isDone) {
+      return {
+        id: station.categoryType,
+        ...(station.prayerKey ? { prayerKey: station.prayerKey } : {}),
+        label: station.title,
+      };
+    }
+  }
+
+  return null;
 }

@@ -67,16 +67,16 @@ describe('TASK 3 - Muezzin Resolver & Simulator Override', () => {
     test('falls back to DEFAULT_MUEZZIN_FAJR when neither Fajr per-prayer nor fajr general is set', () => {
       const resolved = resolveMuezzinId('Fajr');
       assert.equal(resolved, DEFAULT_MUEZZIN_FAJR);
-      assert.equal(resolved, 'fajr_default');
+      assert.equal(resolved, 'archive_036');
     });
 
-    test('no-options defaults resolve to local bundled audio for all prayers without options', () => {
-      assert.equal(resolveMuezzinId('Fajr'), 'fajr_default');
-      assert.equal(resolveMuezzinId('Sunrise'), 'prayer_default');
-      assert.equal(resolveMuezzinId('Dhuhr'), 'prayer_default');
-      assert.equal(resolveMuezzinId('Asr'), 'prayer_default');
-      assert.equal(resolveMuezzinId('Maghrib'), 'prayer_default');
-      assert.equal(resolveMuezzinId('Isha'), 'prayer_default');
+    test('no-options defaults resolve to canonical Egyptian Adhan defaults for all prayers', () => {
+      assert.equal(resolveMuezzinId('Fajr'), 'archive_036');
+      assert.equal(resolveMuezzinId('Sunrise'), 'archive_044');
+      assert.equal(resolveMuezzinId('Dhuhr'), 'archive_044');
+      assert.equal(resolveMuezzinId('Asr'), 'archive_044');
+      assert.equal(resolveMuezzinId('Maghrib'), 'archive_044');
+      assert.equal(resolveMuezzinId('Isha'), 'archive_044');
     });
 
     test('normalizes Arabic prayer names correctly to English keys', () => {

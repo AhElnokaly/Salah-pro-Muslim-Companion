@@ -161,7 +161,7 @@ self.addEventListener('notificationclick', (event) => {
 
   let targetTab = event.notification.data?.tab;
   if (event.action === 'open_times') {
-    targetTab = 'times';
+    targetTab = 'salah';
   } else if (event.action === 'open_adhkar') {
     targetTab = 'adhkar';
   } else if (event.action === 'open_quran') {
@@ -300,6 +300,19 @@ self.addEventListener('message', (event) => {
 });
 
 let smartTimers = [];
+function isSwTimeInQuietHours(timeStr, pushSettings) {
+  if (!pushSettings || !pushSettings.quietHours || !timeStr || !timeStr.includes(':')) return false;
+  const toMins = (s) => {
+    const [h, m] = s.split(':').map(Number);
+    return (isNaN(h) || isNaN(m)) ? NaN : h * 60 + m;
+  };
+  const target = toMins(timeStr);
+  const start = toMins(pushSettings.quietStart || '23:00');
+  const end = toMins(pushSettings.quietEnd || '04:30');
+  if (isNaN(target) || isNaN(start) || isNaN(end) || start === end) return false;
+  return start > end ? (target >= start || target < end) : (target >= start && target < end);
+}
+
 function scheduleSmartReminders(payload) {
   for (const t of smartTimers) {
     clearTimeout(t);
@@ -307,9 +320,11 @@ function scheduleSmartReminders(payload) {
   smartTimers = [];
   if (!payload) return;
 
+  const pushSettings = payload.pushSettings || {};
   const now = new Date();
   const scheduleTimeAt = (timeStr, callback) => {
     if (!timeStr) return;
+    if (isSwTimeInQuietHours(timeStr, pushSettings)) return;
     const parts = timeStr.split(':');
     if (parts.length < 2) return;
     const target = new Date();
@@ -325,7 +340,7 @@ function scheduleSmartReminders(payload) {
     scheduleTimeAt(payload.readingPortion.scheduledTime || '17:00', () => {
       const start = payload.readingPortion.currentPage || 1;
       const end = start + (payload.readingPortion.dailyPagesGoal || 2);
-      self.registration.showNotification('📖 وردك اليومي من القرآن', {
+      self.registration.showNotification('وردك اليومي من القرآن', {
         body: `اقرأ وردك من صفحة ${start} إلى صفحة ${end} المباركة`,
         icon: './icon-192.png',
         badge: './icon-192.png',
@@ -340,7 +355,7 @@ function scheduleSmartReminders(payload) {
 
   if (payload.listeningPortion?.enabled) {
     scheduleTimeAt(payload.listeningPortion.scheduledTime || '20:00', () => {
-      self.registration.showNotification('🎧 ورد الاستماع القرآني', {
+      self.registration.showNotification('ورد الاستماع القرآني', {
         body: 'حان موعد الاستماع لآيات الذكر الحكيم اليومية',
         icon: './icon-192.png',
         badge: './icon-192.png',
@@ -379,6 +394,68 @@ function scheduleSmartReminders(payload) {
         data: { url: './?tab=adhkar', tab: 'adhkar' },
       });
     });
+  }
+
+  if (pushSettings.enabled !== false) {
+    if (pushSettings.adhkarPeriodic) {
+      const step = Math.max(1, Math.min(12, Math.round(pushSettings.periodicIntervalHours || 2)));
+      const phrases = [
+        'سبحان الله وبحمده، سبحان الله العظيم',
+        'اللهم صلِّ وسلِّم وبارك على نبينا محمد ﷺ',
+        'أستغفر الله العظيم وأتوب إليه',
+        'لا حول ولا قوة إلا بالله العلي العظيم',
+      ];
+      let idx = 0;
+      for (let h = 6; h < 23; h += step) {
+        const hhmm = `${String(h).padStart(2, '0')}:00`;
+        const phrase = pushSettings.periodicDhikrMode === 'custom' && pushSettings.periodicCustomText
+          ? pushSettings.periodicCustomText
+          : phrases[idx % phrases.length];
+        idx += 1;
+        scheduleTimeAt(hhmm, () => {
+          self.registration.showNotification('تذكير بالذكر والتسبيح', {
+            body: phrase,
+            icon: './icon-192.png',
+            badge: './icon-192.png',
+            tag: 'periodic_dhikr',
+            dir: 'rtl',
+            lang: 'ar',
+            vibrate: [200, 100, 200],
+            data: { url: './?tab=adhkar', tab: 'adhkar' },
+          });
+        });
+      }
+    }
+
+    if (pushSettings.fridayKahf && now.getDay() === 5) {
+      scheduleTimeAt(pushSettings.fridayKahfTime || '09:00', () => {
+        self.registration.showNotification('سورة الكهف والصلاة على النبي ﷺ', {
+          body: 'نور ما بين الجمعتين — لا تنسَ قراءة سورة الكهف والإكثار من الصلاة على النبي ﷺ',
+          icon: './icon-192.png',
+          badge: './icon-192.png',
+          tag: 'friday_kahf',
+          dir: 'rtl',
+          lang: 'ar',
+          vibrate: [200, 100, 200],
+          data: { url: './?tab=quran', tab: 'quran' },
+        });
+      });
+    }
+
+    if (pushSettings.sleepAdhkar) {
+      scheduleTimeAt(pushSettings.sleepTime || '22:30', () => {
+        self.registration.showNotification('أذكار النوم وسورة الملك', {
+          body: 'اختم يومك بأذكار النوم وقراءة سورة الملك المنجية',
+          icon: './icon-192.png',
+          badge: './icon-192.png',
+          tag: 'sleep_adhkar',
+          dir: 'rtl',
+          lang: 'ar',
+          vibrate: [200, 100, 200],
+          data: { url: './?tab=adhkar', tab: 'adhkar' },
+        });
+      });
+    }
   }
 }
 

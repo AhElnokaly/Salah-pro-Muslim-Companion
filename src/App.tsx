@@ -3,10 +3,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { MotionConfig } from 'motion/react';
 import { 
   AppSettings, 
-  PrayerLog, 
   PrayerName,
   TabId,
   SettingsSubTabId
@@ -16,10 +16,9 @@ import {
 import Onboarding from './components/Onboarding';
 import AthanOverlay from './components/AthanOverlay';
 
-import { safeGetItem } from './utils/storage';
+import { safeGetItem, safeGetJSON, safeSetJSON } from './utils/storage';
 
 import { AppHeader } from './components/layout/AppHeader';
-import { AppSidebar } from './components/layout/AppSidebar';
 import { AppBottomNav } from './components/layout/AppBottomNav';
 import { AppTabRouter } from './components/layout/AppTabRouter';
 import { AppModalOutlets } from './components/layout/AppModalOutlets';
@@ -41,9 +40,13 @@ import { usePrayerScheduler } from './hooks/usePrayerScheduler';
 import { useAndroidBackButton } from './hooks/useAndroidBackButton';
 import { useSmartNotificationsSystemSync } from './hooks/useSmartNotificationsSystemSync';
 
-import { formatDateKey } from './utils/prayerDayBoundary';
+import { formatDateKey, formatDateKeyInTimeZone, resolvePrayerTargetDateKey, shiftDateKey } from './utils/prayerDayBoundary';
 import { trackFeatureUsage } from './utils/analyticsStorage';
 import { PrayerKey } from './utils/adhkarCalc';
+import { logPrayerStatus } from './domain/worshipLogging';
+import { syncAndAckWidgetPrayerEvents } from './domain/worshipLogging/reconcileWidgetPrayerEvents';
+import { StorageFacade } from './domain/storage/StorageFacade';
+import { consumeWidgetPrayerLogs, ackWidgetPrayerLogs, consumeWidgetTasbeehLogs, clearAthanLockScreenFlags } from './services/athanAlarmPlugin';
 
 // Import Hemmaty app logo icon
 import companionIcon from './assets/images/hemmaty_logo.png';
@@ -57,12 +60,18 @@ import { getUnreadVersionStatus } from './data/changelog';
 import { checkForAppUpdates, AppReleaseInfo, compareSemver } from './services/updateChecker';
 import { CURRENT_RELEASE } from './data/changelog';
 import UpdateNotificationModal from './components/common/UpdateNotificationModal';
+import { diagRunnerInstance } from './diagnostics/tests/diagRunner';
 
 export default function App() {
+  // Early diagnostics startup check (F6/R5): detects reboot/restarts before scheduler triggers
+  useEffect(() => {
+    diagRunnerInstance.checkAndResumeOnAppStartup().catch((err) => {
+      console.warn('[App] Diagnostics startup check error:', err);
+    });
+  }, []);
+
   const [activeTab, setActiveTab] = useState<TabId>('home');
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const [isQuickSettingsOpen, setIsQuickSettingsOpen] = useState(false);
-  const [activeSettingsSubTab, setActiveSettingsSubTab] = useState<SettingsSubTabId>('prayer');
+  const [activeSettingsSubTab, setActiveSettingsSubTab] = useState<SettingsSubTabId>('hub');
   const [isTourModalOpen, setIsTourModalOpen] = useState(false);
   const [isVersionModalOpen, setIsVersionModalOpen] = useState(false);
   const [isDiagnosticsModalOpen, setIsDiagnosticsModalOpen] = useState(false);
@@ -86,8 +95,6 @@ export default function App() {
     setExactAlarmBannerDismissed,
     isOnline,
     isSyncing,
-    headerParticles,
-    triggerHeaderParticles,
     handleShareApp
   } = useAppPermissionsAndAlerts();
 
@@ -210,7 +217,11 @@ export default function App() {
   const [headerRippleActive, setHeaderRippleActive] = useState<boolean>(false);
   const [fiqhWarning, setFiqhWarning] = useState<{ title: string; removedReasons: string[] } | null>(null);
   const [targetAdhkarPrayer, setTargetAdhkarPrayer] = useState<PrayerKey | null>(null);
+  const [targetAdhkarCategory, setTargetAdhkarCategory] = useState<{ id: string; seq: number } | null>(null);
+  const [targetCalendarDate, setTargetCalendarDate] = useState<{ dateKey: string; seq: number } | null>(null);
   const [isSpiritualSearchOpen, setIsSpiritualSearchOpen] = useState<boolean>(false);
+  const [showHijriAdjustModal, setShowHijriAdjustModal] = useState<boolean>(false);
+  const [showBatteryModal, setShowBatteryModal] = useState<boolean>(false);
 
   // Background audio pre-cache, schedule synchronization, theme sync, and fiqh fasting validation
   useAppSync({
@@ -230,7 +241,16 @@ export default function App() {
     setActiveSettingsSubTab,
     setIsTourModalOpen,
     setIsSpiritualSearchOpen,
+    setShowHijriAdjustModal,
+    setShowBatteryModal,
     setNotificationsCount,
+    prayerLogs,
+    setPrayerLogs,
+    pendingQadaPrayers,
+    setPendingQadaPrayers,
+    gender: settings.gender,
+    hijriOffset: settings.hijriOffset,
+    hijriDateString: hijri.fullString,
     quranSessions,
     setQuranSessions,
     khatmat,
@@ -255,6 +275,124 @@ export default function App() {
   );
   const progressPercent = getPrayerProgressPercentage(now, times);
 
+  const effectiveTimeZone =
+    settings.timezoneId || Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const todayKey = formatDateKeyInTimeZone(now, effectiveTimeZone);
+  const yesterdayKey = shiftDateKey(todayKey, -1);
+  const ishaTargetKey = resolvePrayerTargetDateKey('Isha', now, times.Fajr || '', effectiveTimeZone);
+  const isBeforeFajr = ishaTargetKey === yesterdayKey;
+
+  const todayLogs = prayerLogs[todayKey] || {};
+  const prayedTodayMap: Record<string, boolean> = {
+    Fajr: todayLogs.Fajr?.status === 'A' || todayLogs.Fajr?.status === 'B' || todayLogs.Fajr?.status === 'done',
+    Dhuhr: todayLogs.Dhuhr?.status === 'A' || todayLogs.Dhuhr?.status === 'B' || todayLogs.Dhuhr?.status === 'done',
+    Asr: todayLogs.Asr?.status === 'A' || todayLogs.Asr?.status === 'B' || todayLogs.Asr?.status === 'done',
+    Maghrib: todayLogs.Maghrib?.status === 'A' || todayLogs.Maghrib?.status === 'B' || todayLogs.Maghrib?.status === 'done',
+    Isha: todayLogs.Isha?.status === 'A' || todayLogs.Isha?.status === 'B' || todayLogs.Isha?.status === 'done',
+  };
+  const yesterdayIshaLog = prayerLogs[yesterdayKey]?.Isha;
+  const yesterdayIshaPrayed =
+    yesterdayIshaLog?.status === 'A' ||
+    yesterdayIshaLog?.status === 'B' ||
+    yesterdayIshaLog?.status === 'done';
+
+  // Gate pushing prayedToday to native until the initial widget reconciliation finishes
+  const [widgetSyncReady, setWidgetSyncReady] = useState<boolean>(false);
+  const widgetSyncInFlightRef = useRef<boolean>(false);
+  const prayerLogsRef = useRef(prayerLogs);
+  const pendingQadaRef = useRef(pendingQadaPrayers);
+  const settingsRefForWidget = useRef(settings);
+  const todayKeyRef = useRef(todayKey);
+
+  useEffect(() => {
+    prayerLogsRef.current = prayerLogs;
+    pendingQadaRef.current = pendingQadaPrayers;
+    settingsRefForWidget.current = settings;
+    todayKeyRef.current = todayKey;
+  }, [prayerLogs, pendingQadaPrayers, settings, todayKey]);
+
+  // Reconcile any prayer check-offs and tasbeeh increments toggled from Android home screen widgets
+  useEffect(() => {
+    if (!isLoaded) return;
+    let cancelled = false;
+    const APPLIED_IDS_KEY = 'hemmaty_applied_widget_event_ids';
+
+    const syncFromWidget = async () => {
+      if (widgetSyncInFlightRef.current) return;
+      widgetSyncInFlightRef.current = true;
+      try {
+        const [widgetEvents, tasbeehEvents] = await Promise.all([
+          consumeWidgetPrayerLogs(),
+          consumeWidgetTasbeehLogs(),
+        ]);
+
+        if (widgetEvents.length > 0 && !cancelled) {
+          const appliedEventIds = safeGetJSON<string[]>(APPLIED_IDS_KEY, []);
+          const currentState = {
+            prayerLogs: prayerLogsRef.current,
+            pendingQadaPrayers: pendingQadaRef.current,
+          };
+          const { reconciled, saveConfirmed } = await syncAndAckWidgetPrayerEvents(
+            currentState,
+            widgetEvents,
+            {
+              todayStr: todayKeyRef.current,
+              gender: settingsRefForWidget.current.gender,
+              hijriOffset: settingsRefForWidget.current.hijriOffset,
+              appliedEventIds,
+              savePrayerLogs: (logs) => StorageFacade.savePrayerLogs(logs),
+              saveQadaLedger: (ledger) => StorageFacade.saveQadaLedger(ledger),
+              saveAppliedEventIds: (ids) => {
+                safeSetJSON(APPLIED_IDS_KEY, ids);
+              },
+              ackWidgetPrayerLogs,
+            }
+          );
+
+          if (saveConfirmed) {
+            if (reconciled.prayerLogsChanged) {
+              prayerLogsRef.current = reconciled.nextState.prayerLogs;
+              setPrayerLogs(reconciled.nextState.prayerLogs);
+            }
+            if (reconciled.pendingQadaChanged) {
+              pendingQadaRef.current = reconciled.nextState.pendingQadaPrayers;
+              setPendingQadaPrayers(reconciled.nextState.pendingQadaPrayers);
+            }
+          }
+        }
+
+        if (tasbeehEvents.length > 0 && !cancelled) {
+          setDhikrLogs((prev) => {
+            const nextLogs = { ...prev };
+            for (const ev of tasbeehEvents) {
+              if (!ev.dateKey || !ev.delta) continue;
+              const dayObj = { ...(nextLogs[ev.dateKey] || {}) };
+              const currentVal = dayObj.widget_tasbeeh || 0;
+              dayObj.widget_tasbeeh = Math.max(0, currentVal + ev.delta);
+              nextLogs[ev.dateKey] = dayObj;
+            }
+            return nextLogs;
+          });
+        }
+      } finally {
+        widgetSyncInFlightRef.current = false;
+        if (!cancelled) {
+          setWidgetSyncReady(true);
+        }
+      }
+    };
+
+    syncFromWidget();
+    const handleVis = () => {
+      if (document.visibilityState === 'visible') syncFromWidget();
+    };
+    document.addEventListener('visibilitychange', handleVis);
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', handleVis);
+    };
+  }, [isLoaded, setPrayerLogs, setPendingQadaPrayers, setDhikrLogs]);
+
   // Silent Background Smart Notifications System Sync (Android Ongoing Notification Shade + Android Homescreen Widget)
   useSmartNotificationsSystemSync({
     cityName: settings.cityName || 'موقعي',
@@ -271,6 +409,17 @@ export default function App() {
     timeRemainingFormatted: timeRemainingStr,
     progressPercent,
     isJumuah: now.getDay() === 5 && next === 'Dhuhr',
+    pinnedWidget: settings.pinnedWidget,
+    timeZone: effectiveTimeZone,
+    canPushPrayedToday: isLoaded && widgetSyncReady,
+    prayedToday: prayedTodayMap,
+    prayedDateKey: todayKey,
+    ...(isBeforeFajr
+      ? {
+          prayedYesterdayDateKey: yesterdayKey,
+          prayedYesterdayIsha: yesterdayIshaPrayed,
+        }
+      : {}),
   });
 
   // Register Android Hardware Back Button Handling (Task 26)
@@ -292,15 +441,15 @@ export default function App() {
       { id: 'activeRingingAlarm', isOpen: Boolean(activeRingingAlarm), close: () => setActiveRingingAlarm(null) },
       { id: 'fiqhWarning', isOpen: Boolean(fiqhWarning), close: () => setFiqhWarning(null) },
       { id: 'isFabOpen', isOpen: isFabOpen, close: () => setIsFabOpen(false) },
-      { id: 'isSidebarOpen', isOpen: isSidebarOpen, close: () => setIsSidebarOpen(false) },
-      { id: 'isQuickSettingsOpen', isOpen: isQuickSettingsOpen, close: () => setIsQuickSettingsOpen(false) },
       { id: 'isTourModalOpen', isOpen: isTourModalOpen, close: () => setIsTourModalOpen(false) },
       { id: 'isDiagnosticsModalOpen', isOpen: isDiagnosticsModalOpen, close: () => setIsDiagnosticsModalOpen(false) },
       { id: 'availableUpdate', isOpen: Boolean(availableUpdate), close: () => setAvailableUpdate(null) },
       { id: 'isVersionModalOpen', isOpen: isVersionModalOpen, close: () => setIsVersionModalOpen(false) },
       { id: 'showSpiritualModal', isOpen: showSpiritualModal, close: () => setShowSpiritualModal(false) },
       { id: 'showPwaInstallGuide', isOpen: showPwaInstallGuide, close: () => setShowPwaInstallGuide(false) },
-      { id: 'showWelcomeModal', isOpen: showWelcomeModal, close: () => setShowWelcomeModal(false) }
+      { id: 'showWelcomeModal', isOpen: showWelcomeModal, close: () => setShowWelcomeModal(false) },
+      { id: 'showHijriAdjustModal', isOpen: showHijriAdjustModal, close: () => setShowHijriAdjustModal(false) },
+      { id: 'showBatteryModal', isOpen: showBatteryModal, close: () => setShowBatteryModal(false) }
     ]
   });
 
@@ -317,6 +466,27 @@ export default function App() {
     setActiveTab('adhkar');
   };
 
+  const handleNavigateToAdhkarCategory = (categoryId: string, prayerKey?: PrayerKey) => {
+    if (categoryId === 'after_prayer' && prayerKey) {
+      setTargetAdhkarPrayer(prayerKey);
+    } else {
+      setTargetAdhkarPrayer(null);
+    }
+    setTargetAdhkarCategory((prev) => ({
+      id: categoryId,
+      seq: (prev?.seq ?? 0) + 1,
+    }));
+    setActiveTab('adhkar');
+  };
+
+  const handleOpenCalendarDay = (dateKey: string) => {
+    setTargetCalendarDate((prev) => ({
+      dateKey,
+      seq: (prev?.seq ?? 0) + 1,
+    }));
+    setActiveTab('calendar');
+  };
+
   // Auto track feature usage whenever activeTab changes
   useEffect(() => {
     if (activeTab) {
@@ -326,52 +496,120 @@ export default function App() {
 
   // Handle completion of onboarding
   const handleOnboardingComplete = (
-    finalSettings: AppSettings, 
-    lastPrayerDone: { prayer: PrayerName; wasOnTime: boolean }
+    finalSettings: AppSettings,
+    lastPrayerDone: { prayer: PrayerName; wasOnTime: boolean },
+    options?: { startTour?: boolean }
   ) => {
-    setSettings(finalSettings);
-    
     const todayStr = formatDateKey(new Date());
-    const initialLog: PrayerLog = {
-      status: lastPrayerDone.wasOnTime ? 'A' : 'B',
-      sunnahBefore: 0,
-      sunnahAfter: 0
-    };
-    
-    setPrayerLogs({
-      [todayStr]: {
-        [lastPrayerDone.prayer]: initialLog
+    const res = logPrayerStatus(
+      { prayerLogs: {}, pendingQadaPrayers: [] },
+      todayStr,
+      {
+        prayer: lastPrayerDone.prayer,
+        status: lastPrayerDone.wasOnTime ? 'A' : 'B',
+        gender: finalSettings.gender,
+        hijriOffset: finalSettings.hijriOffset,
+        todayStr,
       }
-    });
+    );
+
+    setPrayerLogs(res.state.prayerLogs);
 
     setSettings(prev => ({
       ...prev,
+      ...finalSettings,
       trackingStartDate: todayStr,
-      trackingStartPrayer: lastPrayerDone.prayer
+      trackingStartPrayer: lastPrayerDone.prayer,
     }));
-    setShowWelcomeModal(true);
+
+    if (options?.startTour === true) {
+      setShowWelcomeModal(false);
+      setIsTourModalOpen(true);
+    } else if (options?.startTour === false) {
+      setShowWelcomeModal(false);
+      setToastMessage('مرحباً بك في تطبيق هِمَّتِي! تم ضبط مواقيتك بنجاح');
+    } else {
+      setShowWelcomeModal(true);
+    }
   };
 
-  // While loading, display a clean loading pulse
+  // While loading local state, display a shell skeleton matching the real Dashboard layout
   if (!isLoaded) {
     return (
-      <div className="min-h-screen bg-[#faf7f0] dark:bg-[#0e1217] flex flex-col items-center justify-center text-center space-y-4" dir="rtl">
-        <div className="relative w-20 h-20 rounded-2xl overflow-hidden shadow-lg border border-slate-100 dark:border-slate-850 animate-pulse bg-[#16202c] shrink-0">
-          <img 
-            src={companionIcon} 
-            alt="Hemmaty Logo" 
-            onError={(e) => {
-              (e.currentTarget as HTMLImageElement).src = '/hemmaty_logo.png';
-            }}
-            className="w-full h-full object-cover select-none" 
-            referrerPolicy="no-referrer" 
-          />
+      <div
+        className="min-h-screen bg-surface-page pb-24 flex flex-col items-center font-sans text-text-primary w-full"
+        dir="rtl"
+        aria-busy="true"
+        aria-label="جاري تحميل تطبيق هِمَّتِي"
+      >
+        {/* Header Skeleton */}
+        <div className="w-full max-w-md md:max-w-xl lg:max-w-2xl bg-surface-card border-b border-line px-3 md:px-4 py-2 flex items-center justify-between gap-2 rounded-b-card">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-row bg-surface-raised hemmaty-skeleton-pulse" />
+            <div className="w-9 h-9 rounded-row overflow-hidden border border-line bg-surface-raised shrink-0">
+              <img
+                src={companionIcon}
+                alt="هِمَّتِي"
+                onError={(e) => {
+                  (e.currentTarget as HTMLImageElement).src = '/hemmaty_logo.png';
+                }}
+                className="w-full h-full object-cover select-none"
+                referrerPolicy="no-referrer"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <div className="h-3 w-16 rounded bg-surface-raised hemmaty-skeleton-pulse" />
+              <div className="h-2.5 w-24 rounded bg-surface-raised/80 hemmaty-skeleton-pulse" />
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <div className="w-8 h-8 rounded-row bg-surface-raised hemmaty-skeleton-pulse" />
+            <div className="w-8 h-8 rounded-row bg-surface-raised hemmaty-skeleton-pulse" />
+            <div className="w-8 h-8 rounded-row bg-surface-raised hemmaty-skeleton-pulse" />
+          </div>
         </div>
-        <div className="space-y-1">
-          <h2 className="text-lg font-black text-slate-800 dark:text-white">هِمَّتِي</h2>
-          <p className="text-[10px] text-slate-400 dark:text-slate-500 font-extrabold">Hemmaty</p>
+
+        {/* Main Content Skeleton */}
+        <div className="w-full max-w-md md:max-w-xl lg:max-w-2xl p-3 sm:p-4 space-y-3">
+          {/* Hero Prayer Card */}
+          <div className="rounded-[var(--radius-card)] bg-surface-card border border-line p-4 space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="h-3.5 w-28 rounded bg-surface-raised hemmaty-skeleton-pulse" />
+              <div className="h-6 w-20 rounded-lg bg-surface-raised hemmaty-skeleton-pulse" />
+            </div>
+            <div className="py-3 flex flex-col items-center gap-2">
+              <div className="h-3 w-20 rounded bg-surface-raised hemmaty-skeleton-pulse" />
+              <div className="h-7 w-36 rounded-lg bg-surface-raised hemmaty-skeleton-pulse" />
+              <div className="h-3 w-28 rounded bg-surface-raised/80 hemmaty-skeleton-pulse" />
+            </div>
+            <div className="grid grid-cols-5 gap-1.5">
+              {[0, 1, 2, 3, 4].map((idx) => (
+                <div key={idx} className="h-14 rounded-[var(--radius-row)] bg-surface-raised hemmaty-skeleton-pulse" />
+              ))}
+            </div>
+          </div>
+
+          {/* Weekly Progress Card Skeleton */}
+          <div className="rounded-[var(--radius-card)] bg-surface-card border border-line p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="h-3.5 w-36 rounded bg-surface-raised hemmaty-skeleton-pulse" />
+              <div className="h-3 w-16 rounded bg-surface-raised/80 hemmaty-skeleton-pulse" />
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="h-16 rounded-[var(--radius-row)] bg-surface-raised hemmaty-skeleton-pulse" />
+              <div className="h-16 rounded-[var(--radius-row)] bg-surface-raised hemmaty-skeleton-pulse" />
+            </div>
+          </div>
         </div>
-        <p className="text-[10px] text-slate-400 dark:text-slate-500 font-extrabold animate-pulse">جاري تحميل السجلات المباركة...</p>
+
+        {/* Bottom Nav Skeleton */}
+        <div className="fixed bottom-0 start-0 end-0 bg-surface-card border-t border-line py-2 px-3 grid grid-cols-5 items-center gap-2 w-full max-w-md md:max-w-xl lg:max-w-2xl mx-auto rounded-t-card">
+          <div className="h-9 rounded-row bg-surface-raised hemmaty-skeleton-pulse" />
+          <div className="h-9 rounded-row bg-surface-raised hemmaty-skeleton-pulse" />
+          <div className="w-12 h-12 -mt-6 mx-auto rounded-full bg-accent/70 border-4 border-surface-page hemmaty-skeleton-pulse" />
+          <div className="h-9 rounded-row bg-surface-raised hemmaty-skeleton-pulse" />
+          <div className="h-9 rounded-row bg-surface-raised hemmaty-skeleton-pulse" />
+        </div>
       </div>
     );
   }
@@ -382,13 +620,17 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#faf7f0] dark:bg-[#0e1217] pb-24 text-right flex flex-col items-center font-sans transition-colors duration-300 text-slate-800 dark:text-slate-100 w-full" dir="rtl">
+    <MotionConfig reducedMotion="user">
+    <div className="min-h-screen bg-surface-page pb-24 text-right flex flex-col items-center font-sans transition-colors duration-300 text-text-primary w-full" dir="rtl">
       
       {/* 1. Sticky Top Header Bar */}
       <AppHeader
         settings={settings}
         setSettings={setSettings}
-        setIsSidebarOpen={setIsSidebarOpen}
+        onOpenSettingsHub={() => {
+          setActiveSettingsSubTab('hub');
+          setActiveTab('settings');
+        }}
         setActiveTab={setActiveTab}
         activeTab={activeTab}
         notificationsCount={notificationsCount}
@@ -396,15 +638,13 @@ export default function App() {
         setShowSpiritualModal={setShowSpiritualModal}
         headerRippleActive={headerRippleActive}
         setHeaderRippleActive={setHeaderRippleActive}
-        headerParticles={headerParticles}
-        triggerHeaderParticles={triggerHeaderParticles}
         playSpiritualChime={playSpiritualChime}
         isSyncing={isSyncing}
         isOnline={isOnline}
       />
 
       {/* 2. Main Content Stage Container */}
-      <main className="w-full max-w-md p-4 space-y-6">
+      <main className="w-full max-w-md md:max-w-xl lg:max-w-2xl p-3 sm:p-4 space-y-4">
         <AppBanners
           storageWriteError={storageWriteError}
           storageWarningAcknowledged={storageWarningAcknowledged}
@@ -452,6 +692,10 @@ export default function App() {
           setAudioVolume={setAudioVolume}
           targetAdhkarPrayer={targetAdhkarPrayer}
           handleNavigateToAdhkarForPrayer={handleNavigateToAdhkarForPrayer}
+          targetAdhkarCategory={targetAdhkarCategory}
+          handleNavigateToAdhkarCategory={handleNavigateToAdhkarCategory}
+          targetCalendarDate={targetCalendarDate}
+          onOpenCalendarDay={handleOpenCalendarDay}
           handleInstallApp={handleInstallApp}
           isInstalled={isInstalled}
           times={times}
@@ -464,38 +708,32 @@ export default function App() {
           now={now}
           toArabicNumbers={toArabicNumbers}
           setToastMessage={setToastMessage}
+          onOpenTourModal={() => setIsTourModalOpen(true)}
+          onOpenVersionModal={() => setIsVersionModalOpen(true)}
+          onShareApp={handleShareApp}
         />
       </main>
-
-      {/* 4. Slide-out Sidebar Drawer */}
-      <AppSidebar
-        isSidebarOpen={isSidebarOpen}
-        setIsSidebarOpen={setIsSidebarOpen}
-        activeTab={activeTab}
-        setActiveTab={setActiveTab}
-        activeSettingsSubTab={activeSettingsSubTab}
-        setActiveSettingsSubTab={setActiveSettingsSubTab}
-        settings={settings}
-        setSettings={setSettings}
-        setIsQuickSettingsOpen={setIsQuickSettingsOpen}
-        setIsTourModalOpen={setIsTourModalOpen}
-        setIsVersionModalOpen={setIsVersionModalOpen}
-        isInstalled={isInstalled}
-        handleInstallApp={handleInstallApp}
-        handleShareApp={handleShareApp}
-        setToastMessage={setToastMessage}
-        setIsDiagnosticsModalOpen={setIsDiagnosticsModalOpen}
-      />
 
       {/* 3. Rebalanced Fixed Bottom Navigation with Central FAB Radial Menu */}
       <AppBottomNav
         activeTab={activeTab}
-        setActiveTab={setActiveTab}
+        setActiveTab={(tab) => {
+          if (tab === 'settings') {
+            setActiveSettingsSubTab('hub');
+          }
+          setActiveTab(tab);
+        }}
         isFabOpen={isFabOpen}
         setIsFabOpen={setIsFabOpen}
         currentPrayerName={activePrayerName}
         nextPrayerName={typeof next === 'string' ? next : 'Asr'}
         prayerLogs={prayerLogs}
+        khatmat={khatmat}
+        quranSessions={quranSessions}
+        dhikrLogs={dhikrLogs}
+        gender={settings.gender}
+        prayerTimes={times}
+        onOpenAdhkarAction={handleNavigateToAdhkarCategory}
         setToastMessage={setToastMessage}
       />
 
@@ -507,6 +745,7 @@ export default function App() {
           setShowAthanOverlay(false);
           setOverrideMuezzinId(null);
           stopAthanGlobal();
+          void clearAthanLockScreenFlags();
         }} 
         overrideMuezzinId={overrideMuezzinId}
         setOverrideMuezzinId={setOverrideMuezzinId}
@@ -543,8 +782,6 @@ export default function App() {
         globalAudioRef={globalAudioRef}
         isTourModalOpen={isTourModalOpen}
         setIsTourModalOpen={setIsTourModalOpen}
-        isQuickSettingsOpen={isQuickSettingsOpen}
-        setIsQuickSettingsOpen={setIsQuickSettingsOpen}
         settings={settings}
         setSettings={setSettings}
         showWelcomeModal={showWelcomeModal}
@@ -558,6 +795,11 @@ export default function App() {
         setToastMessage={setToastMessage}
         isDiagnosticsModalOpen={isDiagnosticsModalOpen}
         setIsDiagnosticsModalOpen={setIsDiagnosticsModalOpen}
+        showHijriAdjustModal={showHijriAdjustModal}
+        setShowHijriAdjustModal={setShowHijriAdjustModal}
+        showBatteryModal={showBatteryModal}
+        setShowBatteryModal={setShowBatteryModal}
+        now={now}
       />
 
       {/* GitHub In-App Update Alert Modal */}
@@ -570,5 +812,6 @@ export default function App() {
       )}
 
     </div>
+    </MotionConfig>
   );
 }

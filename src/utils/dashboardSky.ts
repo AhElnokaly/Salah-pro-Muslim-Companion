@@ -280,3 +280,80 @@ export function checkIsFridayWindow(now: Date, times: PrayerTimes): boolean {
     return nowMins < maghribMins;
   }
 }
+
+export interface SpiritualWindowAura {
+  key: 'third_night' | 'friday_response' | 'athan_iqama' | 'fajr_dawn' | 'duha' | 'pre_maghrib' | 'neutral';
+  radialBackground: string | null;
+}
+
+export function getSpiritualWindowAura(now: Date, times: PrayerTimes): SpiritualWindowAura {
+  if (!times || !times.Fajr || !times.Maghrib) {
+    return { key: 'neutral', radialBackground: null };
+  }
+
+  const nowMins = now.getHours() * 60 + now.getMinutes();
+  const fajrMins = parseTimeToMinutes(times.Fajr);
+  const sunriseMins = parseTimeToMinutes(times.Sunrise);
+  const dhuhrMins = parseTimeToMinutes(times.Dhuhr);
+  const asrMins = parseTimeToMinutes(times.Asr);
+  const maghribMins = parseTimeToMinutes(times.Maghrib);
+  const ishaMins = parseTimeToMinutes(times.Isha);
+
+  // Night duration from Maghrib to Fajr (in minutes)
+  const nightDurationMins = fajrMins + 1440 - maghribMins;
+  const thirdNightStartFromMidnight = fajrMins - nightDurationMins / 3;
+  const isInThirdNight =
+    thirdNightStartFromMidnight >= 0
+      ? nowMins >= thirdNightStartFromMidnight && nowMins < fajrMins
+      : nowMins < fajrMins || nowMins >= 1440 + thirdNightStartFromMidnight;
+
+  if (isInThirdNight) {
+    return {
+      key: 'third_night',
+      radialBackground: 'radial-gradient(circle at 50% 18%, rgba(56, 189, 248, 0.16), transparent 64%)',
+    };
+  }
+
+  // Friday Hour of Acceptance (Asr to Maghrib on Friday)
+  if (now.getDay() === 5 && nowMins >= asrMins && nowMins < maghribMins) {
+    return {
+      key: 'friday_response',
+      radialBackground: 'radial-gradient(circle at 50% 22%, rgba(212, 168, 83, 0.22), transparent 66%)',
+    };
+  }
+
+  // 20-minute post-adhan / iqama prayer window
+  const fardStarts = [fajrMins, dhuhrMins, asrMins, maghribMins, ishaMins];
+  const isAthanIqamaWindow = fardStarts.some((start) => nowMins >= start && nowMins < start + 20);
+  if (isAthanIqamaWindow) {
+    return {
+      key: 'athan_iqama',
+      radialBackground: 'radial-gradient(circle at 50% 24%, rgba(16, 185, 129, 0.18), transparent 64%)',
+    };
+  }
+
+  if (nowMins >= fajrMins && nowMins < sunriseMins) {
+    return {
+      key: 'fajr_dawn',
+      radialBackground:
+        'radial-gradient(circle at 50% 15%, rgba(212, 168, 83, 0.14), rgba(56, 189, 248, 0.08) 46%, transparent 72%)',
+    };
+  }
+
+  if (nowMins >= sunriseMins + 20 && nowMins < dhuhrMins - 15) {
+    return {
+      key: 'duha',
+      radialBackground: 'radial-gradient(circle at 50% 16%, rgba(212, 168, 83, 0.14), transparent 64%)',
+    };
+  }
+
+  if (nowMins >= maghribMins - 30 && nowMins < maghribMins) {
+    return {
+      key: 'pre_maghrib',
+      radialBackground: 'radial-gradient(circle at 50% 20%, rgba(212, 168, 83, 0.18), transparent 65%)',
+    };
+  }
+
+  return { key: 'neutral', radialBackground: null };
+}
+

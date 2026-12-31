@@ -254,12 +254,6 @@ export const archiveMuezzins: AudioTrack[] = [
     "isFajr": false
   },
   {
-    "id": "archive_043",
-    "name": "أذان القاهرة - الشيخ محمود علي البنا",
-    "url": "https://archive.org/download/90---azan---90---azan--many----sound----mp3---alazan/043--.mp3",
-    "isFajr": false
-  },
-  {
     "id": "archive_044",
     "name": "أذان القاهرة - الشيخ محمود خليل الحصري",
     "url": "https://archive.org/download/90---azan---90---azan--many----sound----mp3---alazan/044--.mp3",

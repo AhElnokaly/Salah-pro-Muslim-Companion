@@ -33,22 +33,25 @@ export const AdhkarSearchResultsList: React.FC<AdhkarSearchResultsListProps> = (
 }) => {
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between text-xs font-bold text-slate-500 dark:text-slate-400 px-1">
+      <div className="flex items-center justify-between text-xs font-bold text-text-muted px-1">
         <span>عثرنا على ({toArabicNumbers(searchResults.length)}) نص/ذكر مطابق للبحث</span>
         <button
+          type="button"
           onClick={onClearSearch}
-          className="text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+          className="text-accent-text hover:underline cursor-pointer"
         >
           مسح البحث
         </button>
       </div>
 
       {searchResults.length === 0 ? (
-        <div className="p-8 bg-white dark:bg-[#161d26] rounded-3xl text-center border border-slate-200 dark:border-slate-800 space-y-2">
-          <p className="text-sm font-bold text-slate-600 dark:text-slate-300">
-            لم نعثر على نتيجة تطابق كلمة "{searchQuery}"
+        <div className="p-8 bg-surface-card rounded-[var(--radius-card)] text-center border border-line space-y-2">
+          <p className="text-sm font-bold text-text-primary">
+            لم نعثر على نتيجة تطابق كلمة &quot;{searchQuery}&quot;
           </p>
-          <p className="text-xs text-slate-400">جرب البحث بكلمة أخرى مثل (التسبيح، الشفاء، الاستغفار)</p>
+          <p className="text-xs text-text-muted">
+            جرب البحث بكلمة أخرى مثل (التسبيح، الشفاء، الاستغفار)
+          </p>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-3">
@@ -57,50 +60,55 @@ export const AdhkarSearchResultsList: React.FC<AdhkarSearchResultsListProps> = (
             return (
               <div
                 key={`${category.id}_${item.id}`}
-                className={`p-4 rounded-3xl border text-right space-y-2 transition-all shadow-xs ${
+                className={`p-4 rounded-[var(--radius-card)] border text-right space-y-2.5 transition-colors ${
                   isFavorited
-                    ? 'bg-amber-50/70 dark:bg-amber-950/20 border-amber-300 dark:border-amber-700/60 ring-1 ring-amber-400/20'
-                    : 'bg-white dark:bg-[#161d26] border-slate-200/80 dark:border-slate-800/80 hover:border-emerald-300 dark:hover:border-emerald-700'
+                    ? 'bg-gold/10 border-gold/40'
+                    : 'bg-surface-card border-line hover:border-accent/50'
                 }`}
               >
-                <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800/60 pb-2">
-                  <div className="flex items-center gap-2">
+                <div className="flex items-center justify-between border-b border-line pb-2.5 gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
                     <button
+                      type="button"
                       onClick={(e) => onToggleFavoriteDhikr(item.id, e)}
-                      className={`p-1 rounded-lg border transition-all cursor-pointer flex items-center gap-1 text-xs font-bold ${
+                      className={`min-h-9 min-w-9 p-1.5 rounded-[var(--radius-row)] border transition-colors cursor-pointer flex items-center justify-center shrink-0 ${
                         isFavorited
-                          ? 'bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-700/60'
-                          : 'bg-slate-50 dark:bg-slate-800 text-slate-400 hover:text-amber-500 border-slate-200/60 dark:border-slate-700/60'
+                          ? 'bg-gold/15 text-gold-text border-gold/40'
+                          : 'bg-surface-raised text-text-muted hover:text-gold-text border-line'
                       }`}
                       title={isFavorited ? 'إزالة من المفضلة' : 'إضافة للمفضلة'}
                     >
-                      <Star className={`w-3.5 h-3.5 ${isFavorited ? 'fill-amber-400 text-amber-500' : ''}`} />
+                      <Star className={`w-4 h-4 ${isFavorited ? 'fill-gold text-gold' : ''}`} />
                     </button>
 
-                    <span className="text-xs font-black text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-0.5 rounded-full border border-emerald-100 dark:border-emerald-900/30">
-                      {category.arabicName} • {item.title || `الذكر ${toArabicNumbers(itemIndex + 1)}`}
+                    <span className="text-xs font-black text-accent-text truncate">
+                      {category.arabicName} · {item.title || `الذكر ${toArabicNumbers(itemIndex + 1)}`}
                     </span>
                   </div>
+
                   <button
+                    type="button"
                     onClick={() => {
                       onSelectCategory(category, itemIndex);
                       onClearSearch();
                     }}
-                    className="py-1 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1"
+                    className="min-h-10 py-1.5 px-3 bg-accent hover:bg-accent/90 text-white rounded-[var(--radius-row)] text-xs font-bold transition-colors cursor-pointer flex items-center gap-1 whitespace-nowrap shrink-0"
                   >
                     <span>قراءة الذكر</span>
-                    <ChevronLeft className="w-3.5 h-3.5" />
+                    <ChevronLeft className="w-3.5 h-3.5 shrink-0" />
                   </button>
                 </div>
 
-                <p className="text-sm md:text-base font-bold text-slate-800 dark:text-slate-100 leading-relaxed py-1">
+                <p className="text-sm md:text-base font-bold text-text-primary leading-relaxed py-1">
                   {item.text}
                 </p>
 
                 {item.reward && (
-                  <div className="p-2.5 bg-emerald-50/50 dark:bg-emerald-950/20 rounded-xl text-xs text-emerald-700 dark:text-emerald-300 flex items-start gap-2">
-                    <Sparkles className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" />
-                    <span><strong>الفضل:</strong> {item.reward}</span>
+                  <div className="p-3 bg-surface-raised border border-line rounded-[var(--radius-row)] text-xs text-text-secondary flex items-start gap-2">
+                    <Sparkles className="w-3.5 h-3.5 text-accent-text shrink-0 mt-0.5" />
+                    <span>
+                      <strong className="text-text-primary">الفضل:</strong> {item.reward}
+                    </span>
                   </div>
                 )}
               </div>

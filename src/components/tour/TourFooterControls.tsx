@@ -4,8 +4,9 @@
  */
 
 import React from 'react';
-import { Play, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Play, ChevronLeft, ChevronRight, Check } from 'lucide-react';
 import { TourStep } from '../../data/featureTourData';
+import { toArabicNumbers } from '../../utils/hijri';
 
 interface TourFooterControlsProps {
   steps: TourStep[];
@@ -27,11 +28,11 @@ export const TourFooterControls: React.FC<TourFooterControlsProps> = ({
   const isLast = currentStepIndex === steps.length - 1;
 
   return (
-    <div className="p-4 bg-slate-50 dark:bg-[#0f141b] border-t border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 shrink-0">
+    <div className="p-4 bg-surface-raised border-t border-line flex flex-col sm:flex-row items-center justify-between gap-3 shrink-0">
       {/* Step Progress Dots */}
-      <div 
-        role="tablist" 
-        aria-label="مؤشرات خطوات الجولة" 
+      <div
+        role="tablist"
+        aria-label="مؤشرات خطوات الجولة"
         className="flex items-center gap-1.5"
       >
         {steps.map((step, idx) => (
@@ -43,49 +44,50 @@ export const TourFooterControls: React.FC<TourFooterControlsProps> = ({
             onClick={() => onSetStepIndex(idx)}
             className={`h-2 rounded-full transition-all cursor-pointer ${
               idx === currentStepIndex
-                ? 'w-6 bg-emerald-600 dark:bg-emerald-400'
-                : 'w-2 bg-slate-300 dark:bg-slate-700 hover:bg-slate-400'
+                ? 'w-6 bg-accent'
+                : 'w-2 bg-line hover:bg-text-muted'
             }`}
-            title={`الذهاب للخطوة ${idx + 1}`}
-            aria-label={`الذهاب للخطوة ${idx + 1}: ${step.title}`}
+            title={`الذهاب للخطوة ${toArabicNumbers(idx + 1)}`}
+            aria-label={`الذهاب للخطوة ${toArabicNumbers(idx + 1)}: ${step.title}`}
           />
         ))}
       </div>
 
       {/* Buttons Row */}
-      <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
-        {/* Direct Jump to Feature */}
+      <div className="flex items-center gap-2 w-full sm:w-auto justify-end flex-wrap">
         <button
           type="button"
           onClick={onJumpToFeature}
-          className="py-2.5 px-3.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-black text-xs rounded-xl shadow-sm transition-all flex items-center gap-1.5 cursor-pointer ms-auto sm:ms-0"
+          className="min-h-11 py-2 px-3.5 bg-accent hover:opacity-90 text-white font-black text-xs rounded-[var(--radius-row)] transition-opacity flex items-center gap-1.5 cursor-pointer ms-auto sm:ms-0 whitespace-nowrap shrink-0"
         >
-          <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
-          <span>جرب هذه الميزة الآن 👈</span>
+          <Play className="w-3.5 h-3.5 fill-current shrink-0" aria-hidden="true" />
+          <span>جرب هذه الميزة الآن</span>
         </button>
 
-        {/* Back Step */}
         {currentStepIndex > 0 && (
           <button
             type="button"
             onClick={onPrev}
-            className="py-2.5 px-3 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 font-extrabold text-xs rounded-xl transition-all cursor-pointer flex items-center gap-1"
+            className="min-h-11 py-2 px-3 bg-surface-card hover:bg-surface-page text-text-primary border border-line font-bold text-xs rounded-[var(--radius-row)] transition-colors cursor-pointer flex items-center gap-1 whitespace-nowrap shrink-0"
             aria-label="الخطوة السابقة"
           >
-            <ChevronRight className="w-4 h-4" aria-hidden="true" />
+            <ChevronRight className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>السابق</span>
           </button>
         )}
 
-        {/* Next / Finish */}
         <button
           type="button"
           onClick={onNext}
-          className="py-2.5 px-4 bg-slate-900 dark:bg-white hover:bg-slate-800 dark:hover:bg-slate-100 text-white dark:text-slate-900 font-black text-xs rounded-xl transition-all cursor-pointer shadow-sm flex items-center gap-1"
+          className="min-h-11 py-2 px-4 bg-text-primary hover:opacity-90 text-surface-page font-black text-xs rounded-[var(--radius-row)] transition-opacity cursor-pointer flex items-center gap-1 whitespace-nowrap shrink-0"
           aria-label={isLast ? 'إنهاء الجولة' : 'الخطوة التالية'}
         >
-          <span>{isLast ? 'إنهاء الجولة ✨' : 'التالي'}</span>
-          {!isLast && <ChevronLeft className="w-4 h-4" aria-hidden="true" />}
+          <span>{isLast ? 'إنهاء الجولة' : 'التالي'}</span>
+          {isLast ? (
+            <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
+          ) : (
+            <ChevronLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
+          )}
         </button>
       </div>
     </div>

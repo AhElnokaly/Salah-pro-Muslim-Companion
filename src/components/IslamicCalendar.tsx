@@ -3,13 +3,25 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
-import { AppSettings, PrayerLog, QuranSession, QuranKhatma, FastingLog } from '../types';
-import { 
-  getHijriDate, 
-  toArabicNumbers, 
-  getArabicMonthNameGregorian 
+import React, { useEffect, useState } from 'react';
+import { CalendarDays, BarChart3 } from 'lucide-react';
+import {
+  AppSettings,
+  FastingLog,
+  PendingQadaPrayer,
+  PrayerLog,
+  QuranKhatma,
+  QuranSession,
+  RamadanQadaTracker,
+  VoluntaryPrayerLog,
+} from '../types';
+import {
+  getArabicMonthNameGregorian,
+  getHijriDate,
+  toArabicNumbers,
 } from '../utils/hijri';
+import { getDateFromPrayerDay } from '../utils/prayerDayBoundary';
+import { isValidDateKey } from '../domain/worshipLogging';
 import CalendarGridCard from './calendar/CalendarGridCard';
 import SelectedDayDetails from './calendar/SelectedDayDetails';
 import WorshipProgressHub from './calendar/WorshipProgressHub';
@@ -19,31 +31,92 @@ interface IslamicCalendarProps {
   settings: AppSettings;
   setSettings: React.Dispatch<React.SetStateAction<AppSettings>>;
   prayerLogs?: Record<string, Record<string, PrayerLog>>;
+  setPrayerLogs?: React.Dispatch<React.SetStateAction<Record<string, Record<string, PrayerLog>>>>;
+  pendingQadaPrayers?: PendingQadaPrayer[];
+  setPendingQadaPrayers?: React.Dispatch<React.SetStateAction<PendingQadaPrayer[]>>;
+  voluntaryPrayerLogs?: VoluntaryPrayerLog[];
+  setVoluntaryPrayerLogs?: React.Dispatch<React.SetStateAction<VoluntaryPrayerLog[]>>;
   fastingLogs?: Record<string, FastingLog>;
+  setFastingLogs?: React.Dispatch<React.SetStateAction<Record<string, FastingLog>>>;
+  ramadanQada?: RamadanQadaTracker;
+  setRamadanQada?: React.Dispatch<React.SetStateAction<RamadanQadaTracker>>;
   dhikrLogs?: Record<string, Record<string, number>>;
+  setDhikrLogs?: React.Dispatch<React.SetStateAction<Record<string, Record<string, number>>>>;
   quranSessions?: QuranSession[];
+  setQuranSessions?: React.Dispatch<React.SetStateAction<QuranSession[]>>;
   khatmat?: QuranKhatma[];
+  setKhatmat?: React.Dispatch<React.SetStateAction<QuranKhatma[]>>;
+  targetCalendarDate?: { dateKey: string; seq: number } | null;
   onNavigateTab?: (tab: string) => void;
 }
 
-export default function IslamicCalendar({ 
-  settings, 
+export default function IslamicCalendar({
+  settings,
   setSettings,
   prayerLogs = {},
+  setPrayerLogs,
+  pendingQadaPrayers = [],
+  setPendingQadaPrayers,
+  voluntaryPrayerLogs = [],
+  setVoluntaryPrayerLogs,
   fastingLogs = {},
+  setFastingLogs,
+  ramadanQada = { daysOwed: 0, daysCompleted: 0, trackMode: 'fasting', fidyaTarget: 0, fidyaCompleted: 0 },
+  setRamadanQada,
   dhikrLogs = {},
+  setDhikrLogs,
   quranSessions = [],
+  setQuranSessions,
   khatmat = [],
-  onNavigateTab
+  setKhatmat,
+  targetCalendarDate,
+  onNavigateTab,
 }: IslamicCalendarProps) {
-  const [viewDate, setViewDate] = useState<Date>(new Date());
-  const [selectedDate, setSelectedDate] = useState<Date>(new Date());
+  const [viewDate, setViewDate] = useState<Date>(() => {
+    if (targetCalendarDate && isValidDateKey(targetCalendarDate.dateKey)) {
+      return getDateFromPrayerDay(targetCalendarDate.dateKey);
+    }
+    return new Date();
+  });
+  const [selectedDate, setSelectedDate] = useState<Date>(() => {
+    if (targetCalendarDate && isValidDateKey(targetCalendarDate.dateKey)) {
+      return getDateFromPrayerDay(targetCalendarDate.dateKey);
+    }
+    return new Date();
+  });
   const [statsPeriod, setStatsPeriod] = useState<'weekly' | 'monthly'>('weekly');
+  const [calendarBottomTab, setCalendarBottomTab] = useState<'details' | 'progress'>('details');
+
+  const scrollToDayDetails = () => {
+    if (typeof document === 'undefined') return;
+    window.requestAnimationFrame(() => {
+      const el = document.getElementById('selected-day-details');
+      if (el && typeof el.scrollIntoView === 'function') {
+        el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    });
+  };
+
+  useEffect(() => {
+    if (!targetCalendarDate || !isValidDateKey(targetCalendarDate.dateKey)) {
+      return;
+    }
+    const target = getDateFromPrayerDay(targetCalendarDate.dateKey);
+    setSelectedDate(target);
+    setViewDate(target);
+    setCalendarBottomTab('details');
+    scrollToDayDetails();
+  }, [targetCalendarDate?.dateKey, targetCalendarDate?.seq]);
+
+  const handleSelectDay = (date: Date) => {
+    setSelectedDate(date);
+    setCalendarBottomTab('details');
+    scrollToDayDetails();
+  };
 
   const year = viewDate.getFullYear();
-  const month = viewDate.getMonth(); // 0-indexed
+  const month = viewDate.getMonth();
 
-  // Months labels
   const gregorianMonthName = getArabicMonthNameGregorian(viewDate);
   const currentHijriForFirst = getHijriDate(new Date(year, month, 1), settings.hijriOffset);
   const currentHijriForLast = getHijriDate(new Date(year, month + 1, 0), settings.hijriOffset);
@@ -54,23 +127,18 @@ export default function IslamicCalendar({
   const targetHijriMonth = viewedHijri.month;
   const targetHijriYear = viewedHijri.year;
 
-  // Determine Hijri header string (e.g. "محرم - صفر ١٤٤٨ هـ")
   let hijriMonthHeader = '';
   if (isPrimaryHijri) {
     hijriMonthHeader = `${viewedHijri.monthName} ${toArabicNumbers(targetHijriYear)} هـ`;
+  } else if (currentHijriForFirst.monthName === currentHijriForLast.monthName) {
+    hijriMonthHeader = `${currentHijriForFirst.monthName} ${toArabicNumbers(currentHijriForFirst.year)} هـ`;
   } else {
-    if (currentHijriForFirst.monthName === currentHijriForLast.monthName) {
-      hijriMonthHeader = `${currentHijriForFirst.monthName} ${toArabicNumbers(currentHijriForFirst.year)} هـ`;
-    } else {
-      hijriMonthHeader = `${currentHijriForFirst.monthName} / ${currentHijriForLast.monthName} ${toArabicNumbers(currentHijriForFirst.year)} هـ`;
-    }
+    hijriMonthHeader = `${currentHijriForFirst.monthName} / ${currentHijriForLast.monthName} ${toArabicNumbers(currentHijriForFirst.year)} هـ`;
   }
 
-  // Days in month calculation
-  const firstDayIndex = new Date(year, month, 1).getDay(); // 0 (Sun) to 6 (Sat)
+  const firstDayIndex = new Date(year, month, 1).getDay();
   const totalDays = new Date(year, month + 1, 0).getDate();
 
-  // Navigation handlers
   const handlePrevMonth = () => {
     if (isPrimaryHijri) {
       const prevDate = new Date(viewDate.getTime());
@@ -97,11 +165,9 @@ export default function IslamicCalendar({
     setSelectedDate(today);
   };
 
-  // Generate calendar grid array
   let gridCells: CalendarGridCell[] = [];
 
   if (isPrimaryHijri) {
-    // Find the 1st of this Hijri Month by walking backward
     let firstOfHijriGregorian = new Date(viewDate.getTime());
     for (let i = 0; i < 35; i++) {
       const prevDate = new Date(firstOfHijriGregorian.getTime());
@@ -113,11 +179,10 @@ export default function IslamicCalendar({
       firstOfHijriGregorian = prevDate;
     }
 
-    const firstHijriDayIndex = firstOfHijriGregorian.getDay(); // 0 (Sun) to 6 (Sat)
+    const firstHijriDayIndex = firstOfHijriGregorian.getDay();
 
-    // Current Hijri Month Days
     const currentHijriDays: CalendarGridCell[] = [];
-    let dIter = new Date(firstOfHijriGregorian.getTime());
+    const dIter = new Date(firstOfHijriGregorian.getTime());
     for (let i = 0; i < 35; i++) {
       const h = getHijriDate(dIter, settings.hijriOffset);
       if (h.month !== targetHijriMonth || h.year !== targetHijriYear) {
@@ -126,40 +191,39 @@ export default function IslamicCalendar({
       currentHijriDays.push({
         dayNum: dIter.getDate(),
         date: new Date(dIter.getTime()),
-        isCurrentMonth: true
+        isCurrentMonth: true,
       });
       dIter.setDate(dIter.getDate() + 1);
     }
 
-    // Previous Hijri Month Padding Days
     const prevHijriDays: CalendarGridCell[] = [];
-    let prevIter = new Date(firstOfHijriGregorian.getTime());
+    const prevIter = new Date(firstOfHijriGregorian.getTime());
     prevIter.setDate(prevIter.getDate() - 1);
     for (let i = 0; i < firstHijriDayIndex; i++) {
       prevHijriDays.unshift({
         dayNum: prevIter.getDate(),
         date: new Date(prevIter.getTime()),
-        isCurrentMonth: false
+        isCurrentMonth: false,
       });
       prevIter.setDate(prevIter.getDate() - 1);
     }
 
-    // Next Hijri Month Padding Days
     const nextHijriDays: CalendarGridCell[] = [];
-    const remainingCells = 42 - (prevHijriDays.length + currentHijriDays.length);
-    let nextIter = new Date(dIter.getTime());
+    const filledCount = prevHijriDays.length + currentHijriDays.length;
+    const targetCells = filledCount <= 35 ? 35 : 42;
+    const remainingCells = targetCells - filledCount;
+    const nextIter = new Date(dIter.getTime());
     for (let i = 0; i < remainingCells; i++) {
       nextHijriDays.push({
         dayNum: nextIter.getDate(),
         date: new Date(nextIter.getTime()),
-        isCurrentMonth: false
+        isCurrentMonth: false,
       });
       nextIter.setDate(nextIter.getDate() + 1);
     }
 
     gridCells = [...prevHijriDays, ...currentHijriDays, ...nextHijriDays];
   } else {
-    // Gregorian Mode
     const prevMonthDays = new Date(year, month, 0).getDate();
     for (let i = firstDayIndex - 1; i >= 0; i--) {
       const d = prevMonthDays - i;
@@ -167,7 +231,7 @@ export default function IslamicCalendar({
       gridCells.push({
         dayNum: d,
         date: dateObj,
-        isCurrentMonth: false
+        isCurrentMonth: false,
       });
     }
 
@@ -176,30 +240,30 @@ export default function IslamicCalendar({
       gridCells.push({
         dayNum: d,
         date: dateObj,
-        isCurrentMonth: true
+        isCurrentMonth: true,
       });
     }
 
-    const remainingCells = 42 - gridCells.length;
+    const targetCells = gridCells.length <= 35 ? 35 : 42;
+    const remainingCells = targetCells - gridCells.length;
     for (let d = 1; d <= remainingCells; d++) {
       const dateObj = new Date(year, month + 1, d);
       gridCells.push({
         dayNum: d,
         date: dateObj,
-        isCurrentMonth: false
+        isCurrentMonth: false,
       });
     }
   }
 
   return (
-    <div className="space-y-4" id="islamic-calendar-widget">
-      {/* Calendar Card Grid */}
+    <div className="space-y-4 pb-8" id="islamic-calendar-widget">
       <CalendarGridCard
         settings={settings}
         setSettings={setSettings}
         viewDate={viewDate}
         selectedDate={selectedDate}
-        setSelectedDate={setSelectedDate}
+        setSelectedDate={handleSelectDay}
         onPrevMonth={handlePrevMonth}
         onNextMonth={handleNextMonth}
         onGoToToday={handleGoToToday}
@@ -209,23 +273,77 @@ export default function IslamicCalendar({
         year={year}
       />
 
-      {/* Selected Day details card */}
-      <SelectedDayDetails
-        selectedDate={selectedDate}
-        settings={settings}
-        setSettings={setSettings}
-        onNavigateTab={onNavigateTab}
-      />
+      {/* Segmented Switcher for Day Details vs Monthly/Weekly Progress */}
+      <div
+        role="tablist"
+        aria-label="تفاصيل التقويم والإنجاز"
+        className="flex items-center gap-1 p-1 bg-surface-raised border border-line rounded-[var(--radius-row)]"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={calendarBottomTab === 'details'}
+          onClick={() => setCalendarBottomTab('details')}
+          className={`flex-1 min-h-10 py-2 px-3 rounded-lg text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-1.5 border ${
+            calendarBottomTab === 'details'
+              ? 'bg-surface-card text-accent-text border-line shadow-xs'
+              : 'border-transparent text-text-muted hover:text-text-primary'
+          }`}
+        >
+          <CalendarDays className="w-3.5 h-3.5 shrink-0" />
+          <span>تفاصيل اليوم المحدد</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={calendarBottomTab === 'progress'}
+          onClick={() => setCalendarBottomTab('progress')}
+          className={`flex-1 min-h-10 py-2 px-3 rounded-lg text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-1.5 border ${
+            calendarBottomTab === 'progress'
+              ? 'bg-surface-card text-accent-text border-line shadow-xs'
+              : 'border-transparent text-text-muted hover:text-text-primary'
+          }`}
+        >
+          <BarChart3 className="w-3.5 h-3.5 shrink-0" />
+          <span>مؤشر الإنجاز الدوري</span>
+        </button>
+      </div>
 
-      {/* Worship Progress Hub */}
-      <WorshipProgressHub
-        statsPeriod={statsPeriod}
-        setStatsPeriod={setStatsPeriod}
-        prayerLogs={prayerLogs}
-        fastingLogs={fastingLogs}
-        dhikrLogs={dhikrLogs}
-        quranSessions={quranSessions}
-      />
+      <div key={calendarBottomTab} className="hemmaty-page-enter-up">
+        {calendarBottomTab === 'details' ? (
+          <SelectedDayDetails
+            selectedDate={selectedDate}
+            settings={settings}
+            setSettings={setSettings}
+            prayerLogs={prayerLogs}
+            setPrayerLogs={setPrayerLogs}
+            pendingQadaPrayers={pendingQadaPrayers}
+            setPendingQadaPrayers={setPendingQadaPrayers}
+            voluntaryPrayerLogs={voluntaryPrayerLogs}
+            setVoluntaryPrayerLogs={setVoluntaryPrayerLogs}
+            fastingLogs={fastingLogs}
+            setFastingLogs={setFastingLogs}
+            ramadanQada={ramadanQada}
+            setRamadanQada={setRamadanQada}
+            dhikrLogs={dhikrLogs}
+            setDhikrLogs={setDhikrLogs}
+            quranSessions={quranSessions}
+            setQuranSessions={setQuranSessions}
+            khatmat={khatmat}
+            setKhatmat={setKhatmat}
+            onNavigateTab={onNavigateTab}
+          />
+        ) : (
+          <WorshipProgressHub
+            statsPeriod={statsPeriod}
+            setStatsPeriod={setStatsPeriod}
+            prayerLogs={prayerLogs}
+            fastingLogs={fastingLogs}
+            dhikrLogs={dhikrLogs}
+            quranSessions={quranSessions}
+          />
+        )}
+      </div>
     </div>
   );
 }

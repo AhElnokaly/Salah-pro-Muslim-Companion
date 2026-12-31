@@ -1,4 +1,5 @@
 import React from 'react';
+import { BookOpenCheck, Zap, Sparkles } from 'lucide-react';
 import { PrayerName } from '../../../types';
 import { toArabicNumbers } from '../../../utils/hijri';
 
@@ -28,17 +29,19 @@ export const PrayerContextualGateways: React.FC<PrayerContextualGatewaysProps> =
   };
 
   return (
-    <div className="space-y-2 pt-1 border-t border-slate-100 dark:border-slate-800">
+    <div className="space-y-2 pt-2 border-t border-line">
       {/* 1. Contextual Adhkar Gateway Prompt */}
       {isLoggedDone && (
-        <div className="p-3 bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-500/20 rounded-2xl flex items-center justify-between text-xs">
-          <div className="flex items-center gap-2">
-            <span className="text-base" aria-hidden="true">📿</span>
-            <div className="">
-              <span className="font-extrabold text-emerald-900 dark:text-emerald-300 block ">
+        <div className="p-3 bg-accent/10 border border-accent/25 rounded-[var(--radius-row)] flex items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="p-2 rounded-lg bg-accent/15 text-accent-text shrink-0">
+              <BookOpenCheck className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <span className="font-extrabold text-text-primary block truncate">
                 {getAdhkarTitle()}
               </span>
-              <span className="text-[10px] text-emerald-700/80 dark:text-emerald-400/80 font-bold  block">
+              <span className="text-[11px] text-accent-text font-semibold block">
                 هل أتممت أذكارك المباركة؟
               </span>
             </div>
@@ -46,24 +49,27 @@ export const PrayerContextualGateways: React.FC<PrayerContextualGatewaysProps> =
           <button
             type="button"
             onClick={onNavigateToAdhkar}
-            className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-xl text-[11px] cursor-pointer transition-all shrink-0 active:scale-95 shadow-2xs"
+            className="min-h-9 px-3 py-1.5 bg-accent hover:bg-accent/90 text-white font-extrabold rounded-[var(--radius-row)] text-[11px] cursor-pointer transition-colors shrink-0 flex items-center gap-1 whitespace-nowrap"
             aria-label={`الانتقال إلى ${getAdhkarTitle()}`}
           >
-            اذهب للأذكار ✨
+            <span>اذهب للأذكار</span>
+            <Sparkles className="w-3.5 h-3.5 shrink-0" />
           </button>
         </div>
       )}
 
       {/* 2. Fast Qada Offset Gateway */}
       {qadaCount > 0 && (
-        <div className="p-3 bg-amber-50/80 dark:bg-amber-950/40 border border-amber-500/20 rounded-2xl flex items-center justify-between text-xs">
-          <div className="flex items-center gap-2">
-            <span className="text-base" aria-hidden="true">⚡</span>
-            <div className="">
-              <span className="font-extrabold text-amber-900 dark:text-amber-300 block ">
+        <div className="p-3 bg-gold/10 border border-gold/25 rounded-[var(--radius-row)] flex items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="p-2 rounded-lg bg-gold/15 text-gold-text shrink-0">
+              <Zap className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <span className="font-extrabold text-text-primary block truncate tabular-nums">
                 لديك {toArabicNumbers(qadaCount)} صلاة {prayerDisplayName} فائتة
               </span>
-              <span className="text-[10px] text-amber-700/80 dark:text-amber-400/80 font-bold  block">
+              <span className="text-[11px] text-gold-text font-semibold block">
                 هل قضيت صلاة سابقة مع هذه الفريضة؟
               </span>
             </div>
@@ -71,7 +77,7 @@ export const PrayerContextualGateways: React.FC<PrayerContextualGatewaysProps> =
           <button
             type="button"
             onClick={onResolveQuickQada}
-            className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-extrabold rounded-xl text-[11px] cursor-pointer transition-all shrink-0 active:scale-95 shadow-2xs"
+            className="min-h-9 px-3 py-1.5 bg-gold hover:bg-gold/90 text-white font-extrabold rounded-[var(--radius-row)] text-[11px] cursor-pointer transition-colors shrink-0 whitespace-nowrap tabular-nums"
             aria-label={`تسجيل قضاء صلاة واحدة من صلوات ${prayerDisplayName} الفائتة`}
           >
             سجل قضاء (-١)

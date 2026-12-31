@@ -8,11 +8,22 @@ import { KhushuSettings } from './khushuTypes';
 import { PrayerTimes } from '../../types';
 import { getIqamaWindowInfo, IqamaWindowInfo } from './khushuFlowUtils';
 
+import { KhushuModeType } from '../../services/khushuModePlugin';
+
+export const AUTO_IQAMA_JS_ORIGIN = 'auto_iqama_js';
+
+export function triggerAutoIqamaKhushu(
+  activate: (durationMinutes?: number, modeOverride?: KhushuModeType, origin?: string) => Promise<boolean>,
+  durationMinutes: number
+): Promise<boolean> {
+  return activate(durationMinutes, undefined, AUTO_IQAMA_JS_ORIGIN);
+}
+
 interface AutoSchedulerProps {
   settings: KhushuSettings;
   times: PrayerTimes | null | undefined;
   isActive: boolean;
-  activate: (durationMinutes?: number) => Promise<boolean>;
+  activate: (durationMinutes?: number, modeOverride?: KhushuModeType, origin?: string) => Promise<boolean>;
 }
 
 const AUTO_TRIGGERED_KEY = 'hemmaty_khushu_auto_triggered_map';
@@ -94,7 +105,7 @@ export function useKhushuAutoScheduler({
           console.log(
             `[useKhushuAutoScheduler] Auto-activating Khushu for ${currentInfo.prayerId} at Iqama time (${currentInfo.suggestedDuration} mins)`
           );
-          activateRef.current(currentInfo.suggestedDuration);
+          triggerAutoIqamaKhushu(activateRef.current, currentInfo.suggestedDuration);
         }
       }
     };

@@ -9,6 +9,7 @@ import {
   toArabicNumbers,
   getHijriDate,
   isForbiddenFastDay,
+  getFastingDayClassification,
   formatArabicDayCount,
   getArabicDayOfWeek,
   getArabicMonthNameGregorian,
@@ -21,6 +22,7 @@ import {
   subtractDays,
   getAppPrayerDay,
 } from './prayerDayBoundary';
+import { getFastingRecommendation } from '../components/calendar/calendarHelpers';
 
 describe('Hijri Calendar & Arabic Utilities Engine', () => {
   describe('toArabicNumbers', () => {
@@ -87,6 +89,133 @@ describe('Hijri Calendar & Arabic Utilities Engine', () => {
       assert.equal(isForbiddenFastDay(14, 7), false, 'White day (14 Rajab) is permissible/encouraged');
       assert.equal(isForbiddenFastDay(15, 8), false, 'White day (15 Shaban) is permissible/encouraged');
       assert.equal(isForbiddenFastDay(2, 10), false, '2 Shawwal (6 days of Shawwal) is permissible');
+    });
+  });
+
+  describe('getFastingDayClassification', () => {
+    // Helper to find a Gregorian Date matching a specific Hijri (day, month) near 2026
+    const findGregorianForHijri = (targetDay: number, targetMonth: number): Date => {
+      const d = new Date(2026, 0, 1, 12, 0, 0);
+      for (let i = 0; i < 400; i++) {
+        const h = getHijriDate(d, 0);
+        if (h.day === targetDay && h.month === targetMonth) return new Date(d.getTime());
+        d.setDate(d.getDate() + 1);
+      }
+      throw new Error(`Could not find Hijri ${targetDay}/${targetMonth}`);
+    };
+
+    test('classifies Ramadan days as ramadan', () => {
+      const ramadan5 = findGregorianForHijri(5, 9);
+      assert.equal(getFastingDayClassification(ramadan5), 'ramadan');
+    });
+
+    test('classifies Eid/Tashreeq as forbidden even if falling on Monday or Thursday', () => {
+      const eidFitr = findGregorianForHijri(1, 10);
+      assert.equal(getFastingDayClassification(eidFitr), 'forbidden');
+
+      const tashreeq12 = findGregorianForHijri(12, 12);
+      assert.equal(getFastingDayClassification(tashreeq12), 'forbidden');
+    });
+
+    test('classifies Arafah, Tasua, Ashura, White Days, and Mondays/Thursdays as recommended', () => {
+      assert.equal(getFastingDayClassification(findGregorianForHijri(9, 12)), 'recommended');
+      assert.equal(getFastingDayClassification(findGregorianForHijri(9, 1)), 'recommended');
+      assert.equal(getFastingDayClassification(findGregorianForHijri(10, 1)), 'recommended');
+      assert.equal(getFastingDayClassification(findGregorianForHijri(14, 7)), 'recommended');
+
+      // Find a non-Ramadan, non-forbidden Monday and Wednesday
+      const d = new Date(2026, 10, 2, 12, 0, 0); // 2026-11-02 is Monday
+      assert.equal(d.getDay(), 1);
+      assert.equal(getFastingDayClassification(d), 'recommended');
+
+      const sun = new Date(2026, 11, 6, 12, 0, 0); // Sunday, check hijri day not 13-15
+      const hSun = getHijriDate(sun);
+      if (hSun.month !== 9 && ![13, 14, 15].includes(hSun.day) && !isForbiddenFastDay(hSun.day, hSun.month)) {
+        assert.equal(getFastingDayClassification(sun), 'normal');
+      }
+    });
+
+    test('respects hijriOffset for White Days and Ramadan boundaries', () => {
+      const hijri12 = findGregorianForHijri(12, 7);
+      // With +1 offset, Hijri 12 becomes Hijri 13 (White Day)
+      assert.equal(getFastingDayClassification(hijri12, 1), 'recommended');
+    });
+
+    test('matches calendarHelpers.getFastingRecommendation across 400 consecutive days and isolates FastingTracker.getRecommendedFasts discrepancies', () => {
+      const start = new Date(2026, 0, 1, 12, 0, 0);
+      let seenRamadan = 0;
+      let seenArafah = 0;
+      let seenAshura = 0;
+      let seenForbidden = 0;
+
+      const trackerMismatches: Array<{ dateKey: string; hijri: string; classification: string; reason: string }> = [];
+
+      for (let i = 0; i < 400; i++) {
+        const d = new Date(start.getTime());
+        d.setDate(start.getDate() + i);
+        const h = getHijriDate(d, 0);
+        const classification = getFastingDayClassification(d, 0);
+        const calText = getFastingRecommendation(d, h.day, h.month, h.monthName);
+
+        const calClassification = calText.startsWith('يحرم الصيام')
+          ? 'forbidden'
+          : calText.startsWith('فرض عين')
+          ? 'ramadan'
+          : calText.length > 0
+          ? 'recommended'
+          : 'normal';
+
+        // Exact 1-to-1 match with calendarHelpers.getFastingRecommendation
+        assert.equal(
+          classification,
+          calClassification,
+          `Calendar mismatch on ${formatDateKey(d)} (${h.fullString})`
+        );
+
+        if (h.month === 9) seenRamadan++;
+        if (h.month === 12 && h.day === 9) seenArafah++;
+        if (h.month === 1 && h.day === 10) seenAshura++;
+        if (classification === 'forbidden') seenForbidden++;
+
+        // Exact day predicate from FastingTracker.tsx#getRecommendedFasts (lines 259-309)
+        const dayIdx = d.getDay();
+        const trackerWouldRecommend =
+          dayIdx === 1 ||
+          dayIdx === 4 ||
+          h.day === 13 ||
+          h.day === 14 ||
+          h.day === 15 ||
+          (h.monthName === 'ذو الحجة' && h.day === 9) ||
+          (h.monthName === 'محرم' && h.day === 10) ||
+          (h.monthName === 'محرم' && h.day === 9);
+
+        if (classification === 'recommended') {
+          assert.equal(trackerWouldRecommend, true, `Tracker missed recommended day ${formatDateKey(d)}`);
+        } else if (classification === 'normal') {
+          assert.equal(trackerWouldRecommend, false, `Tracker false-positive on normal day ${formatDateKey(d)}`);
+        } else if (trackerWouldRecommend) {
+          // Documented discrepancies in FastingTracker.tsx: it lacks guards for Ramadan & forbidden days
+          trackerMismatches.push({
+            dateKey: formatDateKey(d),
+            hijri: h.fullString,
+            classification,
+            reason:
+              classification === 'forbidden'
+                ? 'FastingTracker does not exclude forbidden days (13 Dhu al-Hijjah / Eid on Mon-Thu)'
+                : 'FastingTracker emits Sunnah Mon-Thu/White Days inside Ramadan',
+          });
+        }
+      }
+
+      assert.ok(seenRamadan >= 29, '400-day window must include Ramadan');
+      assert.ok(seenArafah >= 1, '400-day window must include Arafah');
+      assert.ok(seenAshura >= 1, '400-day window must include Ashura');
+      assert.ok(seenForbidden >= 5, '400-day window must include Eid & Tashreeq forbidden days');
+      assert.ok(
+        trackerMismatches.length > 0 &&
+          trackerMismatches.every((m) => m.classification === 'forbidden' || m.classification === 'ramadan'),
+        'Only forbidden/ramadan guard differences should exist in FastingTracker'
+      );
     });
   });
 

@@ -6,7 +6,29 @@
 import { Capacitor } from '@capacitor/core';
 import { safeSetItem, safeGetJSON, safeSetJSON } from './storage';
 import { parseTimeToMinutes } from './prayerCalc';
+import { AppSettings, AlarmSoundType, AlarmNotifyMode } from '../types';
 import AthanAlarm, { requestNotificationPermission as requestNativeNotificationPermission } from '../services/athanAlarmPlugin';
+
+export type PeriodicDhikrMode =
+  | 'rotate'
+  | 'baqiyat'
+  | 'tasbeeh'
+  | 'tasbeeh_adad'
+  | 'salawat'
+  | 'istighfar'
+  | 'sayyid_istighfar'
+  | 'hawqala'
+  | 'tahlil'
+  | 'hasbiyallah'
+  | 'dhun_nun'
+  | 'radeetu'
+  | 'custom';
+
+export interface CustomDhikrItem {
+  id: string;
+  text: string;
+  soundType?: AlarmSoundType;
+}
 
 export interface PushNotificationSettings {
   enabled: boolean;
@@ -19,16 +41,38 @@ export interface PushNotificationSettings {
   postAlertSound?: string;
   adhkarMorning: boolean;
   morningTime: string; // "07:00"
+  morningSoundType?: AlarmSoundType;
+  morningNotifyMode?: AlarmNotifyMode;
   adhkarEvening: boolean;
   eveningTime: string; // "16:30"
+  eveningSoundType?: AlarmSoundType;
+  eveningNotifyMode?: AlarmNotifyMode;
   adhkarPeriodic: boolean;
   periodicIntervalHours: number; // e.g. 2
+  periodicScheduleStyle?: 'interval' | 'flow';
+  periodicHapticFirst?: boolean;
+  periodicDhikrMode?: PeriodicDhikrMode;
+  periodicCustomText?: string;
+  customDhikrList?: CustomDhikrItem[];
+  selectedCustomDhikrId?: string;
+  periodicSoundType?: AlarmSoundType;
+  periodicNotifyMode?: AlarmNotifyMode;
   fridayKahf: boolean;
+  fridayKahfTime?: string; // "09:00"
+  fridayKahfSoundType?: AlarmSoundType;
+  fridayKahfNotifyMode?: AlarmNotifyMode;
   sleepAdhkar: boolean;
   sleepTime: string; // "22:30"
+  sleepSoundType?: AlarmSoundType;
+  sleepNotifyMode?: AlarmNotifyMode;
+  readingSoundType?: AlarmSoundType;
+  readingNotifyMode?: AlarmNotifyMode;
+  listeningSoundType?: AlarmSoundType;
+  listeningNotifyMode?: AlarmNotifyMode;
   quietHours: boolean;
   quietStart: string; // "23:00"
   quietEnd: string; // "04:30"
+  quietAllowAthan?: boolean;
   soundEnabled: boolean;
   vibrateEnabled: boolean;
 }
@@ -44,16 +88,38 @@ export const DEFAULT_PUSH_SETTINGS: PushNotificationSettings = {
   postAlertSound: 'reminder',
   adhkarMorning: true,
   morningTime: '07:00',
+  morningSoundType: 'reminder',
+  morningNotifyMode: 'both',
   adhkarEvening: true,
   eveningTime: '16:30',
+  eveningSoundType: 'reminder',
+  eveningNotifyMode: 'both',
   adhkarPeriodic: true,
   periodicIntervalHours: 2,
+  periodicScheduleStyle: 'interval',
+  periodicHapticFirst: false,
+  periodicDhikrMode: 'rotate',
+  periodicCustomText: 'سبحان الله وبحمده، سبحان الله العظيم',
+  customDhikrList: [],
+  selectedCustomDhikrId: undefined,
+  periodicSoundType: 'baqiyat',
+  periodicNotifyMode: 'both',
   fridayKahf: true,
+  fridayKahfTime: '09:00',
+  fridayKahfSoundType: 'salawat',
+  fridayKahfNotifyMode: 'both',
   sleepAdhkar: true,
   sleepTime: '22:30',
+  sleepSoundType: 'ayat_kursi',
+  sleepNotifyMode: 'both',
+  readingSoundType: 'reminder',
+  readingNotifyMode: 'both',
+  listeningSoundType: 'reminder',
+  listeningNotifyMode: 'both',
   quietHours: true,
   quietStart: '23:00',
   quietEnd: '04:30',
+  quietAllowAthan: true,
   soundEnabled: true,
   vibrateEnabled: true,
 };
@@ -76,12 +142,14 @@ export function getPushSettings(): PushNotificationSettings {
 /**
  * Save push settings
  */
-export function savePushSettings(settings: PushNotificationSettings): void {
-  safeSetJSON(SETTINGS_STORAGE_KEY, settings);
-  safeSetJSON('salah_push_settings', settings);
-  safeSetJSON('hemmaty_push_settings', settings);
+export function savePushSettings(settings: PushNotificationSettings & { changedKey?: string }): void {
+  // changedKey is event metadata only: never persisted and never leaked to listeners.
+  const { changedKey: _changedKey, ...cleanSettings } = settings;
+  safeSetJSON(SETTINGS_STORAGE_KEY, cleanSettings);
+  safeSetJSON('salah_push_settings', cleanSettings);
+  safeSetJSON('hemmaty_push_settings', cleanSettings);
   if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('push-settings-changed', { detail: settings }));
+    window.dispatchEvent(new CustomEvent('push-settings-changed', { detail: cleanSettings }));
   }
 }
 
@@ -104,23 +172,39 @@ export async function getPushPermissionStatus(): Promise<NotificationPermission>
 }
 
 /**
+ * Check if a given HH:MM time string falls inside quiet hours
+ */
+export function isTimeStringInQuietHours(
+  hhmm: string,
+  settings: Pick<PushNotificationSettings, 'quietHours' | 'quietStart' | 'quietEnd'>
+): boolean {
+  if (!settings.quietHours) return false;
+  if (!hhmm || !hhmm.includes(':')) return false;
+
+  const targetMin = parseTimeToMinutes(hhmm);
+  const startMin = parseTimeToMinutes(settings.quietStart || '23:00');
+  const endMin = parseTimeToMinutes(settings.quietEnd || '04:30');
+  if (!Number.isFinite(targetMin) || !Number.isFinite(startMin) || !Number.isFinite(endMin)) {
+    return false;
+  }
+  if (startMin === endMin) return false;
+
+  if (startMin > endMin) {
+    // Overnight quiet hours, e.g. 23:00 to 04:30
+    return targetMin >= startMin || targetMin < endMin;
+  }
+  return targetMin >= startMin && targetMin < endMin;
+}
+
+/**
  * Check if current time is inside quiet hours
  */
 export function isInQuietHours(settings: PushNotificationSettings = getPushSettings()): boolean {
   if (!settings.quietHours) return false;
 
   const now = new Date();
-  const currentMin = now.getHours() * 60 + now.getMinutes();
-
-  const startMin = parseTimeToMinutes(settings.quietStart || '23:00');
-  const endMin = parseTimeToMinutes(settings.quietEnd || '04:30');
-
-  if (startMin > endMin) {
-    // Overnight quiet hours, e.g. 23:00 to 04:30
-    return currentMin >= startMin || currentMin < endMin;
-  } else {
-    return currentMin >= startMin && currentMin < endMin;
-  }
+  const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  return isTimeStringInQuietHours(hhmm, settings);
 }
 
 /**
@@ -158,7 +242,6 @@ export async function requestPushPermission(): Promise<NotificationPermission> {
   }
 }
 
-import { AppSettings } from '../types';
 import { syncUpcomingPrayerSchedule } from './prayerScheduleSync';
 
 /**

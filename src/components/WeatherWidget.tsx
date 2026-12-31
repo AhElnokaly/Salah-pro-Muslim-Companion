@@ -85,29 +85,29 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({ lat, lng }) => {
   const renderIcon = (type: WeatherData['iconType']) => {
     switch (type) {
       case 'sun':
-        return <Sun className="w-3 h-3 text-amber-500 animate-spin-slow shrink-0" />;
+        return <Sun className="w-3 h-3 text-gold shrink-0" aria-hidden="true" />;
       case 'cloud-sun':
-        return <CloudSun className="w-3 h-3 text-amber-400 shrink-0" />;
+        return <CloudSun className="w-3 h-3 text-gold shrink-0" aria-hidden="true" />;
       case 'cloud':
-        return <Cloud className="w-3 h-3 text-slate-400 shrink-0" />;
+        return <Cloud className="w-3 h-3 text-text-secondary shrink-0" aria-hidden="true" />;
       case 'rain':
-        return <CloudRain className="w-3 h-3 text-sky-400 shrink-0" />;
+        return <CloudRain className="w-3 h-3 text-info shrink-0" aria-hidden="true" />;
       case 'thunder':
-        return <CloudLightning className="w-3 h-3 text-amber-500 shrink-0" />;
+        return <CloudLightning className="w-3 h-3 text-gold shrink-0" aria-hidden="true" />;
       case 'fog':
-        return <CloudFog className="w-3 h-3 text-slate-400 shrink-0" />;
+        return <CloudFog className="w-3 h-3 text-text-secondary shrink-0" aria-hidden="true" />;
       case 'snow':
-        return <Snowflake className="w-3 h-3 text-blue-300 shrink-0" />;
+        return <Snowflake className="w-3 h-3 text-info shrink-0" aria-hidden="true" />;
       default:
-        return <Thermometer className="w-3 h-3 text-amber-500 shrink-0" />;
+        return <Thermometer className="w-3 h-3 text-gold shrink-0" aria-hidden="true" />;
     }
   };
 
   if (!weather && loading) {
     return (
-      <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full text-[8.5px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 animate-pulse shrink-0">
-        <Thermometer className="w-2.5 h-2.5 animate-spin" />
-        <span>جاري التحميل...</span>
+      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-sm leading-none font-medium bg-surface-raised text-text-secondary border border-line shrink-0">
+        <Thermometer className="w-3 h-3 text-gold shrink-0" aria-hidden="true" />
+        <span>الطقس...</span>
       </span>
     );
   }
@@ -118,12 +118,12 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({ lat, lng }) => {
 
   return (
     <div 
-      className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full text-[8.5px] md:text-[9px] font-black bg-gradient-to-r from-amber-500/10 to-sky-500/10 text-slate-700 dark:text-slate-200 border border-amber-500/20 dark:border-amber-400/20 shadow-2xs shrink-0 cursor-help transition-all hover:scale-105"
+      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-sm leading-none font-semibold bg-surface-raised text-text-primary border border-line shrink-0 cursor-help transition-colors"
       title={`حالة الطقس الآن: ${weather.description} | الحرارة: ${weather.temp}° مئوية${weather.humidity ? ` | الرطوبة: ${weather.humidity}%` : ''}`}
     >
       {renderIcon(weather.iconType)}
       <span className="font-mono dir-ltr">{weather.temp}°م</span>
-      <span className="text-[8px] text-slate-500 dark:text-slate-400 hidden sm:inline">{weather.description}</span>
+      <span className="text-sm leading-none text-text-secondary hidden sm:inline">{weather.description}</span>
     </div>
   );
 };

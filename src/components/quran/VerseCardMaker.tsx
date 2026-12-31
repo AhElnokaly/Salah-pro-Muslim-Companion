@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useRef } from 'react';
-import { X, Share2, Copy, Check, Sparkles, Download, Type } from 'lucide-react';
+import { X, Share2, Copy, Check, Sparkles } from 'lucide-react';
 import { VerseCardConfig } from '../../types';
 import { SURAHS_LIST } from '../../data/quranData';
 import { toArabicNumbers } from '../../utils/hijri';
@@ -18,7 +18,6 @@ export interface VerseCardMakerProps {
 export const VerseCardMaker: React.FC<VerseCardMakerProps> = ({
   initialConfig,
   onClose,
-  isModal = true,
 }) => {
   const [surahNumber, setSurahNumber] = useState<number>(initialConfig?.surahNumber || 1);
   const [ayahNumber, setAyahNumber] = useState<number | string>(initialConfig?.ayahNumber || 1);
@@ -37,22 +36,22 @@ export const VerseCardMaker: React.FC<VerseCardMakerProps> = ({
 
   const themeStyles = {
     green_gradient: {
-      card: 'bg-gradient-to-br from-emerald-800 via-teal-900 to-slate-950 text-white border-emerald-500/30',
+      card: 'bg-gradient-to-br from-emerald-800 via-teal-900 to-zinc-950 text-white border-emerald-500/30',
       badge: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30',
       text: 'text-amber-100',
     },
     cream_light: {
-      card: 'bg-[#faf6ee] text-slate-800 border-amber-300/40 shadow-md',
+      card: 'bg-[#faf6ee] text-zinc-800 border-amber-300/40 shadow-md',
       badge: 'bg-amber-100 text-amber-800 border-amber-300/60',
-      text: 'text-slate-800',
+      text: 'text-zinc-800',
     },
     dark_elegant: {
       card: 'bg-[#0f141c] text-white border-white/10 shadow-2xl',
       badge: 'bg-white/10 text-amber-300 border-white/15',
-      text: 'text-slate-100',
+      text: 'text-zinc-100',
     },
     cyan_gold: {
-      card: 'bg-gradient-to-br from-cyan-950 via-slate-900 to-amber-950/80 text-white border-cyan-500/30',
+      card: 'bg-gradient-to-br from-cyan-950 via-zinc-900 to-amber-950/80 text-white border-cyan-500/30',
       badge: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/30',
       text: 'text-amber-200',
     },
@@ -70,7 +69,7 @@ export const VerseCardMaker: React.FC<VerseCardMakerProps> = ({
   };
 
   const handleShare = async () => {
-    const shareText = `﴿ ${ayahText} ﴾ [سورة ${currentSurah.name}: ${ayahNumber}]\nتطبيق هِمَّتِي`;
+    const shareText = `﴿ ${ayahText} ﴾ [سورة ${currentSurah.name}: ${ayahNumber}]\nتطبيق هِمَّتِي`;
     if (navigator.share) {
       try {
         await navigator.share({
@@ -88,11 +87,11 @@ export const VerseCardMaker: React.FC<VerseCardMakerProps> = ({
   return (
     <div className="space-y-4 text-right" dir="rtl">
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+      <div className="flex items-center justify-between border-b border-line pb-3">
         <div className="flex items-center gap-2">
-          <Sparkles className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
-          <h3 className="text-base font-black text-slate-800 dark:text-slate-100">
-            صانع بطاقات الآيات القرآنية ✨
+          <Sparkles className="w-5 h-5 text-gold-text" />
+          <h3 className="text-base font-black text-text-primary">
+            صانع بطاقات الآيات القرآنية
           </h3>
         </div>
         {onClose && (
@@ -100,7 +99,7 @@ export const VerseCardMaker: React.FC<VerseCardMakerProps> = ({
             type="button"
             onClick={onClose}
             aria-label="إغلاق"
-            className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer"
+            className="p-1.5 rounded-[var(--radius-row)] hover:bg-surface-raised text-text-muted hover:text-text-primary transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -110,17 +109,14 @@ export const VerseCardMaker: React.FC<VerseCardMakerProps> = ({
       {/* Card Preview Container */}
       <div
         ref={cardRef}
-        className={`p-6 sm:p-8 rounded-3xl border relative overflow-hidden transition-all duration-300 flex flex-col items-center justify-center text-center gap-4 ${themeStyles.card}`}
+        className={`p-6 sm:p-8 rounded-[var(--radius-card)] border relative overflow-hidden transition-all duration-300 flex flex-col items-center justify-center text-center gap-4 ${themeStyles.card}`}
       >
-        {/* Subtle Decorative Pattern */}
         <div className="absolute inset-0 opacity-10 bg-[radial-gradient(#ffffff_1px,transparent_1px)] [background-size:16px_16px] pointer-events-none" />
 
-        {/* Surah & Ayah Badge */}
-        <div className={`px-3 py-1 rounded-full text-xs font-black border z-10 ${themeStyles.badge}`}>
+        <div className={`px-3 py-1 rounded-[var(--radius-row)] text-xs font-black border z-10 ${themeStyles.badge}`}>
           سورة {currentSurah.name} • الآية {toArabicNumbers(ayahNumber)}
         </div>
 
-        {/* Ayah Text */}
         <p
           className={`font-amiri font-bold leading-loose z-10 max-w-md ${themeStyles.text}`}
           style={{ fontSize: `${fontSize}px` }}
@@ -128,27 +124,22 @@ export const VerseCardMaker: React.FC<VerseCardMakerProps> = ({
           ﴿ {ayahText} ﴾
         </p>
 
-        {/* App Footer Branding */}
         <span className="text-[10px] font-bold opacity-60 z-10">
-          هِمَّتِي • رفيقك الإيماني اليومي
+          هِمَّتِي • رفيقك الإيماني اليومي
         </span>
       </div>
 
       {/* Editor Controls */}
       <div className="space-y-3 pt-2">
-        {/* Surah Selection */}
         <div className="grid grid-cols-2 gap-2">
           <div>
-            <label className="text-xs font-bold text-slate-600 dark:text-slate-400 block mb-1">
+            <label className="text-xs font-bold text-text-secondary block mb-1">
               السورة:
             </label>
             <select
               value={surahNumber}
-              onChange={(e) => {
-                const num = parseInt(e.target.value, 10);
-                setSurahNumber(num);
-              }}
-              className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-2 text-xs font-bold text-slate-800 dark:text-slate-100"
+              onChange={(e) => setSurahNumber(parseInt(e.target.value, 10))}
+              className="w-full bg-surface-raised border border-line rounded-[var(--radius-row)] p-2 text-xs font-bold text-text-primary focus:outline-none focus:border-accent"
             >
               {SURAHS_LIST.map((s) => (
                 <option key={s.number} value={s.number}>
@@ -158,51 +149,49 @@ export const VerseCardMaker: React.FC<VerseCardMakerProps> = ({
             </select>
           </div>
           <div>
-            <label className="text-xs font-bold text-slate-600 dark:text-slate-400 block mb-1">
+            <label className="text-xs font-bold text-text-secondary block mb-1">
               رقم الآية:
             </label>
             <input
               type="text"
               value={ayahNumber}
               onChange={(e) => setAyahNumber(e.target.value)}
-              className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-2 text-xs font-bold text-slate-800 dark:text-slate-100 text-center"
+              className="w-full bg-surface-raised border border-line rounded-[var(--radius-row)] p-2 text-xs font-bold text-text-primary text-center focus:outline-none focus:border-accent"
             />
           </div>
         </div>
 
-        {/* Ayah Text Editor */}
         <div>
-          <label className="text-xs font-bold text-slate-600 dark:text-slate-400 block mb-1">
+          <label className="text-xs font-bold text-text-secondary block mb-1">
             نص الآية الكريمة:
           </label>
           <textarea
             rows={2}
             value={ayahText}
             onChange={(e) => setAyahText(e.target.value)}
-            className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-xs font-bold text-slate-800 dark:text-slate-100 leading-relaxed font-amiri"
+            className="w-full bg-surface-raised border border-line rounded-[var(--radius-row)] p-2.5 text-xs font-bold text-text-primary leading-relaxed font-amiri focus:outline-none focus:border-accent"
           />
         </div>
 
-        {/* Themes Selector */}
         <div>
-          <label className="text-xs font-bold text-slate-600 dark:text-slate-400 block mb-1">
+          <label className="text-xs font-bold text-text-secondary block mb-1">
             سمة التصميم:
           </label>
           <div className="grid grid-cols-4 gap-2">
             {[
-              { id: 'green_gradient', name: 'زمردي', bg: 'bg-emerald-800' },
-              { id: 'cream_light', name: 'ورقي ناصع', bg: 'bg-[#faf6ee]' },
-              { id: 'dark_elegant', name: 'ليلي فاخر', bg: 'bg-slate-900' },
-              { id: 'cyan_gold', name: 'سماوي ذهبي', bg: 'bg-cyan-900' },
+              { id: 'green_gradient', name: 'زمردي' },
+              { id: 'cream_light', name: 'ورقي' },
+              { id: 'dark_elegant', name: 'ليلي' },
+              { id: 'cyan_gold', name: 'سماوي' },
             ].map((t) => (
               <button
                 key={t.id}
                 type="button"
-                onClick={() => setTheme(t.id as any)}
-                className={`py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                onClick={() => setTheme(t.id as VerseCardConfig['theme'])}
+                className={`py-1.5 rounded-[var(--radius-row)] text-xs font-bold border transition-all cursor-pointer ${
                   theme === t.id
-                    ? 'border-emerald-500 ring-2 ring-emerald-500/20 font-black'
-                    : 'border-slate-200 dark:border-slate-700'
+                    ? 'border-accent bg-accent/15 text-accent-text font-black'
+                    : 'border-line bg-surface-raised text-text-secondary hover:text-text-primary'
                 }`}
               >
                 {t.name}
@@ -213,12 +202,12 @@ export const VerseCardMaker: React.FC<VerseCardMakerProps> = ({
       </div>
 
       {/* Action Buttons */}
-      <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800">
+      <div className="flex items-center justify-between pt-3 border-t border-line">
         <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => setFontSize((prev) => Math.max(16, prev - 2))}
-            className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold cursor-pointer"
+            className="px-2.5 py-2 rounded-[var(--radius-row)] bg-surface-raised border border-line text-text-primary text-xs font-bold cursor-pointer hover:bg-surface-page transition-colors"
             title="تصغير الخط"
           >
             A-
@@ -226,7 +215,7 @@ export const VerseCardMaker: React.FC<VerseCardMakerProps> = ({
           <button
             type="button"
             onClick={() => setFontSize((prev) => Math.min(32, prev + 2))}
-            className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold cursor-pointer"
+            className="px-2.5 py-2 rounded-[var(--radius-row)] bg-surface-raised border border-line text-text-primary text-xs font-bold cursor-pointer hover:bg-surface-page transition-colors"
             title="تكبير الخط"
           >
             A+
@@ -237,15 +226,15 @@ export const VerseCardMaker: React.FC<VerseCardMakerProps> = ({
           <button
             type="button"
             onClick={handleCopyText}
-            className="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="px-3.5 py-2 rounded-[var(--radius-row)] bg-surface-raised hover:bg-surface-page border border-line text-text-primary font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
           >
-            {copied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+            {copied ? <Check className="w-3.5 h-3.5 text-accent-text" /> : <Copy className="w-3.5 h-3.5" />}
             <span>{copied ? 'تم النسخ' : 'نسخ النص'}</span>
           </button>
           <button
             type="button"
             onClick={handleShare}
-            className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+            className="px-4 py-2 rounded-[var(--radius-row)] bg-accent hover:bg-accent/90 text-white font-black text-xs flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
           >
             <Share2 className="w-3.5 h-3.5" />
             <span>مشاركة البطاقة</span>

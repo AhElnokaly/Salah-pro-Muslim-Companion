@@ -1,9 +1,25 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Sliders, Home, BarChart3, BookOpen, Moon, Lightbulb, Sparkles, Heart } from 'lucide-react';
-import { DASHBOARD_SECTION_REGISTRY, getDashboardSectionsConfig, saveDashboardSectionsConfig, DashboardSectionId } from '../dashboard/dashboardSections';
-import ToggleSwitch from '../ui/ToggleSwitch';
+import {
+  DASHBOARD_SECTION_REGISTRY,
+  getDashboardSectionsConfig,
+  saveDashboardSectionsConfig,
+  DashboardSectionId,
+} from '../dashboard/dashboardSections';
+import { toArabicNumbers } from '../../utils/hijri';
+import {
+  EmptyFilteredGroupNotice,
+  SettingExpandableCard,
+  SettingGroupToolbar,
+} from './ui/SettingExpandableCard';
+import { useSettingsCardExtras } from './SettingsContext';
+import {
+  areAllCardsExpanded,
+  createInitialExpandedState,
+  setAllExpandedCards,
+  toggleExpandedCard,
+} from './settingsCardState';
 
-// One icon per section for quick visual scanning — matched to what each card actually shows.
 const SECTION_ICONS: Record<DashboardSectionId, React.ElementType> = {
   heroCard: Home,
   progressCard: BarChart3,
@@ -15,83 +31,107 @@ const SECTION_ICONS: Record<DashboardSectionId, React.ElementType> = {
   pinnedFavorite: Heart,
 };
 
-export default function DashboardSectionsTab() {
-  const [dashboardSections, setDashboardSections] = useState<Record<DashboardSectionId, boolean>>(() => getDashboardSectionsConfig());
+interface DashboardSectionsTabProps {
+  embedded?: boolean;
+}
 
-  const handleToggleDashboardSection = (id: DashboardSectionId) => {
-    setDashboardSections(prev => {
-      const updated = { ...prev, [id]: !prev[id] };
+const ALL_SECTION_IDS = Object.keys(DASHBOARD_SECTION_REGISTRY) as DashboardSectionId[];
+
+export default function DashboardSectionsTab({ embedded = false }: DashboardSectionsTabProps) {
+  const [dashboardSections, setDashboardSections] = useState<Record<DashboardSectionId, boolean>>(() =>
+    getDashboardSectionsConfig()
+  );
+  const [expanded, setExpanded] = useState(() => createInitialExpandedState(ALL_SECTION_IDS));
+  const extras = useSettingsCardExtras();
+
+  useEffect(() => {
+    if (!extras.focusTarget) return;
+    if ((ALL_SECTION_IDS as readonly string[]).includes(extras.focusTarget.cardKey)) {
+      setExpanded((prev) => ({ ...prev, [extras.focusTarget!.cardKey]: true }));
+    }
+  }, [extras.focusTarget?.nonce, extras.focusTarget?.cardKey]);
+
+  const handleResetDashboardSections = () => {
+    const defaults = Object.fromEntries(
+      ALL_SECTION_IDS.map((id) => [id, DASHBOARD_SECTION_REGISTRY[id].defaultEnabled])
+    ) as Record<DashboardSectionId, boolean>;
+    setDashboardSections(defaults);
+    saveDashboardSectionsConfig(defaults);
+  };
+
+  const handleToggleDashboardSection = (id: DashboardSectionId, checked: boolean) => {
+    setDashboardSections((prev) => {
+      const updated = { ...prev, [id]: checked };
       saveDashboardSectionsConfig(updated);
       return updated;
     });
   };
 
-  const toggleableSections = (Object.keys(DASHBOARD_SECTION_REGISTRY) as DashboardSectionId[])
-    .filter(id => !DASHBOARD_SECTION_REGISTRY[id].alwaysVisible);
+  const toggleableSections = ALL_SECTION_IDS.filter(
+    (id) => !DASHBOARD_SECTION_REGISTRY[id].alwaysVisible
+  );
   const enabledCount = toggleableSections.filter(
-    id => dashboardSections[id] ?? DASHBOARD_SECTION_REGISTRY[id].defaultEnabled
+    (id) => dashboardSections[id] ?? DASHBOARD_SECTION_REGISTRY[id].defaultEnabled
   ).length;
+  const allExpanded = areAllCardsExpanded(expanded, ALL_SECTION_IDS);
 
   return (
-    <div className="space-y-6" dir="rtl">
-      <div className="flex items-center gap-2 mb-2">
-        <Sliders className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
-        <div>
-          <h2 className="text-lg font-black text-slate-800 dark:text-white">تخصيص شاشة الرئيسية (الداشبورد)</h2>
-          <p className="text-xs text-slate-400 dark:text-slate-500 font-bold mt-0.5">اختر الأقسام والبطاقات المعروضة في الصفحة الرئيسية لتناسب احتياجك اليومي</p>
+    <div id="settings-dashboard-sections" className="space-y-3" dir="rtl">
+      {!embedded && (
+        <div className="flex items-center gap-2.5">
+          <div className="w-9 h-9 rounded-[var(--radius-row)] bg-accent/10 border border-accent/20 flex items-center justify-center shrink-0">
+            <Sliders className="w-4.5 h-4.5 text-accent-text" />
+          </div>
+          <div>
+            <h2 className="text-base sm:text-lg font-black text-text-primary">تخصيص شاشة الرئيسية</h2>
+            <p className="text-xs text-text-muted font-medium">
+              بدّل المفتاح لإظهار أو إخفاء أي بطاقة، أو اضغط عليها للشرح
+            </p>
+          </div>
         </div>
+      )}
+
+      <SettingGroupToolbar
+        title="أقسام الشاشة الرئيسية"
+        countLabel={`${toArabicNumbers(enabledCount)} من ${toArabicNumbers(toggleableSections.length)} مفعّلة`}
+        allExpanded={allExpanded}
+        showEnabledFilter
+        onResetSection={handleResetDashboardSections}
+        onToggleAll={() => setExpanded(setAllExpandedCards(ALL_SECTION_IDS, !allExpanded))}
+      />
+
+      <div className="space-y-2.5">
+        {extras.enabledOnly && enabledCount === 0 && (
+          <EmptyFilteredGroupNotice onShowAll={() => extras.setEnabledOnly(false)} />
+        )}
+
+        {ALL_SECTION_IDS.map((secId) => {
+          const sec = DASHBOARD_SECTION_REGISTRY[secId];
+          const isEnabled = sec.alwaysVisible ? true : (dashboardSections[secId] ?? sec.defaultEnabled);
+          const Icon = SECTION_ICONS[secId];
+
+          return (
+            <SettingExpandableCard
+              key={secId}
+              settingId={`dashboard:${secId}`}
+              title={sec.label}
+              icon={Icon}
+              checked={!sec.alwaysVisible ? isEnabled : undefined}
+              onToggle={!sec.alwaysVisible ? (checked) => handleToggleDashboardSection(secId, checked) : undefined}
+              toggleAriaLabel={sec.label}
+              staticStatusLabel={sec.alwaysVisible ? 'أساسي · مفعّل دائماً' : undefined}
+              expanded={expanded[secId]}
+              onExpandedChange={() => setExpanded((prev) => toggleExpandedCard(prev, secId))}
+              description={sec.description}
+            />
+          );
+        })}
       </div>
 
-      <div className="bg-white dark:bg-[#161d26] rounded-3xl p-5 border border-[#e2e8f0] dark:border-slate-800/80 space-y-4 transition-colors duration-300 shadow-sm">
-        <div className="flex items-center justify-between">
-          <span className="text-[10px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-wider">الأقسام الاختيارية</span>
-          <span className="text-[10px] font-black text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/30 px-2 py-0.5 rounded-full">
-            {enabledCount} من {toggleableSections.length} مفعّلة
-          </span>
-        </div>
-        <div className="space-y-3">
-          {(Object.keys(DASHBOARD_SECTION_REGISTRY) as DashboardSectionId[]).map((secId) => {
-            const sec = DASHBOARD_SECTION_REGISTRY[secId];
-            const isEnabled = sec.alwaysVisible ? true : (dashboardSections[secId] ?? sec.defaultEnabled);
-            const Icon = SECTION_ICONS[secId];
-
-            return (
-              <div
-                key={secId}
-                className="p-3.5 bg-slate-50 dark:bg-[#111720] rounded-2xl border border-slate-100 dark:border-slate-800/50 flex items-center gap-3"
-              >
-                <div className="w-9 h-9 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-100 dark:border-slate-800/60 flex items-center justify-center shrink-0">
-                  <Icon className="w-4 h-4 text-slate-500 dark:text-slate-400" />
-                </div>
-                <div className="space-y-0.5 text-right flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-black text-slate-800 dark:text-slate-100">{sec.label}</span>
-                    {sec.alwaysVisible && (
-                      <span className="text-[9.5px] bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-extrabold px-2 py-0.5 rounded-full border border-emerald-500/20">
-                        أساسي (بارز دائمًا)
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-[10px] text-slate-400 dark:text-slate-500 font-bold leading-relaxed">{sec.description}</p>
-                </div>
-
-                {!sec.alwaysVisible ? (
-                  <ToggleSwitch
-                    checked={isEnabled}
-                    onChange={() => handleToggleDashboardSection(secId)}
-                  />
-                ) : (
-                  <span className="text-xs font-black text-emerald-600 dark:text-emerald-400">مفعّل ✓</span>
-                )}
-              </div>
-            );
-          })}
-        </div>
-        
-        <p className="text-[10.5px] text-indigo-600 dark:text-indigo-400 font-extrabold text-center pt-2 border-t border-slate-100 dark:border-slate-800/40">
-          💡 الأقسام غير المفعّلة لا يتم تحميلها لتوفير السرعة والأداء.
-        </p>
-      </div>
+      <p className="text-[11px] text-text-muted font-bold flex items-center justify-center gap-1.5 pt-1">
+        <Lightbulb className="w-3.5 h-3.5 text-accent-text shrink-0" />
+        <span>الأقسام غير المفعّلة لا يتم تحميلها لتوفير السرعة والأداء.</span>
+      </p>
     </div>
   );
 }

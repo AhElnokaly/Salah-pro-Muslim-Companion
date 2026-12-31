@@ -21,8 +21,9 @@ export interface AdaptiveKhatmaResult {
 
 export class AdaptiveKhatmaCalculator {
   static calculatePlan(input: KhatmaPlanInput): AdaptiveKhatmaResult {
-    const totalPages = input.totalPages || 604;
-    const currentPage = Math.max(0, input.currentPage || 1);
+    const totalPages = Math.max(1, input.totalPages || 604);
+    const rawCurrent = Number.isFinite(input.currentPage) ? input.currentPage : 0;
+    const currentPage = Math.min(totalPages, Math.max(0, rawCurrent));
     const remainingPages = Math.max(0, totalPages - currentPage);
 
     let remainingDays = Math.max(1, input.targetDays - input.daysPassed);

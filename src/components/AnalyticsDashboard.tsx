@@ -4,7 +4,6 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { AnimatePresence } from 'motion/react';
 import {
   getWomenExcuseMode,
   setWomenExcuseMode
@@ -23,6 +22,7 @@ import FeatureCardsView from './analytics/FeatureCardsView';
 import BadgesGalleryView from './analytics/BadgesGalleryView';
 import AnalyticsTableView from './analytics/AnalyticsTableView';
 import SmartNudgesView from './analytics/SmartNudgesView';
+import { countBadgeTiers } from './analytics/badgeTierCounts';
 
 interface AnalyticsDashboardProps {
   onSelectTab: (tab: string, subTab?: string) => void;
@@ -65,8 +65,17 @@ export default function AnalyticsDashboard({ onSelectTab }: AnalyticsDashboardPr
     setWomenExcuseMode(active);
   };
 
-  // Filter cards
-  const filteredCards = cardSummaries.filter(item => {
+  const handleNavigateFeatureTab = (tab: string, subTab?: string) => {
+    // Route virtual 'friday' feature cleanly to canonical Home (on Fridays) or Quran (Kahf/wird)
+    if (tab === 'friday') {
+      const isFriday = new Date().getDay() === 5;
+      onSelectTab(isFriday ? 'home' : 'quran');
+      return;
+    }
+    onSelectTab(tab, subTab);
+  };
+
+  const filteredCards = cardSummaries.filter((item) => {
     const matchesCategory = selectedCategory === 'all' || item.feature.category === selectedCategory;
     const matchesSearch = !searchQuery ||
       item.feature.name.includes(searchQuery) ||
@@ -76,21 +85,15 @@ export default function AnalyticsDashboard({ onSelectTab }: AnalyticsDashboardPr
     return matchesCategory && matchesSearch && matchesTier;
   });
 
-  // Calculate high level totals
   const totalLifetimeUsage = cardSummaries.reduce((acc, curr) => acc + curr.lifetimeCount, 0);
   const totalLifetime100 = cardSummaries.reduce((acc, curr) => acc + curr.lifetime100Completion, 0);
   const totalTodayUsage = cardSummaries.reduce((acc, curr) => acc + curr.todayCount, 0);
   const totalTodayCompletion = cardSummaries.reduce((acc, curr) => acc + curr.todayCompletion, 0);
 
-  // Badge tier counters
-  const crystalCount = cardSummaries.filter(c => c.badgeTier.tierLevel === 4).length;
-  const goldCount = cardSummaries.filter(c => c.badgeTier.tierLevel === 3).length;
-  const silverCount = cardSummaries.filter(c => c.badgeTier.tierLevel === 2).length;
-  const bronzeCount = cardSummaries.filter(c => c.badgeTier.tierLevel === 1).length;
+  const { crystalCount, goldCount, silverCount, bronzeCount } = countBadgeTiers(cardSummaries);
 
   return (
-    <div className="space-y-6 text-right animate-fade-in pb-12" id="analytics-dashboard-root">
-      {/* 1. HERO BANNER & OVERVIEW STATS */}
+    <div className="space-y-5 text-right pb-12" id="analytics-dashboard-root">
       <AnalyticsHero
         period={period}
         setPeriod={setPeriod}
@@ -103,7 +106,6 @@ export default function AnalyticsDashboard({ onSelectTab }: AnalyticsDashboardPr
         crystalCount={crystalCount}
       />
 
-      {/* 2. VIEW MODE & FILTER TOOLBAR */}
       <AnalyticsToolbar
         viewMode={viewMode}
         setViewMode={setViewMode}
@@ -113,21 +115,16 @@ export default function AnalyticsDashboard({ onSelectTab }: AnalyticsDashboardPr
         setSearchQuery={setSearchQuery}
       />
 
-      {/* 3. VIEW CONTENT AREA */}
-      <AnimatePresence mode="wait">
-        {/* VIEW 1: INTERACTIVE FEATURE CARDS GRID */}
+      <div key={viewMode} className="hemmaty-page-enter-up">
         {viewMode === 'cards' && (
           <FeatureCardsView
-            key="cards-view"
             filteredCards={filteredCards}
-            onSelectTab={onSelectTab}
+            onSelectTab={handleNavigateFeatureTab}
           />
         )}
 
-        {/* VIEW 2: GAMIFIED BADGES SHOWCASE GALLERY */}
         {viewMode === 'badges' && (
           <BadgesGalleryView
-            key="badges-view"
             filteredCards={filteredCards}
             cardSummaries={cardSummaries}
             selectedTierFilter={selectedTierFilter}
@@ -136,29 +133,25 @@ export default function AnalyticsDashboard({ onSelectTab }: AnalyticsDashboardPr
             goldCount={goldCount}
             silverCount={silverCount}
             bronzeCount={bronzeCount}
-            onSelectTab={onSelectTab}
+            onSelectTab={handleNavigateFeatureTab}
           />
         )}
 
-        {/* VIEW 3: MODERN TABLE VIEW */}
         {viewMode === 'table' && (
           <AnalyticsTableView
-            key="table-view"
             filteredCards={filteredCards}
-            onSelectTab={onSelectTab}
+            onSelectTab={handleNavigateFeatureTab}
           />
         )}
 
-        {/* VIEW 4: SMART NUDGES & RECOMMENDATIONS */}
         {viewMode === 'nudges' && (
           <SmartNudgesView
-            key="nudges-view"
             topPraise={topPraise}
             smartNudges={smartNudges}
-            onSelectTab={onSelectTab}
+            onSelectTab={handleNavigateFeatureTab}
           />
         )}
-      </AnimatePresence>
+      </div>
     </div>
   );
 }

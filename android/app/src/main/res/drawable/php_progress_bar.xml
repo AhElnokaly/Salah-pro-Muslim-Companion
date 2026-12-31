@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Recessed groove track -->
+    <item android:id="@android:id/background">
+        <shape android:shape="rectangle">
+            <corners android:radius="5dp" />
+            <gradient
+                android:angle="270"
+                android:startColor="#66020810"
+                android:endColor="#28FFFFFF"
+                android:type="linear" />
+            <stroke
+                android:width="0.6dp"
+                android:color="#1FFFFFFF" />
+        </shape>
+    </item>
+    <!-- Glossy raised emerald-to-gold bar -->
+    <item
+        android:id="@android:id/progress"
+        android:bottom="0.5dp"
+        android:top="0.5dp">
+        <clip>
+            <shape android:shape="rectangle">
+                <corners android:radius="4dp" />
+                <gradient
+                    android:angle="0"
+                    android:startColor="#10B981"
+                    android:centerColor="#34D399"
+                    android:endColor="#EABF55" />
+            </shape>
+        </clip>
+    </item>
+</layer-list>

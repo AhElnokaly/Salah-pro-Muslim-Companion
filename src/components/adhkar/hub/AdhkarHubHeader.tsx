@@ -4,7 +4,7 @@
  */
 
 import React from 'react';
-import { BookOpen, Volume2, Search, X } from 'lucide-react';
+import { BookOpen, Volume2, VolumeX, Search, X } from 'lucide-react';
 
 interface AdhkarHubHeaderProps {
   soundEnabled: boolean;
@@ -20,44 +20,48 @@ export const AdhkarHubHeader: React.FC<AdhkarHubHeaderProps> = ({
   onSearchQueryChange,
 }) => {
   return (
-    <div className="bg-white dark:bg-[#161d26] rounded-3xl p-5 border border-[#e2e8f0] dark:border-slate-800/80 space-y-4 transition-colors duration-300 shadow-xs">
-      <div className="flex items-center justify-between">
-        <div className="space-y-1 text-right">
-          <h3 className="text-base font-black text-slate-800 dark:text-white flex items-center gap-2">
-            <BookOpen className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
-            <span>مركز الأدعية والأذكار الشامل «حصن المسلم»</span>
+    <div className="bg-surface-card rounded-[var(--radius-card)] p-3.5 sm:p-4 border border-line space-y-3 shadow-xs">
+      <div className="flex items-center justify-between gap-3">
+        <div className="space-y-0.5 text-right min-w-0">
+          <h3 className="text-xs sm:text-sm font-black text-text-primary flex items-center gap-2">
+            <BookOpen className="w-4 h-4 text-accent-text shrink-0" />
+            <span>مركز الأذكار الشامل «حصن المسلم»</span>
           </h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            تصفح الأذكار والأدعية الشاملة، أو ابحث في كافة أذكار السنة النبوية بدون الحاجة لاتصال بالإنترنت.
+          <p className="text-[11px] text-text-secondary truncate">
+            أذكار وأدعية السنة النبوية كاملة ومرتبة بدون الحاجة لاتصال بالإنترنت.
           </p>
         </div>
         <button
+          type="button"
           onClick={onToggleSound}
-          className={`p-2.5 rounded-xl border transition-colors cursor-pointer ${
+          aria-label={soundEnabled ? 'كتم الصوت التفاعلي' : 'تفعيل الصوت التفاعلي'}
+          className={`min-h-9 min-w-9 p-2 rounded-[var(--radius-row)] border transition-colors cursor-pointer flex items-center justify-center shrink-0 ${
             soundEnabled
-              ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-100 dark:border-emerald-900/40 text-emerald-600 dark:text-emerald-400'
-              : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-500'
+              ? 'bg-accent/10 border-accent/25 text-accent-text'
+              : 'bg-surface-raised border-line text-text-muted hover:text-text-primary'
           }`}
           title={soundEnabled ? 'كتم الصوت التفاعلي' : 'تفعيل الصوت التفاعلي'}
         >
-          <Volume2 className="w-5 h-5" />
+          {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
         </button>
       </div>
 
       {/* Search Input Box */}
       <div className="relative">
-        <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-3.5" />
+        <Search className="w-4 h-4 text-text-muted absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
         <input
           type="text"
           value={searchQuery}
           onChange={(e) => onSearchQueryChange(e.target.value)}
-          placeholder="ابحث في جميع الأذكار والأدعية (مثال: الاستغفار، السفر، المطر، العافية)... 🔍"
-          className="w-full py-2.5 pr-10 pl-9 bg-slate-50 dark:bg-[#111720] border border-slate-200 dark:border-slate-700/80 rounded-2xl text-xs font-bold text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-all"
+          placeholder="ابحث في الأذكار والأدعية (الاستغفار، السفر، المطر...)..."
+          className="w-full min-h-10 py-2 pr-9 pl-9 bg-surface-raised border border-line rounded-[var(--radius-row)] text-xs font-bold text-text-primary placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-accent"
         />
         {searchQuery && (
           <button
+            type="button"
             onClick={() => onSearchQueryChange('')}
-            className="absolute left-3 top-3 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+            aria-label="مسح البحث"
+            className="min-h-9 min-w-9 p-1.5 absolute left-1.5 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-primary cursor-pointer flex items-center justify-center"
           >
             <X className="w-4 h-4" />
           </button>

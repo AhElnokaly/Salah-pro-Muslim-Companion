@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/mini_tasbeeh_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_look_surface_night"
+    android:padding="4dp">
+
+    <!-- Main single-tap counting target -->
+    <LinearLayout
+        android:id="@+id/mini_tasbeeh_tap_area"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:paddingTop="8dp"
+        android:paddingBottom="6dp">
+
+        <TextView
+            android:id="@+id/mini_tasbeeh_count"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:ellipsize="none"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:text="٠"
+            android:textColor="#FFFFFF"
+            android:textSize="26sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/mini_tasbeeh_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:text="سبّح"
+            android:textColor="#7AF2C9"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- Double-tap top corner bead icon to open app inside Tasbeeh -->
+    <ImageView
+        android:id="@+id/mini_tasbeeh_open_btn"
+        android:layout_width="20dp"
+        android:layout_height="20dp"
+        android:layout_gravity="top|start"
+        android:background="@drawable/widget_look_ctrl_night"
+        android:contentDescription="فتح السبحة (نقر مزدوج)"
+        android:padding="4dp"
+        android:src="@drawable/ic_widget_beads" />
+
+    <!-- Subtle reset button visible only when count > 0 -->
+    <ImageView
+        android:id="@+id/mini_tasbeeh_reset_btn"
+        android:layout_width="20dp"
+        android:layout_height="20dp"
+        android:layout_gravity="top|end"
+        android:background="@drawable/widget_look_ctrl_night"
+        android:contentDescription="تصفير العداد"
+        android:padding="4dp"
+        android:src="@drawable/ic_widget_reset"
+        android:visibility="gone" />
+
+    <!-- Subtle bottom milestone progress strip -->
+    <ProgressBar
+        android:id="@+id/mini_tasbeeh_progress"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="3dp"
+        android:layout_gravity="bottom"
+        android:layout_marginStart="6dp"
+        android:layout_marginEnd="6dp"
+        android:layout_marginBottom="2dp"
+        android:max="100"
+        android:progress="0"
+        android:progressDrawable="@drawable/widget_progress_bar_custom" />
+</FrameLayout>

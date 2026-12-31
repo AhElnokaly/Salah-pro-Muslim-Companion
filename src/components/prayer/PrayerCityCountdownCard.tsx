@@ -37,16 +37,16 @@ export const PrayerCityCountdownCard: React.FC<PrayerCityCountdownCardProps> = (
   nextPrayerTimeStr,
 }) => {
   return (
-    <div className="flex flex-col items-center bg-white dark:bg-[#161d26] rounded-3xl p-4 sm:p-5 border border-[#e2e8f0]/80 dark:border-slate-800/80 transition-colors duration-300 shadow-xs space-y-3">
+    <div className="flex flex-col items-center bg-surface-card rounded-[var(--radius-card)] p-3.5 sm:p-4 border border-line transition-colors duration-300 shadow-xs space-y-3">
       {/* City & Date Info */}
-      <div className="text-center space-y-0.5">
+      <div className="text-center space-y-1">
         <div className="flex items-center justify-center gap-1.5">
-          <MapPin className="w-3.5 h-3.5 text-indigo-500 animate-bounce" />
-          <span className="text-xs sm:text-sm font-black text-slate-800 dark:text-white">
+          <MapPin className="w-3.5 h-3.5 text-accent-text shrink-0" />
+          <span className="text-xs sm:text-sm font-black text-text-primary">
             {cityName || 'سان ستيفانو'}
           </span>
         </div>
-        <p className="text-[9px] text-slate-400 dark:text-slate-500 font-extrabold">
+        <p className="text-[11px] text-text-muted font-bold">
           {currentTime.toLocaleDateString('ar-EG', { weekday: 'long' })}، {toArabicNumbers(activeHijri.day)} {activeHijri.monthName} {toArabicNumbers(activeHijri.year)} هـ - {toArabicNumbers(currentTime.toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' }))}
         </p>
       </div>
@@ -59,15 +59,15 @@ export const PrayerCityCountdownCard: React.FC<PrayerCityCountdownCardProps> = (
       />
 
       {/* Countdown Ticker Card */}
-      <div className="w-full bg-slate-50/50 dark:bg-[#111720]/30 border border-slate-100 dark:border-slate-800/40 rounded-2xl p-2.5 text-center space-y-1">
-        <span className="text-[9px] text-slate-400 dark:text-slate-500 font-black">
+      <div className="w-full bg-surface-raised border border-line rounded-[var(--radius-row)] p-3 text-center space-y-1">
+        <span className="text-[11px] text-text-muted font-black block">
           الوقت المتبقي لـ {arabicNextName}
         </span>
-        <div className="flex items-center justify-center gap-1.5 text-base sm:text-lg font-black text-indigo-600 dark:text-indigo-400 font-mono tracking-widest" dir="ltr">
-          <Clock className="w-3.5 h-3.5 text-indigo-500 shrink-0 animate-pulse" />
-          <span>{countdownStr}</span>
+        <div className="flex items-center justify-center gap-1.5 text-base sm:text-lg font-black text-accent-text font-mono tracking-widest" dir="ltr">
+          <Clock className="w-4 h-4 text-accent-text shrink-0" />
+          <span>{toArabicNumbers(countdownStr)}</span>
         </div>
-        <p className="text-[9px] text-slate-400 font-bold">
+        <p className="text-[11px] text-text-secondary font-bold">
           الأذان القادم في تمام الساعة {toArabicNumbers(nextPrayerTimeStr)}
         </p>
       </div>

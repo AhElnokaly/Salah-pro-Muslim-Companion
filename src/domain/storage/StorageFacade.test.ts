@@ -35,6 +35,7 @@ describe('StorageFacade Repository Engine', () => {
     assert.equal(CANONICAL_STORAGE_KEYS.KHATMAT, 'mc_khatmat');
     assert.equal(CANONICAL_STORAGE_KEYS.DHIKR_LOGS, 'mc_dhikr_logs');
     assert.equal(CANONICAL_STORAGE_KEYS.CUSTOM_DUAS, 'mc_custom_duas');
+    assert.equal(CANONICAL_STORAGE_KEYS.WORSHIP_ARCHIVE, 'mc_worship_archive_v1');
   });
 
   test('returns fallback values safely when keys are missing or uninitialized', () => {
@@ -158,9 +159,11 @@ describe('StorageFacade Repository Engine', () => {
 
     test('does not flag known canonical or legacy keys', () => {
       localStorage.setItem(CANONICAL_STORAGE_KEYS.SETTINGS, JSON.stringify({}));
+      localStorage.setItem(CANONICAL_STORAGE_KEYS.WORSHIP_ARCHIVE, JSON.stringify([]));
       localStorage.setItem(LEGACY_STORAGE_KEYS.DHIKR_LOGS, JSON.stringify({}));
       const unrecognized = StorageFacade.auditLegacyKeys();
       assert.ok(!unrecognized.includes(CANONICAL_STORAGE_KEYS.SETTINGS));
+      assert.ok(!unrecognized.includes(CANONICAL_STORAGE_KEYS.WORSHIP_ARCHIVE));
       assert.ok(!unrecognized.includes(LEGACY_STORAGE_KEYS.DHIKR_LOGS));
     });
 

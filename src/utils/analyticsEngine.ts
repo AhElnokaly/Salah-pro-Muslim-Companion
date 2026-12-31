@@ -74,7 +74,6 @@ export function getCardSummaries(
     let completionRate = 0;
 
     if (feature.id === 'home' || feature.id === 'salah') {
-      // Prayer domain: 5 prayers per day
       if (selectedPeriod === 'daily') {
         const target = 5;
         completionRate = isWomenExcuse ? 100 : Math.min(100, Math.round((todayCompletion / target) * 100));
@@ -85,14 +84,12 @@ export function getCardSummaries(
         const target = 150;
         completionRate = isWomenExcuse ? 100 : Math.min(100, Math.round((monthlyCompletion / target) * 100));
       }
-      // Give realistic fallback if logs exist
       if (completionRate === 0 && (weeklyCount > 0 || lifetimeCount > 0)) {
         completionRate = isWomenExcuse
           ? 100
           : Math.min(100, Math.round(((weeklyCompletion || 1) / Math.max(1, weeklyCount)) * 100));
       }
     } else if (feature.id === 'fasting') {
-      // Voluntary Fasting domain: 2 days / week (Mon & Thu) or White Days
       const targetWeeklyFasts = 2;
       if (weeklyCompletion >= targetWeeklyFasts) {
         completionRate = 100;
@@ -128,33 +125,29 @@ export function getCardSummaries(
       }
     }
 
-    // Default rate bounds
     completionRate = Math.max(0, Math.min(100, completionRate));
 
-    // Badge Tier
     const badgeTier = getBadgeTierForRate(completionRate, lifetime100Completion);
 
-    // Smart CTA Label & Button
     const isCompleted100 = completionRate >= 100 || (selectedPeriod === 'daily' && todayCompletion > 0);
-    const ctaLabel = isCompleted100 ? 'مُتقَن 100% 🌟' : todayCount > 0 ? 'مُتابع اليوم 👍' : 'غير مُستخدم اليوم';
-    let buttonText = isCompleted100 ? 'مُكتمل بنجاح ✨' : 'انطلق الآن 🚀';
+    const ctaLabel = isCompleted100 ? 'مُتقَن ١٠٠٪' : todayCount > 0 ? 'مُتابع اليوم' : 'غير مُستخدم اليوم';
+    let buttonText = isCompleted100 ? 'مُكتمل بنجاح' : 'انطلق الآن';
     const badgeStyle = isCompleted100
-      ? 'bg-emerald-500 text-white font-black'
-      : 'bg-emerald-600 hover:bg-emerald-700 text-white font-black';
+      ? 'bg-accent text-text-on-accent font-black'
+      : 'bg-surface-raised hover:border-accent/50 text-text-primary border border-line font-black';
 
     if (feature.id === 'adhkar') {
-      buttonText = isCompleted100 ? 'النتيجة: 100% 📿' : 'افتح الأذكار 📿';
+      buttonText = isCompleted100 ? 'النتيجة: ١٠٠٪ — الأذكار' : 'افتح الأذكار';
     } else if (feature.id === 'quran') {
-      buttonText = isCompleted100 ? 'النتيجة: 100% 📖' : 'اقرأ القرآن 📖';
+      buttonText = isCompleted100 ? 'النتيجة: ١٠٠٪ — القرآن' : 'اقرأ القرآن';
     } else if (feature.id === 'salah' || feature.id === 'home') {
-      buttonText = isCompleted100 ? 'النتيجة: 100% 🕌' : 'سجّل صلاتك 🕌';
+      buttonText = isCompleted100 ? 'النتيجة: ١٠٠٪ — الصلاة' : 'سجّل صلاتك';
     } else if (feature.id === 'khushu') {
-      buttonText = isCompleted100 ? 'النتيجة: 100% 🌙' : 'احسب القيام 🌙';
+      buttonText = isCompleted100 ? 'النتيجة: ١٠٠٪ — القيام' : 'احسب القيام';
     } else if (feature.id === 'fasting') {
-      buttonText = isCompleted100 ? 'النتيجة: 100% 🌾' : 'سجل الصيام 🌾';
+      buttonText = isCompleted100 ? 'النتيجة: ١٠٠٪ — الصيام' : 'سجل الصيام';
     }
 
-    // Last used formatted text
     let lastUsedText = 'لم يُستخدم';
     const lastUsedVal = record.lastUsedAt || record.lastUsed;
     if (lastUsedVal) {
@@ -190,7 +183,7 @@ export interface PeriodSummaryItem {
   feature: FeatureDefinition;
   usageCount: number;
   completionCount: number;
-  completionRate: number; // 0 to 100
+  completionRate: number;
   lastUsedText: string;
   masteryBadge: {
     label: string;
@@ -198,7 +191,6 @@ export interface PeriodSummaryItem {
   };
 }
 
-// Get period aggregated summary (daily = today, weekly = last 7 days, monthly = last 30 days, all = all time)
 export function getAnalyticsForPeriod(period: 'daily' | 'weekly' | 'monthly' | 'all'): PeriodSummaryItem[] {
   const data = loadAnalyticsData();
   let daysToAggregate = 1;
@@ -228,7 +220,6 @@ export function getAnalyticsForPeriod(period: 'daily' | 'weekly' | 'monthly' | '
       });
     }
 
-    // Calculate completion rate percentage %
     let rate = 0;
     if (usageCount > 0) {
       rate = Math.min(100, Math.round((completionCount / usageCount) * 100));
@@ -236,30 +227,28 @@ export function getAnalyticsForPeriod(period: 'daily' | 'weekly' | 'monthly' | '
       rate = 100;
     }
 
-    // Determine mastery level badge
     let masteryBadge = {
       label: 'لم يبدأ بعد',
-      color: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400',
+      color: 'bg-surface-raised text-text-muted border border-line',
     };
 
     if (completionCount >= (period === 'daily' ? 1 : period === 'weekly' ? 5 : 20) || rate >= 80) {
       masteryBadge = {
-        label: 'مُتقن 100% ⭐',
-        color: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800',
+        label: 'مُتقن ١٠٠٪',
+        color: 'bg-accent/15 text-accent-text border border-accent/30',
       };
     } else if (completionCount > 0 || rate >= 40) {
       masteryBadge = {
-        label: 'مواظب جَيّد 👍',
-        color: 'bg-blue-100 text-blue-800 dark:bg-blue-950/80 dark:text-blue-300 border border-blue-300 dark:border-blue-800',
+        label: 'مواظب جيد',
+        color: 'bg-info/15 text-info border border-info/30',
       };
     } else if (usageCount > 0) {
       masteryBadge = {
-        label: 'تصفح فقط 🔍',
-        color: 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300 border border-amber-300 dark:border-amber-800',
+        label: 'تصفح فقط',
+        color: 'bg-gold/15 text-gold-text border border-gold/30',
       };
     }
 
-    // Last used formatted text
     let lastUsedText = 'لم يُستخدم';
     const lastUsedVal = record.lastUsedAt || record.lastUsed;
     if (lastUsedVal) {
@@ -298,12 +287,10 @@ export interface FeatureNudgeInfo {
   iconName: string;
 }
 
-// Generate praise for the most used feature in the chosen period
 export function getTopFeaturePraise(
   period: 'daily' | 'weekly' | 'monthly' | 'all' = 'weekly'
 ): FeaturePraiseInfo | null {
   const summary = getAnalyticsForPeriod(period);
-  // Filter out 'home' if possible to highlight specific spiritual features, unless only home was used
   const specificFeatures = summary.filter((s) => s.feature.id !== 'home');
   const sorted = (specificFeatures.length > 0 ? specificFeatures : summary).sort(
     (a, b) => b.usageCount + b.completionCount * 2 - (a.usageCount + a.completionCount * 2)
@@ -312,38 +299,38 @@ export function getTopFeaturePraise(
   const top = sorted[0];
   if (!top || top.usageCount === 0) return null;
 
-  let praiseTitle = 'ما شاء الله! أداء إيماني متميز 🌟';
-  let praiseMessage = `تبارك الله! أنت مواظب جداً على ميزة (${top.feature.name}) حيث استخدمتها ${top.usageCount} مرة وأتممتها بنسبة 100% (${top.completionCount} مرة) هذا الأسبوع.`;
-  let badgeLabel = 'الأكثر استمراراً ⭐';
+  let praiseTitle = 'أداء إيماني متميز';
+  let praiseMessage = `أنت مواظب على ميزة (${top.feature.name}) حيث استخدمتها ${top.usageCount} مرة وأتممتها بالكامل ${top.completionCount} مرة هذا الأسبوع.`;
+  let badgeLabel = 'الأكثر استمراراً';
 
   switch (top.feature.id) {
     case 'adhkar':
-      praiseTitle = 'عاطر بذكر الله! 📿';
-      praiseMessage = `ما شاء الله تبارك الله! المسبحة وحصن المسلم هي الأكثر صحبة لك بـ ${top.usageCount} استخداماً! (أَلا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ).`;
-      badgeLabel = 'بطل الأذكار 📿';
+      praiseTitle = 'عاطر بذكر الله';
+      praiseMessage = `المسبحة وحصن المسلم هي الأكثر صحبة لك بـ ${top.usageCount} استخداماً (أَلا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ).`;
+      badgeLabel = 'بطل الأذكار';
       break;
     case 'quran':
-      praiseTitle = 'صاحب القرآن الكريم 📖';
-      praiseMessage = `هنيئاً لك! المصحف الشريف والورد اليومي هو الأكثر ملازمة لك بـ ${top.usageCount} جلسة قراءة! (خَيْرُكُمْ مَنْ تَعَلَّمَ الْقُرْآنَ وَعَلَّمَهُ).`;
-      badgeLabel = 'قارئ القرآن 📖';
+      praiseTitle = 'صاحب القرآن الكريم';
+      praiseMessage = `المصحف الشريف والورد اليومي هو الأكثر ملازمة لك بـ ${top.usageCount} جلسة قراءة (خَيْرُكُمْ مَنْ تَعَلَّمَ الْقُرْآنَ وَعَلَّمَهُ).`;
+      badgeLabel = 'قارئ القرآن';
       break;
     case 'salah':
-      praiseTitle = 'قرة العين في الصلاة 🕌';
-      praiseMessage = `بارك الله في حرصك! سجل الصلاة والسنن الرواتب يترأس جدولك الإيماني بـ ${top.completionCount} صلاة مكتملة 100%!`;
-      badgeLabel = 'حافظ الصلاة 🕌';
+      praiseTitle = 'قرة العين في الصلاة';
+      praiseMessage = `سجل الصلاة والسنن الرواتب يترأس جدولك الإيماني بـ ${top.completionCount} صلاة مكتملة.`;
+      badgeLabel = 'حافظ الصلاة';
       break;
     case 'khushu':
-      praiseTitle = 'من أهل قيام الليل وساعة السحر 🌙';
-      praiseMessage = `طوبى لك! قيام الليل والتهجد واستغفار الثلث الأخير هو طابعك المميز بـ ${top.usageCount} تسجيل قيام! (وَبِالأَسْحَارِ هُمْ يَسْتَغْفِرُونَ).`;
-      badgeLabel = 'قائم الليل 🌙';
+      praiseTitle = 'من أهل قيام الليل وساعة السحر';
+      praiseMessage = `قيام الليل والتهجد واستغفار الثلث الأخير هو طابعك المميز بـ ${top.usageCount} تسجيل قيام (وَبِالأَسْحَارِ هُمْ يَسْتَغْفِرُونَ).`;
+      badgeLabel = 'قائم الليل';
       break;
     case 'fasting':
-      praiseTitle = 'من أهل باب الريان 🌾';
-      praiseMessage = `ما شاء الله! صيام التطوع والأيام البيض يزين صحيفتك بـ ${top.completionCount} يوم صيام!`;
-      badgeLabel = 'صائم التطوع 🌾';
+      praiseTitle = 'من أهل باب الريان';
+      praiseMessage = `صيام التطوع والأيام البيض يزين صحيفتك بـ ${top.completionCount} يوم صيام.`;
+      badgeLabel = 'صائم التطوع';
       break;
     default:
-      praiseTitle = `تميز رائع في (${top.feature.name}) ✨`;
+      praiseTitle = `تميز في (${top.feature.name})`;
       praiseMessage = `استمرارك على خدمة ${top.feature.name} بـ ${top.usageCount} مرة يعكس حرصك الإيماني العالي.`;
       break;
   }
@@ -360,7 +347,6 @@ export function getTopFeaturePraise(
 
 export const getTopPraise = getTopFeaturePraise;
 
-// Helper to compute dynamic formatted duration code like "01d", "02w", "01m" from lastUsedAt timestamp
 export function getTimeAgoCode(lastUsedAt?: string): { code: string; label: string } {
   if (!lastUsedAt) {
     return { code: '01w', label: 'أسبوع' };
@@ -385,7 +371,6 @@ export function getTimeAgoCode(lastUsedAt?: string): { code: string; label: stri
   }
 }
 
-// Generate dynamic tailored nudges for least used/neglected features with specific custom action buttons
 export function getSmartFeatureNudges(
   period: 'daily' | 'weekly' | 'monthly' | 'all' = 'weekly'
 ): FeatureNudgeInfo[] {
@@ -395,7 +380,6 @@ export function getSmartFeatureNudges(
 
   const nudges: FeatureNudgeInfo[] = [];
 
-  // Sort by usage count ascending to find neglected features
   const neglected = summary
     .filter((s) => s.feature.id !== 'home' && s.feature.id !== (topPraise?.feature.id || ''))
     .sort((a, b) => a.usageCount + a.completionCount * 2 - (b.usageCount + b.completionCount * 2));
@@ -406,51 +390,51 @@ export function getSmartFeatureNudges(
     const timeAgo = getTimeAgoCode(record?.lastUsedAt || record?.lastUsed);
 
     let nudgeTitle = `تنشيط ميزة (${feat.name})`;
-    let nudgeMessage = `لاحظنا أنك لم تستخدم ميزة (${feat.name}) منذ (${timeAgo.code}). إيه رأيك لو تجربها الآن وتستفيد من خدماتها الإيمانية؟`;
-    let buttonLabel = `اضغط هنا لتجربة (${feat.name}) 🚀`;
-    const badgeText = `غير مستخدمة منذ (${timeAgo.code})`;
+    let nudgeMessage = `لم تستخدم ميزة (${feat.name}) منذ (${timeAgo.label}). جرّبها الآن وتابع وردك الإيماني.`;
+    let buttonLabel = `فتح (${feat.name})`;
+    const badgeText = `منذ ${timeAgo.label}`;
     const iconName = feat.iconName;
 
     if (feat.id === 'quran') {
-      nudgeTitle = 'الورد القرآني والتلاوة 📖';
-      nudgeMessage = `لاحظنا أنك لم تسجل قراءة القرآن الكريم منذ (${timeAgo.code}). إيه رأيك تبدأ الآن في تسجيل صفحات القرآن التي قرأتها وتوثيق وردك اليومي؟`;
-      buttonLabel = 'اضغط هنا لتسجيل صفحات القرآن التي قرأتها 📖';
+      nudgeTitle = 'الورد القرآني والتلاوة';
+      nudgeMessage = `لم تسجل قراءة القرآن الكريم منذ (${timeAgo.label}). ابدأ الآن بتسجيل صفحات وردك اليومي.`;
+      buttonLabel = 'تسجيل صفحات القرآن';
     } else if (feat.id === 'adhkar') {
-      nudgeTitle = 'حصن المسلم والمسبحة اللمسية 📿';
-      nudgeMessage = `لاحظنا أنك لم تستخدم المسبحة والأذكار منذ (${timeAgo.code}). إيه رأيك تأخذ دقيقتين مع المسبحة اللمسية لختم ورد أذكار اليوم؟`;
-      buttonLabel = 'اضغط هنا لفتح المسبحة وحصن الأذكار 📿';
+      nudgeTitle = 'حصن المسلم والمسبحة اللمسية';
+      nudgeMessage = `لم تستخدم المسبحة والأذكار منذ (${timeAgo.label}). خصص دقيقتين لختم ورد أذكار اليوم.`;
+      buttonLabel = 'فتح المسبحة والأذكار';
     } else if (feat.id === 'khushu') {
-      nudgeTitle = 'قيام الليل وحاسبة السحر 🌙';
-      nudgeMessage = `لاحظنا أنك لم تسجل صلاة القيام أو حساب الثلث الأخير منذ (${timeAgo.code}). إيه رأيك تحسب ساعة السحر وتوثق صلاة الوتر والتهجد؟`;
-      buttonLabel = 'اضغط هنا لحساب ثلث الليل وتوثيق القيام 🌙';
+      nudgeTitle = 'قيام الليل وحاسبة السحر';
+      nudgeMessage = `لم تسجل صلاة القيام أو حساب الثلث الأخير منذ (${timeAgo.label}). احسب وقت السحر ووثّق الوتر والتهجد.`;
+      buttonLabel = 'حساب ثلث الليل والقيام';
     } else if (feat.id === 'fasting') {
-      nudgeTitle = 'صيام التطوع والأيام البيض 🌾';
-      nudgeMessage = `لاحظنا أنك لم تتفقد تقويم الصيام والأيام البيض منذ (${timeAgo.code}). إيه رأيك تستعرض أيام الصيام المستحبة وتوثق صيامك؟`;
-      buttonLabel = 'اضغط هنا لاستعراض تقويم الصيام والأيام البيض 🌾';
+      nudgeTitle = 'صيام التطوع والأيام البيض';
+      nudgeMessage = `لم تتفقد تقويم الصيام والأيام البيض منذ (${timeAgo.label}). استعرض أيام الصيام المستحبة ووثق صيامك.`;
+      buttonLabel = 'استعراض تقويم الصيام';
     } else if (feat.id === 'salah') {
-      nudgeTitle = 'سجل السنن الرواتب والفوائت 🕌';
-      nudgeMessage = `لاحظنا أنك لم تسجل السنن الرواتب والفوائت منذ (${timeAgo.code}). إيه رأيك تفتح سجل الصلاة لتوثيق الـ 12 ركعة سنة راتبة؟`;
-      buttonLabel = 'اضغط هنا لفتح سجل السنن والفوائت 🕌';
+      nudgeTitle = 'سجل السنن الرواتب والفوائت';
+      nudgeMessage = `لم تسجل السنن الرواتب والفوائت منذ (${timeAgo.label}). افتح سجل الصلاة لتوثيق الـ ١٢ ركعة راتبة.`;
+      buttonLabel = 'فتح سجل السنن والفوائت';
     } else if (feat.id === 'widgets') {
-      nudgeTitle = 'مصمم الودجت والخلفيات 📱';
-      nudgeMessage = `لاحظنا أنك لم تعدل ودجت شاشة هاتفك أو تنزل خلفية جديدة منذ (${timeAgo.code}). إيه رأيك تصمم ودجت إسلامي أنيق للشاشة الآن؟`;
-      buttonLabel = 'اضغط هنا لتصميم الودجت وتنزيل الخلفيات 🎨';
+      nudgeTitle = 'مصمم الودجت والخلفيات';
+      nudgeMessage = `لم تخصص ودجت الشاشة أو الخلفيات منذ (${timeAgo.label}). صمّم ودجت إسلامياً لهاتفك الآن.`;
+      buttonLabel = 'تصميم الودجت والخلفيات';
     } else if (feat.id === 'qibla') {
-      nudgeTitle = 'بوصلة القبلة الفلكية 🧭';
-      nudgeMessage = `لاحظنا أنك لم تفتح بوصلة القبلة منذ (${timeAgo.code}). إيه رأيك تختبر اتجاه القبلة في موقعك الحالي بدقة ثلاثية الأبعاد؟`;
-      buttonLabel = 'اضغط هنا لتحديد اتجاه القبلة الفلكية 🧭';
+      nudgeTitle = 'بوصلة القبلة الفلكية';
+      nudgeMessage = `لم تفتح بوصلة القبلة منذ (${timeAgo.label}). تحقق من اتجاه القبلة الدقيق لموقعك الحالي.`;
+      buttonLabel = 'تحديد اتجاه القبلة';
     } else if (feat.id === 'alarms') {
-      nudgeTitle = 'تنبيهات العبادات والمؤذنين 🔔';
-      nudgeMessage = `لاحظنا أنك لم تضبط أو تراجع تنبيهات العبادات والأذان منذ (${timeAgo.code}). إيه رأيك تخصص أصوات المؤذنين ومنبه صلاة الضحى؟`;
-      buttonLabel = 'اضغط هنا لتخصيص منبهات الأذان والعبادات ⏰';
+      nudgeTitle = 'تنبيهات العبادات والمؤذنين';
+      nudgeMessage = `لم تراجع تنبيهات العبادات والأذان منذ (${timeAgo.label}). خصص أصوات المؤذنين ومنبه الضحى.`;
+      buttonLabel = 'تخصيص منبهات الأذان والعبادات';
     } else if (feat.id === 'calendar') {
-      nudgeTitle = 'التقويم الهجري والمناسبات 📅';
-      nudgeMessage = `لاحظنا أنك لم تستعرض النتيجة الهجرية والمناسبات الإسلامية منذ (${timeAgo.code}). إيه رأيك تفقد الأيام الفاضلة للشهر الحالي؟`;
-      buttonLabel = 'اضغط هنا لاستعراض التقويم الهجري والمناسبات 📅';
+      nudgeTitle = 'التقويم الهجري والمناسبات';
+      nudgeMessage = `لم تستعرض النتيجة الهجرية والمناسبات منذ (${timeAgo.label}). تفقّد الأيام الفاضلة للشهر الحالي.`;
+      buttonLabel = 'استعراض التقويم الهجري';
     } else if (feat.id === 'friday') {
-      nudgeTitle = 'وضع الجمعة وسورة الكهف 💚';
-      nudgeMessage = `لاحظنا أنك لم تفتح صفحة سنن يوم الجمعة وسورة الكهف منذ (${timeAgo.code}). إيه رأيك تقرأ سورة الكهف وتصلي على النبي ﷺ؟`;
-      buttonLabel = 'اضغط هنا لفتح قراءة سورة الكهف وسنن الجمعة 📖';
+      nudgeTitle = 'وضع الجمعة وسورة الكهف';
+      nudgeMessage = `لم تفتح صفحة سنن يوم الجمعة وسورة الكهف منذ (${timeAgo.label}). احرص على قراءة سورة الكهف والصلاة على النبي ﷺ.`;
+      buttonLabel = 'سورة الكهف وسنن الجمعة';
     }
 
     nudges.push({
@@ -467,7 +451,6 @@ export function getSmartFeatureNudges(
   return nudges;
 }
 
-// Generate smart spiritual recommendations based on usage patterns
 export function getSpiritualRecommendations(): {
   title: string;
   text: string;
@@ -483,57 +466,52 @@ export function getSpiritualRecommendations(): {
   const khushuItem = summary.find((s) => s.feature.id === 'khushu');
   const fastingItem = summary.find((s) => s.feature.id === 'fasting');
 
-  // Adhkar recommendation
   if (adhkarItem && adhkarItem.usageCount > 0 && adhkarItem.completionCount === 0) {
     tips.push({
-      title: 'إتمام الأذكار بالكامل ✨',
-      text: 'تتصفح الأذكار بانتظام، لكن لم تسجل إتمام الأذكار بنسبة 100%. جرب تفعيل المسبحة اللمسية لإنجاز الورد كاملاً.',
+      title: 'إتمام الأذكار بالكامل',
+      text: 'تتصفح الأذكار بانتظام، لكن لم تسجل إتمامها كاملاً بعد. جرّب المسبحة اللمسية لإنجاز الورد اليومي.',
       actionTab: 'adhkar',
       type: 'warning',
     });
   } else if (adhkarItem && adhkarItem.completionCount >= 3) {
     tips.push({
-      title: 'ما شاء الله! مداومة ممتازة على الأذكار 🌟',
-      text: 'أتممت ورد الأذكار كاملاً أكثر من 3 مرات هذا الأسبوع! استمر على هذا الحصن المنيع.',
+      title: 'مداومة ممتازة على الأذكار',
+      text: 'أتممت ورد الأذكار كاملاً أكثر من ٣ مرات هذا الأسبوع. استمر على هذا الحصن المنيع.',
       actionTab: 'adhkar',
       type: 'success',
     });
   }
 
-  // Salah recommendation
   if (salahItem && salahItem.completionRate < 50) {
     tips.push({
-      title: 'السنن الرواتب والفرائض 🕌',
-      text: 'حافظ على توثيق السنن الرواتب (12 ركعة) مع كل صلاة لتبني لك بيتاً في الجنة.',
+      title: 'السنن الرواتب والفرائض',
+      text: 'حافظ على توثيق السنن الرواتب (١٢ ركعة) مع كل صلاة يومياً.',
       actionTab: 'salah',
       type: 'tip',
     });
   }
 
-  // Qiyam recommendation
   if (!khushuItem || khushuItem.usageCount === 0) {
     tips.push({
-      title: 'شرف المؤمن قيام الليل 🌙',
-      text: 'لم تسجل تجربة حاسبة الثلث الأخير وقيام الليل هذا الأسبوع. جرب ركعتين في السحر.',
+      title: 'شرف المؤمن قيام الليل',
+      text: 'لم تسجل قيام الليل هذا الأسبوع. جرّب حاسبة الثلث الأخير وركعتين في السحر.',
       actionTab: 'khushu',
       type: 'tip',
     });
   }
 
-  // Quran recommendation
   if (quranItem && quranItem.completionCount === 0) {
     tips.push({
-      title: 'الورد القرآني اليومي 📖',
-      text: 'خصص 10 دقائق فقط يومياً لإتمام صفحتين من القرآن وتوثيق الختمة القرأنية.',
+      title: 'الورد القرآني اليومي',
+      text: 'خصص ١٠ دقائق يومياً لإتمام وردك وتوثيق الختمة القرآنية.',
       actionTab: 'quran',
       type: 'tip',
     });
   }
 
-  // Fasting recommendation
   if (fastingItem && fastingItem.usageCount === 0) {
     tips.push({
-      title: 'صيام التطوع والأيام البيض 🌾',
+      title: 'صيام التطوع والأيام البيض',
       text: 'تفقد مواعيد الأيام البيض للشهر الحالي واستعد لصيام الإثنين والخميس.',
       actionTab: 'fasting',
       type: 'tip',

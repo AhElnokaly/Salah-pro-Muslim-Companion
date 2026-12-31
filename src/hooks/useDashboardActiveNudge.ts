@@ -17,8 +17,12 @@ interface UseDashboardActiveNudgeProps {
   fastingLogs: Record<string, { date: string; fasted: boolean; fastType: string }>;
   quranSessions?: QuranSession[];
   dhikrLogs?: Record<string, Record<string, number>>;
+  userName?: string;
+  gender?: 'male' | 'female';
   setSettings: React.Dispatch<React.SetStateAction<AppSettings>>;
   setAppModal: (modal: { message: string; variant?: 'info' | 'warning' | 'danger' | 'success' } | null) => void;
+  onOpenYesterday?: () => void;
+  onOpenAlarms?: () => void;
 }
 
 export function useDashboardActiveNudge({
@@ -27,8 +31,12 @@ export function useDashboardActiveNudge({
   fastingLogs,
   quranSessions = [],
   dhikrLogs = {},
+  userName,
+  gender,
   setSettings,
   setAppModal,
+  onOpenYesterday,
+  onOpenAlarms,
 }: UseDashboardActiveNudgeProps) {
   const recentData: RecentUserData = {
     prayerLogs,
@@ -40,9 +48,21 @@ export function useDashboardActiveNudge({
     dhikrLogs
   };
 
-  const activeNudge = generateActiveNudge(recentData);
+  const activeNudge = generateActiveNudge(recentData, new Date(), { userName, gender });
 
   const handleExecuteNudgeAction = () => {
+    if (activeNudge.actionKey === 'setup_fajr_alarm') {
+      if (onOpenAlarms) {
+        onOpenAlarms();
+      }
+      return;
+    }
+    if (activeNudge.actionKey === 'log_yesterday') {
+      if (onOpenYesterday) {
+        onOpenYesterday();
+      }
+      return;
+    }
     if (activeNudge.actionKey?.startsWith('enable_alarm_')) {
       const pName = activeNudge.actionKey.replace('enable_alarm_', '') as PrayerName;
       setSettings(prev => ({
@@ -54,7 +74,8 @@ export function useDashboardActiveNudge({
       }));
       setAppModal({ message: `تم تفعيل تنبيهات صلاة ${getArabicPrayerName(pName)} بنجاح!`, variant: 'success' });
     } else {
-      setAppModal({ message: 'بارك الله في سعيكم ومداومتكم على الخير 🤍', variant: 'success' });
+      const nameSuffix = userName?.trim() ? ` يا ${userName.trim()}` : '';
+      setAppModal({ message: `بارك الله في سعيك ومداومتك على الخير${nameSuffix} 🤍`, variant: 'success' });
     }
   };
 

@@ -1,44 +1,104 @@
 /**
- * Hemmaty Unified Design Tokens (System-Wide Design System & Accessibility Rules)
+ * Hemmaty Unified Design Tokens (Synced 1:1 with src/index.css :root and .dark)
  */
 
+const lightPalette = {
+  surfacePage: '#faf7f0',
+  surfaceCard: '#ffffff',
+  surfaceRaised: '#f3eee3',
+  line: '#e2d8c3',
+  textPrimary: '#1e293b',
+  textSecondary: '#475569',
+  textMuted: '#556377',
+  accent: '#059669',
+  accentText: '#047857',
+  gold: '#d97706',
+  goldText: '#b45309',
+  danger: '#dc2626',
+  info: '#2563eb',
+  worshipPrayer: '#059669',
+  worshipSunnah: '#c46704',
+  worshipAdhkar: '#2563eb',
+  worshipFasting: '#047857',
+  worshipQuran: '#b45309',
+} as const;
+
+const darkPalette = {
+  surfacePage: '#0b0f10',
+  surfaceCard: '#14191b',
+  surfaceRaised: '#1d2427',
+  line: '#252e32',
+  textPrimary: '#f3f5f6',
+  textSecondary: '#a3adb3',
+  textMuted: '#8b969c',
+  accent: '#10b981',
+  accentText: '#10b981',
+  gold: '#f59e0b',
+  goldText: '#f59e0b',
+  danger: '#f87171',
+  info: '#60a5fa',
+  worshipPrayer: '#10b981',
+  worshipSunnah: '#f59e0b',
+  worshipAdhkar: '#60a5fa',
+  worshipFasting: '#34d399',
+  worshipQuran: '#fbbf24',
+} as const;
+
 export const colors = {
-  // Brand & Identity Colors
-  primary: {
-    50: '#f0fdf4',
-    100: '#dcfce7',
-    500: '#22c55e',
-    600: '#16a34a',
-    700: '#15803d',
-    900: '#14532d',
-  },
-  // Spiritual Gold
+  light: lightPalette,
+  dark: darkPalette,
+  // Spiritual Gold (aligned with index.css --gold / --gold-text)
   spiritual: {
-    amber: '#f59e0b',
-    gold: '#d97706',
-    glow: 'rgba(245, 158, 11, 0.25)',
+    amber: darkPalette.gold,
+    gold: lightPalette.gold,
+    goldText: lightPalette.goldText,
   },
-  // Semantic Status Colors
+  // Semantic Status Colors (aligned with index.css :root & .dark)
   status: {
-    success: '#10b981',
-    warning: '#f59e0b',
-    danger: '#ef4444',
-    info: '#3b82f6',
+    success: lightPalette.accent,
+    warning: lightPalette.gold,
+    danger: lightPalette.danger,
+    info: lightPalette.info,
   },
-  // Surface Neutrals (Light & Dark)
+  statusDark: {
+    success: darkPalette.accent,
+    warning: darkPalette.gold,
+    danger: darkPalette.danger,
+    info: darkPalette.info,
+  },
+  // Worship Data-Mark Colors (aligned with index.css --worship-*)
+  worship: {
+    light: {
+      prayer: lightPalette.worshipPrayer,
+      sunnah: lightPalette.worshipSunnah,
+      adhkar: lightPalette.worshipAdhkar,
+      fasting: lightPalette.worshipFasting,
+      quran: lightPalette.worshipQuran,
+    },
+    dark: {
+      prayer: darkPalette.worshipPrayer,
+      sunnah: darkPalette.worshipSunnah,
+      adhkar: darkPalette.worshipAdhkar,
+      fasting: darkPalette.worshipFasting,
+      quran: darkPalette.worshipQuran,
+    },
+  },
+  // Surface Neutrals (Light & Dark, aligned with index.css)
   neutral: {
-    bgLight: '#faf7f0',
-    bgDark: '#0c1017',
-    cardLight: '#ffffff',
-    cardDark: '#161e2e',
-    cardElevatedLight: '#f3eee3',
-    cardElevatedDark: '#1f293d',
-    borderLight: '#e2d8c3',
-    borderDark: '#2a364f',
-    textPrimaryLight: '#1e293b',
-    textPrimaryDark: '#f8fafc',
-    textSecondaryLight: '#64748b',
-    textSecondaryDark: '#94a3b8',
+    bgLight: lightPalette.surfacePage,
+    bgDark: darkPalette.surfacePage,
+    cardLight: lightPalette.surfaceCard,
+    cardDark: darkPalette.surfaceCard,
+    cardElevatedLight: lightPalette.surfaceRaised,
+    cardElevatedDark: darkPalette.surfaceRaised,
+    borderLight: lightPalette.line,
+    borderDark: darkPalette.line,
+    textPrimaryLight: lightPalette.textPrimary,
+    textPrimaryDark: darkPalette.textPrimary,
+    textSecondaryLight: lightPalette.textSecondary,
+    textSecondaryDark: darkPalette.textSecondary,
+    textMutedLight: lightPalette.textMuted,
+    textMutedDark: darkPalette.textMuted,
   },
 };
 
@@ -47,9 +107,9 @@ export const typography = {
     sans: '"Cairo", "Inter", ui-sans-serif, system-ui, sans-serif',
     mono: '"JetBrains Mono", monospace',
   },
-  // Standardized Accessible Scale (Minimum size is 12px)
+  // Standardized Accessible Scale (Minimum Arabic text size >= 13px)
   scale: {
-    xs: '12px',    // Subtitles, badges, captions (WCAG compliant min size)
+    xs: '13px',    // Minimum caption/label size
     sm: '14px',    // Secondary body text, details
     base: '16px',  // Standard body text
     lg: '18px',    // Card headings, subheaders
@@ -78,7 +138,7 @@ export const radius = {
   sm: '8px',
   md: '12px',
   lg: '16px',
-  xl: '24px',
+  xl: '20px',
   pill: '9999px',
 };
 
@@ -86,7 +146,6 @@ export const shadows = {
   sm: '0 1px 2px 0 rgba(0, 0, 0, 0.05)',
   md: '0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06)',
   lg: '0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05)',
-  glow: '0 0 15px rgba(245, 158, 11, 0.3)',
 };
 
 export const motion = {
@@ -96,6 +155,6 @@ export const motion = {
 };
 
 export const accessibility = {
-  focusRingClass: 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2',
-  minTouchTargetClass: 'min-h-[44px] min-w-[44px]',
+  focusRingClass: 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2',
+  minTouchTargetClass: 'min-h-11 min-w-11',
 };

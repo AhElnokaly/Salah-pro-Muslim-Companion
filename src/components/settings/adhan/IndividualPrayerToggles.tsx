@@ -5,6 +5,7 @@ import ToggleSwitch from '../../ui/ToggleSwitch';
 interface IndividualPrayerTogglesProps {
   settings: AppSettings;
   onToggleAdhan: (prayer: PrayerName) => void;
+  embedded?: boolean;
 }
 
 const PRAYERS_LIST: { id: PrayerName; label: string }[] = [
@@ -19,33 +20,41 @@ const PRAYERS_LIST: { id: PrayerName; label: string }[] = [
 export const IndividualPrayerToggles: React.FC<IndividualPrayerTogglesProps> = ({
   settings,
   onToggleAdhan,
+  embedded = false,
 }) => {
-  return (
-    <div className="bg-white dark:bg-[#161d26] rounded-3xl p-5 border border-[#e2e8f0] dark:border-slate-800/80 space-y-4 transition-colors duration-300 shadow-sm">
-      <h3 className="text-sm font-black text-slate-800 dark:text-white">تفعيل صوت التنبيه للصلوات الفردية</h3>
-      <p className="text-[10px] text-slate-400 dark:text-slate-500 leading-relaxed font-medium">
-        يمكنك كتم الأذان لبعض الفرائض وتشغيلها لفرائض أخرى (مثال: تشغيله للفجر والمغرب فقط).
-      </p>
+  const rows = (
+    <div className={embedded ? 'space-y-2' : 'space-y-2.5 pt-1'}>
+      {PRAYERS_LIST.map(({ id, label }) => {
+        const isEnabled = settings.adhanEnabled[id];
+        return (
+          <div
+            key={id}
+            className="flex items-center justify-between p-3 bg-surface-raised rounded-[var(--radius-row)] border border-line gap-3"
+          >
+            <span className="text-xs font-black text-text-primary">{label}</span>
+            <ToggleSwitch
+              checked={isEnabled}
+              onChange={() => onToggleAdhan(id)}
+              size="sm"
+              ariaLabel={label}
+            />
+          </div>
+        );
+      })}
+    </div>
+  );
 
-      <div className="space-y-3 pt-2">
-        {PRAYERS_LIST.map(({ id, label }) => {
-          const isEnabled = settings.adhanEnabled[id];
-          return (
-            <div
-              key={id}
-              className="flex items-center justify-between p-3.5 bg-slate-50 dark:bg-[#111720] rounded-2xl border border-slate-100 dark:border-slate-800/40 gap-3"
-            >
-              <span className="text-xs font-black text-slate-700 dark:text-slate-250">{label}</span>
-              <ToggleSwitch
-                checked={isEnabled}
-                onChange={() => onToggleAdhan(id)}
-                activeColor="bg-emerald-500"
-                size="sm"
-              />
-            </div>
-          );
-        })}
+  if (embedded) return rows;
+
+  return (
+    <div className="bg-surface-card rounded-[var(--radius-card)] p-4 sm:p-5 border border-line space-y-4">
+      <div className="space-y-1">
+        <h3 className="text-sm font-black text-text-primary">تفعيل صوت التنبيه للصلوات الفردية</h3>
+        <p className="text-xs text-text-muted leading-relaxed font-medium">
+          يمكنك كتم الأذان لبعض الفرائض وتشغيلها لفرائض أخرى (مثال: تشغيله للفجر والمغرب فقط).
+        </p>
       </div>
+      {rows}
     </div>
   );
 };

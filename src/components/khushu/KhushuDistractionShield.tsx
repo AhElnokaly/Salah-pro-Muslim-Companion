@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Shield, Volume2, X, Sparkles, Moon } from 'lucide-react';
 import { toArabicNumbers } from '../../utils/hijri';
 
@@ -29,7 +30,6 @@ export const KhushuDistractionShield: React.FC<KhushuDistractionShieldProps> = (
   const [selectedAyahIndex, setSelectedAyahIndex] = useState(0);
 
   useEffect(() => {
-    // اختيار آية عشوائية هادئة عند فتح الشاشة
     const randomIndex = Math.floor(Math.random() * KHUSHU_AYAT.length);
     setSelectedAyahIndex(randomIndex);
   }, [isActive]);
@@ -41,22 +41,23 @@ export const KhushuDistractionShield: React.FC<KhushuDistractionShieldProps> = (
   const timeFormatted = `${toArabicNumbers(mins)}:${toArabicNumbers(secs < 10 ? `0${secs}` : secs)}`;
   const currentAyah = KHUSHU_AYAT[selectedAyahIndex] || KHUSHU_AYAT[0];
 
-  return (
+  const shieldContent = (
     <div
       id="khushu-distraction-shield"
-      className="fixed inset-0 z-50 bg-black/95 backdrop-blur-xl text-white flex flex-col items-center justify-between p-6 select-none overflow-y-auto"
+      className="fixed inset-0 z-[60] bg-[#0b0f10]/98 backdrop-blur-xl text-[#f3f5f6] flex flex-col items-center justify-between p-6 select-none overflow-y-auto overscroll-contain"
       dir="rtl"
     >
-      {/* الشريط العلوي الهادئ */}
-      <div className="w-full flex items-center justify-between max-w-md pt-4">
-        <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-950/80 border border-emerald-800/60 text-emerald-300 text-xs font-medium">
-          <Shield className="w-3.5 h-3.5 text-emerald-400 animate-pulse shrink-0" />
-          <span>وضع الخشوع قائم • {mode === 'dnd' ? 'عدم الإزعاج' : 'صامت'}</span>
+      {/* Top Bar */}
+      <div className="w-full flex items-center justify-between max-w-md pt-4 shrink-0">
+        <div className="flex items-center gap-2 text-accent text-xs font-bold">
+          <Shield className="w-4 h-4 shrink-0" />
+          <span>وضع الخشوع قائم · {mode === 'dnd' ? 'عدم الإزعاج' : 'صامت'}</span>
         </div>
         <button
+          type="button"
           id="btn-dismiss-shield"
           onClick={onDismiss}
-          className="p-2 rounded-full text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
+          className="min-h-10 min-w-10 p-2 rounded-[var(--radius-row)] bg-[#14191b] border border-[#252e32] text-[#a3adb3] hover:text-[#f3f5f6] transition-colors flex items-center justify-center cursor-pointer"
           title="متابعة استخدام التطبيق"
           aria-label="إغلاق الشاشة"
         >
@@ -64,58 +65,64 @@ export const KhushuDistractionShield: React.FC<KhushuDistractionShieldProps> = (
         </button>
       </div>
 
-      {/* المحتوى المركزي التعبدي */}
-      <div className="w-full max-w-md flex flex-col items-center text-center my-auto py-8">
+      {/* Central Content */}
+      <div className="w-full max-w-md flex flex-col items-center text-center my-auto py-8 shrink-0">
         <div className="relative mb-6">
-          <div className="w-20 h-20 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center">
-            <Moon className="w-10 h-10 text-emerald-400" />
+          <div className="w-20 h-20 rounded-full bg-[#14191b] border border-[#252e32] flex items-center justify-center">
+            <Moon className="w-10 h-10 text-accent" />
           </div>
-          <div className="absolute -bottom-1 -right-1 p-1.5 rounded-full bg-emerald-600 text-white">
+          <div className="absolute -bottom-1 -right-1 p-1.5 rounded-full bg-accent text-white">
             <Sparkles className="w-3.5 h-3.5" />
           </div>
         </div>
 
-        {/* الآية الكريمة */}
-        <div className="bg-white/5 border border-white/10 rounded-2xl p-6 mb-8 w-full shadow-2xl">
-          <p className="text-xl md:text-2xl font-serif leading-loose text-amber-200/90 mb-3">
+        {/* Verse Card */}
+        <div className="bg-[#14191b] border border-[#252e32] rounded-[var(--radius-card)] p-6 mb-8 w-full">
+          <p className="text-xl md:text-2xl leading-loose text-gold mb-3 font-bold">
             «{currentAyah.ayah}»
           </p>
-          <span className="text-xs text-slate-400 block font-sans">
-            — {currentAyah.surah}
-          </span>
+          <span className="text-xs text-[#8b969c] block">— {currentAyah.surah}</span>
         </div>
 
-        {/* العداد التنازلي التناغمي */}
-        <div className="flex flex-col items-center mb-6">
-          <span className="text-xs text-slate-400 mb-1">الوقت المتبقي لانتهاء الصلاة</span>
-          <div className="text-5xl md:text-6xl font-black tracking-widest text-emerald-400 font-mono">
+        {/* Countdown */}
+        <div className="flex flex-col items-center mb-6 tabular-nums">
+          <span className="text-xs text-[#a3adb3] mb-1">الوقت المتبقي لانتهاء الصلاة</span>
+          <div className="text-5xl md:text-6xl font-black tracking-wider text-accent">
             {timeFormatted}
           </div>
-          <span className="text-xs text-slate-500 mt-2">
+          <span className="text-xs text-[#8b969c] mt-2">
             من إجمالي {toArabicNumbers(durationMinutes)} دقيقة
           </span>
         </div>
       </div>
 
-      {/* الشريط السفلي لإجراءات الخشوع */}
-      <div className="w-full max-w-md flex flex-col gap-3 pb-4">
+      {/* Bottom Actions */}
+      <div className="w-full max-w-md flex flex-col gap-3 pb-4 shrink-0">
         <button
+          type="button"
           id="btn-end-khushu-shield"
           onClick={onDeactivate}
-          className="w-full py-3.5 rounded-xl bg-red-950/60 hover:bg-red-900/80 border border-red-800/80 text-red-200 text-sm font-semibold flex items-center justify-center gap-2 transition-all"
+          className="w-full min-h-11 py-3.5 rounded-[var(--radius-row)] bg-danger/15 hover:bg-danger/25 border border-danger/40 text-danger text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
         >
           <Volume2 className="w-4 h-4 shrink-0" />
           <span>إنهاء وضع الخشوع واستعادة الصوت الآن</span>
         </button>
 
         <button
+          type="button"
           id="btn-continue-shield"
           onClick={onDismiss}
-          className="w-full py-2.5 rounded-xl bg-transparent hover:bg-white/5 text-slate-400 hover:text-slate-200 text-xs transition-colors"
+          className="w-full min-h-10 py-2.5 rounded-[var(--radius-row)] bg-[#14191b] hover:bg-[#1d2427] border border-[#252e32] text-[#a3adb3] hover:text-[#f3f5f6] text-xs font-bold transition-colors cursor-pointer"
         >
           متابعة استخدام التطبيق (يبقى الهاتف صامتاً)
         </button>
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(shieldContent, document.body);
+  }
+
+  return shieldContent;
 };

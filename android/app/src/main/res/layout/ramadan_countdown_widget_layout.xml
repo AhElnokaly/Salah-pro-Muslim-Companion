@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/ramadan_widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@android:color/transparent">
+
+    <!-- Full tactile stitched Ramadan patch rendered via pure Android Canvas -->
+    <ImageView
+        android:id="@+id/ramadan_widget_canvas"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:adjustViewBounds="true"
+        android:contentDescription="@string/widget_label_ramadan"
+        android:scaleType="fitCenter" />
+
+    <!-- Subtle tap hotspot at bottom-left corner: cycles fabric color directly from home screen -->
+    <ImageView
+        android:id="@+id/ramadan_widget_cycle_color_hit"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:layout_gravity="bottom|left"
+        android:background="@android:color/transparent"
+        android:contentDescription="@string/widget_ramadan_cycle_color_desc"
+        android:src="@android:color/transparent" />
+
+    <!-- Subtle tap hotspot at top-right corner: refreshes countdown immediately -->
+    <ImageView
+        android:id="@+id/ramadan_widget_refresh_hit"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:layout_gravity="top|right"
+        android:background="@android:color/transparent"
+        android:contentDescription="@string/widget_ramadan_refresh_desc"
+        android:src="@android:color/transparent" />
+
+    <!-- Subtle tap hotspot at top-left corner: toggles Next Events / Ramadan mode -->
+    <ImageView
+        android:id="@+id/ramadan_widget_toggle_mode_hit"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:layout_gravity="top|left"
+        android:background="@android:color/transparent"
+        android:contentDescription="التبديل بين المناسبات القادمة ورمضان"
+        android:src="@android:color/transparent" />
+
+</FrameLayout>

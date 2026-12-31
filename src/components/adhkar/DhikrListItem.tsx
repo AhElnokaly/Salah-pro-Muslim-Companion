@@ -39,44 +39,46 @@ export const DhikrListItem: React.FC<DhikrListItemProps> = ({
 }) => {
   return (
     <div
-      className={`p-5 rounded-3xl border transition-all space-y-3 text-right ${
+      className={`p-4 sm:p-5 rounded-[var(--radius-card)] border transition-colors space-y-3.5 text-right ${
         isCompleted
-          ? 'bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900/40'
+          ? 'bg-accent/10 border-accent/30'
           : isFavorited
-          ? 'bg-amber-50/80 dark:bg-amber-950/25 border-amber-300 dark:border-amber-700/60 ring-1 ring-amber-400/30'
-          : 'bg-white dark:bg-[#161d26] border-slate-200/80 dark:border-slate-800/80'
+          ? 'bg-gold/10 border-gold/40'
+          : 'bg-surface-card border-line'
       }`}
     >
       {/* Title bar */}
-      <div className="flex justify-between items-center border-b border-slate-100 dark:border-slate-800/60 pb-2">
-        <div className="flex items-center gap-2">
+      <div className="flex justify-between items-center border-b border-line pb-2.5 gap-2">
+        <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
             onClick={onToggleFavorite}
-            aria-label={isFavorited ? `إزالة ${item.title || `الذكر رقم ${toArabicNumbers(idx + 1)}`} من المفضلة` : `إضافة ${item.title || `الذكر رقم ${toArabicNumbers(idx + 1)}`} إلى المفضلة`}
-            className={`p-1.5 rounded-xl border transition-all cursor-pointer flex items-center gap-1 text-xs font-bold ${
+            aria-label={
               isFavorited
-                ? 'bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-700/60 shadow-2xs'
-                : 'bg-slate-50 dark:bg-slate-800 text-slate-400 hover:text-amber-500 border-slate-200/60 dark:border-slate-700/60'
+                ? `إزالة ${item.title || `الذكر رقم ${toArabicNumbers(idx + 1)}`} من المفضلة`
+                : `إضافة ${item.title || `الذكر رقم ${toArabicNumbers(idx + 1)}`} إلى المفضلة`
+            }
+            className={`min-h-10 min-w-10 p-2 rounded-[var(--radius-row)] border transition-colors cursor-pointer flex items-center justify-center shrink-0 ${
+              isFavorited
+                ? 'bg-gold/15 text-gold-text border-gold/40'
+                : 'bg-surface-raised text-text-muted hover:text-gold-text border-line'
             }`}
             title={isFavorited ? 'إزالة من المفضلة' : 'إضافة للمفضلة'}
           >
-            <Star className={`w-3.5 h-3.5 ${isFavorited ? 'fill-amber-400 text-amber-500' : ''}`} />
+            <Star className={`w-4 h-4 ${isFavorited ? 'fill-gold text-gold' : ''}`} />
           </button>
 
-          <span className="w-6 h-6 rounded-full bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 font-bold text-xs flex items-center justify-center shrink-0">
+          <span className="w-7 h-7 rounded-full bg-info/10 text-info font-bold text-xs flex items-center justify-center shrink-0 tabular-nums">
             {toArabicNumbers(idx + 1)}
           </span>
-          <span className="font-extrabold text-sm text-slate-800 dark:text-white">
+          <span className="font-extrabold text-sm text-text-primary truncate">
             {item.title || `الذكر ${toArabicNumbers(idx + 1)}`}
           </span>
         </div>
 
         <span
-          className={`text-xs font-black px-3 py-1 rounded-full ${
-            isCompleted
-              ? 'bg-emerald-600 text-white'
-              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+          className={`text-xs font-black tabular-nums whitespace-nowrap shrink-0 ${
+            isCompleted ? 'text-accent-text' : 'text-text-secondary'
           }`}
         >
           {toArabicNumbers(currentCount)} / {toArabicNumbers(targetCount)}
@@ -85,14 +87,14 @@ export const DhikrListItem: React.FC<DhikrListItemProps> = ({
 
       {/* Timing note */}
       {(item.timingNote || item.description) && (
-        <span className="text-[11px] font-bold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30 px-2.5 py-0.5 rounded-md inline-block">
+        <span className="text-xs font-bold text-gold-text block">
           {item.timingNote || item.description}
         </span>
       )}
 
       {/* Arabic text */}
       <p
-        className={`font-bold text-slate-800 dark:text-slate-100 leading-relaxed py-1 ${
+        className={`font-bold text-text-primary leading-relaxed py-1 ${
           fontSize === 'md' ? 'text-base' : fontSize === 'lg' ? 'text-lg md:text-xl' : 'text-xl md:text-2xl'
         }`}
       >
@@ -101,48 +103,56 @@ export const DhikrListItem: React.FC<DhikrListItemProps> = ({
 
       {/* Virtue */}
       {item.reward && (
-        <div className="p-3 bg-indigo-50/40 dark:bg-indigo-950/20 rounded-xl text-xs text-indigo-700 dark:text-indigo-300 flex items-start gap-2">
-          <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
+        <div className="p-3 bg-surface-raised border border-line rounded-[var(--radius-row)] text-xs text-text-secondary flex items-start gap-2">
+          <Sparkles className="w-4 h-4 text-gold-text shrink-0 mt-0.5" />
           <span>
-            <strong>الفضل:</strong> {item.reward}
+            <strong className="text-text-primary">الفضل:</strong> {item.reward}
           </span>
         </div>
       )}
 
       {/* Action buttons */}
-      <div className="flex items-center justify-between pt-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
         <div className="flex items-center gap-2">
           <button
+            type="button"
             onClick={onIncrement}
-            className="py-2 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs transition-colors cursor-pointer flex items-center gap-1.5"
+            className="min-h-10 py-2 px-4 bg-info hover:bg-info/90 text-white font-bold rounded-[var(--radius-row)] text-xs transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
           >
-            <span>تسبيح (+1)</span>
+            <span>تسبيح (+{toArabicNumbers(1)})</span>
           </button>
 
           <button
+            type="button"
             onClick={onCopyText}
-            className="py-2 px-3 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1"
+            className="min-h-10 py-2 px-3 bg-surface-raised hover:bg-surface-page border border-line text-text-secondary hover:text-text-primary rounded-[var(--radius-row)] text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
             title="نسخ الذكر"
           >
-            <Copy className="w-3.5 h-3.5" />
             {isCopied ? (
-              <span className="text-emerald-600 dark:text-emerald-400 font-bold">تم النسخ ✓</span>
+              <>
+                <Check className="w-3.5 h-3.5 text-accent-text shrink-0" />
+                <span className="text-accent-text font-bold">تم النسخ</span>
+              </>
             ) : (
-              <span>نسخ</span>
+              <>
+                <Copy className="w-3.5 h-3.5 shrink-0" />
+                <span>نسخ</span>
+              </>
             )}
           </button>
         </div>
 
         <button
+          type="button"
           onClick={onMarkDone}
-          className={`py-2 px-4 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 ${
+          className={`min-h-10 py-2 px-4 rounded-[var(--radius-row)] text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 border whitespace-nowrap ${
             isCompleted
-              ? 'bg-emerald-600 text-white shadow-xs'
-              : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200'
+              ? 'bg-accent text-white border-accent'
+              : 'bg-surface-raised text-text-secondary hover:text-text-primary border-line hover:bg-surface-page'
           }`}
         >
-          <Check className="w-4 h-4" />
-          <span>{isCompleted ? 'مقروء ومكتمل ✓' : 'تعليم كـ مقروء'}</span>
+          <Check className="w-4 h-4 shrink-0" />
+          <span>{isCompleted ? 'مقروء ومكتمل' : 'تعليم كـ مقروء'}</span>
         </button>
       </div>
     </div>

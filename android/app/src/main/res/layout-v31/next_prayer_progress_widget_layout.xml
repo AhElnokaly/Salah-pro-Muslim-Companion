@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/npp_widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_main_surface_fallback"
+    android:clipToOutline="true"
+    android:layoutDirection="rtl">
+
+    <!-- Entire rounded widget surface acts as the RTL progress bar -->
+    <ImageView
+        android:id="@+id/npp_surface_img"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="fitXY" />
+
+    <!-- Single balanced horizontal RTL layout: Current (Right) | Time (Center) | Next (Left) -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingLeft="18dp"
+        android:paddingRight="18dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp">
+
+        <!-- Right (start in RTL): Current prayer/event -->
+        <TextView
+            android:id="@+id/npp_current_name"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:gravity="start|center_vertical"
+            android:includeFontPadding="true"
+            android:maxLines="1"
+            android:text="الظهر"
+            android:textColor="#F2F7F6"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <!-- Center: Mode label + live Chronometer / fallback text -->
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginLeft="10dp"
+            android:layout_marginRight="10dp"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/npp_time_mode_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="true"
+                android:maxLines="1"
+                android:text="متبقي"
+                android:textColor="#D8F2F7F6"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <Chronometer
+                android:id="@+id/npp_chronometer"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="true"
+                android:maxLines="1"
+                android:textColor="#F2F7F6"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/npp_time_fallback"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="true"
+                android:maxLines="1"
+                android:text="متبقي ٢:٣٥"
+                android:textColor="#F2F7F6"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Left (end in RTL): Next prayer/event -->
+        <TextView
+            android:id="@+id/npp_next_name"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:gravity="end|center_vertical"
+            android:includeFontPadding="true"
+            android:maxLines="1"
+            android:text="العصر"
+            android:textColor="#F2F7F6"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+</FrameLayout>

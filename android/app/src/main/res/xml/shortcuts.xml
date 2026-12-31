@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="shortcut_morning_adhkar"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_morning"
+        android:shortcutShortLabel="@string/shortcut_morning_short"
+        android:shortcutLongLabel="@string/shortcut_morning_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.salahpro.app"
+            android:targetClass="com.salahpro.app.MainActivity">
+            <extra android:name="hemmaty_target_tab" android:value="adhkar" />
+            <extra android:name="hemmaty_shortcut_action" android:value="morning" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="shortcut_evening_adhkar"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_evening"
+        android:shortcutShortLabel="@string/shortcut_evening_short"
+        android:shortcutLongLabel="@string/shortcut_evening_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.salahpro.app"
+            android:targetClass="com.salahpro.app.MainActivity">
+            <extra android:name="hemmaty_target_tab" android:value="adhkar" />
+            <extra android:name="hemmaty_shortcut_action" android:value="evening" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="shortcut_tasbeeh"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_tasbeeh"
+        android:shortcutShortLabel="@string/shortcut_tasbeeh_short"
+        android:shortcutLongLabel="@string/shortcut_tasbeeh_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.salahpro.app"
+            android:targetClass="com.salahpro.app.MainActivity">
+            <extra android:name="hemmaty_target_tab" android:value="adhkar" />
+            <extra android:name="hemmaty_shortcut_action" android:value="tasbeeh" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="shortcut_qibla"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_qibla"
+        android:shortcutShortLabel="@string/shortcut_qibla_short"
+        android:shortcutLongLabel="@string/shortcut_qibla_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.salahpro.app"
+            android:targetClass="com.salahpro.app.MainActivity">
+            <extra android:name="hemmaty_target_tab" android:value="qibla" />
+            <extra android:name="hemmaty_shortcut_action" android:value="qibla" />
+        </intent>
+    </shortcut>
+</shortcuts>

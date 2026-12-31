@@ -24,9 +24,9 @@ export const MemorizationMapGrid: React.FC<MemorizationMapGridProps> = ({
     <ExpandableCard
       defaultExpanded={true}
       title={
-        <div className="flex items-center justify-between w-full">
+        <div className="flex items-center justify-between gap-2 w-full">
           <span>خريطة الحفظ</span>
-          <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 font-bold me-2">
+          <span className="text-xs font-bold text-accent-text shrink-0">
             {toArabicNumbers(memorizedJuzCount)} / ٣٠ جزء
           </span>
         </div>
@@ -36,24 +36,24 @@ export const MemorizationMapGrid: React.FC<MemorizationMapGridProps> = ({
     >
       <div className="space-y-3 pt-2">
         {/* Legend */}
-        <div className="flex items-center justify-center gap-4 text-[11px] text-slate-500 dark:text-slate-400">
-          <span className="flex items-center gap-1">
-            <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block" aria-hidden="true" />
-            محفوظ ومُراجَع
+        <div className="flex items-center justify-center gap-4 text-[11px] text-text-muted">
+          <span className="flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-xs bg-accent inline-block" aria-hidden="true" />
+            <span>محفوظ ومُراجَع</span>
           </span>
-          <span className="flex items-center gap-1">
-            <span className="w-2.5 h-2.5 rounded-sm bg-amber-500 inline-block" aria-hidden="true" />
-            محتاج مراجعة
+          <span className="flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-xs bg-gold inline-block" aria-hidden="true" />
+            <span>محتاج مراجعة</span>
           </span>
-          <span className="flex items-center gap-1">
-            <span className="w-2.5 h-2.5 rounded-sm bg-slate-200 dark:bg-slate-700 inline-block" aria-hidden="true" />
-            غير محفوظ
+          <span className="flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-xs bg-surface-raised border border-line inline-block" aria-hidden="true" />
+            <span>غير محفوظ</span>
           </span>
         </div>
 
         {/* 30 Juz Grid */}
-        <div 
-          role="grid" 
+        <div
+          role="grid"
           aria-label="خريطة حفظ أجزاء القرآن الكريم الثلاثين"
           className="grid grid-cols-6 sm:grid-cols-10 gap-2"
         >
@@ -72,12 +72,13 @@ export const MemorizationMapGrid: React.FC<MemorizationMapGridProps> = ({
               : 999;
             const needsReview = isMemorized && daysSince >= 30;
 
-            let bgClass = 'bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700';
+            let bgClass =
+              'bg-surface-raised text-text-secondary border-line hover:bg-surface-page';
             if (isMemorized) {
               if (needsReview) {
-                bgClass = 'bg-amber-500 text-white border-amber-600 shadow-sm';
+                bgClass = 'bg-gold/20 text-gold-text border-gold/50 shadow-xs';
               } else {
-                bgClass = 'bg-emerald-600 text-white border-emerald-700 shadow-sm';
+                bgClass = 'bg-accent text-white border-accent shadow-xs';
               }
             }
 
@@ -93,7 +94,7 @@ export const MemorizationMapGrid: React.FC<MemorizationMapGridProps> = ({
                       : 'محفوظ ومتقن'
                     : 'لم يبدأ بعد'
                 }`}
-                className={`h-11 rounded-xl flex flex-col items-center justify-center transition-all cursor-pointer border text-xs font-bold hover:scale-105 active:scale-95 ${bgClass}`}
+                className={`h-11 rounded-[var(--radius-row)] flex flex-col items-center justify-center transition-all cursor-pointer border text-xs font-bold hover:scale-[1.03] active:scale-95 ${bgClass}`}
               >
                 <span>جـ {toArabicNumbers(num)}</span>
               </button>

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, Dispatch, SetStateAction } from 'react';
 import { StorageFacade } from '../domain/storage/StorageFacade';
+import { syncSmartReadingPortionFromKhatma } from '../domain/smartNotifications/smartNotificationService';
 import { DEFAULT_APP_SETTINGS } from '../config/defaultSettings';
 import { 
   AppSettings, 
@@ -100,6 +101,18 @@ export function useSpiritualState(): UseSpiritualStateReturn {
 
   // 1. Load data synchronously on mount for zero-flash initial render, then verify with IndexedDB
   useEffect(() => {
+    const handleSettingsChanged = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      if (detail && typeof detail === 'object') {
+        setSettings(prev => ({
+          ...prev,
+          ...detail,
+          adhanEnabled: detail.adhanEnabled ? { ...prev.adhanEnabled, ...detail.adhanEnabled } : prev.adhanEnabled,
+        }));
+      }
+    };
+    window.addEventListener('settings-changed', handleSettingsChanged);
+
     try {
       const storedSettings = StorageFacade.getSettings<Partial<AppSettings>>({});
       if (storedSettings && Object.keys(storedSettings).length > 0) {
@@ -186,6 +199,7 @@ export function useSpiritualState(): UseSpiritualStateReturn {
       console.error('Error loading states from StorageFacade', e);
     }
     setIsLoaded(true);
+    return () => window.removeEventListener('settings-changed', handleSettingsChanged);
   }, []);
 
   // 2. Persist state changes through StorageFacade (IndexedDB + localStorage fallback)
@@ -229,6 +243,10 @@ export function useSpiritualState(): UseSpiritualStateReturn {
   useEffect(() => {
     if (!isLoaded) return;
     StorageFacade.saveKhatmat(khatmat).catch(() => setStorageWriteError(true));
+    const activeKhatma = khatmat.find((k) => k.status === 'active');
+    if (activeKhatma) {
+      syncSmartReadingPortionFromKhatma(activeKhatma.currentPage);
+    }
   }, [khatmat, isLoaded]);
 
   useEffect(() => {

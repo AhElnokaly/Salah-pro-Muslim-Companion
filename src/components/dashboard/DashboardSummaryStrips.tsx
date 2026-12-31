@@ -1,5 +1,5 @@
 import React from 'react';
-import { BookOpen, Moon } from 'lucide-react';
+import { BookOpen, ChevronLeft, Flame, Moon } from 'lucide-react';
 import { calculateStreaks } from '../PrayerHeatmapStats';
 import { DailyPrayerLogs, DashboardTab, QuranKhatma } from '../../types';
 
@@ -29,16 +29,19 @@ export const DashboardSummaryStrips: React.FC<DashboardSummaryStripsProps> = ({
         <button
           type="button"
           onClick={() => setActiveTab && setActiveTab('quran')}
-          className="w-full p-3.5 bg-gradient-to-r from-emerald-500/10 via-teal-500/10 to-emerald-500/5 dark:from-emerald-950/30 dark:to-teal-950/20 border border-emerald-500/20 rounded-2xl flex items-center justify-between gap-2 text-xs font-black text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/15 transition-all cursor-pointer shadow-2xs"
+          className="w-full p-3.5 bg-surface-card hover:bg-surface-raised border border-line rounded-card flex items-center justify-between gap-2 text-xs font-semibold text-text-primary transition-colors cursor-pointer"
         >
-          <div className="flex items-center gap-2 overflow-hidden text-ellipsis whitespace-nowrap">
-            <BookOpen className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-            <span className="text-[11px] font-black truncate">
-              📖 القرآن الكريم: {khatmat && khatmat.length > 0 ? `الختمة الحالية قائمة • انقر للمتابعة والقراءة` : 'تابع وردك اليومي وتلاوة القرآن • انقر للبدء'}
+          <div className="flex items-center gap-2.5 overflow-hidden text-ellipsis whitespace-nowrap">
+            <span className="w-8 h-8 rounded-row bg-gold/15 text-gold flex items-center justify-center shrink-0">
+              <BookOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
+            </span>
+            <span className="text-xs font-semibold truncate">
+              القرآن الكريم: {khatmat && khatmat.length > 0 ? 'الختمة الحالية قائمة • انقر للمتابعة والقراءة' : 'تابع وردك اليومي وتلاوة القرآن • انقر للبدء'}
             </span>
           </div>
-          <span className="text-[10px] bg-emerald-600/15 dark:bg-emerald-400/20 text-emerald-700 dark:text-emerald-300 px-2.5 py-1 rounded-xl font-bold shrink-0 flex items-center gap-1">
-            متابعة ➔
+          <span className="text-xs bg-surface-raised border border-line text-gold-text px-2.5 py-1 rounded-row font-semibold shrink-0 flex items-center gap-1">
+            <span>متابعة</span>
+            <ChevronLeft className="w-3 h-3 shrink-0" aria-hidden="true" />
           </span>
         </button>
       )}
@@ -48,26 +51,31 @@ export const DashboardSummaryStrips: React.FC<DashboardSummaryStripsProps> = ({
         <button
           type="button"
           onClick={() => setActiveTab && setActiveTab('khushu')}
-          className="w-full p-3.5 bg-gradient-to-r from-indigo-500/10 via-purple-500/10 to-indigo-500/5 dark:from-indigo-950/30 dark:to-purple-950/20 border border-indigo-500/20 rounded-2xl flex items-center justify-between gap-2 text-xs font-black text-indigo-800 dark:text-indigo-200 hover:bg-indigo-500/15 transition-all cursor-pointer shadow-2xs"
+          className="w-full p-3.5 bg-surface-card hover:bg-surface-raised border border-line rounded-card flex items-center justify-between gap-2 text-xs font-semibold text-text-primary transition-colors cursor-pointer"
         >
-          <div className="flex items-center gap-2 overflow-hidden text-ellipsis whitespace-nowrap">
-            <Moon className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
-            <span className="text-[11px] font-black truncate">
-              🌙 السنن وقيام الليل والخشوع: سجّل صلاة الضحى، الوتر، والقيام • انقر للسجل
+          <div className="flex items-center gap-2.5 overflow-hidden text-ellipsis whitespace-nowrap">
+            <span className="w-8 h-8 rounded-row bg-accent/15 text-accent flex items-center justify-center shrink-0">
+              <Moon className="w-4 h-4 shrink-0" aria-hidden="true" />
+            </span>
+            <span className="text-xs font-semibold truncate">
+              السنن وقيام الليل والخشوع: سجّل الضحى، الوتر، والقيام
             </span>
           </div>
-          <span className="text-[10px] bg-indigo-600/15 dark:bg-indigo-400/20 text-indigo-700 dark:text-indigo-300 px-2.5 py-1 rounded-xl font-bold shrink-0 flex items-center gap-1">
-            سجّل الآن ➔
+          <span className="text-xs bg-surface-raised border border-line text-accent-text px-2.5 py-1 rounded-row font-semibold shrink-0 flex items-center gap-1">
+            <span>سجّل الآن</span>
+            <ChevronLeft className="w-3 h-3 shrink-0" aria-hidden="true" />
           </span>
         </button>
       )}
 
       {/* Streak Summary Line */}
-      <div className="p-3.5 bg-gradient-to-r from-emerald-500/10 via-amber-500/10 to-emerald-500/10 dark:from-emerald-950/40 dark:via-amber-950/30 dark:to-emerald-950/40 rounded-2xl border border-emerald-500/20 dark:border-emerald-500/30 shadow-xs flex items-center justify-between gap-3 text-xs text-right" dir="rtl">
+      <div className="p-3.5 bg-surface-card rounded-card border border-line flex items-center justify-between gap-3 text-xs text-right" dir="rtl">
         <div className="flex items-center gap-2.5 text-right w-full">
-          <span className="text-base shrink-0">🔥</span>
-          <span className="font-extrabold text-slate-800 dark:text-slate-100 text-right leading-relaxed">
-            سلسلتك المستمرة: <span className="font-mono text-emerald-600 dark:text-emerald-400 font-black">{toArabicNumbers(streaks.current)}</span> يوماً متتالياً — واصل بثبات وزد من حسناتك!
+          <span className="w-8 h-8 rounded-row bg-accent/15 text-accent flex items-center justify-center shrink-0">
+            <Flame className="w-4 h-4 shrink-0" aria-hidden="true" />
+          </span>
+          <span className="font-semibold text-text-primary text-right leading-relaxed">
+            سلسلتك المستمرة: <span className="font-mono text-accent-text font-semibold tabular-nums">{toArabicNumbers(streaks.current)}</span> يوماً متتالياً — واصل بثبات وزد من حسناتك
           </span>
         </div>
       </div>
