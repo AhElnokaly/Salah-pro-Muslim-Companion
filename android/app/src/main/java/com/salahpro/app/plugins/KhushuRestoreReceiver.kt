@@ -731,12 +731,13 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
                 when (result) {
                     KhushuActivationResult.ACTIVATED -> {
                         val statusLabel = if (activateVerified) "success" else "mismatch"
-                        if (ringerError != null) {
+                        val capturedRingerError = ringerError
+                        if (capturedRingerError != null) {
                             AthanAlarmPlugin.logNativeEvent(
                                 context,
                                 "khushu_result",
                                 "mode=$mode, origin=$origin, sourceKey=$sourceKey, appliedRinger=$appliedRinger, appliedFilter=$appliedFilter, hasDndPermission=$hasDndPermission, skipRingerMutation=${snapshot.ringerUntouchedForDnd}, preservedFromPendingRestore=${snapshot.preservedFromPendingRestore}, verified=$activateVerified, status=$statusLabel, fallback_vibrate=true, ${deviceDiagInfo()}",
-                                ringerError
+                                capturedRingerError
                             )
                         } else {
                             AthanAlarmPlugin.logNativeEvent(
@@ -1130,11 +1131,12 @@ class KhushuRestoreReceiver : BroadcastReceiver() {
             if (!ringerUntouchedForDnd) {
                 try {
                     val excDetail = ringerWriteException?.let { "${it.javaClass.simpleName}:${it.message ?: "no_message"}" } ?: "none"
+                    val ringerWriteErrorStr: String? = ringerWriteException?.let { "${it.javaClass.simpleName}: ${it.message ?: "no message"}" }
                     AthanAlarmPlugin.logNativeEvent(
                         context,
                         "KHUSHU_RINGER_WRITE",
                         "source=$source, attempt=$effectiveAttempt, targetRinger=$originalRinger, beforeRinger=$liveBeforeRinger, beforeFilter=$liveBeforeFilter, preDndExitFilter=$preDndExitFilter, beforeVolRing=$beforeVolRing, ringerStatus=$ringerStatus, exception=$excDetail, afterRinger=$actualRinger, afterFilter=$actualFilter, afterVolRing=$afterVolRing, afterMuteRing=$afterMuteRing, matched=${actualRinger == originalRinger}, verified=$verified",
-                        ringerWriteException
+                        ringerWriteErrorStr
                     )
                 } catch (_: Exception) {}
             }

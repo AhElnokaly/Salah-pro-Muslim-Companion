@@ -209,7 +209,8 @@ object KhushuRestoreDecision {
 
     /**
      * Single bounded retry policy: schedule a retry whenever a non-aborted restore fails read-back
-     * (including source="alarm", "alarm_retry", "boot_pending", and "expired_heal").
+     * (including source="alarm", "alarm_retry", "boot_pending", "boot_expired",
+     * "boot_schedule_failed", and "expired_heal").
      */
     fun shouldScheduleRestoreRetry(
         source: String,
@@ -228,7 +229,73 @@ object KhushuRestoreDecision {
         return source == "alarm" ||
             source == "alarm_retry" ||
             source == "boot_pending" ||
+            source == "boot_expired" ||
+            source == "boot_schedule_failed" ||
             source == "expired_heal"
+    }
+
+    /**
+     * Avoid double-scheduling (and double-incrementing retryCount) when a safety retry
+     * was already armed before exiting DND for this same restore attempt.
+     */
+    fun shouldSchedulePostSettleRetry(
+        source: String,
+        verified: Boolean,
+        reason: String? = null,
+        safetyRetryAlreadyScheduled: Boolean = false
+    ): Boolean {
+        if (safetyRetryAlreadyScheduled) return false
+        return shouldScheduleRestoreRetry(source, verified, reason)
+    }
+
+    /**
+     * Returns true only when DND exit was actually observed immediately after setInterruptionFilter(),
+     * so the post-exit ringer reading is safe to use as a baseline for detecting user ringer edits.
+     */
+    fun isPostExitFilterExited(
+        sdkInt: Int,
+        dndAccess: Boolean,
+        requestedFilter: Int,
+        postExitFilter: Int
+    ): Boolean {
+        if (sdkInt < 23 || !dndAccess) return false
+        if (postExitFilter < 0) return false
+        return postExitFilter == requestedFilter || !isDndActiveFilter(postExitFilter)
+    }
+
+    /**
+     * Guard decision executed after the DND-exit settle delay, before writing ringerMode.
+     * Delegates to [decideRestoreRetryGuard] so settle and retry paths share one rule set.
+     * Only compares against [postExitRinger] when [postExitFilterObservedExited] is true,
+     * because exiting DND asynchronously can itself change the ringerMode reading.
+     */
+    fun decidePostSettleAction(
+        sessionChanged: Boolean,
+        pendingStillValid: Boolean,
+        requestedRinger: Int,
+        requestedFilter: Int,
+        afterSettleRinger: Int,
+        afterSettleFilter: Int,
+        postExitRinger: Int?,
+        postExitFilterObservedExited: Boolean,
+        dndAccess: Boolean,
+        sdkInt: Int,
+        ringerUntouchedForDnd: Boolean
+    ): RestoreRetryAction {
+        return decideRestoreRetryGuard(
+            source = "alarm_retry",
+            isActiveNow = sessionChanged,
+            hasPendingManualRestore = pendingStillValid,
+            requestedRinger = requestedRinger,
+            requestedFilter = requestedFilter,
+            liveRinger = afterSettleRinger,
+            liveFilter = afterSettleFilter,
+            lastAttemptRinger = if (postExitFilterObservedExited) postExitRinger else null,
+            lastAttemptFilterVerified = postExitFilterObservedExited,
+            dndAccess = dndAccess,
+            sdkInt = sdkInt,
+            ringerUntouchedForDnd = ringerUntouchedForDnd
+        )
     }
 
     /**

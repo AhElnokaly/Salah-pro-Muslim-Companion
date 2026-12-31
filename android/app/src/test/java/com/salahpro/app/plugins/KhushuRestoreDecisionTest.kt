@@ -437,5 +437,253 @@ class KhushuRestoreDecisionTest {
             )
         )
     }
+
+    @Test
+    fun itemA_safetyRetryPreventsDoubleSchedulingAndRespectsMaxRetries() {
+        // When safety retry was already armed before exiting DND, unverified post-settle restore must NOT schedule again
+        assertFalse(
+            KhushuRestoreDecision.shouldSchedulePostSettleRetry(
+                source = "alarm",
+                verified = false,
+                reason = "readback_mismatch",
+                safetyRetryAlreadyScheduled = true
+            )
+        )
+        assertFalse(
+            KhushuRestoreDecision.shouldSchedulePostSettleRetry(
+                source = "boot_expired",
+                verified = false,
+                reason = "service_exception",
+                safetyRetryAlreadyScheduled = true
+            )
+        )
+
+        // When no safety retry was armed (e.g. non-settle path or schedule failed before exit), normal policy applies
+        assertTrue(
+            KhushuRestoreDecision.shouldSchedulePostSettleRetry(
+                source = "alarm",
+                verified = false,
+                reason = "readback_mismatch",
+                safetyRetryAlreadyScheduled = false
+            )
+        )
+        assertFalse(
+            KhushuRestoreDecision.shouldSchedulePostSettleRetry(
+                source = "alarm",
+                verified = true,
+                reason = null,
+                safetyRetryAlreadyScheduled = false
+            )
+        )
+
+        // Existing retry limit remains MAX_RESTORE_RETRIES = 3
+        assertEquals(60_000L, KhushuRestoreDecision.decideRetryBackoffMs(0))
+        assertEquals(180_000L, KhushuRestoreDecision.decideRetryBackoffMs(1))
+        assertEquals(600_000L, KhushuRestoreDecision.decideRetryBackoffMs(2))
+        assertEquals(null, KhushuRestoreDecision.decideRetryBackoffMs(KhushuRestoreDecision.MAX_RESTORE_RETRIES))
+    }
+
+    @Test
+    fun itemB_isPostExitFilterExited_onlyTrueWhenExitActuallyObserved() {
+        assertTrue(
+            KhushuRestoreDecision.isPostExitFilterExited(
+                sdkInt = 34,
+                dndAccess = true,
+                requestedFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALL,
+                postExitFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALL
+            )
+        )
+        // Async exit still active DND right after setInterruptionFilter()
+        assertFalse(
+            KhushuRestoreDecision.isPostExitFilterExited(
+                sdkInt = 34,
+                dndAccess = true,
+                requestedFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALL,
+                postExitFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALARMS
+            )
+        )
+        assertFalse(
+            KhushuRestoreDecision.isPostExitFilterExited(
+                sdkInt = 34,
+                dndAccess = true,
+                requestedFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALL,
+                postExitFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_PRIORITY
+            )
+        )
+        // Failed read / no permission / pre-M
+        assertFalse(
+            KhushuRestoreDecision.isPostExitFilterExited(
+                sdkInt = 34,
+                dndAccess = true,
+                requestedFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALL,
+                postExitFilter = -1
+            )
+        )
+        assertFalse(
+            KhushuRestoreDecision.isPostExitFilterExited(
+                sdkInt = 34,
+                dndAccess = false,
+                requestedFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALL,
+                postExitFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALL
+            )
+        )
+        assertFalse(
+            KhushuRestoreDecision.isPostExitFilterExited(
+                sdkInt = 22,
+                dndAccess = true,
+                requestedFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALL,
+                postExitFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALL
+            )
+        )
+    }
+
+    @Test
+    fun itemB_postSettleGuard_respectsUserChangesAfterObservedExit_andIgnoresAsyncExitRingerShift() {
+        // 1. Exit observed (ALL), user re-enabled DND (PRIORITY) during 400ms settle -> abort
+        assertEquals(
+            KhushuRestoreDecision.RestoreRetryAction.SKIP_USER_SET_DND,
+            KhushuRestoreDecision.decidePostSettleAction(
+                sessionChanged = false,
+                pendingStillValid = true,
+                requestedRinger = 2,
+                requestedFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALL,
+                afterSettleRinger = 0,
+                afterSettleFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_PRIORITY,
+                postExitRinger = 0,
+                postExitFilterObservedExited = true,
+                dndAccess = true,
+                sdkInt = 34,
+                ringerUntouchedForDnd = false
+            )
+        )
+
+        // 2. Exit observed (ALL), postExitRinger=0, user moved to VIBRATE(1) during settle -> abort
+        assertEquals(
+            KhushuRestoreDecision.RestoreRetryAction.SKIP_USER_CHANGED_RINGER,
+            KhushuRestoreDecision.decidePostSettleAction(
+                sessionChanged = false,
+                pendingStillValid = true,
+                requestedRinger = 2,
+                requestedFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALL,
+                afterSettleRinger = 1,
+                afterSettleFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALL,
+                postExitRinger = 0,
+                postExitFilterObservedExited = true,
+                dndAccess = true,
+                sdkInt = 34,
+                ringerUntouchedForDnd = false
+            )
+        )
+
+        // 3. Exit NOT yet observed immediately (async One UI DND exit); ringer shifted 0 -> 1 as exit finished -> EXECUTE (no false abort)
+        assertEquals(
+            KhushuRestoreDecision.RestoreRetryAction.EXECUTE,
+            KhushuRestoreDecision.decidePostSettleAction(
+                sessionChanged = false,
+                pendingStillValid = true,
+                requestedRinger = 2,
+                requestedFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALL,
+                afterSettleRinger = 1,
+                afterSettleFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALL,
+                postExitRinger = 0,
+                postExitFilterObservedExited = false,
+                dndAccess = true,
+                sdkInt = 34,
+                ringerUntouchedForDnd = false
+            )
+        )
+
+        // 4. Exit observed (ALL), ringer stayed at postExitRinger=0 (still silent) -> EXECUTE
+        assertEquals(
+            KhushuRestoreDecision.RestoreRetryAction.EXECUTE,
+            KhushuRestoreDecision.decidePostSettleAction(
+                sessionChanged = false,
+                pendingStillValid = true,
+                requestedRinger = 2,
+                requestedFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALL,
+                afterSettleRinger = 0,
+                afterSettleFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALL,
+                postExitRinger = 0,
+                postExitFilterObservedExited = true,
+                dndAccess = true,
+                sdkInt = 34,
+                ringerUntouchedForDnd = false
+            )
+        )
+
+        // 5. Target state already reached during settle -> SKIP_ALREADY_MATCHED
+        assertEquals(
+            KhushuRestoreDecision.RestoreRetryAction.SKIP_ALREADY_MATCHED,
+            KhushuRestoreDecision.decidePostSettleAction(
+                sessionChanged = false,
+                pendingStillValid = true,
+                requestedRinger = 2,
+                requestedFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALL,
+                afterSettleRinger = 2,
+                afterSettleFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALL,
+                postExitRinger = 0,
+                postExitFilterObservedExited = true,
+                dndAccess = true,
+                sdkInt = 34,
+                ringerUntouchedForDnd = false
+            )
+        )
+
+        // 6. New Khushu session started during settle -> SKIP_NEW_SESSION_ACTIVE
+        assertEquals(
+            KhushuRestoreDecision.RestoreRetryAction.SKIP_NEW_SESSION_ACTIVE,
+            KhushuRestoreDecision.decidePostSettleAction(
+                sessionChanged = true,
+                pendingStillValid = false,
+                requestedRinger = 2,
+                requestedFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALL,
+                afterSettleRinger = 0,
+                afterSettleFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALARMS,
+                postExitRinger = 0,
+                postExitFilterObservedExited = true,
+                dndAccess = true,
+                sdkInt = 34,
+                ringerUntouchedForDnd = false
+            )
+        )
+
+        // 7. Pending restore already completed/cleared by another path during settle -> SKIP_NO_PENDING_RESTORE
+        assertEquals(
+            KhushuRestoreDecision.RestoreRetryAction.SKIP_NO_PENDING_RESTORE,
+            KhushuRestoreDecision.decidePostSettleAction(
+                sessionChanged = false,
+                pendingStillValid = false,
+                requestedRinger = 2,
+                requestedFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALL,
+                afterSettleRinger = 0,
+                afterSettleFilter = KhushuRestoreDecision.INTERRUPTION_FILTER_ALL,
+                postExitRinger = 0,
+                postExitFilterObservedExited = true,
+                dndAccess = true,
+                sdkInt = 34,
+                ringerUntouchedForDnd = false
+            )
+        )
+    }
+
+    @Test
+    fun itemC_bootExpiredAndBootScheduleFailed_areEligibleForBoundedRetry() {
+        assertTrue(KhushuRestoreDecision.shouldScheduleRestoreRetry("boot_expired", verified = false, reason = "readback_mismatch"))
+        assertTrue(KhushuRestoreDecision.shouldScheduleRestoreRetry("boot_schedule_failed", verified = false, reason = "readback_mismatch"))
+        assertTrue(KhushuRestoreDecision.shouldScheduleRestoreRetry("boot_expired", verified = false, reason = "service_exception"))
+        assertTrue(KhushuRestoreDecision.shouldScheduleRestoreRetry("boot_schedule_failed", verified = false, reason = "service_exception"))
+
+        // Never retry when verified or aborted
+        assertFalse(KhushuRestoreDecision.shouldScheduleRestoreRetry("boot_expired", verified = true))
+        assertFalse(KhushuRestoreDecision.shouldScheduleRestoreRetry("boot_schedule_failed", verified = true))
+        assertFalse(KhushuRestoreDecision.shouldScheduleRestoreRetry("boot_expired", verified = false, reason = "retry_aborted_user_changed_ringer"))
+        assertFalse(KhushuRestoreDecision.shouldScheduleRestoreRetry("boot_schedule_failed", verified = false, reason = "retry_aborted_user_set_dnd"))
+        assertFalse(KhushuRestoreDecision.shouldScheduleRestoreRetry("boot_expired", verified = false, reason = "retry_already_matched"))
+        assertFalse(KhushuRestoreDecision.shouldScheduleRestoreRetry("boot_schedule_failed", verified = false, reason = "already_inactive"))
+
+        // Manual cancel remains outside automatic retry policy
+        assertFalse(KhushuRestoreDecision.shouldScheduleRestoreRetry("manual", verified = false, reason = "readback_mismatch"))
+    }
 }
+
 
